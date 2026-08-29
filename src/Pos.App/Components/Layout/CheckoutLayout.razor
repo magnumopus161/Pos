@@ -1,0 +1,9 @@
+@inherits LayoutComponentBase
+
+@* Thanh toán là một bước giao dịch: nuốt trọn màn hình, không có nav bên trái.
+   Nhân viên chỉ có một việc ở đây, và lối ra duy nhất là nút quay lại trên trang. *@
+<div class="flex h-full overflow-hidden bg-secondary text-foreground">
+    @Body
+</div>
+
+<OverlayProvider />

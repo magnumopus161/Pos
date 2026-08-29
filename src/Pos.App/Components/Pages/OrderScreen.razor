@@ -1,7 +1,6 @@
 @page "/"
-@page "/menu"
-@using Lumeo.Icons
-@using Pos.Core
+@inject Cart Order
+@inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
 
@@ -38,7 +37,7 @@
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <button type="button" @onclick="@(() => AddToCart(product))"
+                    <button type="button" @onclick="@(() => Order.Add(product))"
                             class="text-left flex flex-col overflow-hidden rounded-[var(--radius)]
                                    bg-card shadow-e1 hover:shadow-e2
                                    active:scale-[0.985] active:shadow-e1
@@ -78,7 +77,7 @@
 
         <div class="px-4 py-3.5 border-b border-border/70 flex items-center justify-between shrink-0">
             <div class="min-w-0">
-                <h2 class="font-display text-lg leading-none truncate">Đơn hàng #@_orderNumber</h2>
+                <h2 class="text-lg font-semibold tracking-tight truncate">Đơn hàng #@_orderNumber</h2>
                 <div class="mt-1.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
                     <SvgGlyph Svg="@(Lucide.User)" />
                     <span class="text-[11px] font-medium uppercase tracking-[0.14em]">Khách lẻ</span>
@@ -86,13 +85,13 @@
             </div>
             <Button Variant="Button.ButtonVariant.Ghost"
                     Class="size-10 p-0 rounded-full text-destructive hover:bg-destructive-light [&_svg]:size-4"
-                    OnClick="ClearCart">
+                    OnClick="@(() => Order.Clear())">
                 <SvgGlyph Svg="@(Lucide.Trash2)" />
             </Button>
         </div>
 
         <div class="flex-1 min-h-0 overflow-y-auto">
-            @if (_cart.Count == 0)
+            @if (Order.IsEmpty)
             {
                 <div class="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
                     <span class="flex size-12 items-center justify-center rounded-full bg-secondary
@@ -104,7 +103,7 @@
                     </p>
                 </div>
             }
-            @foreach (var line in _cart)
+            @foreach (var line in Order.Lines)
             {
                 var cartLine = line;
                 <div class="animate-line-in px-4 py-2.5 border-b border-border/70 flex items-center gap-3">
@@ -115,12 +114,12 @@
 
                     @* h-10 = 40px, khớp chuẩn "standard sizing" 40x40 của Fluent cho thao tác chạm. *@
                     <div class="flex items-center h-10 shrink-0 rounded-[var(--radius)] bg-secondary [&_svg]:size-3.5">
-                        <button type="button" @onclick="@(() => Change(cartLine, -1))"
+                        <button type="button" @onclick="@(() => Order.Change(cartLine, -1))"
                                 class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
                             <SvgGlyph Svg="@(Lucide.Minus)" />
                         </button>
                         <span class="w-7 text-center text-sm font-semibold tabular-nums">@cartLine.Quantity</span>
-                        <button type="button" @onclick="@(() => Change(cartLine, 1))"
+                        <button type="button" @onclick="@(() => Order.Change(cartLine, 1))"
                                 class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
                             <SvgGlyph Svg="@(Lucide.Plus)" />
                         </button>
@@ -135,34 +134,34 @@
             <div class="space-y-1">
                 <div class="flex justify-between items-center text-sm">
                     <span class="text-muted-foreground">Tạm tính</span>
-                    <span class="tabular-nums">@Money.Format(Subtotal)</span>
+                    <span class="tabular-nums">@Money.Format(Order.Subtotal)</span>
                 </div>
                 <div class="flex justify-between items-center text-sm">
                     <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
-                    <span class="tabular-nums">@Money.Format(Vat.On(Subtotal))</span>
+                    <span class="tabular-nums">@Money.Format(Order.Tax)</span>
                 </div>
                 <div class="flex justify-between items-baseline pt-3 mt-2 border-t border-border/70">
                     <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Tổng</span>
                     <span class="flex items-baseline gap-1.5">
-                        <span class="font-display text-[2rem] leading-none text-foreground tabular-nums">@Money.Amount(Vat.Total(Subtotal))</span>
+                        <span class="font-display text-[2rem] leading-none text-foreground tabular-nums">@Money.Amount(Order.Total)</span>
                         <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
                     </span>
                 </div>
             </div>
 
             <div class="grid grid-cols-3 gap-2">
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@CartEmpty">
+                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
                     <SvgGlyph Svg="@(Lucide.Banknote)" /><span>Tiền mặt</span>
                 </Button>
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@CartEmpty">
+                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
                     <SvgGlyph Svg="@(Lucide.CreditCard)" /><span>Thẻ</span>
                 </Button>
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@CartEmpty">
+                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
                     <SvgGlyph Svg="@(Lucide.QrCode)" /><span>Chuyển khoản</span>
                 </Button>
             </div>
 
-            <Button Class="w-full h-12 gap-2 text-base font-semibold [&_svg]:size-5" Disabled="@CartEmpty">
+            <Button Class="w-full h-12 gap-2 text-base font-semibold [&_svg]:size-5" Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
                 <SvgGlyph Svg="@(Lucide.ShoppingCart)" />
                 Hoàn tất
             </Button>
@@ -185,16 +184,6 @@
     };
 
     // ponytail: dữ liệu mẫu tại chỗ — thay bằng repository từ Pos.Core khi có DB.
-    private record Product(string Name, decimal Price, string Category, string? Image = null);
-
-    private sealed class CartLine
-    {
-        public required Product Product { get; init; }
-        public int Quantity { get; set; }
-        public string Note { get; set; } = "";
-        public decimal LineTotal => Product.Price * Quantity;
-    }
-
     private const string AllCategories = "Tất cả";
     private readonly string[] _categories = [AllCategories, "Cà phê", "Bánh ngọt", "Đồ ăn nhẹ"];
     private string _activeCategory = AllCategories;
@@ -219,34 +208,13 @@
         new("Bánh Mì Que", 20_000m, "Đồ ăn nhẹ"),
     ];
 
-    private readonly List<CartLine> _cart = [];
-
     private IEnumerable<Product> VisibleProducts =>
         _products.Where(p => _activeCategory == AllCategories || p.Category == _activeCategory)
                  .Where(p => string.IsNullOrWhiteSpace(_search)
                              || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
 
-    private decimal Subtotal => _cart.Sum(l => l.LineTotal);
-
-    private bool CartEmpty => _cart.Count == 0;
-
     private static string LineNote(CartLine line) =>
         string.IsNullOrEmpty(line.Note)
             ? Money.Format(line.Product.Price)
             : $"{Money.Format(line.Product.Price)} · {line.Note}";
-
-    private void AddToCart(Product p)
-    {
-        var line = _cart.FirstOrDefault(l => l.Product == p);
-        if (line is null) _cart.Add(new CartLine { Product = p, Quantity = 1 });
-        else line.Quantity++;
-    }
-
-    private void Change(CartLine line, int delta)
-    {
-        line.Quantity += delta;
-        if (line.Quantity <= 0) _cart.Remove(line);
-    }
-
-    private void ClearCart() => _cart.Clear();
 }

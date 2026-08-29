@@ -94,6 +94,10 @@ html { caret-color: var(--color-primary); }
     border-radius: var(--radius);
 }
 
+/* Routes.razor dùng <FocusOnNavigate Selector="h1"> để hỗ trợ trình đọc màn hình.
+   Đó là focus do code đặt, không phải do bàn phím — không được vẽ vòng focus. */
+h1:focus, h1:focus-visible { outline: none; }
+
 /* Tiền, số lượng, mã đơn: các con số phải đứng thẳng cột giữa các dòng. */
 .tabular-nums, [class*="tabular-nums"] {
     font-variant-numeric: tabular-nums;
