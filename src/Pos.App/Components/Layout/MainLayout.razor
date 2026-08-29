@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+
+<div class="flex h-full overflow-hidden bg-secondary text-foreground">
+    <NavMenu />
+    <main class="flex-1 min-w-0 flex flex-col overflow-hidden">
+        @Body
+    </main>
+</div>
+
+<OverlayProvider />

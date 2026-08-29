@@ -1,0 +1,50 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+*.user
+*.suo
+*.userprefs
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.swp
+
+# .NET
+project.lock.json
+*.nuget.props
+*.nuget.targets
+msbuild.log
+
+# MAUI
+*.apk
+*.aab
+*.ipa
+*.appx
+*.appxbundle
+*.msix
+*.msixbundle
+# KHONG dung "*.app": tren Windows git so khop khong phan biet hoa thuong,
+# nen no nuot luon thu muc du an src/Pos.App.
+
+# Test / coverage
+TestResults/
+coverage*.json
+coverage*.xml
+*.coverage
+
+# Agent tooling — cài lại bằng `npx skills add`, xem skills-lock.json.
+# 26 MB skill đã vendor không thuộc về repo POS.
+.agents/
+.claude/skills/
+.claude/settings.local.json
+
+# Kết quả chạy công cụ, không phải mã nguồn
+_bmad-output/
+
+# OS
+Thumbs.db
+.DS_Store

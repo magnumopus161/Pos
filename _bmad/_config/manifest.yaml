@@ -1,0 +1,51 @@
+installation:
+  version: 6.11.0
+  installDate: 2026-08-29T11:32:21.479Z
+  lastUpdated: 2026-08-29T11:32:21.479Z
+modules:
+  - name: core
+    version: 6.11.0
+    installDate: 2026-08-29T11:32:11.940Z
+    lastUpdated: 2026-08-29T11:32:21.436Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmm
+    version: 6.11.0
+    installDate: 2026-08-29T11:32:12.898Z
+    lastUpdated: 2026-08-29T11:32:21.442Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmb
+    version: v2.2.1
+    installDate: 2026-08-29T11:32:13.403Z
+    lastUpdated: 2026-08-29T11:32:21.453Z
+    source: external
+    npmPackage: bmad-builder
+    repoUrl: https://github.com/bmad-code-org/bmad-builder
+    channel: stable
+    sha: 38df19573f493c5025c7efce331debe8498832c1
+  - name: cis
+    version: v0.3.1
+    installDate: 2026-08-29T11:32:13.561Z
+    lastUpdated: 2026-08-29T11:32:21.468Z
+    source: external
+    npmPackage: bmad-creative-intelligence-suite
+    repoUrl: https://github.com/bmad-code-org/bmad-module-creative-intelligence-suite
+    channel: stable
+    sha: 0e4ff9233a792db1a1cd00f22a482f338168cdc3
+  - name: tea
+    version: v1.23.3
+    installDate: 2026-08-29T11:32:20.734Z
+    lastUpdated: 2026-08-29T11:32:21.479Z
+    source: external
+    npmPackage: bmad-method-test-architecture-enterprise
+    repoUrl: https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise
+    channel: stable
+    sha: ee292979a36d4eda5c1a6fd23ad1a5b4e7aef48c
+ides:
+  - claude-code
+  - github-copilot
+  - opencode
+  - pi
