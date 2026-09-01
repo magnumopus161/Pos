@@ -1,11 +1,11 @@
-@using Lumeo.Icons
+@* Nav sidebar. Uses the library's Icon (kebab-case name) not Lumeo's SvgGlyph/Lucide enum. *@
 
 <nav class="w-56 shrink-0 h-full bg-background border-r border-border/70 flex flex-col py-5">
 
     <div class="px-4 mb-7 flex items-center gap-3">
         <div class="size-9 shrink-0 rounded-[var(--radius)] bg-primary text-primary-foreground shadow-e1
                     flex items-center justify-center [&_svg]:size-4">
-            <SvgGlyph Svg="@(Lucide.Coffee)" />
+            <Icon Name="coffee" />
         </div>
         <div class="min-w-0">
             <h1 class="font-display text-lg leading-none text-foreground truncate">Beans &amp; Bills</h1>
@@ -18,25 +18,25 @@
     <ul class="flex-1 space-y-0.5 px-3">
         <li>
             <NavLink href="" Match="NavLinkMatch.All" class="@NavItem" ActiveClass="@NavItemActive">
-                <SvgGlyph Svg="@(Lucide.Utensils)" />
+                <Icon Name="utensils" />
                 Thực đơn
             </NavLink>
         </li>
         <li>
             <NavLink href="orders" class="@NavItem" ActiveClass="@NavItemActive">
-                <SvgGlyph Svg="@(Lucide.Receipt)" />
+                <Icon Name="receipt" />
                 Đơn hàng
             </NavLink>
         </li>
         <li>
             <NavLink href="history" class="@NavItem" ActiveClass="@NavItemActive">
-                <SvgGlyph Svg="@(Lucide.History)" />
+                <Icon Name="history" />
                 Lịch sử
             </NavLink>
         </li>
         <li>
             <NavLink href="settings" class="@NavItem" ActiveClass="@NavItemActive">
-                <SvgGlyph Svg="@(Lucide.Settings)" />
+                <Icon Name="settings" />
                 Cài đặt
             </NavLink>
         </li>

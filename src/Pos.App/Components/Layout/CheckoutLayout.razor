@@ -1,9 +1,10 @@
 @inherits LayoutComponentBase
 
 @* Thanh toán là một bước giao dịch: nuốt trọn màn hình, không có nav bên trái.
-   Nhân viên chỉ có một việc ở đây, và lối ra duy nhất là nút quay lại trên trang. *@
+   Nhân viên chỉ có một việc ở đây, và lối ra duy nhất là nút quay lại trên trang.
+
+   No <OverlayProvider />: a Blazor WebView has no Lumeo portal layer, and the library renders
+   dialogs / popovers with native <dialog> / [popover] in the top layer, so nothing to provide. *@
 <div class="flex h-full overflow-hidden bg-secondary text-foreground">
     @Body
 </div>
-
-<OverlayProvider />

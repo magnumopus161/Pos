@@ -1,17 +1,20 @@
 /* Nguồn build ra wwwroot/app.css.
-   lumeo-utilities.css chỉ chứa các utility mà component Lumeo tự dùng —
-   mọi class ta tự viết trong .razor phải được sinh ở đây. */
+   The library's ui.css supplies the shadcn token layer: the `@theme inline` standard colour
+   namespaces, the `@custom-variant dark` (follows .dark, not the OS), the base :root tokens and
+   the behaviour CSS. brand.css overrides the :root palette at runtime (loaded after in the page),
+   so every background/text utility resolves to Beans & Bills' espresso/cream. */
 
-/* Không nạp preflight — lumeo.css đã có reset riêng, nạp thêm sẽ đè ngược lại nó. */
+@import "tailwindcss";
+@import "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Styles/ui.css";
+
 @layer theme, base, components, utilities;
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../Components/**/*.razor";
+@source "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Components/**/*.razor";
+@source "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/wwwroot/ui.js";
 
-@variant dark (&:where(.dark, .dark *));
-
-/* `inline` = nhúng thẳng var vào utility, không khai báo lại ở :root
-   (tránh vòng lặp với lumeo.css). */
+/* What ui.css does not carry. The library maps shadcn's own shadows (--shadow-xs..lg) and its own
+   control height; a POS brand needs its own elevation voices and its own non-shadcn status
+   colours. These are brand-only, so they stay here rather than in the library. */
 @theme inline {
     --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
     --font-display: "Playfair Display", Georgia, serif;
@@ -20,30 +23,14 @@
     --shadow-e2: var(--shadow-e2);
     --shadow-e3: var(--shadow-e3);
 
-    --color-background: var(--color-background);
-    --color-foreground: var(--color-foreground);
-    --color-card: var(--color-card);
-    --color-card-foreground: var(--color-card-foreground);
-    --color-primary: var(--color-primary);
-    --color-primary-foreground: var(--color-primary-foreground);
-    --color-secondary: var(--color-secondary);
-    --color-secondary-foreground: var(--color-secondary-foreground);
-    --color-muted: var(--color-muted);
-    --color-muted-foreground: var(--color-muted-foreground);
-    --color-accent: var(--color-accent);
-    --color-accent-foreground: var(--color-accent-foreground);
-    --color-border: var(--color-border);
-    --color-input: var(--color-input);
-    --color-ring: var(--color-ring);
-    --color-destructive: var(--color-destructive);
-    --color-destructive-light: var(--color-destructive-light);
-    --color-destructive-text: var(--color-destructive-text);
-    --color-positive: var(--color-positive);
-    --color-positive-light: var(--color-positive-light);
-    --color-positive-text: var(--color-positive-text);
-    --color-warning: var(--color-warning);
-    --color-warning-light: var(--color-warning-light);
-    --color-warning-text: var(--color-warning-text);
+    --color-destructive-light: var(--destructive-light);
+    --color-destructive-text: var(--destructive-text);
+    --color-positive: var(--positive);
+    --color-positive-light: var(--positive-light);
+    --color-positive-text: var(--positive-text);
+    --color-warning: var(--warning);
+    --color-warning-light: var(--warning-light);
+    --color-warning-text: var(--warning-text);
 }
 
 /* Bỏ preflight nên phải tự reset: body của UA còn margin 8px, và

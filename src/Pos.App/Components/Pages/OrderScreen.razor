@@ -11,7 +11,7 @@
             <div class="relative max-w-md">
                 <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
                              text-muted-foreground [&_svg]:size-4">
-                    <SvgGlyph Svg="@(Lucide.Search)" />
+                    <Icon Name="search" />
                 </span>
                 <Input @bind-Value="_search" Placeholder="Tìm kiếm sản phẩm..." Class="pl-9" />
             </div>
@@ -21,7 +21,7 @@
                 {
                     var category = c;
                     var active = category == _activeCategory;
-                    <Button Variant="@(active ? Button.ButtonVariant.Default : Button.ButtonVariant.Outline)"
+                    <Button Variant="@(active ? "Default" : "Outline")"
                             Class="h-9 rounded-full px-4 text-sm whitespace-nowrap shrink-0"
                             OnClick="@(() => _activeCategory = category)">
                         @category
@@ -54,7 +54,7 @@
                                ("Cà Phê Sữa Đá" và "Cà Phê Đen Đá" đều ra "CP"). *@
                             <div class="h-20 w-full flex items-center justify-center bg-muted
                                         text-muted-foreground [&_svg]:size-7">
-                                <SvgGlyph Svg="@CategoryIcon(product.Category)" />
+                                <Icon Name="@CategoryIcon(product.Category)" />
                             </div>
                         }
                         <div class="p-2 flex flex-col gap-0.5">
@@ -79,14 +79,14 @@
             <div class="min-w-0">
                 <h2 class="text-lg font-semibold tracking-tight truncate">Đơn hàng #@_orderNumber</h2>
                 <div class="mt-1.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
-                    <SvgGlyph Svg="@(Lucide.User)" />
+                    <Icon Name="user" />
                     <span class="text-[11px] font-medium uppercase tracking-[0.14em]">Khách lẻ</span>
                 </div>
             </div>
-            <Button Variant="Button.ButtonVariant.Ghost"
+            <Button Variant="Ghost"
                     Class="size-10 p-0 rounded-full text-destructive hover:bg-destructive-light [&_svg]:size-4"
                     OnClick="@(() => Order.Clear())">
-                <SvgGlyph Svg="@(Lucide.Trash2)" />
+                <Icon Name="trash-2" />
             </Button>
         </div>
 
@@ -96,7 +96,7 @@
                 <div class="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
                     <span class="flex size-12 items-center justify-center rounded-full bg-secondary
                                  text-muted-foreground [&_svg]:size-5">
-                        <SvgGlyph Svg="@(Lucide.ShoppingCart)" />
+                        <Icon Name="shopping-cart" />
                     </span>
                     <p class="text-sm text-muted-foreground">
                         Chạm vào một món bên trái để bắt đầu đơn hàng.
@@ -116,12 +116,12 @@
                     <div class="flex items-center h-10 shrink-0 rounded-[var(--radius)] bg-secondary [&_svg]:size-3.5">
                         <button type="button" @onclick="@(() => Order.Change(cartLine, -1))"
                                 class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
-                            <SvgGlyph Svg="@(Lucide.Minus)" />
+                            <Icon Name="minus" />
                         </button>
                         <span class="w-7 text-center text-sm font-semibold tabular-nums">@cartLine.Quantity</span>
                         <button type="button" @onclick="@(() => Order.Change(cartLine, 1))"
                                 class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
-                            <SvgGlyph Svg="@(Lucide.Plus)" />
+                            <Icon Name="plus" />
                         </button>
                     </div>
 
@@ -150,19 +150,19 @@
             </div>
 
             <div class="grid grid-cols-3 gap-2">
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <SvgGlyph Svg="@(Lucide.Banknote)" /><span>Tiền mặt</span>
+                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
+                    <Icon Name="banknote" /><span>Tiền mặt</span>
                 </Button>
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <SvgGlyph Svg="@(Lucide.CreditCard)" /><span>Thẻ</span>
+                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
+                    <Icon Name="credit-card" /><span>Thẻ</span>
                 </Button>
-                <Button Variant="Button.ButtonVariant.Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <SvgGlyph Svg="@(Lucide.QrCode)" /><span>Chuyển khoản</span>
+                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
+                    <Icon Name="qr-code" /><span>Chuyển khoản</span>
                 </Button>
             </div>
 
             <Button Class="w-full h-12 gap-2 text-base font-semibold [&_svg]:size-5" Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
-                <SvgGlyph Svg="@(Lucide.ShoppingCart)" />
+                <Icon Name="shopping-cart" />
                 Hoàn tất
             </Button>
         </div>
@@ -175,12 +175,12 @@
 
     private static readonly string VatLabel = $"{Vat.Rate:P0}";
 
-    private static IconSource CategoryIcon(string category) => category switch
+    private static string CategoryIcon(string category) => category switch
     {
-        "Cà phê" => Lucide.Coffee,
-        "Bánh ngọt" => Lucide.Croissant,
-        "Đồ ăn nhẹ" => Lucide.Sandwich,
-        _ => Lucide.Utensils,
+        "Cà phê" => "coffee",
+        "Bánh ngọt" => "croissant",
+        "Đồ ăn nhẹ" => "sandwich",
+        _ => "utensils",
     };
 
     // ponytail: dữ liệu mẫu tại chỗ — thay bằng repository từ Pos.Core khi có DB.

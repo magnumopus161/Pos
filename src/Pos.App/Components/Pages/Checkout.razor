@@ -1,20 +1,22 @@
 @page "/checkout"
 @layout CheckoutLayout
 @inject Cart Order
+@inject IOrderStore Store
+@inject IReceiptPrinter Printer
 @inject NavigationManager Nav
 
 <section class="flex-1 min-w-0 flex flex-col min-h-0 bg-secondary">
 
     <header class="shrink-0 px-8 py-5 border-b border-border/70 bg-background flex items-center gap-4">
-        <Button Variant="Button.ButtonVariant.Ghost"
+        <Button Variant="Ghost"
                 Class="size-11 p-0 rounded-[var(--radius)] [&_svg]:size-5"
                 OnClick="@(() => Nav.NavigateTo("/"))">
-            <SvgGlyph Svg="@(Lucide.ArrowLeft)" />
+            <Icon Name="arrow-left" />
         </Button>
         <div>
             <h1 class="text-2xl font-semibold tracking-tight">Thanh toán</h1>
             <p class="mt-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                Đơn hàng #@_orderNumber
+                @_code
             </p>
         </div>
     </header>
@@ -33,7 +35,7 @@
                     var active = method.Value == _method;
                     <button type="button" @onclick="@(() => SelectMethod(method.Value))"
                             class="@MethodTile(active)">
-                        <SvgGlyph Svg="@method.Icon" />
+                        <Icon Name="@method.Icon" />
                         <span class="text-sm font-medium">@method.Label</span>
                     </button>
                 }
@@ -74,7 +76,7 @@
                     @foreach (var s in Payment.SuggestTendered(Order.Total))
                     {
                         var amount = s;
-                        <Button Variant="Button.ButtonVariant.Outline"
+                        <Button Variant="Outline"
                                 Class="h-9 rounded-full px-4 text-sm tabular-nums"
                                 OnClick="@(() => _tendered = amount)">
                             @Money.Format(amount)
@@ -90,7 +92,7 @@
                     }
                     <button type="button" @onclick="Backspace"
                             class="@NumKey text-muted-foreground [&_svg]:size-5">
-                        <SvgGlyph Svg="@(Lucide.Delete)" />
+                        <Icon Name="delete" />
                     </button>
                 </div>
             </div>
@@ -100,7 +102,7 @@
             <div class="rounded-[var(--radius)] bg-card shadow-e1 p-8 flex flex-col items-center gap-3 text-center">
                 <span class="flex size-12 items-center justify-center rounded-full bg-secondary
                              text-muted-foreground [&_svg]:size-5">
-                    <SvgGlyph Svg="@MethodIcon(_method)" />
+                    <Icon Name="@MethodIcon(_method)" />
                 </span>
                 <p class="text-sm text-muted-foreground max-w-sm">
                     @MethodHint(_method)
@@ -118,7 +120,7 @@
                 <div class="relative">
                     <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
                                  text-muted-foreground [&_svg]:size-4">
-                        <SvgGlyph Svg="@(Lucide.Search)" />
+                        <Icon Name="search" />
                     </span>
                     <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" />
                 </div>
@@ -182,11 +184,18 @@
             </div>
         </div>
 
+        @if (_printWarning is not null)
+        {
+            <div class="rounded-[var(--radius)] bg-warning-light px-3 py-2 text-xs text-warning-text">
+                @_printWarning
+            </div>
+        }
+
         <Button Class="w-full h-14 gap-2 text-base font-semibold [&_svg]:size-5"
                 Disabled="@(!CanConfirm)"
                 OnClick="Confirm">
-            <SvgGlyph Svg="@(Lucide.Check)" />
-            Xác nhận thanh toán
+            <Icon Name="check" />
+            @(_saving ? "Đang lưu..." : _printWarning is null ? "Xác nhận thanh toán" : "In lại")
         </Button>
 
         @if (_method == PaymentMethod.Cash && !Settled && !Order.IsEmpty)
@@ -207,32 +216,41 @@
         "flex items-center justify-center " +
         "hover:bg-accent active:scale-[0.97] transition-[background-color,transform] duration-150";
 
-    private record MethodOption(PaymentMethod Value, string Label, IconSource Icon);
+    private record MethodOption(PaymentMethod Value, string Label, string Icon);
 
     private static readonly MethodOption[] Methods =
     [
-        new(PaymentMethod.Cash, "Tiền mặt", Lucide.Banknote),
-        new(PaymentMethod.Card, "Thẻ", Lucide.CreditCard),
-        new(PaymentMethod.QrTransfer, "Chuyển khoản", Lucide.QrCode),
-        new(PaymentMethod.EWallet, "Ví điện tử", Lucide.Wallet),
+        new(PaymentMethod.Cash, "Tiền mặt", "banknote"),
+        new(PaymentMethod.Card, "Thẻ", "credit-card"),
+        new(PaymentMethod.QrTransfer, "Chuyển khoản", "qr-code"),
+        new(PaymentMethod.EWallet, "Ví điện tử", "wallet"),
     ];
 
     private PaymentMethod _method = PaymentMethod.Cash;
     private decimal _tendered;
     private string _customer = "";
     private string _note = "";
-    private int _orderNumber = 1042;
+    private string _code = "";
+    private bool _saving;
+    private string? _printWarning;
 
     private bool Settled => Payment.IsSettled(_tendered, Order.Total);
     private decimal Change => Payment.ChangeDue(_tendered, Order.Total);
 
     // Chỉ tiền mặt mới phải nhập số. Các phương thức khác coi như máy POS/app đã xác nhận.
-    private bool CanConfirm => !Order.IsEmpty && (_method != PaymentMethod.Cash || Settled);
+    private bool CanConfirm =>
+        !Order.IsEmpty && !_saving && (_method != PaymentMethod.Cash || Settled);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         // Vào thẳng /checkout khi chưa có đơn thì không có gì để trả tiền.
-        if (Order.IsEmpty) Nav.NavigateTo("/");
+        if (Order.IsEmpty)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
+
+        _code = await Store.NextCodeAsync();
     }
 
     private void SelectMethod(PaymentMethod m)
@@ -250,14 +268,37 @@
 
     private void Backspace() => _tendered = decimal.Truncate(_tendered / 10m);
 
-    private void Confirm()
+    private async Task Confirm()
     {
-        // ponytail: chưa lưu đơn và chưa in bill — cần Pos.Core repository + máy in.
+        if (!CanConfirm) return;
+
+        _saving = true;
+        _printWarning = null;
+
+        var order = Pos.Core.Order.From(
+            Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim());
+
+        // Lưu TRƯỚC, in SAU. Máy in hỏng thì vẫn phải ghi nhận được doanh thu —
+        // mất tờ bill còn sửa được, mất đơn thì không.
+        await Store.SaveAsync(order);
+
+        try
+        {
+            await Printer.PrintAsync(order);
+        }
+        catch (Exception ex)
+        {
+            _printWarning = $"Đã lưu đơn {order.Code} nhưng không in được bill: {ex.Message}";
+            _saving = false;
+            return;
+        }
+
         Order.Clear();
+        _saving = false;
         Nav.NavigateTo("/");
     }
 
-    private static IconSource MethodIcon(PaymentMethod m) =>
+    private static string MethodIcon(PaymentMethod m) =>
         Methods.First(x => x.Value == m).Icon;
 
     private static string MethodHint(PaymentMethod m) => m switch

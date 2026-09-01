@@ -1,112 +1,163 @@
 @page "/history"
-@using Lumeo.Icons
-@using Pos.Core
+@inject IOrderStore Store
 
 <div class="flex flex-col h-full bg-secondary text-foreground">
 
     <header class="sticky top-0 z-40 bg-secondary px-6 pt-7 pb-4 flex flex-col gap-4">
         <div class="flex items-center justify-between">
             <h2 class="text-2xl font-semibold tracking-tight">Lịch sử giao dịch</h2>
-            <Button Variant="Button.ButtonVariant.Outline" Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
-                <SvgGlyph Svg="@(Lucide.Download)" />
+            <Button Variant="Outline" Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
+                <Icon Name="download" />
                 Xuất báo cáo
             </Button>
         </div>
 
         <div class="flex items-center gap-4">
-            <Input @bind-Value="_search"
-                   Placeholder="Tìm theo mã đơn (VD: #ORD-1024)"
-                   Class="max-w-xs flex-1" />
+            <div class="relative max-w-xs flex-1">
+                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
+                             text-muted-foreground [&_svg]:size-4">
+                    <Icon Name="search" />
+                </span>
+                <Input @bind-Value="_search" Placeholder="Tìm theo mã đơn" Class="pl-9" />
+            </div>
 
-            <Button Variant="Button.ButtonVariant.Outline" Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
-                <SvgGlyph Svg="@(Lucide.Calendar)" />
-                @_dateLabel
-                <SvgGlyph Svg="@(Lucide.ChevronDown)" />
+            <Button Variant="Outline"
+                    Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0"
+                    OnClick="@(() => Shift(-1))">
+                <Icon Name="chevron-left" />
             </Button>
 
-            <Button Variant="Button.ButtonVariant.Outline" Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
-                <SvgGlyph Svg="@(Lucide.ListFilter)" />
-                Tất cả trạng thái
-                <SvgGlyph Svg="@(Lucide.ChevronDown)" />
+            <span class="text-sm font-medium tabular-nums">@DateLabel</span>
+
+            <Button Variant="Outline"
+                    Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0"
+                    Disabled="@(_date >= Today)"
+                    OnClick="@(() => Shift(1))">
+                <Icon Name="chevron-right" />
             </Button>
         </div>
     </header>
 
     <div class="px-6 pb-6 flex-1 overflow-y-auto">
-        <Card Class="p-0 overflow-x-auto border-0 shadow-e1">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Mã đơn</TableHead>
-                        <TableHead>Thời gian</TableHead>
-                        <TableHead>Danh sách món</TableHead>
-                        <TableHead Class="text-right">Tổng tiền</TableHead>
-                        <TableHead Class="text-center">Trạng thái</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    @foreach (var o in _orders)
-                    {
-                        var dimmed = o.Status == OrderStatus.Cancelled;
-                        <TableRow Class="cursor-pointer">
-                            <TableCell Class="@($"font-semibold {(dimmed ? "line-through text-muted-foreground" : "")}")">
-                                @o.Code
-                            </TableCell>
-                            <TableCell Class="@(dimmed ? "text-muted-foreground" : null)">
-                                <div class="flex flex-col gap-0.5">
-                                    <span>@o.PlacedAt.ToString("HH:mm")</span>
-                                    <span class="text-xs text-muted-foreground">@o.PlacedAt.ToString("dd/MM/yyyy")</span>
-                                </div>
-                            </TableCell>
-                            <TableCell Class="@(dimmed ? "opacity-60" : null)">
-                                <div class="flex items-center gap-3">
-                                    <span class="size-7 shrink-0 rounded-[var(--radius-sm)] font-semibold text-xs
-                                                 flex items-center justify-center
-                                                 @(dimmed ? "bg-muted text-muted-foreground" : "bg-secondary text-secondary-foreground")">
-                                        @o.ItemCount
-                                    </span>
-                                    <span class="truncate @(dimmed ? "text-muted-foreground" : null)">@o.ItemSummary</span>
-                                </div>
-                            </TableCell>
-                            <TableCell Class="@($"text-right font-bold tabular-nums {(dimmed ? "text-muted-foreground" : "")}")">
-                                @Money.Format(o.Total)
-                            </TableCell>
-                            <TableCell Class="text-center">
-                                <Badge Class="@StatusClass(o.Status)">@StatusLabel(o.Status)</Badge>
-                            </TableCell>
+        @if (_loading)
+        {
+            <p class="py-12 text-center text-sm text-muted-foreground">Đang tải…</p>
+        }
+        else if (Visible.Count == 0)
+        {
+            <div class="py-16 flex flex-col items-center gap-3 text-center">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted
+                             text-muted-foreground [&_svg]:size-5">
+                    <Icon Name="receipt" />
+                </span>
+                <p class="text-sm text-muted-foreground">
+                    @(string.IsNullOrWhiteSpace(_search)
+                        ? "Chưa có đơn nào trong ngày này."
+                        : "Không có đơn nào khớp mã đã nhập.")
+                </p>
+            </div>
+        }
+        else
+        {
+            <Card Class="p-0 overflow-x-auto border-0 shadow-e1">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Mã đơn</TableHead>
+                            <TableHead>Thời gian</TableHead>
+                            <TableHead>Danh sách món</TableHead>
+                            <TableHead Class="text-right">Tổng tiền</TableHead>
+                            <TableHead Class="text-center">Trạng thái</TableHead>
                         </TableRow>
-                    }
-                </TableBody>
-            </Table>
-        </Card>
+                    </TableHeader>
+                    <TableBody>
+                        @foreach (var o in Visible)
+                        {
+                            var dimmed = o.Status == OrderStatus.Cancelled;
+                            <TableRow>
+                                <TableCell Class="@($"font-semibold tabular-nums {(dimmed ? "line-through text-muted-foreground" : "")}")">
+                                    @o.Code
+                                </TableCell>
+                                <TableCell Class="@(dimmed ? "text-muted-foreground" : null)">
+                                    <div class="flex flex-col gap-0.5">
+                                        <span class="tabular-nums">@o.PlacedAt.ToString("HH:mm")</span>
+                                        <span class="text-xs text-muted-foreground tabular-nums">@o.PlacedAt.ToString("dd/MM/yyyy")</span>
+                                    </div>
+                                </TableCell>
+                                <TableCell Class="@(dimmed ? "opacity-60" : null)">
+                                    <div class="flex items-center gap-3">
+                                        <span class="size-7 shrink-0 rounded-[var(--radius-sm)] text-xs font-semibold tabular-nums
+                                                     flex items-center justify-center
+                                                     @(dimmed ? "bg-muted text-muted-foreground" : "bg-secondary text-secondary-foreground")">
+                                            @o.ItemCount
+                                        </span>
+                                        <span class="truncate @(dimmed ? "text-muted-foreground" : null)">@Summary(o)</span>
+                                    </div>
+                                </TableCell>
+                                <TableCell Class="@($"text-right font-bold tabular-nums {(dimmed ? "text-muted-foreground" : "")}")">
+                                    @Money.Format(o.Total)
+                                </TableCell>
+                                <TableCell Class="text-center">
+                                    <Badge Class="@StatusClass(o.Status)">@StatusLabel(o.Status)</Badge>
+                                </TableCell>
+                            </TableRow>
+                        }
+                    </TableBody>
+                </Table>
+            </Card>
 
-        <div class="flex items-center justify-between mt-6">
-            <span class="text-sm font-medium text-muted-foreground">
-                Hiển thị 1-@_orders.Count trên tổng số @_totalCount đơn hàng
-            </span>
-            <Pagination />
-        </div>
+            <div class="flex items-center justify-between mt-6 text-sm">
+                <span class="font-medium text-muted-foreground">
+                    @Visible.Count đơn
+                </span>
+                <span class="flex items-baseline gap-2">
+                    <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        Doanh thu ngày
+                    </span>
+                    <span class="font-semibold tabular-nums">@Money.Format(Revenue)</span>
+                </span>
+            </div>
+        }
     </div>
 </div>
 
 @code {
-    // ponytail: dữ liệu mẫu tại chỗ — thay bằng model + query từ Pos.Core khi có.
-    private enum OrderStatus { Paid, Cancelled, Refunded }
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
-    private record OrderRow(string Code, DateTime PlacedAt, int ItemCount, string ItemSummary,
-                            decimal Total, OrderStatus Status);
-
+    private DateOnly _date = Today;
     private string _search = "";
-    private string _dateLabel = "Hôm nay, 24 Th10";
-    private int _totalCount = 128;
+    private bool _loading = true;
+    private IReadOnlyList<Order> _orders = [];
 
-    private readonly List<OrderRow> _orders =
-    [
-        new("#ORD-1024", new(2023, 10, 24, 14, 30, 0), 3, "Cà phê sữa đá, Bạc xỉu, Croissant...", 145_000m, OrderStatus.Paid),
-        new("#ORD-1023", new(2023, 10, 24, 14, 15, 0), 1, "Trà đào cam sả (L)", 55_000m, OrderStatus.Paid),
-        new("#ORD-1022", new(2023, 10, 24, 13, 50, 0), 2, "Espresso, Americano", 80_000m, OrderStatus.Cancelled),
-        new("#ORD-1021", new(2023, 10, 24, 13, 30, 0), 4, "Combo Sáng, Cà phê đen...", 210_000m, OrderStatus.Refunded),
-    ];
+    private string DateLabel =>
+        _date == Today ? $"Hôm nay, {_date:dd/MM}" : _date.ToString("dd/MM/yyyy");
+
+    private List<Order> Visible =>
+        [.. _orders.Where(o => string.IsNullOrWhiteSpace(_search)
+                               || o.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))];
+
+    // Đơn đã huỷ không tính vào doanh thu; đơn hoàn tiền thì có, vì tiền đã vào rồi mới trả ra.
+    private decimal Revenue => Visible.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.Total);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _orders = await Store.ByDateAsync(_date);
+        _loading = false;
+    }
+
+    private async Task Shift(int days)
+    {
+        var next = _date.AddDays(days);
+        if (next > Today) return;
+        _date = next;
+        await LoadAsync();
+    }
+
+    private static string Summary(Order o) =>
+        string.Join(", ", o.Items.Select(i => i.Name));
 
     private static string StatusLabel(OrderStatus s) => s switch
     {
@@ -116,7 +167,6 @@
         _ => "—",
     };
 
-    // Stitch dùng bg-green-100 / bg-orange-100 (bảng màu Tailwind thô) — map về token.
     private static string StatusClass(OrderStatus s) => s switch
     {
         OrderStatus.Paid => "bg-positive-light text-positive-text border-positive/20",

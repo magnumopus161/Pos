@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <TargetFrameworks>net10.0-android</TargetFrameworks>
@@ -66,22 +66,32 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Lumeo.Icons.Lucide" Version="5.0.0" />
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
-        <PackageReference Include="Lumeo" Version="5.0.0" />
+        <!-- Referenced ONLY for the static asset _content/Unpoly.Blazor/unpoly.min.js, which is
+             where `up.compiler` comes from. Its C# half — AddUnpoly, UpChrome, the middleware —
+             is unused in a WebView. -->
+        <PackageReference Include="Unpoly.Blazor" Version="0.1.*" />
+        <!-- Unpoly.Blazor.Shadcn replaces Lumeo. Only the component layer is used; there is no
+             Unpoly navigation and no server in a WebView, so Unpoly.Blazor (the nav half) is
+             deliberately absent. The ECharts/Maps splits are referenced so their components and
+             _content static assets resolve; the POS app may not use charts/maps, but the library
+             ships them separately and a missing reference would surface as an unresolved type. -->
+        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.ECharts\Unpoly.Blazor.Shadcn.ECharts.csproj" />
+        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.Maps\Unpoly.Blazor.Shadcn.Maps.csproj" />
     </ItemGroup>
 
     <ItemGroup>
       <ProjectReference Include="..\Pos.Core\Pos.Core.csproj" />
+      <ProjectReference Include="..\Pos.Data\Pos.Data.csproj" />
     </ItemGroup>
 
     <!-- app.css sinh từ Styles/app.tailwind.css. Không sửa tay wwwroot/app.css.
          Chạy trước mỗi build để class mới trong .razor luôn có utility tương ứng. -->
     <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
-        <Exec Command="npx --yes @tailwindcss/cli@4 -i Styles/app.tailwind.css -o wwwroot/app.css --minify"
-              WorkingDirectory="$(MSBuildProjectDirectory)" />
+        <Exec Command="npx --yes @tailwindcss/cli@4 -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
     </Target>
 
 </Project>
