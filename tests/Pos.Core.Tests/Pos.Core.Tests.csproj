@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pos.Core\Pos.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pos.Data\Pos.Data.csproj" />
   </ItemGroup>
 
 </Project>

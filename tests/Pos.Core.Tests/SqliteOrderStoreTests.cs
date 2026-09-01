@@ -1,0 +1,150 @@
+using System.Text;
+using Pos.Core;
+using Pos.Data;
+
+namespace Pos.Core.Tests;
+
+public sealed class SqliteOrderStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pos-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly SqliteOrderStore _store;
+
+    public SqliteOrderStoreTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _store = new SqliteOrderStore(Path.Combine(_dir, "test.db3"));
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private static Order Make(string code, DateTimeOffset at, decimal price = 35_000m, int qty = 3)
+    {
+        var cart = new Cart();
+        for (var i = 0; i < qty; i++) cart.Add(new Product("Cà Phê Sữa Đá", price, "Cà phê"));
+        return Order.From(cart, code, at, PaymentMethod.Cash, 500_000m, "0901234567", "ít đá");
+    }
+
+    [Fact]
+    public async Task Saved_order_comes_back_byte_for_byte()
+    {
+        var at = new DateTimeOffset(2026, 8, 29, 14, 30, 0, TimeSpan.FromHours(7));
+        var original = Make("ORD-260829-001", at);
+
+        await _store.SaveAsync(original);
+        var back = (await _store.ByDateAsync(DateOnly.FromDateTime(at.Date))).Single();
+
+        Assert.Equal(original.Code, back.Code);
+        Assert.Equal(original.PlacedAt, back.PlacedAt);
+        Assert.Equal(original.Method, back.Method);
+        Assert.Equal(original.Status, back.Status);
+        Assert.Equal(original.Customer, back.Customer);
+        Assert.Equal(original.Note, back.Note);
+        Assert.Equal(original.Items.Count, back.Items.Count);
+        Assert.Equal(original.Items[0].Name, back.Items[0].Name);
+        Assert.Equal(original.Items[0].Quantity, back.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task Money_survives_the_round_trip_without_losing_a_dong()
+    {
+        // sqlite-net không có kiểu decimal thật — nếu nó hạ xuống double thì
+        // những số này là chỗ sai lệch lộ ra đầu tiên.
+        var at = DateTimeOffset.Now;
+        var original = Make("ORD-MONEY-1", at, price: 33_333m, qty: 7);
+
+        await _store.SaveAsync(original);
+        var back = (await _store.ByDateAsync(DateOnly.FromDateTime(at.Date))).Single();
+
+        Assert.Equal(original.Subtotal, back.Subtotal);
+        Assert.Equal(original.Tax, back.Tax);
+        Assert.Equal(original.Total, back.Total);
+        Assert.Equal(original.Tendered, back.Tendered);
+        Assert.Equal(original.Change, back.Change);
+        Assert.Equal(original.Items[0].UnitPrice, back.Items[0].UnitPrice);
+
+        // Và tổng đọc lại vẫn khớp phép tính gốc, không chỉ khớp chính nó.
+        Assert.Equal(233_331m, back.Subtotal);
+        Assert.Equal(Vat.On(233_331m), back.Tax);
+    }
+
+    [Fact]
+    public async Task Order_codes_run_in_sequence_within_a_day()
+    {
+        var first = await _store.NextCodeAsync();
+        await _store.SaveAsync(Make(first, DateTimeOffset.Now));
+
+        var second = await _store.NextCodeAsync();
+        await _store.SaveAsync(Make(second, DateTimeOffset.Now));
+
+        Assert.EndsWith("-001", first);
+        Assert.EndsWith("-002", second);
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public async Task Only_the_requested_day_comes_back_newest_first()
+    {
+        var today = DateTimeOffset.Now.Date;
+        var morning = new DateTimeOffset(today.AddHours(8), DateTimeOffset.Now.Offset);
+        var evening = new DateTimeOffset(today.AddHours(20), DateTimeOffset.Now.Offset);
+        var yesterday = new DateTimeOffset(today.AddDays(-1).AddHours(12), DateTimeOffset.Now.Offset);
+
+        await _store.SaveAsync(Make("A-morning", morning));
+        await _store.SaveAsync(Make("B-evening", evening));
+        await _store.SaveAsync(Make("C-yesterday", yesterday));
+
+        var todays = await _store.ByDateAsync(DateOnly.FromDateTime(today));
+
+        Assert.Equal(2, todays.Count);
+        Assert.Equal("B-evening", todays[0].Code);   // mới nhất trước
+        Assert.Equal("A-morning", todays[1].Code);
+        Assert.Equal(1, await _store.CountByDateAsync(DateOnly.FromDateTime(today.AddDays(-1))));
+    }
+}
+
+public sealed class FilePreviewReceiptPrinterTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pos-print-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task Printing_writes_a_readable_slip_and_the_raw_escpos_stream()
+    {
+        var cart = new Cart();
+        cart.Add(new Product("Cà Phê Sữa Đá", 35_000m, "Cà phê"));
+        cart.Add(new Product("Trà Đào Cam Sả", 45_000m, "Cà phê"));
+        var order = Order.From(cart, "ORD-260829-007", DateTimeOffset.Now, PaymentMethod.Cash, 100_000m);
+
+        var printer = new FilePreviewReceiptPrinter(_dir, "Beans & Bills");
+        await printer.PrintAsync(order);
+
+        var txt = Path.Combine(_dir, "ORD-260829-007.txt");
+        var bin = Path.Combine(_dir, "ORD-260829-007.bin");
+
+        Assert.True(File.Exists(txt));
+        Assert.True(File.Exists(bin));
+
+        var bytes = await File.ReadAllBytesAsync(bin);
+        Assert.Equal(EscPos.Init, bytes.Take(2));
+        // Tiền mặt -> phải có lệnh mở ngăn kéo ở cuối.
+        Assert.Equal(EscPos.OpenDrawer, bytes.TakeLast(EscPos.OpenDrawer.Length));
+
+        // Bill in ra máy thật từng ra "Cà Phê S?a Đá". Đọc lại đúng bảng mã
+        // của file phải thấy nguyên chữ, không còn dấu hỏi nào.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var slip = Encoding.GetEncoding(1258)
+                           .GetString(await File.ReadAllBytesAsync(txt))
+                           .Normalize(NormalizationForm.FormC);
+
+        Assert.DoesNotContain('?', slip);
+        Assert.Contains("Cà Phê Sữa Đá", slip);
+        Assert.Contains("Trà Đào Cam Sả", slip);
+    }
+}
