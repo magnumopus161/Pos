@@ -1,0 +1,58 @@
+@page "/orders"
+@inject IOrderStore Store
+
+<div class="flex flex-col h-full bg-secondary text-foreground">
+    <header class="px-6 pt-7 pb-4 bg-secondary">
+        <h1 class="text-2xl font-semibold tracking-tight">Đơn hàng</h1>
+        <p class="mt-1 text-sm text-muted-foreground">Các đơn đã tạo trong hôm nay</p>
+    </header>
+
+    <div class="flex-1 overflow-y-auto px-6 pb-6">
+        @if (_loading)
+        {
+            <p class="py-12 text-center text-sm text-muted-foreground">Đang tải…</p>
+        }
+        else if (_orders.Count == 0)
+        {
+            <div class="py-16 flex flex-col items-center gap-3 text-center">
+                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">
+                    <Icon Name="receipt" />
+                </span>
+                <p class="text-sm text-muted-foreground">Chưa có đơn hàng hôm nay.</p>
+            </div>
+        }
+        else
+        {
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                @foreach (var order in _orders)
+                {
+                    <Card Class="p-4 shadow-e1">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <p class="font-semibold tabular-nums">@order.Code</p>
+                                <p class="mt-1 text-xs text-muted-foreground tabular-nums">@order.PlacedAt.ToString("HH:mm")</p>
+                            </div>
+                            <Badge Class="bg-positive-light text-positive-text border-positive/20">Đã thanh toán</Badge>
+                        </div>
+                        <p class="mt-4 text-sm text-muted-foreground">@order.ItemCount món</p>
+                        <div class="mt-3 flex items-center justify-between border-t border-border/70 pt-3">
+                            <span class="text-xs text-muted-foreground">Tổng cộng</span>
+                            <span class="font-bold tabular-nums">@Money.Format(order.Total)</span>
+                        </div>
+                    </Card>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<Order> _orders = [];
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _orders = await Store.ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
+        _loading = false;
+    }
+}

@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+
+@* Cùng ngôn ngữ với CheckoutLayout, nhưng có nav bên trái.
+   No <OverlayProvider />: library renders dialogs/popovers with native <dialog>/[popover]. *@
+<div class="flex h-full overflow-hidden bg-secondary text-foreground">
+    <NavMenu />
+    <main class="flex-1 min-w-0 flex flex-col overflow-hidden">
+        @Body
+    </main>
+</div>

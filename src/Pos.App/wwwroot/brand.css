@@ -1,0 +1,68 @@
+/* Beans & Bills — token thương hiệu.
+   Lumeo dẫn xuất toàn bộ 58 token từ các biến shadcn này.
+   ĐÂY LÀ NƠI DUY NHẤT được phép có mã màu trong dự án. */
+
+:root {
+    /* Dải trung tính ấm, dựng từ nâu espresso — không dùng xám lạnh mặc định.
+       Cùng một sắc độ chạy suốt từ nền tới chữ, nên các lớp không bao giờ "đá" nhau. */
+    --espresso-950: #1A1512;
+    --espresso-800: #3A2E26;
+    --espresso-600: #6B5A4C;
+    --espresso-500: #857464;
+    --espresso-300: #C4B6A5;
+    --espresso-200: #E2D9CB;
+    --espresso-100: #EFE9DF;
+    --espresso-50:  #F6F2EA;
+    --cream:        #FDFBF7;
+    --brass:        #9A7B4F;
+
+    --background: var(--cream);
+    --foreground: var(--espresso-950);
+
+    /* Card trắng thuần nổi lên khỏi nền kem — chênh lệch này là cả hệ vật liệu.
+       Trước đây card và nền cùng màu nên mọi thứ phải viền 1px mới thấy. */
+    --card: #FFFFFF;
+    --card-foreground: var(--espresso-950);
+
+    --popover: #FFFFFF;
+    --popover-foreground: var(--espresso-950);
+
+    --primary: var(--espresso-950);
+    --primary-foreground: var(--cream);
+
+    /* secondary = mặt bàn: nền của toàn app, tối hơn card một bậc. */
+    --secondary: var(--espresso-50);
+    --secondary-foreground: var(--espresso-950);
+
+    --muted: var(--espresso-100);
+    --muted-foreground: var(--espresso-600);
+
+    --accent: var(--espresso-100);
+    --accent-foreground: var(--espresso-950);
+
+    --destructive: #B3261E;
+    --destructive-foreground: #FFFFFF;
+    --destructive-light: #FBEAE8;
+    --destructive-text: #8C1D18;
+
+    --positive: #3F6B4A;
+    --positive-light: #E9F0EA;
+    --positive-text: #2E5137;
+
+    --warning: #A9762A;
+    --warning-light: #F8EFDF;
+    --warning-text: #7A5417;
+
+    --border: var(--espresso-200);
+    --input: var(--espresso-200);
+
+    /* Vòng focus màu đồng thau: nhìn thấy rõ trên nền kem mà không hét lên như xanh mặc định. */
+    --ring: var(--brass);
+
+    --radius: 0.5rem;
+
+    /* Bóng ám nâu, không ám đen. Bóng đen trên nền kem ra màu xám bẩn. */
+    --shadow-e1: 0 1px 2px rgba(26, 21, 18, .05), 0 1px 3px rgba(26, 21, 18, .04);
+    --shadow-e2: 0 2px 4px rgba(26, 21, 18, .04), 0 6px 16px rgba(26, 21, 18, .06);
+    --shadow-e3: 0 4px 8px rgba(26, 21, 18, .05), 0 16px 32px rgba(26, 21, 18, .08);
+}

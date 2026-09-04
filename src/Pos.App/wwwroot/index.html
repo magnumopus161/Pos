@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>POS</title>
+    <base href="/" />
+    <link rel="stylesheet" href="Pos.App.styles.css" />
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <!-- brand.css overrides the library's :root palette with Beans & Bills' espresso/cream.
+         ui.css is imported by app.css (via the Tailwind pipeline), not linked here, so the
+         token @theme indirection compiles into app.css. -->
+    <link rel="stylesheet" href="brand.css" />
+    <link rel="stylesheet" href="app.css" />
+    <!-- Quầy thu ngân đứng dưới đèn -> khoá light mode. The WebView renders interactive so the
+         theme is set on <html> and stays; no OS-preference script, the app is always light. -->
+    <script>
+        // The pos app is light-only (under shop lights). The library's .dark variant follows the
+        // class, and none is added, so it stays light no matter the machine.
+        document.documentElement.classList.remove('dark')
+    </script>
+</head>
+
+<body class="bg-background text-foreground">
+
+    <div class="status-bar-safe-area"></div>
+
+    <div id="app">Loading...</div>
+
+    <div id="blazor-error-ui" data-nosnippet>
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+
+    <!-- Unpoly is loaded for exactly one thing: up.compiler, which is the whole API surface
+         ui.js uses. Navigation is NOT wanted — Blazor's router owns that. -->
+    <script src="_content/Unpoly.Blazor/unpoly.min.js"></script>
+    <script>
+        // The WebView's Blazor renderer mutates the DOM directly, so Unpoly never sees an
+        // insertion and its compilers never run on it. up.hello(doc) compiles the first paint;
+        // the observer covers every later insertion and teardown.
+        addEventListener('DOMContentLoaded', () => {
+            up.hello(document.body)
+            new MutationObserver(records => {
+                for (const r of records) {
+                    for (const n of r.addedNodes)   if (n.nodeType === 1) up.hello(n)
+                    for (const n of r.removedNodes) if (n.nodeType === 1 && !n.isConnected) up.destroy(n)
+                }
+            }).observe(document.body, { childList: true, subtree: true })
+        })
+    </script>
+    <script src="_content/Unpoly.Blazor.Shadcn/ui.js" defer></script>
+    <script src="_framework/blazor.webview.js" autostart="false"></script>
+
+</body>
+
+</html>
