@@ -1,0 +1,34 @@
+@page "/settings"
+
+<div class="flex flex-col h-full bg-secondary text-foreground">
+    <header class="px-6 pt-7 pb-5">
+        <h1 class="text-2xl font-semibold tracking-tight">Cài đặt</h1>
+        <p class="mt-1 text-sm text-muted-foreground">Thiết lập quầy bán hàng</p>
+    </header>
+
+    <div class="flex-1 overflow-y-auto px-6 pb-6">
+        <div class="max-w-3xl space-y-4">
+            <Card Class="p-5 shadow-e1">
+                <h2 class="font-semibold">Thông tin cửa hàng</h2>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div><p class="text-xs text-muted-foreground">Tên cửa hàng</p><p class="mt-1 text-sm font-medium">Beans &amp; Bills</p></div>
+                    <div><p class="text-xs text-muted-foreground">Vai trò hiện tại</p><p class="mt-1 text-sm font-medium">Quản lý ca</p></div>
+                </div>
+            </Card>
+            <Card Class="p-5 shadow-e1">
+                <h2 class="font-semibold">Thanh toán</h2>
+                <div class="mt-4 divide-y divide-border/70">
+                    <div class="flex items-center justify-between py-3"><span class="text-sm">Tiền mặt</span><Badge>Đang dùng</Badge></div>
+                    <div class="flex items-center justify-between py-3"><span class="text-sm">Chuyển khoản</span><Badge Variant="Outline">Đang dùng</Badge></div>
+                </div>
+            </Card>
+            <Card Class="p-5 shadow-e1">
+                <h2 class="font-semibold">Máy in hóa đơn</h2>
+                <div class="mt-4 flex items-center justify-between">
+                    <div><p class="text-sm font-medium">Máy in mặc định</p><p class="mt-1 text-xs text-muted-foreground">Chưa kết nối</p></div>
+                    <Button Variant="Outline" Class="h-9">Thiết lập</Button>
+                </div>
+            </Card>
+        </div>
+    </div>
+</div>
