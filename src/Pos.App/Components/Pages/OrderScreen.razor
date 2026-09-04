@@ -37,8 +37,8 @@
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <button type="button" @onclick="@(() => Order.Add(product))"
-                            class="text-left flex flex-col overflow-hidden rounded-[var(--radius)]
+                    <Button Type="button" OnClick="@(() => Order.Add(product))"
+                            Class="text-left flex flex-col overflow-hidden rounded-[var(--radius)]
                                    bg-card shadow-e1 hover:shadow-e2
                                    active:scale-[0.985] active:shadow-e1
                                    transition-[box-shadow,transform] duration-150 ease-out">
@@ -61,7 +61,7 @@
                             <span class="text-xs font-medium leading-snug line-clamp-2 min-h-8">@product.Name</span>
                             <span class="text-sm font-bold text-primary tabular-nums">@Money.Format(product.Price)</span>
                         </div>
-                    </button>
+                    </Button>
                 }
             </div>
 
@@ -114,15 +114,15 @@
 
                     @* h-10 = 40px, khớp chuẩn "standard sizing" 40x40 của Fluent cho thao tác chạm. *@
                     <div class="flex items-center h-10 shrink-0 rounded-[var(--radius)] bg-secondary [&_svg]:size-3.5">
-                        <button type="button" @onclick="@(() => Order.Change(cartLine, -1))"
-                                class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
+                        <Button Type="button" OnClick="@(() => Order.Change(cartLine, -1))"
+                                Class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
                             <Icon Name="minus" />
-                        </button>
+                        </Button>
                         <span class="w-7 text-center text-sm font-semibold tabular-nums">@cartLine.Quantity</span>
-                        <button type="button" @onclick="@(() => Order.Change(cartLine, 1))"
-                                class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
+                        <Button Type="button" OnClick="@(() => Order.Change(cartLine, 1))"
+                                Class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
                             <Icon Name="plus" />
-                        </button>
+                        </Button>
                     </div>
 
                     <p class="w-20 text-right text-sm font-semibold tabular-nums shrink-0">@Money.Format(cartLine.LineTotal)</p>
@@ -192,15 +192,15 @@
 
     private readonly Product[] _products =
     [
-        new("Cà Phê Sữa Đá", 35_000m, "Cà phê"),
-        new("Cà Phê Đen Đá", 30_000m, "Cà phê"),
+        new("Cà Phê Sữa Đá", 35_000m, "Cà phê", "coffee-milk.svg"),
+        new("Cà Phê Đen Đá", 30_000m, "Cà phê", "coffee-black.svg"),
         new("Bạc Xỉu", 40_000m, "Cà phê"),
         new("Espresso (Đơn)", 30_000m, "Cà phê"),
         new("Americano", 35_000m, "Cà phê"),
         new("Cappuccino", 50_000m, "Cà phê"),
         new("Matcha Latte Lạnh", 55_000m, "Cà phê"),
         new("Trà Đào Cam Sả", 45_000m, "Cà phê"),
-        new("Croissant Truyền Thống", 45_000m, "Bánh ngọt"),
+        new("Croissant Truyền Thống", 45_000m, "Bánh ngọt", "croissant.svg"),
         new("Bánh Brownie Socola", 40_000m, "Bánh ngọt"),
         new("Bánh Su Kem", 25_000m, "Bánh ngọt"),
         new("Tiramisu", 55_000m, "Bánh ngọt"),
