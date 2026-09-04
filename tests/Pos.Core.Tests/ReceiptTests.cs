@@ -45,6 +45,22 @@ public class ReceiptTests
     }
 
     [Fact]
+    public void Completed_order_and_receipt_keep_the_rate_used_at_checkout()
+    {
+        var cart = new Cart();
+        cart.SetVatRate(0.1m);
+        cart.Add(new Product("Espresso", 30_000m, "Cà phê"));
+        var order = Order.From(cart, "#ORD-VAT", DateTimeOffset.UnixEpoch, PaymentMethod.Cash, 40_000m);
+
+        cart.SetVatRate(0.2m);
+        var text = Receipt.Render(order, "Beans & Bills");
+
+        Assert.Equal(0.1m, order.VatRate);
+        Assert.Equal(3_000m, order.Tax);
+        Assert.Contains("VAT 10%", text);
+    }
+
+    [Fact]
     public void Card_orders_print_the_method_instead_of_change()
     {
         var text = Receipt.Render(SampleOrder(PaymentMethod.Card, 0m), "Beans & Bills");

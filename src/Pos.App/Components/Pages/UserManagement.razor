@@ -1,0 +1,156 @@
+@page "/users"
+@attribute [RequirePermission(PosPermission.UsersManage)]
+@inject UserAdministration Users
+@inject AuthSession Auth
+
+<section class="flex h-full min-h-0 flex-col bg-background">
+    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-border bg-card px-6 py-5">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight">Tài khoản &amp; phân quyền</h1>
+            <p class="mt-1 text-sm text-muted-foreground">Quản lý người dùng cục bộ trên máy POS này.</p>
+        </div>
+        <Button OnClick="NewUser"><Icon Name="user-plus" />Thêm tài khoản</Button>
+    </header>
+
+    <div class="grid min-h-0 flex-1 gap-4 overflow-y-auto p-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Card Class="h-fit gap-0 overflow-hidden py-0">
+            @foreach (var user in _users)
+            {
+                <Item Class="rounded-none border-b border-border last:border-b-0">
+                    <ItemMedia><Avatar><AvatarFallback>@Initials(user.DisplayName)</AvatarFallback></Avatar></ItemMedia>
+                    <ItemContent>
+                        <ItemTitle Class="flex items-center gap-2">
+                            @user.DisplayName
+                            @if (!user.IsActive) { <Badge Variant="outline">Đã khóa</Badge> }
+                        </ItemTitle>
+                        <ItemDescription>@@@user.Username · @AccessPolicy.RoleLabel(user.Role)</ItemDescription>
+                    </ItemContent>
+                    <ItemActions><Button Variant="outline" OnClick="@(() => Edit(user))">Sửa</Button></ItemActions>
+                </Item>
+            }
+        </Card>
+
+        @if (_editing)
+        {
+            <Card Class="h-fit">
+                <CardHeader>
+                    <CardTitle>@(_editingId is null ? "Thêm tài khoản" : "Chỉnh sửa tài khoản")</CardTitle>
+                    <CardDescription>Quyền thực tế được lưu riêng cho tài khoản này.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-4">
+                    <Field><FieldLabel>Tên hiển thị</FieldLabel><Input @bind-Value="_displayName" /></Field>
+                    <Field><FieldLabel>Tên đăng nhập</FieldLabel><Input @bind-Value="_username" /></Field>
+                    <Field>
+                        <FieldLabel>@(_editingId is null ? "Mật khẩu" : "Mật khẩu mới")</FieldLabel>
+                        <Input Type="password" autocomplete="new-password" @bind-Value="_password" />
+                        @if (_editingId is not null) { <FieldDescription>Để trống nếu không thay đổi.</FieldDescription> }
+                    </Field>
+
+                    <Field>
+                        <FieldLabel>Vai trò mặc định</FieldLabel>
+                        <ButtonGroup Class="w-full">
+                            <Button Type="button" Class="flex-1" Variant="@(_role == UserRole.Cashier ? "default" : "outline")" OnClick="@(() => SetRole(UserRole.Cashier))">Thu ngân</Button>
+                            <Button Type="button" Class="flex-1" Variant="@(_role == UserRole.Administrator ? "default" : "outline")" OnClick="@(() => SetRole(UserRole.Administrator))">Quản trị viên</Button>
+                        </ButtonGroup>
+                    </Field>
+
+                    <FieldSet>
+                        <FieldLegend>Quyền tài khoản</FieldLegend>
+                        <FieldGroup Class="gap-2">
+                            @foreach (var permission in PermissionOptions)
+                            {
+                                var item = permission;
+                                <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                                    <FieldLabel Class="font-normal">@item.Label</FieldLabel>
+                                    <Switch Checked="@_permissions.Contains(item.Value)" CheckedChanged="@(value => Toggle(item.Value, value))"
+                                            Disabled="@(item.Value == PosPermission.UsersManage && _role != UserRole.Administrator)" />
+                                </Field>
+                            }
+                        </FieldGroup>
+                    </FieldSet>
+
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-md bg-secondary px-3 py-2">
+                        <FieldLabel>Được phép đăng nhập</FieldLabel>
+                        <Switch @bind-Checked="_active" Disabled="@(_editingId == Auth.User?.Id)" />
+                    </Field>
+                    @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
+                </CardContent>
+                <CardFooter Class="gap-2">
+                    <Button Class="flex-1" OnClick="Save" Disabled="@_saving">@(_saving ? "Đang lưu..." : "Lưu tài khoản")</Button>
+                    <Button Variant="outline" OnClick="Cancel">Hủy</Button>
+                </CardFooter>
+            </Card>
+        }
+    </div>
+</section>
+
+@code {
+    private sealed record PermissionOption(PosPermission Value, string Label);
+    private static readonly PermissionOption[] PermissionOptions =
+    [
+        new(PosPermission.SalesAccess, "Bán hàng"),
+        new(PosPermission.SalesCheckout, "Thanh toán và in hóa đơn"),
+        new(PosPermission.ReportsOrders, "Xem báo cáo đơn hàng"),
+        new(PosPermission.ReportsHistory, "Xem lịch sử giao dịch"),
+        new(PosPermission.CatalogManage, "Quản lý thực đơn"),
+        new(PosPermission.SettingsManage, "Quản lý cài đặt"),
+        new(PosPermission.UsersManage, "Quản lý tài khoản"),
+    ];
+
+    private IReadOnlyList<UserAccount> _users = [];
+    private bool _editing;
+    private string? _editingId;
+    private string _displayName = "";
+    private string _username = "";
+    private string _password = "";
+    private UserRole _role = UserRole.Cashier;
+    private HashSet<PosPermission> _permissions = [];
+    private bool _active = true;
+    private bool _saving;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await Reload();
+    private async Task Reload() => _users = await Users.AllAsync();
+
+    private void NewUser()
+    {
+        _editing = true; _editingId = null; _displayName = _username = _password = "";
+        _role = UserRole.Cashier; _permissions = AccessPolicy.Defaults(_role).ToHashSet();
+        _active = true; _error = null;
+    }
+
+    private void Edit(UserAccount user)
+    {
+        _editing = true; _editingId = user.Id; _displayName = user.DisplayName;
+        _username = user.Username; _password = ""; _role = user.Role;
+        _permissions = user.Permissions.ToHashSet(); _active = user.IsActive; _error = null;
+    }
+
+    private void SetRole(UserRole role)
+    {
+        _role = role;
+        _permissions = AccessPolicy.Defaults(role).ToHashSet();
+    }
+
+    private void Toggle(PosPermission permission, bool enabled)
+    {
+        if (enabled) _permissions.Add(permission); else _permissions.Remove(permission);
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        var result = await Users.SaveAsync(_editingId, _displayName, _username,
+            string.IsNullOrEmpty(_password) ? null : _password, _role, _permissions, _active);
+        _password = ""; _saving = false;
+        if (!result.Success) { _error = result.Error; return; }
+        Cancel();
+        await Reload();
+    }
+
+    private void Cancel() { _editing = false; _error = null; _password = ""; }
+
+    private static string Initials(string value) => string.Concat(value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
+}

@@ -2,7 +2,7 @@
    The library's ui.css supplies the shadcn token layer: the `@theme inline` standard colour
    namespaces, the `@custom-variant dark` (follows .dark, not the OS), the base :root tokens and
    the behaviour CSS. brand.css overrides the :root palette at runtime (loaded after in the page),
-   so every background/text utility resolves to Beans & Bills' espresso/cream. */
+   so every background/text utility resolves to Beans & Bills' terracotta/cream. */
 
 @import "tailwindcss";
 @import "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Styles/ui.css";
@@ -16,8 +16,8 @@
    control height; a POS brand needs its own elevation voices and its own non-shadcn status
    colours. These are brand-only, so they stay here rather than in the library. */
 @theme inline {
-    --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
-    --font-display: "Playfair Display", Georgia, serif;
+    --font-sans: "Manrope", system-ui, sans-serif;
+    --font-display: "EB Garamond", Georgia, serif;
 
     --shadow-e1: var(--shadow-e1);
     --shadow-e2: var(--shadow-e2);
@@ -31,6 +31,8 @@
     --color-warning: var(--warning);
     --color-warning-light: var(--warning-light);
     --color-warning-text: var(--warning-text);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-container: var(--primary-container);
 }
 
 /* Bỏ preflight nên phải tự reset: body của UA còn margin 8px, và
@@ -58,24 +60,48 @@ body {
 
 html { caret-color: var(--color-primary); }
 
+/* WebView2/Edge tự thêm nút hiện mật khẩu. Trang Login đã dùng Button + Icon của
+   thư viện nên phải ẩn control native để không xuất hiện hai biểu tượng mắt. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+    display: none;
+}
+
+/* Chromium/WebView2 tự vẽ spinner cho input number, trong khi Input của shadcn
+   là control phẳng không có hai nút tăng/giảm native. Vẫn giữ type=number để
+   trình duyệt chặn chữ và giữ đúng ngữ nghĩa nhập số. */
+input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 * {
     scrollbar-width: thin;
-    scrollbar-color: var(--espresso-200) transparent;
+    scrollbar-color: var(--scrollbar) transparent;
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-    background-color: var(--espresso-200);
+    background-color: var(--scrollbar);
     border-radius: 999px;
     /* Viền trong suốt + background-clip = thanh cuộn mảnh có khoảng thở hai bên. */
     border: 3px solid transparent;
     background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background-color: var(--espresso-300); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-hover); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
-:focus-visible {
+/* Component thư viện đã tự vẽ focus ring. Chỉ bổ sung outline cho phần tử
+   không thuộc component; nếu áp dụng cho [data-slot] sẽ tạo double ring. */
+:focus-visible:not([data-slot]) {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
     border-radius: var(--radius);

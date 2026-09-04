@@ -1,15 +1,16 @@
 @page "/checkout"
+@attribute [RequirePermission(PosPermission.SalesCheckout)]
 @layout CheckoutLayout
 @inject Cart Order
 @inject IOrderStore Store
 @inject IReceiptPrinter Printer
+@inject AuthSession Auth
 @inject NavigationManager Nav
 
-<section class="flex-1 min-w-0 flex flex-col min-h-0 bg-secondary">
+<section class="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
 
     <header class="shrink-0 px-8 py-5 border-b border-border/70 bg-background flex items-center gap-4">
-        <Button Variant="Ghost"
-                Class="size-11 p-0 rounded-[var(--radius)] [&_svg]:size-5"
+        <Button Variant="ghost" Size="icon"
                 OnClick="@(() => Nav.NavigateTo("/"))">
             <Icon Name="arrow-left" />
         </Button>
@@ -45,7 +46,7 @@
         @* ---------- Bàn phím số: chỉ tiền mặt mới cần ---------- *@
         @if (_method == PaymentMethod.Cash)
         {
-            <div class="rounded-[var(--radius)] bg-card shadow-e1 p-5 flex flex-col gap-4">
+            <Card Size="sm" Class="gap-3 p-3 shadow-e1">
 
                 <div class="flex items-end justify-between gap-6">
                     <div>
@@ -53,7 +54,7 @@
                             Khách đưa
                         </p>
                         <p class="mt-1.5 flex items-baseline gap-1.5">
-                            <span class="font-display text-[2rem] leading-none tabular-nums">@Money.Amount(_tendered)</span>
+                            <span class="text-[2rem] font-bold leading-none tabular-nums">@Money.Amount(_tendered)</span>
                             <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
                         </p>
                     </div>
@@ -64,7 +65,7 @@
                             @(Settled ? "Tiền thối" : "Còn thiếu")
                         </p>
                         <p class="mt-1.5 flex items-baseline justify-end gap-1.5">
-                            <span class="font-display text-[2rem] leading-none tabular-nums @(Settled ? "text-positive-text" : "text-destructive-text")">
+                            <span class="text-[2rem] font-bold leading-none tabular-nums @(Settled ? "text-positive-text" : "text-destructive-text")">
                                 @Money.Amount(Settled ? Change : Order.Total - _tendered)
                             </span>
                             <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
@@ -76,8 +77,7 @@
                     @foreach (var s in Payment.SuggestTendered(Order.Total))
                     {
                         var amount = s;
-                        <Button Variant="Outline"
-                                Class="h-9 rounded-full px-4 text-sm tabular-nums"
+                        <Button Variant="outline" Class="rounded-full tabular-nums"
                                 OnClick="@(() => _tendered = amount)">
                             @Money.Format(amount)
                         </Button>
@@ -95,43 +95,42 @@
                         <Icon Name="delete" />
                     </Button>
                 </div>
-            </div>
+            </Card>
         }
         else
         {
-            <div class="rounded-[var(--radius)] bg-card shadow-e1 p-8 flex flex-col items-center gap-3 text-center">
-                <span class="flex size-12 items-center justify-center rounded-full bg-secondary
-                             text-muted-foreground [&_svg]:size-5">
-                    <Icon Name="@MethodIcon(_method)" />
-                </span>
-                <p class="text-sm text-muted-foreground max-w-sm">
-                    @MethodHint(_method)
-                </p>
-            </div>
+            <Empty Class="bg-card shadow-e1 p-8 gap-3 border-0">
+                <EmptyHeader>
+                    <EmptyIcon Class="size-12 rounded-full bg-secondary text-muted-foreground [&_svg]:size-5">
+                        <Icon Name="@MethodIcon(_method)" />
+                    </EmptyIcon>
+                    <EmptyDescription Class="max-w-sm">
+                        @MethodHint(_method)
+                    </EmptyDescription>
+                </EmptyHeader>
+            </Empty>
         }
 
         @* ---------- Khách hàng & ghi chú ---------- *@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-                       for="customer">
+            <Field>
+                <FieldLabel For="customer" Class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     Khách hàng
-                </label>
+                </FieldLabel>
                 <div class="relative">
                     <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
                                  text-muted-foreground [&_svg]:size-4">
                         <Icon Name="search" />
                     </span>
-                    <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" />
+                    <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" data-icon-start />
                 </div>
-            </div>
-            <div>
-                <label class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
-                       for="note">
+            </Field>
+            <Field>
+                <FieldLabel For="note" Class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     Ghi chú đơn
-                </label>
+                </FieldLabel>
                 <Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" />
-            </div>
+            </Field>
         </div>
     </div>
 </section>
@@ -139,33 +138,32 @@
 @* ---------- Cột phải: tóm tắt đơn ---------- *@
 <aside class="w-96 shrink-0 h-full bg-card border-l border-border/70 flex flex-col min-h-0">
 
-    <div class="px-4 py-3.5 border-b border-border/70 flex items-center justify-between shrink-0">
-        <h2 class="text-lg font-semibold tracking-tight">Tóm tắt đơn</h2>
-        <span class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
+    <CardHeader Class="border-b border-border/70 shrink-0 py-3.5">
+        <CardTitle Class="text-lg tracking-tight">Tóm tắt đơn</CardTitle>
+        <CardAction Class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
             @Order.ItemCount món
-        </span>
-    </div>
+        </CardAction>
+    </CardHeader>
 
     <div class="flex-1 min-h-0 overflow-y-auto">
         @foreach (var line in Order.Lines)
         {
-            <div class="px-4 py-3 border-b border-border/70 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                    <span class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)]
-                                 bg-secondary text-xs font-semibold tabular-nums">
-                        @line.Quantity
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-sm font-medium truncate">@line.Product.Name</p>
-                        <p class="text-xs text-muted-foreground tabular-nums">@Money.Format(line.Product.Price)</p>
-                    </div>
-                </div>
-                <span class="text-sm font-semibold tabular-nums shrink-0">@Money.Format(line.LineTotal)</span>
-            </div>
+            <Item Class="rounded-none border-b border-border/70 px-4 py-3">
+                <ItemMedia Class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-secondary text-xs font-semibold tabular-nums">
+                    @line.Quantity
+                </ItemMedia>
+                <ItemContent>
+                    <ItemTitle Class="text-sm font-medium truncate">@line.Product.Name</ItemTitle>
+                    <ItemDescription Class="tabular-nums">@Money.Format(line.Product.Price)</ItemDescription>
+                </ItemContent>
+                <ItemActions Class="text-sm font-semibold tabular-nums shrink-0">
+                    @Money.Format(line.LineTotal)
+                </ItemActions>
+            </Item>
         }
     </div>
 
-    <div class="px-4 py-4 border-t border-border/70 flex flex-col gap-4 shrink-0">
+    <CardFooter Class="border-t border-border/70 flex-col items-stretch gap-4 shrink-0 py-4">
         <div class="space-y-1">
             <div class="flex justify-between items-center text-sm">
                 <span class="text-muted-foreground">Tạm tính</span>
@@ -175,23 +173,24 @@
                 <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
                 <span class="tabular-nums">@Money.Format(Order.Tax)</span>
             </div>
-            <div class="flex justify-between items-baseline pt-3 mt-2 border-t border-border/70">
-                <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Tổng</span>
+            <Separator Class="mt-2" />
+            <div class="flex justify-between items-baseline pt-1">
+                <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Tổng</span>
                 <span class="flex items-baseline gap-1.5">
-                    <span class="font-display text-[2rem] leading-none tabular-nums">@Money.Amount(Order.Total)</span>
-                    <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
+                    <span class="text-2xl font-bold leading-none text-primary tabular-nums">@Money.Amount(Order.Total)</span>
+                    <span class="text-sm font-bold text-primary">@Money.Symbol</span>
                 </span>
             </div>
         </div>
 
         @if (_printWarning is not null)
         {
-            <div class="rounded-[var(--radius)] bg-warning-light px-3 py-2 text-xs text-warning-text">
-                @_printWarning
-            </div>
+            <Alert Class="bg-warning-light px-3 py-2 text-xs text-warning-text">
+                <AlertDescription>@_printWarning</AlertDescription>
+            </Alert>
         }
 
-        <Button Class="w-full h-14 gap-2 text-base font-semibold [&_svg]:size-5"
+        <Button Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20 hover:bg-primary-hover"
                 Disabled="@(!CanConfirm)"
                 OnClick="Confirm">
             <Icon Name="check" />
@@ -204,11 +203,11 @@
                 Nhập số tiền khách đưa để xác nhận.
             </p>
         }
-    </div>
+    </CardFooter>
 </aside>
 
 @code {
-    private static readonly string VatLabel = $"{Vat.Rate:P0}";
+    private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
     private static readonly string[] Keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0"];
 
     private const string NumKey =
@@ -276,7 +275,8 @@
         _printWarning = null;
 
         var order = Pos.Core.Order.From(
-            Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim());
+            Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim(),
+            Auth.User, Auth.WorkSession);
 
         // Lưu TRƯỚC, in SAU. Máy in hỏng thì vẫn phải ghi nhận được doanh thu —
         // mất tờ bill còn sửa được, mất đơn thì không.

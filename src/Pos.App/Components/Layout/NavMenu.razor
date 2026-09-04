@@ -1,69 +1,102 @@
-@* Nav sidebar. Uses the library's Icon (kebab-case name) not Lumeo's SvgGlyph/Lucide enum. *@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject AuthSession Auth
 
-<nav class="w-56 shrink-0 h-full bg-background border-r border-border/70 flex flex-col py-5">
+<Sidebar Collapsible="icon" Open="true">
+    <SidebarHeader Class="p-4">
+        <SidebarMenu>
+            <SidebarMenuItem>
+                <SidebarMenuButton Href="@Auth.HomePath" Size="lg" Tooltip="Beans & Bills">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-e1 [&_svg]:size-4">
+                        <Icon Name="coffee" />
+                    </span>
+                    <span class="grid min-w-0 flex-1 text-start leading-tight">
+                        <span class="truncate font-display text-[17px] font-bold">Beans &amp; Bills</span>
+                        <span class="truncate text-[11px] font-semibold uppercase tracking-wider text-accent-foreground">Point of Sale</span>
+                    </span>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+        </SidebarMenu>
+    </SidebarHeader>
 
-    <div class="px-4 mb-7 flex items-center gap-3">
-        <div class="size-9 shrink-0 rounded-[var(--radius)] bg-primary text-primary-foreground shadow-e1
-                    flex items-center justify-center [&_svg]:size-4">
-            <Icon Name="coffee" />
-        </div>
-        <div class="min-w-0">
-            <h1 class="font-display text-lg leading-none text-foreground truncate">Beans &amp; Bills</h1>
-            <p class="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground truncate">
-                Point of Sale
-            </p>
-        </div>
-    </div>
+    <SidebarContent>
+        <SidebarGroup>
+            <SidebarGroupLabel>Điều hướng</SidebarGroupLabel>
+            <SidebarGroupContent>
+                <SidebarMenu>
+                    @foreach (var item in Items.Where(x => Auth.HasPermission(x.Permission)))
+                    {
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@IsActive(item.Route, item.Exact)">
+                                <Icon Name="@item.Icon" /><span>@item.Label</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    }
+                </SidebarMenu>
+            </SidebarGroupContent>
+        </SidebarGroup>
+    </SidebarContent>
 
-    <ul class="flex-1 space-y-0.5 px-3">
-        <li>
-            <NavLink href="" Match="NavLinkMatch.All" class="@NavItem" ActiveClass="@NavItemActive">
-                <Icon Name="utensils" />
-                Thực đơn
-            </NavLink>
-        </li>
-        <li>
-            <NavLink href="orders" class="@NavItem" ActiveClass="@NavItemActive">
-                <Icon Name="receipt" />
-                Đơn hàng
-            </NavLink>
-        </li>
-        <li>
-            <NavLink href="history" class="@NavItem" ActiveClass="@NavItemActive">
-                <Icon Name="history" />
-                Lịch sử
-            </NavLink>
-        </li>
-        <li>
-            <NavLink href="settings" class="@NavItem" ActiveClass="@NavItemActive">
-                <Icon Name="settings" />
-                Cài đặt
-            </NavLink>
-        </li>
-    </ul>
+    <SidebarFooter Class="border-t border-sidebar-border p-2">
+        <SidebarMenu>
+            <SidebarMenuItem>
+                <SidebarMenuButton Size="lg" Tooltip="@Auth.User?.DisplayName">
+                    <Avatar Class="size-8 shrink-0 rounded-lg"><AvatarFallback Class="rounded-lg bg-accent text-xs font-bold text-accent-foreground">@Initials</AvatarFallback></Avatar>
+                    <span class="grid min-w-0 flex-1 text-start leading-tight">
+                        <span class="truncate font-semibold">@Auth.User?.DisplayName</span>
+                        <span class="truncate text-xs text-muted-foreground">@AccountDescription</span>
+                    </span>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+                <SidebarMenuButton Href="/logout" Tooltip="Đăng xuất">
+                    <Icon Name="log-out" /><span>Đăng xuất</span>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+        </SidebarMenu>
+    </SidebarFooter>
 
-    <div class="px-3 mt-auto">
-        <Button Type="button" Class="w-full flex items-center gap-2.5 p-2 rounded-[var(--radius)]
-                       bg-card shadow-e1 hover:shadow-e2 transition-shadow text-left">
-            <span class="size-8 shrink-0 rounded-[var(--radius-sm)] bg-secondary text-secondary-foreground
-                         flex items-center justify-center text-xs font-semibold tracking-wide">TA</span>
-            <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium text-foreground truncate">Tuấn Anh</p>
-                <p class="text-xs text-muted-foreground truncate">Quản lý ca</p>
-            </div>
-        </Button>
-    </div>
-</nav>
+    <SidebarRail />
+</Sidebar>
 
 @code {
-    // Một chỗ duy nhất định nghĩa dáng nav item — sửa ở đây là cả 4 mục đổi theo.
-    private const string NavItem =
-        "flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius)] text-sm font-medium " +
-        "[&_svg]:size-4 [&_svg]:shrink-0 " +
-        "text-muted-foreground hover:bg-accent hover:text-foreground transition-colors duration-150";
+    private static readonly NavItem[] Items =
+    [
+        new("Bán hàng", "utensils", "/", string.Empty, true, PosPermission.SalesAccess),
+        new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
+        new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
+        new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
+        new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
+        new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
+    ];
 
-    // Mục đang mở là tấm thẻ trắng nổi lên khỏi nền kem — cùng ngôn ngữ vật liệu
-    // với card sản phẩm, không phải một màu nền riêng.
-    private const string NavItemActive =
-        "bg-card text-foreground shadow-e1 hover:bg-card hover:text-foreground";
+    private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
+
+    private string AccountDescription => Auth.User is null ? "" :
+        $"{AccessPolicy.RoleLabel(Auth.User.Role)} · {(Auth.WorkSession is null ? "Chưa mở ca" : AccessPolicy.ShiftLabel(Auth.WorkSession.Shift))}";
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        Auth.Changed += OnAuthChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(StateHasChanged);
+    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+
+    private bool IsActive(string route, bool exact)
+    {
+        var current = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        return exact ? string.Equals(current, route, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(current, route, StringComparison.OrdinalIgnoreCase) || current.StartsWith($"{route}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Auth.Changed -= OnAuthChanged;
+    }
+
+    private sealed record NavItem(string Label, string Icon, string Href, string Route, bool Exact, PosPermission Permission);
 }

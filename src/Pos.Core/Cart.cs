@@ -1,7 +1,5 @@
 namespace Pos.Core;
 
-public record Product(string Name, decimal Price, string Category, string? Image = null);
-
 public sealed class CartLine
 {
     public required Product Product { get; init; }
@@ -17,14 +15,18 @@ public sealed class CartLine
 public sealed class Cart
 {
     private readonly List<CartLine> _lines = [];
+    private decimal _vatRate = Vat.DefaultRate;
 
     public IReadOnlyList<CartLine> Lines => _lines;
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
+    public decimal VatRate => _vatRate;
 
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
-    public decimal Tax => Vat.On(Subtotal);
-    public decimal Total => Vat.Total(Subtotal);
+    public decimal Tax => Vat.On(Subtotal, _vatRate);
+    public decimal Total => Vat.Total(Subtotal, _vatRate);
+
+    public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
 
     public void Add(Product product)
     {

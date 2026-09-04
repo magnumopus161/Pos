@@ -1,0 +1,150 @@
+@page "/menu-management"
+@attribute [RequirePermission(PosPermission.CatalogManage)]
+@inject IProductStore Products
+
+<div class="flex flex-col h-full bg-background text-foreground">
+    <header class="px-6 pt-7 pb-5 flex items-start justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight">Quản lý món</h1>
+            <p class="mt-1 text-sm text-muted-foreground">Chỉnh sửa thực đơn và trạng thái bán</p>
+        </div>
+        <Button OnClick="NewProduct" Class="shadow-sm"><Icon Name="plus" />Thêm món</Button>
+    </header>
+
+    <div class="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <Card Class="overflow-hidden shadow-e1 py-0 gap-0">
+                @foreach (var product in _products)
+                {
+                    <Item Class="@ProductRowClass(product)">
+                        <ItemContent>
+                            <ItemTitle Class="flex items-center gap-2">
+                                <span class="truncate">@product.Name</span>
+                                @if (product.IsArchived) { <Badge Variant="outline">Đã lưu trữ</Badge> }
+                                else if (!product.IsAvailable) { <Badge Variant="outline">Ngừng bán</Badge> }
+                            </ItemTitle>
+                            <ItemDescription>@product.Category · @Money.Format(product.Price)</ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                            <Button Variant="outline" OnClick="@(() => Edit(product))">Sửa</Button>
+                            @if (!product.IsArchived)
+                            {
+                                <Button Variant="ghost" Class="text-destructive hover:bg-card hover:text-destructive-text" OnClick="@(() => Archive(product))">Lưu trữ</Button>
+                            }
+                        </ItemActions>
+                    </Item>
+                }
+            </Card>
+
+            @if (_editing)
+            {
+                <Card Class="shadow-e1 h-fit">
+                    <CardHeader>
+                        <CardTitle>@(_editingId is null ? "Thêm món" : "Chỉnh sửa món")</CardTitle>
+                        <CardDescription>Có thể thay đổi toàn bộ thông tin món.</CardDescription>
+                    </CardHeader>
+                    <CardContent Class="space-y-4">
+                        <Field>
+                            <FieldLabel>Tên món</FieldLabel>
+                            <Input @bind-Value="_name" />
+                        </Field>
+                        <Field>
+                            <FieldLabel>Giá bán</FieldLabel>
+                            <Input type="number" min="0" step="1000" @bind-Value="_price" />
+                        </Field>
+                        <Field>
+                            <FieldLabel>Danh mục</FieldLabel>
+                            <Input @bind-Value="_category" />
+                        </Field>
+                        <Field>
+                            <FieldLabel>Tên file hình ảnh</FieldLabel>
+                            <Input @bind-Value="_image" Placeholder="Ví dụ: coffee.svg" />
+                        </Field>
+                        <Field Orientation="horizontal" Class="justify-between rounded-[var(--radius)] bg-secondary/60 border border-border px-3 py-2.5">
+                            <FieldLabel Class="text-sm font-medium">Đang bán</FieldLabel>
+                            <Switch @bind-Checked="_isAvailable" />
+                        </Field>
+                        @if (_error is not null) { <FieldError>@_error</FieldError> }
+                    </CardContent>
+                    <CardFooter Class="gap-2">
+                        <Button Class="flex-1" OnClick="Save">Lưu món</Button>
+                        <Button Variant="outline" OnClick="Cancel">Hủy</Button>
+                    </CardFooter>
+                </Card>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<Product> _products = [];
+    private bool _editing;
+    private string? _editingId;
+    private string _name = "";
+    private string _price = "";
+    private string _category = "";
+    private string _image = "";
+    private bool _isAvailable = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => Reload();
+
+    private async Task Reload() => _products = await Products.AllAsync();
+
+    private void NewProduct()
+    {
+        _editing = true;
+        _editingId = null;
+        _name = _price = _category = _image = "";
+        _isAvailable = true;
+        _error = null;
+    }
+
+    private void Edit(Product product)
+    {
+        _editing = true;
+        _editingId = product.Id;
+        _name = product.Name;
+        _price = product.Price.ToString("0.##");
+        _category = product.Category;
+        _image = product.Image ?? "";
+        _isAvailable = product.IsAvailable;
+        _error = null;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_category)
+            || !decimal.TryParse(_price, out var price) || price < 0m)
+        {
+            _error = "Nhập tên, danh mục và giá bán hợp lệ.";
+            return;
+        }
+
+        var existing = _editingId is null ? null : _products.First(x => x.Id == _editingId);
+        var product = new Product(
+            _editingId ?? Guid.NewGuid().ToString("N"),
+            _name.Trim(), price, _category.Trim(),
+            string.IsNullOrWhiteSpace(_image) ? null : _image.Trim(),
+            _isAvailable, existing?.IsArchived ?? false);
+        await Products.SaveAsync(product);
+        Cancel();
+        await Reload();
+    }
+
+    private static string ProductRowClass(Product product) =>
+        $"rounded-none border-b border-border/60 last:border-b-0 hover:bg-secondary/50 {(product.IsArchived ? "opacity-60" : "")}";
+
+    private async Task Archive(Product product)
+    {
+        await Products.ArchiveAsync(product.Id);
+        if (_editingId == product.Id) Cancel();
+        await Reload();
+    }
+
+    private void Cancel()
+    {
+        _editing = false;
+        _error = null;
+    }
+}

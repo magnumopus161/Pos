@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.LifecycleEvents;
 using Pos.Data;
 using Pos.Core;
+#if WINDOWS
+using Microsoft.UI.Windowing;
+#endif
 
 namespace Pos.App;
 
@@ -13,6 +17,16 @@ public static class MauiProgram
 		var builder = MauiApp.CreateBuilder();
 		builder
 			.UseMauiApp<App>()
+			.ConfigureLifecycleEvents(events =>
+			{
+#if WINDOWS
+				events.AddWindows(windows => windows.OnWindowCreated(window =>
+				{
+					if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+						presenter.Maximize();
+				}));
+#endif
+			})
 			.ConfigureFonts(fonts =>
 			{
 				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -27,8 +41,21 @@ public static class MauiProgram
 		// Dữ liệu nằm trong thư mục app của từng máy — quầy chạy offline,
 		// không có server nào ở giữa.
 		var dataDir = FileSystem.AppDataDirectory;
-		builder.Services.AddSingleton<IOrderStore>(
-			_ => new SqliteOrderStore(Path.Combine(dataDir, "pos.db3")));
+		var databasePath = Path.Combine(dataDir, "pos.db3");
+		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteProductStore(databasePath));
+		builder.Services.AddSingleton<IUserStore>(_ => new SqliteUserStore(databasePath));
+		builder.Services.AddSingleton<IWorkSessionStore>(_ => new SqliteWorkSessionStore(databasePath));
+		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+		builder.Services.AddSingleton<AuthSession>();
+		builder.Services.AddSingleton<UserAdministration>();
+		builder.Services.AddSingleton<IOrderStore>(sp =>
+			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ISettingsStore>(sp =>
+			new AuthorizedSettingsStore(sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IProductStore>(sp =>
+			new AuthorizedProductStore(sp.GetRequiredService<SqliteProductStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 

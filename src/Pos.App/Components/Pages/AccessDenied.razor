@@ -1,0 +1,12 @@
+@page "/access-denied"
+@inject NavigationManager Navigation
+@inject AuthSession Auth
+
+<Empty Class="h-full">
+    <EmptyHeader>
+        <EmptyIcon Class="bg-destructive-light text-destructive-text"><Icon Name="triangle-alert" /></EmptyIcon>
+        <EmptyTitle>Không có quyền truy cập</EmptyTitle>
+        <EmptyDescription>Tài khoản của bạn không được phép sử dụng chức năng này.</EmptyDescription>
+    </EmptyHeader>
+    <Button OnClick="@(() => Navigation.NavigateTo(Auth.HomePath))">Về trang được phép</Button>
+</Empty>

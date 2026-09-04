@@ -1,177 +1,395 @@
 @page "/history"
+@attribute [RequirePermission(PosPermission.ReportsHistory)]
 @inject IOrderStore Store
+@inject IJSRuntime JS
 
-<div class="flex flex-col h-full bg-secondary text-foreground">
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto flex max-w-7xl flex-col gap-5">
+            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Lịch sử giao dịch</h1>
+                    <p class="mt-1 text-xs text-muted-foreground">Xem và tra cứu danh sách hóa đơn theo ngày</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading">
+                        <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
+                    </Button>
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(Visible.Count == 0)">
+                        <Icon Name="download" /> Xuất báo cáo
+                    </Button>
+                </div>
+            </section>
 
-    <header class="sticky top-0 z-40 bg-secondary px-6 pt-7 pb-4 flex flex-col gap-4">
-        <div class="flex items-center justify-between">
-            <h2 class="text-2xl font-semibold tracking-tight">Lịch sử giao dịch</h2>
-            <Button Variant="Outline" Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
-                <Icon Name="download" />
-                Xuất báo cáo
-            </Button>
-        </div>
+            <Card Size="sm" Class="gap-3 shadow-none">
+                <CardContent Class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                        <div class="relative min-w-52 flex-1">
+                            <Icon Name="search" Class="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <DebouncedInput Class="ps-8" data-icon-start @bind-Value="Search" Delay="250"
+                                            Placeholder="Tìm mã đơn, thu ngân, tên món..." aria-label="Tìm giao dịch" />
+                        </div>
 
-        <div class="flex items-center gap-4">
-            <div class="relative max-w-xs flex-1">
-                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
-                             text-muted-foreground [&_svg]:size-4">
-                    <Icon Name="search" />
-                </span>
-                <Input @bind-Value="_search" Placeholder="Tìm theo mã đơn" Class="pl-9" />
-            </div>
+                        <ButtonGroup Class="shrink-0">
+                            <Button Type="button" Variant="outline" Size="icon" OnClick="@(_ => Shift(-1))" title="Ngày trước" aria-label="Ngày trước">
+                                <Icon Name="chevron-left" />
+                            </Button>
 
-            <Button Variant="Outline"
-                    Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0"
-                    OnClick="@(() => Shift(-1))">
-                <Icon Name="chevron-left" />
-            </Button>
+                            <PopoverTrigger Target="history-date-panel" Class="min-w-40 justify-between font-normal">
+                                @DateLabel
+                                <Icon Name="calendar" Class="opacity-60" />
+                            </PopoverTrigger>
 
-            <span class="text-sm font-medium tabular-nums">@DateLabel</span>
+                            <PopoverContent Id="history-date-panel" Align="start" Class="w-fit p-3 space-y-3">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <Select Size="sm" @bind-Value="CalendarMonthValue" aria-label="Chọn tháng">
+                                        @for (var month = 1; month <= 12; month++)
+                                        {
+                                            <SelectItem Value="@month.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                                Tháng @month
+                                            </SelectItem>
+                                        }
+                                    </Select>
+                                    <Select Size="sm" @bind-Value="CalendarYearValue" aria-label="Chọn năm">
+                                        @for (var year = CalendarFromYear; year <= CalendarToYear; year++)
+                                        {
+                                            <SelectItem Value="@year.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                                @year
+                                            </SelectItem>
+                                        }
+                                    </Select>
+                                </div>
 
-            <Button Variant="Outline"
-                    Class="h-9 text-sm [&_svg]:size-4 [&_svg]:shrink-0"
-                    Disabled="@(_date >= Today)"
-                    OnClick="@(() => Shift(1))">
-                <Icon Name="chevron-right" />
-            </Button>
-        </div>
-    </header>
+                                <Calendar Name="history-date"
+                                          Month="@_calendarMonth"
+                                          Selected="@_date"
+                                          Today="@Today"
+                                          @onchange="CalendarChanged" />
+                            </PopoverContent>
 
-    <div class="px-6 pb-6 flex-1 overflow-y-auto">
-        @if (_loading)
-        {
-            <p class="py-12 text-center text-sm text-muted-foreground">Đang tải…</p>
-        }
-        else if (Visible.Count == 0)
-        {
-            <div class="py-16 flex flex-col items-center gap-3 text-center">
-                <span class="flex size-12 items-center justify-center rounded-full bg-muted
-                             text-muted-foreground [&_svg]:size-5">
-                    <Icon Name="receipt" />
-                </span>
-                <p class="text-sm text-muted-foreground">
-                    @(string.IsNullOrWhiteSpace(_search)
-                        ? "Chưa có đơn nào trong ngày này."
-                        : "Không có đơn nào khớp mã đã nhập.")
-                </p>
-            </div>
-        }
-        else
-        {
-            <Card Class="p-0 overflow-x-auto border-0 shadow-e1">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Mã đơn</TableHead>
-                            <TableHead>Thời gian</TableHead>
-                            <TableHead>Danh sách món</TableHead>
-                            <TableHead Class="text-right">Tổng tiền</TableHead>
-                            <TableHead Class="text-center">Trạng thái</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        @foreach (var o in Visible)
-                        {
-                            var dimmed = o.Status == OrderStatus.Cancelled;
-                            <TableRow>
-                                <TableCell Class="@($"font-semibold tabular-nums {(dimmed ? "line-through text-muted-foreground" : "")}")">
-                                    @o.Code
-                                </TableCell>
-                                <TableCell Class="@(dimmed ? "text-muted-foreground" : null)">
-                                    <div class="flex flex-col gap-0.5">
-                                        <span class="tabular-nums">@o.PlacedAt.ToString("HH:mm")</span>
-                                        <span class="text-xs text-muted-foreground tabular-nums">@o.PlacedAt.ToString("dd/MM/yyyy")</span>
-                                    </div>
-                                </TableCell>
-                                <TableCell Class="@(dimmed ? "opacity-60" : null)">
-                                    <div class="flex items-center gap-3">
-                                        <span class="size-7 shrink-0 rounded-[var(--radius-sm)] text-xs font-semibold tabular-nums
-                                                     flex items-center justify-center
-                                                     @(dimmed ? "bg-muted text-muted-foreground" : "bg-secondary text-secondary-foreground")">
-                                            @o.ItemCount
-                                        </span>
-                                        <span class="truncate @(dimmed ? "text-muted-foreground" : null)">@Summary(o)</span>
-                                    </div>
-                                </TableCell>
-                                <TableCell Class="@($"text-right font-bold tabular-nums {(dimmed ? "text-muted-foreground" : "")}")">
-                                    @Money.Format(o.Total)
-                                </TableCell>
-                                <TableCell Class="text-center">
-                                    <Badge Class="@StatusClass(o.Status)">@StatusLabel(o.Status)</Badge>
-                                </TableCell>
-                            </TableRow>
-                        }
-                    </TableBody>
-                </Table>
+                            <Button Type="button" Variant="outline" Size="icon" OnClick="@(_ => Shift(1))"
+                                    disabled="@(_date >= Today)" title="Ngày sau" aria-label="Ngày sau">
+                                <Icon Name="chevron-right" />
+                            </Button>
+                        </ButtonGroup>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-muted-foreground">Trạng thái:</span>
+                        <Combobox Target="history-status-list" Class="w-44">
+                            <input type="hidden" name="history-status" value="@StatusFilter" data-combobox-value />
+                            <ComboboxTrigger Target="history-status-list" Class="shadow-none" aria-label="Lọc theo trạng thái">
+                                <ComboboxValue>@StatusFilterLabel</ComboboxValue>
+                            </ComboboxTrigger>
+                            <ComboboxContent Id="history-status-list" Class="w-44">
+                                <ComboboxList>
+                                    <ComboboxItem Value="all" Selected="@(_statusFilter == "all")" @onclick="@(() => StatusFilter = "all")">Tất cả giao dịch</ComboboxItem>
+                                    <ComboboxItem Value="paid" Selected="@(_statusFilter == "paid")" @onclick="@(() => StatusFilter = "paid")">Đã thanh toán</ComboboxItem>
+                                    <ComboboxItem Value="cancelled" Selected="@(_statusFilter == "cancelled")" @onclick="@(() => StatusFilter = "cancelled")">Đã hủy</ComboboxItem>
+                                    <ComboboxItem Value="refunded" Selected="@(_statusFilter == "refunded")" @onclick="@(() => StatusFilter = "refunded")">Đã hoàn tiền</ComboboxItem>
+                                </ComboboxList>
+                            </ComboboxContent>
+                        </Combobox>
+                    </div>
+                </CardContent>
             </Card>
 
-            <div class="flex items-center justify-between mt-6 text-sm">
-                <span class="font-medium text-muted-foreground">
-                    @Visible.Count đơn
-                </span>
-                <span class="flex items-baseline gap-2">
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        Doanh thu ngày
-                    </span>
-                    <span class="font-semibold tabular-nums">@Money.Format(Revenue)</span>
-                </span>
-            </div>
-        }
+            @if (_loading)
+            {
+                <Card Class="overflow-hidden p-0 shadow-none">
+                    <div class="space-y-1 p-4">
+                        @for (var index = 0; index < 7; index++)
+                        {
+                            <Skeleton Class="h-10 w-full" />
+                        }
+                    </div>
+                </Card>
+            }
+            else if (Visible.Count == 0)
+            {
+                <Empty Class="border border-dashed py-16">
+                    <EmptyHeader>
+                        <EmptyIcon><Icon Name="receipt" /></EmptyIcon>
+                        <EmptyTitle>Không có giao dịch</EmptyTitle>
+                        <EmptyDescription>@EmptyMessage</EmptyDescription>
+                    </EmptyHeader>
+                    @if (HasFilters)
+                    {
+                        <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                    }
+                </Empty>
+            }
+            else
+            {
+                <Card Class="overflow-hidden p-0 shadow-none">
+                    <Table>
+                        <TableHeader>
+                            <TableRow Class="bg-muted/40 uppercase tracking-wider hover:bg-muted/40">
+                                <TableHead>Mã đơn</TableHead>
+                                <TableHead>Thời gian</TableHead>
+                                <TableHead Class="text-center">Số lượng</TableHead>
+                                <TableHead>Danh sách món</TableHead>
+                                <TableHead Class="text-right">Tổng tiền</TableHead>
+                                <TableHead Class="text-center">Trạng thái</TableHead>
+                                <TableHead Class="text-right">Thao tác</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            @foreach (var order in PagedOrders)
+                            {
+                                var dialogId = $"history-{order.Code}";
+                                var dimmed = order.Status == OrderStatus.Cancelled;
+                                <TableRow>
+                                    <TableCell Class="@OrderCodeClass(dimmed)">@order.Code</TableCell>
+                                    <TableCell Class="whitespace-nowrap">
+                                        <div class="flex flex-col gap-0.5">
+                                            <span class="font-semibold tabular-nums">@order.PlacedAt.ToString("HH:mm")</span>
+                                            <span class="text-[11px] tabular-nums text-muted-foreground">@order.PlacedAt.ToString("dd/MM/yyyy")</span>
+                                        </div>
+                                    </TableCell>
+                                    <TableCell Class="text-center">
+                                        <Badge Variant="secondary" Class="min-w-7 rounded-md font-bold tabular-nums">@order.ItemCount</Badge>
+                                    </TableCell>
+                                    <TableCell Class="max-w-72">
+                                        <p class="truncate @(dimmed ? "text-muted-foreground" : null)" title="@Summary(order)">@Summary(order)</p>
+                                    </TableCell>
+                                    <TableCell Class="@TotalClass(order, dimmed)">@Money.Format(order.Total)</TableCell>
+                                    <TableCell Class="text-center">
+                                        <Badge Variant="outline" Class="@StatusClass(order.Status)">@StatusLabel(order.Status)</Badge>
+                                    </TableCell>
+                                    <TableCell Class="text-right">
+                                        <DialogTrigger Target="@dialogId" Variant="ghost" Size="sm" Class="text-primary">
+                                            Xem <Icon Name="chevron-right" />
+                                        </DialogTrigger>
+                                    </TableCell>
+                                </TableRow>
+
+                                <Dialog Id="@dialogId" Class="shadow-none" CloseLabel="Đóng">
+                                    <DialogHeader>
+                                        <DialogTitle Class="tabular-nums">@order.Code</DialogTitle>
+                                        <DialogDescription>
+                                            @order.PlacedAt.ToString("HH:mm · dd/MM/yyyy") · @(string.IsNullOrWhiteSpace(order.CashierName) ? "Dữ liệu cũ" : order.CashierName)
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <div class="max-h-72 space-y-1 overflow-y-auto">
+                                        @foreach (var item in order.Items)
+                                        {
+                                            <Item Size="sm" Variant="outline">
+                                                <ItemContent>
+                                                    <ItemTitle>@item.Name</ItemTitle>
+                                                    <ItemDescription>@item.Quantity × @Money.Format(item.UnitPrice)</ItemDescription>
+                                                    @if (!string.IsNullOrWhiteSpace(item.Note))
+                                                    {
+                                                        <ItemDescription>Ghi chú: @item.Note</ItemDescription>
+                                                    }
+                                                </ItemContent>
+                                                <ItemActions Class="font-semibold tabular-nums">@Money.Format(item.LineTotal)</ItemActions>
+                                            </Item>
+                                        }
+                                    </div>
+                                    <Separator />
+                                    <div class="space-y-2 text-sm">
+                                        <div class="flex justify-between text-muted-foreground"><span>Tạm tính</span><span class="tabular-nums">@Money.Format(order.Subtotal)</span></div>
+                                        <div class="flex justify-between text-muted-foreground"><span>Thuế (@order.VatRate.ToString("0.##")%)</span><span class="tabular-nums">@Money.Format(order.Tax)</span></div>
+                                        <div class="flex justify-between text-base font-bold"><span>Tổng cộng</span><span class="tabular-nums">@Money.Format(order.Total)</span></div>
+                                    </div>
+                                    <DialogFooter><DialogClose>Đóng</DialogClose></DialogFooter>
+                                </Dialog>
+                            }
+                        </TableBody>
+                    </Table>
+                </Card>
+
+                <footer class="flex flex-col items-center justify-between gap-3 pb-2 text-xs text-muted-foreground md:flex-row">
+                    <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@Visible.Count</span> giao dịch</p>
+                    <ButtonGroup>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                        <Button Type="button" Size="sm" disabled="true">@_page / @TotalPages</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                    </ButtonGroup>
+                    <Card Size="sm" Class="gap-0 py-2 shadow-none">
+                        <CardContent Class="flex items-baseline gap-2">
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Doanh thu ngày:</span>
+                            <span class="text-lg font-bold tabular-nums">@Money.Format(Revenue)</span>
+                        </CardContent>
+                    </Card>
+                </footer>
+            }
+        </div>
     </div>
 </div>
 
 @code {
+    private const int PageSize = 12;
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
     private DateOnly _date = Today;
-    private string _search = "";
+    private DateOnly _calendarMonth = new(Today.Year, Today.Month, 1);
+    private string _search = string.Empty;
+    private string _statusFilter = "all";
     private bool _loading = true;
+    private int _page = 1;
     private IReadOnlyList<Order> _orders = [];
 
-    private string DateLabel =>
-        _date == Today ? $"Hôm nay, {_date:dd/MM}" : _date.ToString("dd/MM/yyyy");
+    private string Search
+    {
+        get => _search;
+        set { _search = value ?? string.Empty; _page = 1; }
+    }
 
-    private List<Order> Visible =>
-        [.. _orders.Where(o => string.IsNullOrWhiteSpace(_search)
-                               || o.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))];
+    private string StatusFilter
+    {
+        get => _statusFilter;
+        set { _statusFilter = value ?? "all"; _page = 1; }
+    }
 
-    // Đơn đã huỷ không tính vào doanh thu; đơn hoàn tiền thì có, vì tiền đã vào rồi mới trả ra.
-    private decimal Revenue => Visible.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.Total);
+    private int CalendarFromYear => Today.Year - 10;
+    private int CalendarToYear => Today.Year + 1;
+
+    private string CalendarMonthValue
+    {
+        get => _calendarMonth.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (!int.TryParse(value, out var month) || month is < 1 or > 12) return;
+            _calendarMonth = new DateOnly(_calendarMonth.Year, month, 1);
+        }
+    }
+
+    private string CalendarYearValue
+    {
+        get => _calendarMonth.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (!int.TryParse(value, out var year) || year is < 1 or > 9999) return;
+            _calendarMonth = new DateOnly(year, _calendarMonth.Month, 1);
+        }
+    }
+
+    private string DateLabel => _date == Today ? $"Hôm nay, {_date:dd/MM}" : _date.ToString("dd/MM/yyyy");
+    private string StatusFilterLabel => _statusFilter switch
+    {
+        "paid" => "Đã thanh toán",
+        "cancelled" => "Đã hủy",
+        "refunded" => "Đã hoàn tiền",
+        _ => "Tất cả giao dịch",
+    };
+
+    private IReadOnlyList<Order> Visible => _orders.Where(MatchesStatus).Where(MatchesSearch).ToList();
+    private IReadOnlyList<Order> PagedOrders => Visible.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(Visible.Count / (double)PageSize));
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_search) || _statusFilter != "all";
+    private decimal Revenue => _orders.Where(order => order.Status != OrderStatus.Cancelled).Sum(order => order.Total);
+
+    private string EmptyMessage => HasFilters
+        ? "Không có giao dịch nào khớp nội dung tìm kiếm và bộ lọc."
+        : "Chưa có giao dịch nào trong ngày này.";
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         _loading = true;
-        _orders = await Store.ByDateAsync(_date);
-        _loading = false;
+        try
+        {
+            _orders = await Store.ByDateAsync(_date);
+            _page = Math.Min(_page, TotalPages);
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
+
+    private Task ReloadAsync(MouseEventArgs _) => LoadAsync();
 
     private async Task Shift(int days)
     {
         var next = _date.AddDays(days);
         if (next > Today) return;
         _date = next;
+        _calendarMonth = new DateOnly(next.Year, next.Month, 1);
+        _page = 1;
         await LoadAsync();
     }
 
-    private static string Summary(Order o) =>
-        string.Join(", ", o.Items.Select(i => i.Name));
-
-    private static string StatusLabel(OrderStatus s) => s switch
+    private async Task CalendarChanged(ChangeEventArgs eventArgs)
     {
-        OrderStatus.Paid => "Đã thanh toán",
-        OrderStatus.Cancelled => "Đã hủy",
-        OrderStatus.Refunded => "Hoàn tiền",
-        _ => "—",
+        var value = eventArgs.Value?.ToString();
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var next) || next > Today)
+        {
+            return;
+        }
+
+        if (next == _date) return;
+
+        _date = next;
+        _calendarMonth = new DateOnly(next.Year, next.Month, 1);
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private bool MatchesSearch(Order order)
+    {
+        var query = _search.Trim();
+        return query.Length == 0
+            || order.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.CashierName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.Customer.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.Items.Any(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool MatchesStatus(Order order) => _statusFilter switch
+    {
+        "paid" => order.Status == OrderStatus.Paid,
+        "cancelled" => order.Status == OrderStatus.Cancelled,
+        "refunded" => order.Status == OrderStatus.Refunded,
+        _ => true
     };
 
-    private static string StatusClass(OrderStatus s) => s switch
+    private void ClearFilters(MouseEventArgs _)
     {
-        OrderStatus.Paid => "bg-positive-light text-positive-text border-positive/20",
-        OrderStatus.Cancelled => "bg-muted text-muted-foreground border-border",
-        OrderStatus.Refunded => "bg-warning-light text-warning-text border-warning/20",
-        _ => "",
+        Search = string.Empty;
+        StatusFilter = "all";
+    }
+
+    private void PreviousPage(MouseEventArgs _) => _page = Math.Max(1, _page - 1);
+    private void NextPage(MouseEventArgs _) => _page = Math.Min(TotalPages, _page + 1);
+
+    private async Task ExportAsync(MouseEventArgs _)
+    {
+        var rows = new List<string> { "Mã đơn,Thời gian,Thu ngân,Số lượng,Tổng tiền,Trạng thái" };
+        rows.AddRange(Visible.Select(order => string.Join(",",
+            Csv(order.Code),
+            Csv(order.PlacedAt.ToString("dd/MM/yyyy HH:mm")),
+            Csv(order.CashierName),
+            order.ItemCount,
+            order.Total.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+            Csv(StatusLabel(order.Status)))));
+
+        var content = "\uFEFF" + string.Join("\r\n", rows);
+        await JS.InvokeVoidAsync("pos.downloadText", $"giao-dich-{_date:yyyy-MM-dd}.csv", content, "text/csv;charset=utf-8");
+    }
+
+    private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+    private static string Summary(Order order) => string.Join(", ", order.Items.Select(item => item.Name));
+    private static string OrderCodeClass(bool dimmed) =>
+        $"font-bold tabular-nums {(dimmed ? "text-muted-foreground line-through" : string.Empty)}";
+    private static string TotalClass(Order order, bool dimmed) =>
+        $"whitespace-nowrap text-right font-bold tabular-nums {(order.Total >= 1_000_000 && !dimmed ? "text-primary" : string.Empty)}";
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Cancelled => "Đã hủy",
+        OrderStatus.Refunded => "Đã hoàn tiền",
+        _ => "Đã thanh toán"
+    };
+
+    private static string StatusClass(OrderStatus status) => status switch
+    {
+        OrderStatus.Cancelled => "border-destructive/30 bg-destructive/10 text-destructive",
+        OrderStatus.Refunded => "border-warning/30 bg-warning-light text-warning-text",
+        _ => "border-positive/30 bg-positive-light text-positive-text"
     };
 }

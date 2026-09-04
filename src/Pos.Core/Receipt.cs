@@ -40,7 +40,7 @@ public static class Receipt
 
         sb.AppendLine(new string('-', width));
         sb.AppendLine(Pair("Tam tinh", Money.Amount(order.Subtotal), width));
-        sb.AppendLine(Pair($"Thue VAT {Vat.Rate:P0}", Money.Amount(order.Tax), width));
+        sb.AppendLine(Pair($"Thue VAT {Vat.ToPercentage(order.VatRate):0.##}%", Money.Amount(order.Tax), width));
         sb.AppendLine(Pair("TONG CONG", Money.Amount(order.Total), width));
 
         if (order.Method == PaymentMethod.Cash)

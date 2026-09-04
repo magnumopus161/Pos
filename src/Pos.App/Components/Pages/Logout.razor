@@ -1,0 +1,16 @@
+@page "/logout"
+@layout CheckoutLayout
+@inject AuthSession Auth
+@inject Cart Cart
+@inject NavigationManager Navigation
+
+<Empty Class="h-full"><Spinner AriaLabel="Đang đăng xuất" /></Empty>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Cart.Clear();
+        Auth.Logout();
+        Navigation.NavigateTo("/login", true);
+    }
+}

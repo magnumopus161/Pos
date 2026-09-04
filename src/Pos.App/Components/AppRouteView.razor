@@ -1,0 +1,82 @@
+@inject AuthSession Auth
+@inject NavigationManager Navigation
+
+@if (_allowed)
+{
+    <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
+    <FocusOnNavigate RouteData="RouteData" Selector="h1" />
+}
+else
+{
+    <div class="flex h-full items-center justify-center bg-background">
+        <Spinner AriaLabel="Đang kiểm tra quyền truy cập" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    private bool _allowed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _allowed = false;
+        var page = RouteData.PageType;
+        var isSetup = page == typeof(Pages.Setup);
+        var isLogin = page == typeof(Pages.Login);
+        var isOpenShift = page == typeof(Pages.OpenShift);
+        var isDenied = page == typeof(Pages.AccessDenied);
+        var needsSetup = await Auth.NeedsSetupAsync();
+
+        if (needsSetup)
+        {
+            if (!isSetup) Navigation.NavigateTo("/setup", true);
+            else _allowed = true;
+            return;
+        }
+
+        if (isSetup)
+        {
+            Navigation.NavigateTo(Auth.IsAuthenticated ? "/open-shift" : "/login", true);
+            return;
+        }
+
+        if (!Auth.IsAuthenticated)
+        {
+            if (isLogin) _allowed = true;
+            else
+            {
+                var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+                var requestedPath = '/' + relative;
+                Auth.RememberRequestedPath(requestedPath);
+                var returnUrl = Uri.EscapeDataString(requestedPath);
+                Navigation.NavigateTo($"/login?returnUrl={returnUrl}", true);
+            }
+            return;
+        }
+
+        if (!Auth.HasOpenShift)
+        {
+            if (isOpenShift) _allowed = true;
+            else Navigation.NavigateTo("/open-shift", true);
+            return;
+        }
+
+        if (isLogin || isOpenShift)
+        {
+            Navigation.NavigateTo(Auth.HomePath, true);
+            return;
+        }
+
+        var requirements = page.GetCustomAttributes(typeof(RequirePermissionAttribute), true)
+            .Cast<RequirePermissionAttribute>();
+        if (!requirements.All(x => Auth.HasPermission(x.Permission)))
+        {
+            if (isDenied) _allowed = true;
+            else Navigation.NavigateTo("/access-denied", true);
+            return;
+        }
+
+        _allowed = true;
+    }
+}

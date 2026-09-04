@@ -1,10 +1,19 @@
 @inherits LayoutComponentBase
 
-@* Cùng ngôn ngữ với CheckoutLayout, nhưng có nav bên trái.
-   No <OverlayProvider />: library renders dialogs/popovers with native <dialog>/[popover]. *@
-<div class="flex h-full overflow-hidden bg-secondary text-foreground">
+@* Standard shadcn sidebar shell: provider owns dimensions/state, SidebarInset is the page surface,
+   and SidebarTrigger/SidebarRail both toggle the same persisted state. *@
+<SidebarProvider Open="true" Width="16rem" IconWidth="3.5rem" Class="h-full min-h-0 overflow-hidden">
     <NavMenu />
-    <main class="flex-1 min-w-0 flex flex-col overflow-hidden">
-        @Body
-    </main>
-</div>
+
+    <SidebarInset Class="min-w-0 overflow-hidden">
+        <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
+            <SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" />
+            <Separator Orientation="vertical" Class="h-4" />
+            <span class="text-sm font-semibold">Beans &amp; Bills</span>
+        </header>
+
+        <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+            @Body
+        </section>
+    </SidebarInset>
+</SidebarProvider>

@@ -1,34 +1,139 @@
 @page "/settings"
+@attribute [RequirePermission(PosPermission.SettingsManage)]
+@inject ISettingsStore SettingsStore
+@inject Cart Order
 
-<div class="flex flex-col h-full bg-secondary text-foreground">
-    <header class="px-6 pt-7 pb-5">
-        <h1 class="text-2xl font-semibold tracking-tight">Cài đặt</h1>
-        <p class="mt-1 text-sm text-muted-foreground">Thiết lập quầy bán hàng</p>
-    </header>
+<div class="flex flex-col h-full bg-background text-foreground">
+    <div class="flex-1 min-h-0 overflow-y-auto px-8 py-8">
+        <div class="max-w-4xl mx-auto flex flex-col gap-7">
+            <header>
+                <h1 class="text-2xl font-bold tracking-tight">Cài đặt</h1>
+                <p class="mt-1 text-sm text-muted-foreground">Thiết lập cấu hình và thông số quầy bán hàng</p>
+            </header>
 
-    <div class="flex-1 overflow-y-auto px-6 pb-6">
-        <div class="max-w-3xl space-y-4">
-            <Card Class="p-5 shadow-e1">
-                <h2 class="font-semibold">Thông tin cửa hàng</h2>
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div><p class="text-xs text-muted-foreground">Tên cửa hàng</p><p class="mt-1 text-sm font-medium">Beans &amp; Bills</p></div>
-                    <div><p class="text-xs text-muted-foreground">Vai trò hiện tại</p><p class="mt-1 text-sm font-medium">Quản lý ca</p></div>
-                </div>
+            <Card Class="shadow-e1">
+                <CardHeader Class="border-b border-border">
+                    <div>
+                        <CardTitle>Thông tin cửa hàng</CardTitle>
+                        <CardDescription>Chi tiết chi nhánh đang hoạt động trong phiên POS</CardDescription>
+                    </div>
+                    <CardAction>
+                        <Badge Class="bg-positive-light text-positive-text border-positive/20">Đang hoạt động</Badge>
+                    </CardAction>
+                </CardHeader>
+                <CardContent Class="grid gap-6 sm:grid-cols-2">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tên cửa hàng</p>
+                        <p class="mt-1.5 font-semibold">Beans &amp; Bills</p>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vai trò hiện tại</p>
+                        <p class="mt-1.5 font-semibold flex items-center gap-2">
+                            Quản lý ca
+                            <Badge Variant="outline">Quyền POS</Badge>
+                        </p>
+                    </div>
+                </CardContent>
             </Card>
-            <Card Class="p-5 shadow-e1">
-                <h2 class="font-semibold">Thanh toán</h2>
-                <div class="mt-4 divide-y divide-border/70">
-                    <div class="flex items-center justify-between py-3"><span class="text-sm">Tiền mặt</span><Badge>Đang dùng</Badge></div>
-                    <div class="flex items-center justify-between py-3"><span class="text-sm">Chuyển khoản</span><Badge Variant="Outline">Đang dùng</Badge></div>
-                </div>
+
+            <Card Class="shadow-e1">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Thuế giá trị gia tăng (VAT)</CardTitle>
+                    <CardDescription>Áp dụng một mức thuế chung được tính trực tiếp vào hóa đơn cho toàn cửa hàng.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Field>
+                        <FieldLabel For="vat-rate" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Mức VAT (%)
+                        </FieldLabel>
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-3 max-w-lg">
+                        <div class="relative flex-1">
+                            <Input id="vat-rate" type="number" min="0" max="100" step="0.01"
+                                   @bind-Value="_vatPercent" Class="pr-9 font-semibold" />
+                            <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2
+                                         text-sm font-semibold text-muted-foreground">%</span>
+                        </div>
+                        <Button OnClick="SaveVat">
+                            <Icon Name="check" />
+                            Lưu VAT
+                        </Button>
+                        </div>
+                        @if (_vatMessage is not null)
+                        {
+                            <FieldDescription Class="@(_vatError ? "text-destructive-text" : "text-positive-text")">@_vatMessage</FieldDescription>
+                        }
+                        else
+                        {
+                            <FieldDescription>Mức thuế tham khảo cho dịch vụ F&amp;B là 8% hoặc 10%.</FieldDescription>
+                        }
+                    </Field>
+                </CardContent>
             </Card>
-            <Card Class="p-5 shadow-e1">
-                <h2 class="font-semibold">Máy in hóa đơn</h2>
-                <div class="mt-4 flex items-center justify-between">
-                    <div><p class="text-sm font-medium">Máy in mặc định</p><p class="mt-1 text-xs text-muted-foreground">Chưa kết nối</p></div>
-                    <Button Variant="Outline" Class="h-9">Thiết lập</Button>
-                </div>
+
+            <Card Class="shadow-e1 py-0 gap-0">
+                <CardHeader Class="border-b border-border py-6">
+                    <div>
+                        <CardTitle>Phương thức thanh toán</CardTitle>
+                        <CardDescription>Các hình thức thu ngân đang bật tại quầy</CardDescription>
+                    </div>
+                    <CardAction>
+                        <Badge Variant="outline">4 phương thức</Badge>
+                    </CardAction>
+                </CardHeader>
+                @foreach (var m in PaymentRows)
+                {
+                    <Item Class="rounded-none border-b border-border/60 last:border-b-0">
+                        <ItemMedia Class="size-10 shrink-0 rounded-xl bg-secondary text-secondary-foreground flex items-center justify-center [&_svg]:size-5">
+                            <Icon Name="@m.Icon" />
+                        </ItemMedia>
+                        <ItemContent>
+                            <ItemTitle>@m.Name</ItemTitle>
+                            <ItemDescription>@m.Hint</ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                            <Badge>Đang dùng</Badge>
+                        </ItemActions>
+                    </Item>
+                }
             </Card>
         </div>
     </div>
 </div>
+
+@code {
+    private record PayRow(string Name, string Hint, string Icon);
+
+    private static readonly PayRow[] PaymentRows =
+    [
+        new("Tiền mặt", "Thu trực tiếp tại ngăn kéo quầy thu ngân", "banknote"),
+        new("Chuyển khoản", "Mã QR động, xác nhận khi nhận được tiền", "qr-code"),
+        new("Thẻ", "Quẹt hoặc chạm thẻ lên máy POS", "credit-card"),
+        new("Ví điện tử", "Khách quét mã bằng ví điện tử", "wallet"),
+    ];
+
+    private string _vatPercent = "8";
+    private string? _vatMessage;
+    private bool _vatError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var rate = await SettingsStore.GetVatRateAsync();
+        _vatPercent = Vat.ToPercentage(rate).ToString("0.##");
+    }
+
+    private async Task SaveVat()
+    {
+        if (!decimal.TryParse(_vatPercent, out var percentage) || percentage is < 0m or > 100m)
+        {
+            _vatError = true;
+            _vatMessage = "VAT phải nằm trong khoảng từ 0 đến 100%.";
+            return;
+        }
+
+        var rate = Vat.FromPercentage(percentage);
+        await SettingsStore.SetVatRateAsync(rate);
+        Order.SetVatRate(rate);
+        _vatError = false;
+        _vatMessage = "Đã lưu mức VAT cho toàn cửa hàng.";
+    }
+}

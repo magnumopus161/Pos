@@ -1,44 +1,51 @@
-/* Beans & Bills — token thương hiệu.
+/* Beans & Bills — token thương hiệu (warm terracotta/cream).
    Lumeo dẫn xuất toàn bộ 58 token từ các biến shadcn này.
    ĐÂY LÀ NƠI DUY NHẤT được phép có mã màu trong dự án. */
 
 :root {
-    /* Dải trung tính ấm, dựng từ nâu espresso — không dùng xám lạnh mặc định.
-       Cùng một sắc độ chạy suốt từ nền tới chữ, nên các lớp không bao giờ "đá" nhau. */
-    --espresso-950: #1A1512;
-    --espresso-800: #3A2E26;
-    --espresso-600: #6B5A4C;
-    --espresso-500: #857464;
-    --espresso-300: #C4B6A5;
-    --espresso-200: #E2D9CB;
-    --espresso-100: #EFE9DF;
-    --espresso-50:  #F6F2EA;
-    --cream:        #FDFBF7;
-    --brass:        #9A7B4F;
+    /* Dải terracotta: điểm nhấn ấm của quán — nút chính, giá tiền, trạng thái active. */
+    --terracotta-700: #A8531D;
+    --terracotta-600: #C2652A;
+    --terracotta-400: #E08850;
+    --terracotta-200: #F5D9C5;
+    --terracotta-100: #FAEDE4;
+    --terracotta-50:  #FBE8D8;
 
-    --background: var(--cream);
-    --foreground: var(--espresso-950);
+    /* Dải cát ấm cho nền, viền, chữ phụ — không dùng xám lạnh mặc định. */
+    --sand-400: #D9CBBD;
+    --sand-300: #E8DFD5;
+    --sand-200: #F3ECE3;
+    --sand-100: #F6F0E8;
+    --sand-50:  #FAF5EE;
+    --cream:    #FDFBF7;
+    --ink:      #3A302A;
+    --ink-soft: #78706A;
 
-    /* Card trắng thuần nổi lên khỏi nền kem — chênh lệch này là cả hệ vật liệu.
-       Trước đây card và nền cùng màu nên mọi thứ phải viền 1px mới thấy. */
+    --background: var(--sand-50);
+    --foreground: var(--ink);
+
+    /* Card trắng thuần nổi lên khỏi nền kem — chênh lệch này là cả hệ vật liệu. */
     --card: #FFFFFF;
-    --card-foreground: var(--espresso-950);
+    --card-foreground: var(--ink);
 
     --popover: #FFFFFF;
-    --popover-foreground: var(--espresso-950);
+    --popover-foreground: var(--ink);
 
-    --primary: var(--espresso-950);
-    --primary-foreground: var(--cream);
+    --primary: var(--terracotta-600);
+    --primary-foreground: #FFFFFF;
+    --primary-hover: var(--terracotta-700);
+    --primary-container: var(--terracotta-50);
 
-    /* secondary = mặt bàn: nền của toàn app, tối hơn card một bậc. */
-    --secondary: var(--espresso-50);
-    --secondary-foreground: var(--espresso-950);
+    /* secondary = mặt dim: nền panel phụ, tối hơn card một bậc. */
+    --secondary: var(--sand-100);
+    --secondary-foreground: var(--ink);
 
-    --muted: var(--espresso-100);
-    --muted-foreground: var(--espresso-600);
+    --muted: var(--sand-200);
+    --muted-foreground: var(--ink-soft);
 
-    --accent: var(--espresso-100);
-    --accent-foreground: var(--espresso-950);
+    /* accent = lớp phủ đào nhạt: nav active, hover pill, chữ nhấn. */
+    --accent: var(--terracotta-100);
+    --accent-foreground: var(--terracotta-600);
 
     --destructive: #B3261E;
     --destructive-foreground: #FFFFFF;
@@ -53,16 +60,41 @@
     --warning-light: #F8EFDF;
     --warning-text: #7A5417;
 
-    --border: var(--espresso-200);
-    --input: var(--espresso-200);
+    --border: var(--sand-300);
+    --input: var(--sand-300);
 
-    /* Vòng focus màu đồng thau: nhìn thấy rõ trên nền kem mà không hét lên như xanh mặc định. */
-    --ring: var(--brass);
+    /* Thanh cuộn mảnh màu cát; hover đậm hơn một bậc. */
+    --scrollbar: var(--sand-300);
+    --scrollbar-hover: var(--sand-400);
+
+    /* Vòng focus màu terracotta, trùng màu nút chính. */
+    --ring: var(--terracotta-600);
+
+    /* Sidebar dùng component shadcn chuẩn nhưng vẫn thuộc cùng bảng màu của quầy POS. */
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 
     --radius: 0.5rem;
 
-    /* Bóng ám nâu, không ám đen. Bóng đen trên nền kem ra màu xám bẩn. */
-    --shadow-e1: 0 1px 2px rgba(26, 21, 18, .05), 0 1px 3px rgba(26, 21, 18, .04);
-    --shadow-e2: 0 2px 4px rgba(26, 21, 18, .04), 0 6px 16px rgba(26, 21, 18, .06);
-    --shadow-e3: 0 4px 8px rgba(26, 21, 18, .05), 0 16px 32px rgba(26, 21, 18, .08);
+    /* Flat theme: phân cấp bằng màu nền và border, không dùng drop shadow.
+       Ghi đè cả token thư viện lẫn token riêng để mọi component đều nhất quán. */
+    --elevation-1: 0 0 #0000;
+    --elevation-2: 0 0 #0000;
+    --elevation-3: 0 0 #0000;
+    --elevation-4: 0 0 #0000;
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 0 #0000;
+    --shadow-md: 0 0 #0000;
+    --shadow-lg: 0 0 #0000;
+    --shadow-xl: 0 0 #0000;
+    --shadow-2xl: 0 0 #0000;
+    --shadow-e1: 0 0 #0000;
+    --shadow-e2: 0 0 #0000;
+    --shadow-e3: 0 0 #0000;
 }

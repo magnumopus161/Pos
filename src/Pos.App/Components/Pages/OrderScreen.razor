@@ -1,28 +1,33 @@
 @page "/"
+@attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
+@inject IProductStore Products
+@inject ISettingsStore Settings
 @inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
 
     @* ---------- Cột giữa: tìm kiếm + danh mục + lưới sản phẩm ---------- *@
-    <section class="flex-1 min-w-0 flex flex-col min-h-0">
+    <section class="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
 
-        <header class="px-6 pt-6 pb-3 flex flex-col gap-3 shrink-0">
+        <header class="px-6 pt-6 pb-4 flex flex-col gap-4 shrink-0 border-b border-border bg-card/80 backdrop-blur">
             <div class="relative max-w-md">
-                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
+                <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2
                              text-muted-foreground [&_svg]:size-4">
                     <Icon Name="search" />
                 </span>
-                <Input @bind-Value="_search" Placeholder="Tìm kiếm sản phẩm..." Class="pl-9" />
+                <DebouncedInput @bind-Value="_search" Delay="200" Placeholder="Tìm kiếm sản phẩm..."
+                                Class="pl-10 shadow-sm" data-icon-start />
             </div>
 
-            <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm">
                 @foreach (var c in _categories)
                 {
                     var category = c;
                     var active = category == _activeCategory;
-                    <Button Variant="@(active ? "Default" : "Outline")"
-                            Class="h-9 rounded-full px-4 text-sm whitespace-nowrap shrink-0"
+                    <Button Type="button"
+                            Variant="@(active ? "default" : "outline")"
+                            Class="@(active ? ActivePill : InactivePill)"
                             OnClick="@(() => _activeCategory = category)">
                         @category
                     </Button>
@@ -30,37 +35,35 @@
             </div>
         </header>
 
-        @* Lưới ô dày kiểu Loyverse/Square: ô ~150px, ảnh 4:3 nhỏ + tên + giá.
-           Ô cao ~160px, thừa ngưỡng 44px cho cảm ứng; khe 8px chống bấm nhầm ô bên cạnh. *@
-        <div class="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+        @* Lưới sản phẩm: thẻ trắng, ảnh món, tên + giá terracotta. *@
+        <div class="flex-1 min-h-0 overflow-y-auto p-6">
+            <div class="grid grid-cols-3 gap-4">
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <Button Type="button" OnClick="@(() => Order.Add(product))"
-                            Class="text-left flex flex-col overflow-hidden rounded-[var(--radius)]
-                                   bg-card shadow-e1 hover:shadow-e2
-                                   active:scale-[0.985] active:shadow-e1
-                                   transition-[box-shadow,transform] duration-150 ease-out">
+                    <Button Type="button" Variant="ghost" OnClick="@(() => Order.Add(product))"
+                            Class="group h-auto p-3 bg-card hover:bg-card border border-border rounded-xl shadow-e1
+                                   hover:shadow-e2 hover:border-primary/60 text-foreground text-center flex flex-col items-center
+                                   cursor-pointer transition-all">
                         @if (product.Image is not null)
                         {
-                            <img src="@($"img/products/{product.Image}")" alt="@product.Name"
-                                 class="h-20 w-full object-cover bg-muted" />
+                            <div class="w-full h-36 rounded-lg overflow-hidden bg-muted mb-3">
+                                <img src="@($"img/products/{product.Image}")" alt="@product.Name"
+                                     class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105" />
+                            </div>
                         }
                         else
                         {
                             @* Món chưa có ảnh: ô xám + icon theo nhóm hàng.
                                Đã thử ô màu + chữ viết tắt kiểu Loyverse -> hỏng với tên tiếng Việt
                                ("Cà Phê Sữa Đá" và "Cà Phê Đen Đá" đều ra "CP"). *@
-                            <div class="h-20 w-full flex items-center justify-center bg-muted
+                            <div class="w-full h-36 rounded-lg bg-muted mb-3 flex items-center justify-center
                                         text-muted-foreground [&_svg]:size-7">
                                 <Icon Name="@CategoryIcon(product.Category)" />
                             </div>
                         }
-                        <div class="p-2 flex flex-col gap-0.5">
-                            <span class="text-xs font-medium leading-snug line-clamp-2 min-h-8">@product.Name</span>
-                            <span class="text-sm font-bold text-primary tabular-nums">@Money.Format(product.Price)</span>
-                        </div>
+                        <h3 class="text-sm font-semibold leading-snug line-clamp-1 mb-1 group-hover:text-primary transition-colors">@product.Name</h3>
+                        <p class="text-sm font-bold text-primary tabular-nums mt-auto">@Money.Format(product.Price)</p>
                     </Button>
                 }
             </div>
@@ -73,140 +76,124 @@
     </section>
 
     @* ---------- Cột phải: giỏ hàng ---------- *@
-    <aside class="w-80 xl:w-96 shrink-0 h-full bg-card border-l border-border/70 flex flex-col min-h-0">
+    <aside class="w-96 shrink-0 h-full bg-card border-l border-border flex flex-col min-h-0" aria-label="Current Order Cart">
 
-        <div class="px-4 py-3.5 border-b border-border/70 flex items-center justify-between shrink-0">
+        <CardHeader Class="border-b border-border shrink-0 p-5">
             <div class="min-w-0">
-                <h2 class="text-lg font-semibold tracking-tight truncate">Đơn hàng #@_orderNumber</h2>
-                <div class="mt-1.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
+                <CardTitle Class="font-display text-[20px] font-bold tracking-tight truncate">Đơn hàng #@_orderNumber</CardTitle>
+                <CardDescription Class="mt-0.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
                     <Icon Name="user" />
-                    <span class="text-[11px] font-medium uppercase tracking-[0.14em]">Khách lẻ</span>
-                </div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-accent-foreground">Khách lẻ</span>
+                </CardDescription>
             </div>
-            <Button Variant="Ghost"
-                    Class="size-10 p-0 rounded-full text-destructive hover:bg-destructive-light [&_svg]:size-4"
-                    OnClick="@(() => Order.Clear())">
-                <Icon Name="trash-2" />
-            </Button>
-        </div>
+            <CardAction>
+                <Button Variant="ghost"
+                        Class="size-8 p-0 rounded-md text-muted-foreground hover:bg-destructive-light hover:text-destructive-text [&_svg]:size-4"
+                        OnClick="@(() => Order.Clear())">
+                    <Icon Name="trash-2" />
+                </Button>
+            </CardAction>
+        </CardHeader>
 
         <div class="flex-1 min-h-0 overflow-y-auto">
             @if (Order.IsEmpty)
             {
-                <div class="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-                    <span class="flex size-12 items-center justify-center rounded-full bg-secondary
-                                 text-muted-foreground [&_svg]:size-5">
-                        <Icon Name="shopping-cart" />
-                    </span>
-                    <p class="text-sm text-muted-foreground">
-                        Chạm vào một món bên trái để bắt đầu đơn hàng.
-                    </p>
-                </div>
+                <Empty Class="h-full px-8 border-0">
+                    <EmptyHeader>
+                        <EmptyIcon Class="size-12 rounded-full bg-secondary text-muted-foreground [&_svg]:size-5">
+                            <Icon Name="shopping-cart" />
+                        </EmptyIcon>
+                        <EmptyDescription>
+                            Chạm vào một món bên trái để bắt đầu đơn hàng.
+                        </EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
             }
             @foreach (var line in Order.Lines)
             {
                 var cartLine = line;
-                <div class="animate-line-in px-4 py-2.5 border-b border-border/70 flex items-center gap-3">
-                    <div class="min-w-0 flex-1">
-                        <p class="text-sm font-medium truncate">@cartLine.Product.Name</p>
-                        <p class="text-xs text-muted-foreground tabular-nums">@LineNote(cartLine)</p>
-                    </div>
+                <Item Class="animate-line-in rounded-none border-b border-border/60 p-4">
+                    <ItemContent>
+                        <ItemTitle Class="text-sm font-semibold truncate">@cartLine.Product.Name</ItemTitle>
+                        <ItemDescription Class="tabular-nums mt-0.5">@LineNote(cartLine)</ItemDescription>
+                    </ItemContent>
 
-                    @* h-10 = 40px, khớp chuẩn "standard sizing" 40x40 của Fluent cho thao tác chạm. *@
-                    <div class="flex items-center h-10 shrink-0 rounded-[var(--radius)] bg-secondary [&_svg]:size-3.5">
-                        <Button Type="button" OnClick="@(() => Order.Change(cartLine, -1))"
-                                Class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
-                            <Icon Name="minus" />
-                        </Button>
-                        <span class="w-7 text-center text-sm font-semibold tabular-nums">@cartLine.Quantity</span>
-                        <Button Type="button" OnClick="@(() => Order.Change(cartLine, 1))"
-                                Class="w-9 h-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors">
-                            <Icon Name="plus" />
-                        </Button>
-                    </div>
-
-                    <p class="w-20 text-right text-sm font-semibold tabular-nums shrink-0">@Money.Format(cartLine.LineTotal)</p>
-                </div>
+                    <ItemActions>
+                        <ButtonGroup Class="shrink-0 rounded-md bg-secondary border border-border p-0.5 [&_svg]:size-3">
+                            <Button Type="button" Variant="ghost" OnClick="@(() => Order.Change(cartLine, -1))"
+                                    Class="size-6 p-0 rounded text-muted-foreground hover:bg-transparent hover:text-foreground transition-colors">
+                                <Icon Name="minus" />
+                            </Button>
+                            <span class="inline-flex w-7 self-stretch items-center justify-center text-xs font-semibold leading-none tabular-nums">@cartLine.Quantity</span>
+                            <Button Type="button" Variant="ghost" OnClick="@(() => Order.Change(cartLine, 1))"
+                                    Class="size-6 p-0 rounded text-muted-foreground hover:bg-transparent hover:text-foreground transition-colors">
+                                <Icon Name="plus" />
+                            </Button>
+                        </ButtonGroup>
+                        <span class="w-20 text-right text-sm font-semibold tabular-nums shrink-0">@Money.Format(cartLine.LineTotal)</span>
+                    </ItemActions>
+                </Item>
             }
         </div>
 
-        <div class="px-4 py-4 border-t border-border/70 flex flex-col gap-4 shrink-0">
-            <div class="space-y-1">
-                <div class="flex justify-between items-center text-sm">
+        <CardFooter Class="border-t border-border bg-card flex-col items-stretch gap-4 shrink-0 p-5">
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between">
                     <span class="text-muted-foreground">Tạm tính</span>
-                    <span class="tabular-nums">@Money.Format(Order.Subtotal)</span>
+                    <span class="font-semibold tabular-nums">@Money.Format(Order.Subtotal)</span>
                 </div>
-                <div class="flex justify-between items-center text-sm">
+                <div class="flex justify-between">
                     <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
-                    <span class="tabular-nums">@Money.Format(Order.Tax)</span>
+                    <span class="font-semibold tabular-nums">@Money.Format(Order.Tax)</span>
                 </div>
-                <div class="flex justify-between items-baseline pt-3 mt-2 border-t border-border/70">
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Tổng</span>
-                    <span class="flex items-baseline gap-1.5">
-                        <span class="font-display text-[2rem] leading-none text-foreground tabular-nums">@Money.Amount(Order.Total)</span>
-                        <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
-                    </span>
+                <Separator Class="my-2" />
+                <div class="flex justify-between items-baseline pt-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">Tổng</span>
+                    <span class="text-2xl font-bold tracking-tight text-primary tabular-nums">@Money.Format(Order.Total)</span>
                 </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-2">
-                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <Icon Name="banknote" /><span>Tiền mặt</span>
-                </Button>
-                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <Icon Name="credit-card" /><span>Thẻ</span>
-                </Button>
-                <Button Variant="Outline" Class="@PayButton" Disabled="@Order.IsEmpty">
-                    <Icon Name="qr-code" /><span>Chuyển khoản</span>
-                </Button>
-            </div>
-
-            <Button Class="w-full h-12 gap-2 text-base font-semibold [&_svg]:size-5" Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
+            <Button Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20 hover:bg-primary-hover"
+                    Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
                 <Icon Name="shopping-cart" />
                 Hoàn tất
             </Button>
-        </div>
+        </CardFooter>
     </aside>
 </div>
 
 @code {
-    private const string PayButton =
-        "h-14 flex-col gap-1 px-1 [&_svg]:size-4 text-xs font-medium";
+    private const string PillBase =
+        "px-4 h-8 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all";
 
-    private static readonly string VatLabel = $"{Vat.Rate:P0}";
+    private const string ActivePill = PillBase + " shadow-sm";
+    private const string InactivePill = PillBase + " bg-card hover:bg-accent hover:text-accent-foreground hover:border-primary/20";
+
+    private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
 
     private static string CategoryIcon(string category) => category switch
     {
         "Cà phê" => "coffee",
+        "Trà sữa" => "coffee",
         "Bánh ngọt" => "croissant",
         "Đồ ăn nhẹ" => "sandwich",
         _ => "utensils",
     };
 
-    // ponytail: dữ liệu mẫu tại chỗ — thay bằng repository từ Pos.Core khi có DB.
     private const string AllCategories = "Tất cả";
-    private readonly string[] _categories = [AllCategories, "Cà phê", "Bánh ngọt", "Đồ ăn nhẹ"];
+    private string[] _categories = [AllCategories];
     private string _activeCategory = AllCategories;
     private string _search = "";
     private int _orderNumber = 1042;
 
-    private readonly Product[] _products =
-    [
-        new("Cà Phê Sữa Đá", 35_000m, "Cà phê", "coffee-milk.svg"),
-        new("Cà Phê Đen Đá", 30_000m, "Cà phê", "coffee-black.svg"),
-        new("Bạc Xỉu", 40_000m, "Cà phê"),
-        new("Espresso (Đơn)", 30_000m, "Cà phê"),
-        new("Americano", 35_000m, "Cà phê"),
-        new("Cappuccino", 50_000m, "Cà phê"),
-        new("Matcha Latte Lạnh", 55_000m, "Cà phê"),
-        new("Trà Đào Cam Sả", 45_000m, "Cà phê"),
-        new("Croissant Truyền Thống", 45_000m, "Bánh ngọt", "croissant.svg"),
-        new("Bánh Brownie Socola", 40_000m, "Bánh ngọt"),
-        new("Bánh Su Kem", 25_000m, "Bánh ngọt"),
-        new("Tiramisu", 55_000m, "Bánh ngọt"),
-        new("Khoai Tây Chiên", 35_000m, "Đồ ăn nhẹ"),
-        new("Bánh Mì Que", 20_000m, "Đồ ăn nhẹ"),
-    ];
+    private IReadOnlyList<Product> _products = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Order.SetVatRate(await Settings.GetVatRateAsync());
+        _products = await Products.SellableAsync();
+        _categories = [AllCategories, .. _products.Select(x => x.Category).Distinct().Order()];
+    }
 
     private IEnumerable<Product> VisibleProducts =>
         _products.Where(p => _activeCategory == AllCategories || p.Category == _activeCategory)
