@@ -1,16 +1,24 @@
+using System.Globalization;
+
 namespace Pos.Core;
 
 public sealed record Category(
     string Id,
     string Name,
-    int SortOrder,
     bool IsActive = true,
     bool IsArchived = false)
 {
+    public static IComparer<string> DisplayNameComparer { get; } =
+        StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), ignoreCase: true);
+
     public string NormalizedName => NormalizeName(Name);
 
     public static string NormalizeName(string value) =>
         string.Join(' ', (value ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    public static IOrderedEnumerable<Category> OrderAlphabetically(IEnumerable<Category> categories) =>
+        categories.OrderBy(category => category.Name.Trim(), DisplayNameComparer)
+            .ThenBy(category => category.Id, StringComparer.Ordinal);
 }
 
 public enum OptionSelectionMode
@@ -156,7 +164,7 @@ public sealed class CatalogAdministration(
     IProductOptionAssignmentStore? productOptionAssignments = null,
     IComboStore? combos = null)
 {
-    public async Task<CatalogResult> SaveCategoryAsync(string? id, string name, int sortOrder, bool isActive)
+    public async Task<CatalogResult> SaveCategoryAsync(string? id, string name, bool isActive)
     {
         name = string.Join(' ', (name ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (string.IsNullOrWhiteSpace(name)) return CatalogResult.Fail("Nhập tên danh mục.");
@@ -171,21 +179,8 @@ public sealed class CatalogAdministration(
         await categories.SaveAsync(new Category(
             id ?? Guid.NewGuid().ToString("N"),
             name,
-            sortOrder,
             isActive,
             existing?.IsArchived ?? false));
-        return CatalogResult.Ok;
-    }
-
-    public async Task<CatalogResult> ReorderAsync(IReadOnlyList<string> orderedIds)
-    {
-        var all = await categories.AllAsync();
-        for (var index = 0; index < orderedIds.Count; index++)
-        {
-            var category = all.FirstOrDefault(item => item.Id == orderedIds[index]);
-            if (category is null || category.IsArchived) return CatalogResult.Fail("Danh mục không hợp lệ.");
-            await categories.SaveAsync(category with { SortOrder = index });
-        }
         return CatalogResult.Ok;
     }
 

@@ -40,7 +40,7 @@ public static class MauiProgram
 
 		// Dữ liệu nằm trong thư mục app của từng máy — quầy chạy offline,
 		// không có server nào ở giữa.
-		var dataDir = FileSystem.AppDataDirectory;
+		var dataDir = ResolveDataDirectory();
 		var databasePath = Path.Combine(dataDir, "pos.db3");
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
@@ -85,5 +85,21 @@ public static class MauiProgram
 #endif
 
 		return builder.Build();
+	}
+
+	private static string ResolveDataDirectory()
+	{
+#if DEBUG
+		const string argumentPrefix = "--e2e-data=";
+		var requested = Environment.GetCommandLineArgs()
+			.FirstOrDefault(argument => argument.StartsWith(argumentPrefix, StringComparison.OrdinalIgnoreCase));
+		if (requested is not null)
+		{
+			var path = Path.GetFullPath(requested[argumentPrefix.Length..].Trim('"'));
+			Directory.CreateDirectory(path);
+			return path;
+		}
+#endif
+		return FileSystem.AppDataDirectory;
 	}
 }

@@ -114,11 +114,8 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
     public async Task<IReadOnlyList<Category>> AllAsync()
     {
         await ReadyAsync();
-        var rows = await _db.Table<CategoryRow>()
-            .OrderBy(x => x.SortOrder)
-            .ThenBy(x => x.Name)
-            .ToListAsync();
-        return [.. rows.Select(ToCategory)];
+        var rows = await _db.Table<CategoryRow>().ToListAsync();
+        return [.. Category.OrderAlphabetically(rows.Select(ToCategory))];
     }
 
     public async Task SaveAsync(Category category)
@@ -148,14 +145,16 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
     }
 
     private static Category ToCategory(CategoryRow row) =>
-        new(row.Id, row.Name, row.SortOrder, row.IsActive, row.IsArchived);
+        new(row.Id, row.Name, row.IsActive, row.IsArchived);
 
     internal static CategoryRow ToRow(Category category) => new()
     {
         Id = category.Id,
         Name = category.Name,
         NormalizedName = Category.NormalizeName(category.Name),
-        SortOrder = category.SortOrder,
+        // Kept as zero only for compatibility with existing SQLite schemas.
+        // Category display order is derived from its Vietnamese name.
+        SortOrder = 0,
         IsActive = category.IsActive,
         IsArchived = category.IsArchived,
     };
@@ -510,7 +509,6 @@ internal static class SqliteCatalogMigrator
     {
         var products = await db.Table<ProductRow>().ToListAsync();
         var categories = await db.Table<CategoryRow>().ToListAsync();
-        var nextOrder = categories.Count == 0 ? 0 : categories.Max(category => category.SortOrder) + 1;
 
         foreach (var group in products
             .Where(product => !string.IsNullOrWhiteSpace(product.Category))
@@ -527,7 +525,7 @@ internal static class SqliteCatalogMigrator
                     Id = Guid.NewGuid().ToString("N"),
                     Name = displayName,
                     NormalizedName = group.Key,
-                    SortOrder = nextOrder++,
+                    SortOrder = 0,
                     IsActive = true,
                     IsArchived = false,
                 };

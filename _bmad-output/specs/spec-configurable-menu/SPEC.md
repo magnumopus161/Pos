@@ -27,7 +27,7 @@ The current sales screen adds a product immediately when its card is selected, a
 
 - **CAP-1 — Managed categories**
   - **intent:** Categories are first-class catalog records managed by administrators, not arbitrary strings entered on each product.
-  - **success:** An administrator can create, rename, reorder, activate/deactivate, and archive a category. Product create/edit uses a shadcn combobox populated from active categories and cannot save an unknown free-text category.
+  - **success:** An administrator can create, rename, activate/deactivate, and archive a category. Categories have no administrator-defined display order and are automatically sorted alphabetically by display name wherever they appear. Product create/edit uses a shadcn combobox populated from active categories and cannot save an unknown free-text category.
 
 - **CAP-2 — Product-to-category assignment**
   - **intent:** Every sellable product belongs to one configured category and appears under that category on the sales screen.
@@ -75,7 +75,7 @@ The current sales screen adds a product immediately when its card is selected, a
 
 - **CAP-13 — Search and category navigation**
   - **intent:** The sales menu is generated from configured categories and products while retaining fast search for cashiers.
-  - **success:** Category tabs/chips follow administrator order, omit inactive categories, and search matches product names. Search results still open the same configurator and do not bypass required selections.
+  - **success:** Category tabs/chips are sorted alphabetically by category display name, omit inactive categories, and search matches product names. Search results still open the same configurator and do not bypass required selections.
 
 - **CAP-14 — Catalog authorization**
   - **intent:** Only an account with `Catalog.Manage` can mutate categories, products, option groups, values, assignments, or combos.
@@ -105,6 +105,8 @@ A combo is a sellable catalog item composed of administrator-defined slots. Each
 ## Data contract
 
 - Replace category text as the source of truth with a category entity and stable category ID on products.
+- Category ordering is derived from display name and is not administrator-managed data. Category create/edit contracts and UI do not expose a sort-order field; any legacy category sort-order value is ignored and may be removed by migration.
+- Alphabetical category ordering uses a case-insensitive Vietnamese (`vi-VN`) comparison of the trimmed display name, with stable ID as the deterministic tie-breaker.
 - Persist option groups, option values, product-group assignments, and assignment ordering/constraints needed by the domain.
 - Cart lines retain selected stable IDs plus current labels and price adjustments needed for display and validation.
 - Persisted order items contain snapshots: product name, base price, selected group/value labels, each price adjustment, configured unit price, quantity, and per-item note.
@@ -134,20 +136,22 @@ A combo is a sellable catalog item composed of administrator-defined slots. Each
 
 ## Validation scenarios
 
-1. Admin creates category `Trà sữa`; product editing selects it from a combobox and does not accept arbitrary category text.
-2. Admin creates reusable groups for size, topping, sugar, and ice handling without code changes.
-3. Admin assigns required single-select size and sugar groups plus optional multi-select toppings to a milk tea.
-4. Cashier selects the category, selects a milk tea, and receives its data-driven configurator instead of an immediate cart addition.
-5. Add is blocked until all required generic groups satisfy their configured constraints.
-6. Selecting Size L and two toppings recalculates the displayed unit and line totals correctly.
-7. `Đá riêng` behaves like any other configured value; no ice-specific application branch exists.
-8. A preparation note appears on only that configured cart line and survives checkout, persistence, history, and receipt generation.
-9. Identical configurations merge quantities; differing configurations or notes stay as separate lines.
-10. Disabling an option removes it from future selection but does not rewrite completed orders.
-11. Renaming or repricing a product/value leaves historical receipt totals and labels unchanged.
-12. A cashier cannot invoke catalog mutation operations.
-13. Legacy product category strings migrate into reusable category records without losing products.
-14. Combo implementation is planned and accepted separately through `US-7`.
+1. Admin creates categories in any sequence; management lists, product comboboxes, combo category selectors, and sales navigation display them alphabetically by category name without a sort-order field or reorder action.
+2. Renaming a category automatically moves it to its new alphabetical position everywhere while products retain the same category ID.
+3. Product editing selects category `Trà sữa` from a combobox and does not accept arbitrary category text.
+4. Admin creates reusable groups for size, topping, sugar, and ice handling without code changes.
+5. Admin assigns required single-select size and sugar groups plus optional multi-select toppings to a milk tea.
+6. Cashier selects the category, selects a milk tea, and receives its data-driven configurator instead of an immediate cart addition.
+7. Add is blocked until all required generic groups satisfy their configured constraints.
+8. Selecting Size L and two toppings recalculates the displayed unit and line totals correctly.
+9. `Đá riêng` behaves like any other configured value; no ice-specific application branch exists.
+10. A preparation note appears on only that configured cart line and survives checkout, persistence, history, and receipt generation.
+11. Identical configurations merge quantities; differing configurations or notes stay as separate lines.
+12. Disabling an option removes it from future selection but does not rewrite completed orders.
+13. Renaming or repricing a product/value leaves historical receipt totals and labels unchanged.
+14. A cashier cannot invoke catalog mutation operations.
+15. Legacy product category strings migrate into reusable category records without losing products.
+16. Combo implementation is planned and accepted separately through `US-7`.
 
 ## Success signal
 

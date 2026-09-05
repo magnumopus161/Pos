@@ -2,14 +2,17 @@
 
 ## US-1 — Manage reusable categories
 
-**As an administrator,** I want to manage an ordered category list and select a category from a combobox when editing a product, **so that** the menu stays consistent and does not accumulate spelling variants from free text.
+**As an administrator,** I want to manage reusable categories and select one from a combobox when editing a product, **so that** the menu stays consistent and does not accumulate spelling variants from free text.
 
 ### Acceptance criteria
 
-- Category management supports create, rename, reorder, activate/deactivate, and archive.
+- Category management supports create, rename, activate/deactivate, and archive.
+- Category create/edit has no sort-order field, and category management has no manual reorder actions.
+- Categories are sorted by trimmed display name using case-insensitive Vietnamese (`vi-VN`) alphabetical comparison in management lists, product comboboxes, combo category selectors, and sales navigation.
+- Renaming a category automatically changes its alphabetical position without changing its stable ID or product assignments.
 - Product create/edit requires one active category selected by stable ID.
 - Product form does not accept a new arbitrary category string.
-- Existing category strings migrate into normalized category records without product loss.
+- Existing category strings migrate into normalized category records without product loss; legacy category sort-order data is not authoritative.
 
 ## US-2 — Manage generic option groups and values
 

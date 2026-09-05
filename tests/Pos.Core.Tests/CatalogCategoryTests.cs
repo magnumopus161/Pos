@@ -73,26 +73,25 @@ public sealed class CatalogCategoryTests
     }
 
     [Fact]
-    public async Task Category_administration_creates_renames_toggles_reorders_and_archives_categories()
+    public async Task Category_administration_creates_renames_toggles_archives_and_sorts_by_vietnamese_name()
     {
         var store = new MemoryCategoryStore();
         var admin = new CatalogAdministration(store);
 
-        Assert.True((await admin.SaveCategoryAsync(null, "  Trà   sữa  ", 2, true)).Success);
+        Assert.True((await admin.SaveCategoryAsync(null, "  Trà   sữa  ", true)).Success);
         var category = Assert.Single(await store.AllAsync());
         Assert.Equal("Trà sữa", category.Name);
         Assert.True(category.IsActive);
 
-        Assert.False((await admin.SaveCategoryAsync(null, "trà sữa", 3, true)).Success);
-        Assert.True((await admin.SaveCategoryAsync(category.Id, "Trà sữa đặc biệt", 1, false)).Success);
-        category = Assert.Single(await store.AllAsync());
-        Assert.Equal("Trà sữa đặc biệt", category.Name);
-        Assert.False(category.IsActive);
+        Assert.False((await admin.SaveCategoryAsync(null, "trà sữa", true)).Success);
+        Assert.True((await admin.SaveCategoryAsync(null, "Cà phê", true)).Success);
+        Assert.Equal(["Cà phê", "Trà sữa"], (await store.AllAsync()).Select(item => item.Name).ToList());
 
-        Assert.True((await admin.SaveCategoryAsync(null, "Cà phê", 0, true)).Success);
-        var ordered = (await store.AllAsync()).OrderBy(item => item.SortOrder).Select(item => item.Id).Reverse().ToList();
-        Assert.True((await admin.ReorderAsync(ordered)).Success);
-        Assert.Equal(ordered, (await store.AllAsync()).OrderBy(item => item.SortOrder).Select(item => item.Id).ToList());
+        Assert.True((await admin.SaveCategoryAsync(category.Id, "Bánh ngọt", false)).Success);
+        category = (await store.AllAsync()).Single(item => item.Id == category.Id);
+        Assert.Equal("Bánh ngọt", category.Name);
+        Assert.False(category.IsActive);
+        Assert.Equal(["Bánh ngọt", "Cà phê"], (await store.AllAsync()).Select(item => item.Name).ToList());
 
         await admin.ArchiveCategoryAsync(category.Id);
         Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && item.IsArchived && !item.IsActive);
@@ -172,6 +171,20 @@ public sealed class CatalogCategoryTests
     }
 
     [Fact]
+    public async Task Sqlite_category_store_ignores_legacy_order_and_returns_vietnamese_alphabetical_names()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pos-category-order-" + Guid.NewGuid().ToString("N") + ".db3");
+        var store = new SqliteCategoryStore(path);
+        await store.SaveAsync(new Category("tea", "Trà"));
+        await store.SaveAsync(new Category("coffee", "Cà phê"));
+        await store.SaveAsync(new Category("cake", "Bánh"));
+
+        var names = (await new SqliteCategoryStore(path).AllAsync()).Select(category => category.Name).ToList();
+
+        Assert.Equal(["Bánh", "Cà phê", "Trà"], names);
+    }
+
+    [Fact]
     public async Task Sqlite_store_migrates_legacy_product_category_strings_to_stable_category_ids()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-category-" + Guid.NewGuid().ToString("N") + ".db3");
@@ -189,7 +202,7 @@ public sealed class CatalogCategoryTests
     private sealed class MemoryCategoryStore : ICategoryStore
     {
         private readonly List<Category> _values = [];
-        public Task<IReadOnlyList<Category>> AllAsync() => Task.FromResult<IReadOnlyList<Category>>(_values.OrderBy(item => item.SortOrder).ToList());
+        public Task<IReadOnlyList<Category>> AllAsync() => Task.FromResult<IReadOnlyList<Category>>([.. Category.OrderAlphabetically(_values)]);
         public Task SaveAsync(Category category)
         {
             _values.RemoveAll(item => item.Id == category.Id);

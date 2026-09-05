@@ -23,68 +23,66 @@
             </section>
 
             <Card Size="sm" Class="gap-3 shadow-none">
-                <CardContent Class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                        <div class="relative min-w-52 flex-1">
-                            <Icon Name="search" Class="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                            <DebouncedInput Class="ps-8" data-icon-start @bind-Value="Search" Delay="250"
-                                            Placeholder="Tìm mã đơn, thu ngân, tên món..." aria-label="Tìm giao dịch" />
-                        </div>
-
-                        <ButtonGroup Class="shrink-0">
-                            <Button Type="button" Variant="outline" Size="icon" OnClick="@(_ => Shift(-1))" title="Ngày trước" aria-label="Ngày trước">
-                                <Icon Name="chevron-left" />
-                            </Button>
-
-                            <PopoverTrigger Target="history-date-panel" Class="min-w-40 justify-between font-normal">
-                                @DateLabel
-                                <Icon Name="calendar" Class="opacity-60" />
-                            </PopoverTrigger>
-
-                            <PopoverContent Id="history-date-panel" Align="start" Class="w-fit p-3 space-y-3">
-                                <div class="grid grid-cols-2 gap-2">
-                                    <Select Size="sm" @bind-Value="CalendarMonthValue" aria-label="Chọn tháng">
-                                        @foreach (var option in MonthOptions)
-                                        {
-                                            <SelectItem @key="option.Value" Value="@option.Value">
-                                                @option.Label
-                                            </SelectItem>
-                                        }
-                                    </Select>
-                                    <Select Size="sm" @bind-Value="CalendarYearValue" aria-label="Chọn năm">
-                                        @foreach (var option in YearOptions)
-                                        {
-                                            <SelectItem @key="option.Value" Value="@option.Value">
-                                                @option.Label
-                                            </SelectItem>
-                                        }
-                                    </Select>
-                                </div>
-
-                                <Calendar @key="CalendarRenderKey"
-                                          Name="history-date"
-                                          Month="@_calendarMonth"
-                                          Selected="@_date"
-                                          Today="@Today"
-                                          Disabled="@(date => date > Today)"
-                                          @onchange="CalendarChanged" />
-                            </PopoverContent>
-
-                            <Button Type="button" Variant="outline" Size="icon" OnClick="@(_ => Shift(1))"
-                                    disabled="@(_date >= Today)" title="Ngày sau" aria-label="Ngày sau">
-                                <Icon Name="chevron-right" />
-                            </Button>
-                        </ButtonGroup>
+                <CardContent Class="space-y-3">
+                    <div class="relative min-w-0">
+                        <Icon Name="search" Class="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <DebouncedInput Class="ps-8" data-icon-start @bind-Value="Search" Delay="250"
+                                        Placeholder="Tìm mã đơn, thu ngân, tên món..." aria-label="Tìm giao dịch" />
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-xs text-muted-foreground">Trạng thái:</span>
-                        <Combobox Target="history-status-list" Class="w-44">
+                    <div class="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-4" data-purpose="history-filters">
+                        <Field Class="min-w-0">
+                            <FieldLabel Class="text-xs text-muted-foreground">Ngày giao dịch</FieldLabel>
+                            <ButtonGroup Class="w-full min-w-0">
+                                <Button Type="button" Variant="outline" Size="icon" Class="shrink-0" OnClick="@(_ => Shift(-1))" title="Ngày trước" aria-label="Ngày trước">
+                                    <Icon Name="chevron-left" />
+                                </Button>
+
+                                <PopoverTrigger Target="history-date-panel" Class="min-w-0 flex-1 justify-between font-normal">
+                                    <span class="truncate">@DateLabel</span>
+                                    <Icon Name="calendar" Class="shrink-0 opacity-60" />
+                                </PopoverTrigger>
+
+                                <PopoverContent Id="history-date-panel" Align="start" Class="w-fit space-y-3 p-3">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <Select Size="sm" @bind-Value="CalendarMonthValue" aria-label="Chọn tháng">
+                                            @foreach (var option in MonthOptions)
+                                            {
+                                                <SelectItem @key="option.Value" Value="@option.Value">@option.Label</SelectItem>
+                                            }
+                                        </Select>
+                                        <Select Size="sm" @bind-Value="CalendarYearValue" aria-label="Chọn năm">
+                                            @foreach (var option in YearOptions)
+                                            {
+                                                <SelectItem @key="option.Value" Value="@option.Value">@option.Label</SelectItem>
+                                            }
+                                        </Select>
+                                    </div>
+
+                                    <Calendar @key="CalendarRenderKey"
+                                              Name="history-date"
+                                              Month="@_calendarMonth"
+                                              Selected="@_date"
+                                              Today="@Today"
+                                              Disabled="@(date => date > Today)"
+                                              @onchange="CalendarChanged" />
+                                </PopoverContent>
+
+                                <Button Type="button" Variant="outline" Size="icon" Class="shrink-0" OnClick="@(_ => Shift(1))"
+                                        disabled="@(_date >= Today)" title="Ngày sau" aria-label="Ngày sau">
+                                    <Icon Name="chevron-right" />
+                                </Button>
+                            </ButtonGroup>
+                        </Field>
+
+                        <Field Class="min-w-0">
+                            <FieldLabel Class="text-xs text-muted-foreground">Trạng thái</FieldLabel>
+                            <Combobox Target="history-status-list" Class="w-full">
                             <input type="hidden" name="history-status" value="@StatusFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-status-list" Class="shadow-none" aria-label="Lọc theo trạng thái">
                                 <ComboboxValue>@StatusFilterLabel</ComboboxValue>
                             </ComboboxTrigger>
-                            <ComboboxContent Id="history-status-list" Class="w-44">
+                            <ComboboxContent Id="history-status-list" Class="w-52">
                                 <ComboboxList>
                                     <ComboboxItem Value="all" Selected="@(_statusFilter == "all")" @onclick="@(() => StatusFilter = "all")">Tất cả giao dịch</ComboboxItem>
                                     <ComboboxItem Value="paid" Selected="@(_statusFilter == "paid")" @onclick="@(() => StatusFilter = "paid")">Đã thanh toán</ComboboxItem>
@@ -92,10 +90,12 @@
                                     <ComboboxItem Value="refunded" Selected="@(_statusFilter == "refunded")" @onclick="@(() => StatusFilter = "refunded")">Đã hoàn tiền</ComboboxItem>
                                 </ComboboxList>
                             </ComboboxContent>
-                        </Combobox>
+                            </Combobox>
+                        </Field>
 
-                        <span class="text-xs text-muted-foreground">Ca:</span>
-                        <Combobox Target="history-shift-list" Class="w-36">
+                        <Field Class="min-w-0">
+                            <FieldLabel Class="text-xs text-muted-foreground">Ca làm việc</FieldLabel>
+                            <Combobox Target="history-shift-list" Class="w-full">
                             <input type="hidden" name="history-shift" value="@ShiftFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-shift-list" Class="shadow-none" aria-label="Lọc theo ca">
                                 <ComboboxValue>@ShiftFilterLabel</ComboboxValue>
@@ -108,10 +108,12 @@
                                     <ComboboxItem Value="evening" Selected="@(_shiftFilter == "evening")" @onclick="@(() => ShiftFilter = "evening")">Ca tối</ComboboxItem>
                                 </ComboboxList>
                             </ComboboxContent>
-                        </Combobox>
+                            </Combobox>
+                        </Field>
 
-                        <span class="text-xs text-muted-foreground">Thu ngân:</span>
-                        <Combobox Target="history-cashier-list" Class="w-48">
+                        <Field Class="min-w-0 sm:col-span-2 xl:col-span-1">
+                            <FieldLabel Class="text-xs text-muted-foreground">Thu ngân</FieldLabel>
+                            <Combobox Target="history-cashier-list" Class="w-full">
                             <input type="hidden" name="history-cashier" value="@CashierFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-cashier-list" Class="shadow-none" aria-label="Lọc theo thu ngân">
                                 <ComboboxValue>@CashierFilterLabel</ComboboxValue>
@@ -126,7 +128,8 @@
                                     }
                                 </ComboboxList>
                             </ComboboxContent>
-                        </Combobox>
+                            </Combobox>
+                        </Field>
                     </div>
                 </CardContent>
             </Card>
