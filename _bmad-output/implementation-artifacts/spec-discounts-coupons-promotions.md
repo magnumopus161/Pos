@@ -11,7 +11,7 @@ updated: 2026-09-05
 
 ## Outcome
 
-Implemented the first local pricing-adjustment foundation for discounts/promotions/loyalty. Manual percentage/fixed discounts now affect cart totals before VAT, payment snapshot keys, paid-order snapshots, SQLite persistence, receipts, checkout summaries, and order details.
+Implemented the first local pricing-adjustment foundation for discounts/promotions/loyalty and continued it with customer lookup/privacy and loyalty ledger primitives. Manual percentage/fixed discounts now affect cart totals before VAT, payment snapshot keys, paid-order snapshots, SQLite persistence, receipts, checkout summaries, and order details.
 
 ## Delivered
 
@@ -24,15 +24,18 @@ Implemented the first local pricing-adjustment foundation for discounts/promotio
 - SQLite order persistence for discount and customer snapshots while keeping legacy orders readable with zero discounts.
 - Order screen dialog action `Giảm giá & khuyến mãi` with compact Shadcn controls, 10%/20% presets, custom percentage/fixed amount input, reason capture, preview totals, and remove-discount action.
 - Checkout, receipt rendering, and order detail surfaces show gross subtotal, discount breakdown, post-discount subtotal, VAT, and final total.
-- Focused tests for percentage discounts, fixed-discount rejection, permission failure, deterministic allocation, and paid-order snapshots.
+- Coupon lifecycle foundation: normalized lookup, validate-without-consume service, reservation records bound to order/payment/cashier/work-session/customer, TTL expiry, release, idempotent consumption, and local usage-limit checks that count active reservations plus consumptions.
+- Customer/member lookup foundation: phone normalization, masked phone snapshots, non-enumerable minimum search length, permission-gated `CustomerLookupService`, and an in-memory store useful for offline/test wiring.
+- Loyalty ledger foundation: balance derived from immutable entries, idempotent earn, redemption reserve/commit/release primitives, policy minimum/step/cap checks, permission guard, overspend rejection, and monetary value snapshot.
+- Focused tests for percentage discounts, fixed-discount rejection, permission failure, deterministic allocation, paid-order snapshots, coupon validation/reserve/release/consume/expiry behavior, customer lookup masking/authorization, and loyalty reserve/commit/release behavior.
 
 ## Validation
 
-- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj`: 124 passed.
+- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj`: 134 passed.
 - `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj`: 34 passed.
-- `dotnet test`: 158 passed, 3 E2E skipped.
+- `dotnet test`: 170 passed, 3 E2E skipped.
 - The only warnings observed were `NU1900` from NuGet vulnerability-feed timeouts.
 
 ## Remaining scope
 
-The broader SPEC remains in progress: durable coupon reservation/consumption stores, automatic promotion configuration/evaluation UI, customer phone lookup store, loyalty balance reserve/commit/release transactions, manager credential approval flow, audit event store, and reporting columns by discount source still need follow-up implementation before this feature can be marked done.
+The broader SPEC remains in progress: durable SQLite customer/coupon/loyalty stores, atomic coupon consumption and loyalty commit inside paid-order save, automatic promotion configuration/evaluation UI, customer lookup UI, manager credential approval flow, audit event store, and reporting columns by discount source still need follow-up implementation before this feature can be marked done.

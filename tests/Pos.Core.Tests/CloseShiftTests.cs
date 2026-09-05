@@ -82,7 +82,7 @@ public sealed class CloseShiftTests
     }
 
     private static Order PaidOrder(string code, WorkSession session, PaymentMethod method, decimal amount, decimal tendered = 0m, decimal change = 0m, string reference = "") =>
-        new(code, new DateTimeOffset(2026, 9, 5, 9, 0, 0, TimeSpan.FromHours(7)),
+        new(code, new DateTimeOffset(session.BusinessDate, new TimeOnly(9, 0), TimeSpan.FromHours(7)),
             [new OrderItem("Cà phê", amount, 1)], amount, 0m, 0m, amount, method, tendered, change,
             OrderStatus.Paid, CashierId: session.UserId, CashierName: session.DisplayName, WorkSessionId: session.Id,
             Payments: [new PaymentLine("pay-" + code, method, amount, tendered, change, PaymentLineStatus.Succeeded, PaymentConfirmationSource.Manual, DateTimeOffset.Now, session.UserId, Reference: reference)]);

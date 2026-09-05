@@ -130,7 +130,7 @@
                                 <InputGroupAddon>
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
-                                <Input id="opening-cash" Type="number" min="0" max="@AuthSession.MaxOpeningCash" step="1000" inputmode="numeric"
+                                <Input id="opening-cash" Type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12"
                                        Value="@_openingCash" ValueChanged="OpeningCashChanged"
                                        data-slot="input-group-control"
                                        Class="flex-1 rounded-none border-0 bg-transparent font-mono font-semibold tabular-nums shadow-none focus-visible:ring-0" />
@@ -222,7 +222,7 @@
     private readonly System.Threading.Timer _clock;
     private DateTime _now = DateTime.Now;
     private WorkShift? _shift;
-    private string _openingCash = "1500000";
+    private string _openingCash = "0";
     private bool _busy;
     private string? _error;
 
@@ -264,9 +264,7 @@
 
     private void OpeningCashChanged(string? value)
     {
-        _openingCash = long.TryParse(value, out var amount) && amount >= 0
-            ? amount.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : "0";
+        _openingCash = value ?? "";
         _error = null;
     }
 
@@ -285,7 +283,20 @@
     }
 
     private static long ParseCurrency(string value) =>
-        long.TryParse(new string(value.Where(char.IsDigit).ToArray()), out var amount) ? amount : 0;
+        long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : 0;
+
+    private static (bool Success, long Amount, string? Error) ValidateOpeningCash(string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0) return (false, 0, "Vui lòng nhập tiền mặt đầu ca bằng số nguyên VND.");
+        if (trimmed.StartsWith("-", StringComparison.Ordinal)) return (false, 0, "Tiền mặt đầu ca không được nhỏ hơn 0 ₫.");
+        if (trimmed.Any(character => character is < '0' or > '9')) return (false, 0, "Tiền mặt đầu ca phải là số nguyên VND chỉ gồm chữ số.");
+        if (!long.TryParse(trimmed, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var amount))
+            return (false, 0, "Tiền mặt đầu ca phải là số nguyên VND hợp lệ.");
+        if (amount > AuthSession.MaxOpeningCash)
+            return (false, 0, $"Tiền mặt đầu ca không được vượt quá {Money.Format(AuthSession.MaxOpeningCash)}.");
+        return (true, amount, null);
+    }
 
     private static string FormatCurrency(long amount) => amount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
 
@@ -298,21 +309,17 @@
             return;
         }
 
-        var cash = ParseCurrency(_openingCash);
-        if (cash < 0)
+        var validation = ValidateOpeningCash(_openingCash);
+        if (!validation.Success)
         {
-            _error = "Tiền mặt đầu ca phải là số nguyên không âm.";
-            return;
-        }
-        if (cash > AuthSession.MaxOpeningCash)
-        {
-            _error = $"Tiền mặt đầu ca không được vượt quá {Money.Format(AuthSession.MaxOpeningCash)}.";
+            _error = validation.Error;
             return;
         }
 
+        _openingCash = validation.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _busy = true;
         _error = null;
-        var result = await Auth.OpenShiftAsync(_shift.Value, cash);
+        var result = await Auth.OpenShiftAsync(_shift.Value, validation.Amount);
         _busy = false;
         if (!result.Success)
         {

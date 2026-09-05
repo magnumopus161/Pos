@@ -30,7 +30,10 @@ public sealed record PaymentSettings(
 }
 
 public sealed record PaymentProviderRequest(string OrderCode, decimal Amount, string Currency, string IdempotencyKey);
-public sealed record PaymentProviderResult(PaymentAttemptStatus Status, string ProviderReference, string ProviderTransactionId = "", string QrPayload = "", DateTimeOffset? ExpiresAt = null, string FailureCode = "", string FailureMessage = "", decimal? Amount = null, string Currency = "VND");
+public sealed record PaymentProviderResult(PaymentAttemptStatus Status, string ProviderReference, string ProviderTransactionId = "", string QrPayload = "", DateTimeOffset? ExpiresAt = null, string FailureCode = "", string FailureMessage = "", decimal? Amount = null, string Currency = "VND", IReadOnlyDictionary<string, string>? SafeMetadata = null)
+{
+    public IReadOnlyDictionary<string, string> SafeMetadata { get; init; } = SafeMetadata ?? new Dictionary<string, string>();
+}
 
 public interface IPaymentProvider
 {
@@ -38,6 +41,41 @@ public interface IPaymentProvider
     Task<PaymentProviderResult> CreateAsync(PaymentProviderRequest request, CancellationToken cancellationToken = default);
     Task<PaymentProviderResult> GetStatusAsync(string providerReference, CancellationToken cancellationToken = default);
     Task<PaymentProviderResult> CancelAsync(string providerReference, CancellationToken cancellationToken = default);
+}
+
+public sealed class VietQrPaymentProvider(PaymentSettings settings, Func<DateTimeOffset>? now = null) : IPaymentProvider
+{
+    private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
+    public string Key => "VietQR";
+
+    public Task<PaymentProviderResult> CreateAsync(PaymentProviderRequest request, CancellationToken cancellationToken = default)
+    {
+        PaymentRules.RequireVnd(request.Amount, nameof(request.Amount), positive: true);
+        if (!string.Equals(request.Currency, "VND", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("VietQR chỉ hỗ trợ VND.");
+        if (string.IsNullOrWhiteSpace(settings.QrMerchantAccount))
+            throw new InvalidOperationException("Chưa cấu hình tài khoản nhận tiền VietQR.");
+
+        var reference = $"{request.OrderCode}-{request.IdempotencyKey[^Math.Min(8, request.IdempotencyKey.Length)..]}".ToUpperInvariant();
+        var payload = $"VIETQR|ACC={settings.QrMerchantAccount.Trim()}|AMT={request.Amount:0}|CCY=VND|REF={reference}";
+        var expiresAt = _now().AddMinutes(5);
+        return Task.FromResult(new PaymentProviderResult(PaymentAttemptStatus.Pending, reference, QrPayload: payload,
+            ExpiresAt: expiresAt, Amount: request.Amount, Currency: "VND",
+            SafeMetadata: new Dictionary<string, string> { ["merchantAccountMasked"] = MaskAccount(settings.QrMerchantAccount), ["mode"] = "dynamic-qr-local-poll" }));
+    }
+
+    public Task<PaymentProviderResult> GetStatusAsync(string providerReference, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PaymentProviderResult(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "LOCAL_POLL_UNAVAILABLE",
+            FailureMessage: "VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công."));
+
+    public Task<PaymentProviderResult> CancelAsync(string providerReference, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PaymentProviderResult(PaymentAttemptStatus.Cancelled, providerReference));
+
+    private static string MaskAccount(string account)
+    {
+        var clean = account.Trim();
+        return clean.Length <= 4 ? "****" : $"***{clean[^4..]}";
+    }
 }
 
 public enum CashDrawerReason { Payment, Manual, Test }
@@ -163,7 +201,8 @@ public sealed record PaymentSession(
     }
 
     public PaymentSession AddPendingProvider(PaymentMethod method, decimal amount, string provider,
-        string providerReference, string idempotencyKey, DateTimeOffset now, DateTimeOffset? expiresAt = null)
+        string providerReference, string idempotencyKey, DateTimeOffset now, DateTimeOffset? expiresAt = null,
+        string qrPayload = "", IReadOnlyDictionary<string, string>? safeMetadata = null)
     {
         if (method is PaymentMethod.Cash or PaymentMethod.Combined)
             throw new ArgumentOutOfRangeException(nameof(method));
@@ -174,11 +213,46 @@ public sealed record PaymentSession(
             throw new InvalidOperationException("Idempotency key đã tồn tại trong phiên thanh toán.");
 
         var lineId = Guid.NewGuid().ToString("N");
+        var metadata = new Dictionary<string, string>(safeMetadata ?? new Dictionary<string, string>());
+        if (!string.IsNullOrWhiteSpace(qrPayload)) metadata["qrPayload"] = qrPayload;
         var attempt = new PaymentAttempt(Guid.NewGuid().ToString("N"), lineId, idempotencyKey,
-            PaymentAttemptStatus.Pending, provider.Trim(), providerReference.Trim(), ExpiresAt: expiresAt, LastCheckedAt: now);
+            PaymentAttemptStatus.Pending, provider.Trim(), providerReference.Trim(), ExpiresAt: expiresAt, LastCheckedAt: now,
+            SafeMetadata: metadata);
         var line = new PaymentLine(lineId, method, amount, 0m, 0m, PaymentLineStatus.Pending,
             PaymentConfirmationSource.Provider, now, "", provider.Trim(), providerReference.Trim(), [attempt]);
         return AddLine(line, now);
+    }
+
+    public PaymentSession ConfirmAttemptManually(string attemptId, string reference, DateTimeOffset now)
+    {
+        var cleanReference = reference.Trim();
+        if (string.IsNullOrWhiteSpace(cleanReference))
+            throw new InvalidOperationException("Vui lòng nhập mã tham chiếu giao dịch.");
+        var line = Lines.FirstOrDefault(item => item.Attempts.Any(attempt => attempt.Id == attemptId))
+            ?? throw new InvalidOperationException("Không tìm thấy payment attempt.");
+        var attempt = line.Attempts.Single(item => item.Id == attemptId);
+        if (attempt.Status is PaymentAttemptStatus.Succeeded or PaymentAttemptStatus.Failed or PaymentAttemptStatus.Cancelled or PaymentAttemptStatus.Expired)
+            throw new InvalidOperationException("Không được xác nhận thủ công attempt đã ở trạng thái cuối.");
+        var updatedAttempt = attempt with
+        {
+            Status = PaymentAttemptStatus.Succeeded,
+            ProviderTransactionId = cleanReference,
+            LastCheckedAt = now
+        };
+        var updatedLine = line with
+        {
+            Status = PaymentLineStatus.Succeeded,
+            ConfirmationSource = PaymentConfirmationSource.Manual,
+            ConfirmedAt = now,
+            ConfirmedBy = CashierId,
+            Reference = cleanReference,
+            Attempts = line.Attempts.Select(item => item.Id == attemptId ? updatedAttempt : item).ToList()
+        };
+        var lines = Lines.Select(item => item.Id == line.Id ? updatedLine : item).ToList();
+        var paid = lines.Where(item => item.Status == PaymentLineStatus.Succeeded).Sum(item => item.Amount);
+        if (paid > Total) throw new InvalidOperationException("Tổng thanh toán không được vượt tổng đơn.");
+        var status = paid == Total ? PaymentSessionStatus.Paid : paid > 0m ? PaymentSessionStatus.PartiallyPaid : PaymentSessionStatus.AwaitingPayment;
+        return this with { Lines = lines, Status = status, UpdatedAt = now, Version = Version + 1 };
     }
 
     public PaymentSession ApplyProviderResult(string attemptId, PaymentProviderResult result, DateTimeOffset now)
@@ -211,7 +285,8 @@ public sealed record PaymentSession(
             ExpiresAt = result.ExpiresAt ?? attempt.ExpiresAt,
             LastCheckedAt = now,
             FailureCode = result.FailureCode,
-            FailureMessage = result.FailureMessage
+            FailureMessage = result.FailureMessage,
+            SafeMetadata = result.SafeMetadata.Count == 0 ? attempt.SafeMetadata : result.SafeMetadata
         };
         var lineStatus = result.Status switch
         {

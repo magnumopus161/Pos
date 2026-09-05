@@ -140,6 +140,7 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
                 connection.Update(user);
             }
             ApplyPermissionMigrations(connection, users);
+            RepairAssignedSeedAdministratorRole(connection, users);
             if (users.Count > 0 && !HasFullAdministrator(connection))
                 throw new InvalidOperationException("Di chuyển quyền thất bại: hệ thống không còn quản trị viên đầy đủ.");
         });
@@ -318,6 +319,10 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             new HashSet<PosPermission> { PosPermission.ShiftsClose },
             new HashSet<PosPermission> { PosPermission.ShiftsClose },
             new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout });
+        GrantNewClaimsToEligibleRoles(connection, users, "20260906-add-discount-loyalty-permissions",
+            new HashSet<PosPermission> { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem },
+            new HashSet<PosPermission> { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem },
+            new HashSet<PosPermission>());
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,
@@ -351,6 +356,23 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             }
         }
         connection.Insert(new AuthenticationMigrationRow { Id = migrationId, AppliedAt = DateTimeOffset.Now.ToString("O") });
+    }
+
+    private static void RepairAssignedSeedAdministratorRole(SQLiteConnection connection, IReadOnlyList<UserRow> users)
+    {
+        // Older builds persisted migration markers before later permission constants existed. If
+        // that database already has an active user assigned to the built-in administrator role,
+        // keep the seed administrator role aligned with the current full permission catalog so
+        // startup does not strand the shop with no full administrator.
+        if (!users.Any(user => user.IsActive && user.RoleId == AccessPolicy.AdministratorRoleId)) return;
+        if (connection.Find<RoleRow>(AccessPolicy.AdministratorRoleId)?.IsActive != true) return;
+
+        foreach (var permission in PermissionClaimCatalog.EveryPermission)
+        {
+            var key = PermissionClaimCatalog.Key(permission);
+            if (!connection.Table<RoleClaimRow>().Any(row => row.RoleId == AccessPolicy.AdministratorRoleId && row.ClaimKey == key))
+                connection.Insert(new RoleClaimRow { RoleId = AccessPolicy.AdministratorRoleId, ClaimKey = key });
+        }
     }
 
     private static void EnsureSeedRoles(SQLiteConnection connection)
