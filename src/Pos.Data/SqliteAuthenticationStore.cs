@@ -65,6 +65,19 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore
         return row is null ? null : FromRow(row);
     }
 
+    public async Task<bool> TryCreateFirstAsync(UserAccount user)
+    {
+        await ReadyAsync();
+        var created = false;
+        await _db.RunInTransactionAsync(connection =>
+        {
+            if (connection.Table<UserRow>().Count() != 0) return;
+            connection.Insert(ToRow(user));
+            created = true;
+        });
+        return created;
+    }
+
     public async Task SaveAsync(UserAccount user)
     {
         await ReadyAsync();
@@ -99,19 +112,21 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore
     }
 }
 
-public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionStore
+public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionStore, IWorkSessionReportStore
 {
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
     private bool _ready;
 
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<WorkSessionRow>();
+        _ready = true;
+    }
+
     public async Task SaveAsync(WorkSession session)
     {
-        if (!_ready)
-        {
-            await _db.CreateTableAsync<WorkSessionRow>();
-            _ready = true;
-        }
-
+        await ReadyAsync();
         await _db.InsertAsync(new WorkSessionRow
         {
             Id = session.Id,
@@ -124,10 +139,37 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
             OpenedAt = session.OpenedAt.ToString("O"),
         });
     }
+
+    public async Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate)
+    {
+        await ReadyAsync();
+        var key = businessDate.ToString("yyyy-MM-dd");
+        var rows = await _db.Table<WorkSessionRow>()
+            .Where(x => x.BusinessDate == key)
+            .OrderBy(x => x.OpenedAt)
+            .ToListAsync();
+        return [.. rows.Select(FromRow)];
+    }
+
+    private static WorkSessionReport FromRow(WorkSessionRow row)
+    {
+        var role = Enum.IsDefined(typeof(UserRole), row.Role) ? (UserRole)row.Role : UserRole.Cashier;
+        var shift = Enum.IsDefined(typeof(WorkShift), row.Shift) ? (WorkShift)row.Shift : WorkShift.Morning;
+        return new WorkSessionReport(
+            row.Id,
+            row.UserId,
+            row.DisplayName,
+            role,
+            DateOnly.ParseExact(row.BusinessDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            shift,
+            row.OpeningCash,
+            DateTimeOffset.Parse(row.OpenedAt));
+    }
 }
 
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher
 {
+    private const string Algorithm = "pbkdf2-sha256";
     private const int Iterations = 210_000;
     private const int SaltSize = 16;
     private const int HashSize = 32;
@@ -136,7 +178,7 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
     {
         var salt = RandomNumberGenerator.GetBytes(SaltSize);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
-        return $"pbkdf2-sha256${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
+        return $"{Algorithm}${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
     public bool Verify(string password, string encodedHash)
@@ -144,7 +186,7 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
         try
         {
             var parts = encodedHash.Split('$');
-            if (parts.Length != 4 || parts[0] != "pbkdf2-sha256" || !int.TryParse(parts[1], out var iterations))
+            if (parts.Length != 4 || parts[0] != Algorithm || !int.TryParse(parts[1], out var iterations))
                 return false;
             var salt = Convert.FromBase64String(parts[2]);
             var expected = Convert.FromBase64String(parts[3]);
@@ -155,5 +197,14 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
         {
             return false;
         }
+    }
+
+    public bool NeedsRehash(string encodedHash)
+    {
+        var parts = encodedHash.Split('$');
+        return parts.Length != 4 ||
+            parts[0] != Algorithm ||
+            !int.TryParse(parts[1], out var iterations) ||
+            iterations != Iterations;
     }
 }

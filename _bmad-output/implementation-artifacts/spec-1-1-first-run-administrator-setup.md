@@ -2,7 +2,7 @@
 title: 'Story 1.1: First-Run Administrator Setup'
 type: 'feature'
 created: '2026-09-05'
-status: 'in-progress'
+status: 'done'
 review_loop_iteration: 0
 baseline_commit: '1af97c7c85b415dfbd2b2a7fc6f35ce90dc53a2a'
 context:
@@ -50,12 +50,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/Pos.Core/Authentication.cs` -- Add/adjust setup-account contract so first administrator creation is atomic, validates display name/username/password strength, normalizes usernames consistently, creates active full administrator defaults, and returns safe Vietnamese errors.
-- [ ] `src/Pos.Data/SqliteAuthenticationStore.cs` -- Implement the SQLite-backed atomic first-administrator creation path using the existing connection/table and a transaction/recheck; preserve existing database path and async access pattern.
-- [ ] `src/Pos.App/Components/Pages/Setup.razor` -- Harden setup form validation/accessibility, keep Shadcn components, require matching confirmation, clear password fields after success/failure, and show Vietnamese errors.
-- [ ] `src/Pos.App/Components/AppRouteView.razor` -- Verify first-run and completed-setup routing still gates `/setup` correctly; adjust only if needed for Story 1.1 behavior.
-- [ ] `tests/Pos.Core.Tests/AuthenticationTests.cs` -- Add unit coverage for invalid setup input, duplicate/concurrent setup prevention, username normalization, full administrator defaults, and no plaintext password storage.
-- [ ] `tests/Pos.App.Tests` -- Add or adjust setup UI/routing tests only if existing test infrastructure supports it without touching unrelated dirty redesign work.
+- [x] `src/Pos.Core/Authentication.cs` -- Add/adjust setup-account contract so first administrator creation is atomic, validates display name/username/password strength, normalizes usernames consistently, creates active full administrator defaults, and returns safe Vietnamese errors.
+- [x] `src/Pos.Data/SqliteAuthenticationStore.cs` -- Implement the SQLite-backed atomic first-administrator creation path using the existing connection/table and a transaction/recheck; preserve existing database path and async access pattern.
+- [x] `src/Pos.App/Components/Pages/Setup.razor` -- Harden setup form validation/accessibility, keep Shadcn components, require matching confirmation, clear password fields after success/failure, and show Vietnamese errors.
+- [x] `src/Pos.App/Components/AppRouteView.razor` -- Verify first-run and completed-setup routing still gates `/setup` correctly; adjust only if needed for Story 1.1 behavior.
+- [x] `tests/Pos.Core.Tests/AuthenticationTests.cs` -- Add unit coverage for invalid setup input, duplicate/concurrent setup prevention, username normalization, full administrator defaults, and no plaintext password storage.
+- [x] `tests/Pos.App.Tests` -- Add or adjust setup UI/routing tests only if existing test infrastructure supports it without touching unrelated dirty redesign work.
 
 **Acceptance Criteria:**
 - Given the local SQLite database has no users, when the app starts or any protected route is requested, then the operator is routed to first-run administrator setup and sales/admin screens are inaccessible until setup succeeds.
@@ -70,5 +70,60 @@ The cleanest boundary is to move first-admin atomicity into the user store inste
 ## Verification
 
 **Commands:**
-- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj` -- expected: authentication/setup tests pass.
-- `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj` -- expected: app surface/routing tests pass or any failure is confirmed unrelated to this story's intentionally preserved dirty files.
+- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj` -- passed: 57/57 tests.
+- `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj` -- passed: 13/13 tests.
+
+## Suggested Review Order
+
+**Setup creation contract**
+
+- First-run entry point validates, hashes, and delegates atomic creation.
+  [`Authentication.cs:101`](../../src/Pos.Core/Authentication.cs#L101)
+
+- Store contract exposes compare-and-create semantics for first administrator.
+  [`Authentication.cs:45`](../../src/Pos.Core/Authentication.cs#L45)
+
+- SQLite transaction rechecks emptiness before inserting the first user.
+  [`SqliteAuthenticationStore.cs:68`](../../src/Pos.Data/SqliteAuthenticationStore.cs#L68)
+
+**Credential normalization and safety**
+
+- Username cleaning applies consistent trim and Unicode normalization.
+  [`Authentication.cs:81`](../../src/Pos.Core/Authentication.cs#L81)
+
+- Shared credential validation enforces setup input and password strength.
+  [`Authentication.cs:190`](../../src/Pos.Core/Authentication.cs#L190)
+
+- Common-password screening rejects predictable administrator credentials.
+  [`Authentication.cs:199`](../../src/Pos.Core/Authentication.cs#L199)
+
+**Setup UI behavior**
+
+- Setup form communicates stronger password requirements before submission.
+  [`Setup.razor:29`](../../src/Pos.App/Components/Pages/Setup.razor#L29)
+
+- Vietnamese errors are exposed through assertive alert semantics.
+  [`Setup.razor:37`](../../src/Pos.App/Components/Pages/Setup.razor#L37)
+
+- Password fields are cleared after confirmation mismatch or setup attempt.
+  [`Setup.razor:54`](../../src/Pos.App/Components/Pages/Setup.razor#L54)
+
+**Regression coverage**
+
+- Core tests cover invalid/common credentials and no persisted users.
+  [`AuthenticationTests.cs:35`](../../tests/Pos.Core.Tests/AuthenticationTests.cs#L35)
+
+- Core tests cover normalization and duplicate first-admin prevention.
+  [`AuthenticationTests.cs:48`](../../tests/Pos.Core.Tests/AuthenticationTests.cs#L48)
+
+- Core tests cover concurrent first-run setup creating only one admin.
+  [`AuthenticationTests.cs:62`](../../tests/Pos.Core.Tests/AuthenticationTests.cs#L62)
+
+- App tests cover fresh database redirecting protected pages to setup.
+  [`FirstRunSetupTests.cs:13`](../../tests/Pos.App.Tests/FirstRunSetupTests.cs#L13)
+
+- App tests cover completed setup redirecting setup page to login.
+  [`FirstRunSetupTests.cs:27`](../../tests/Pos.App.Tests/FirstRunSetupTests.cs#L27)
+
+- App tests cover accessible confirmation errors and password clearing.
+  [`FirstRunSetupTests.cs:41`](../../tests/Pos.App.Tests/FirstRunSetupTests.cs#L41)

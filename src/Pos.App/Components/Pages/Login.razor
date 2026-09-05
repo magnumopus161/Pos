@@ -131,7 +131,7 @@
 
                             @if (_error is not null)
                             {
-                                <Alert Variant="destructive">
+                                <Alert Variant="destructive" role="alert" aria-live="assertive">
                                     <AlertDescription>@_error</AlertDescription>
                                 </Alert>
                             }
@@ -194,7 +194,7 @@
 
     protected override void OnInitialized()
     {
-        var remembered = Microsoft.Maui.Storage.Preferences.Default.Get(RememberedUsernameKey, "");
+        var remembered = TryGetRememberedUsername();
         if (!string.IsNullOrWhiteSpace(remembered))
         {
             _model.Username = remembered;
@@ -219,12 +219,36 @@
             return;
         }
 
-        if (_rememberAccount)
-            Microsoft.Maui.Storage.Preferences.Default.Set(RememberedUsernameKey, _model.Username.Trim());
-        else
-            Microsoft.Maui.Storage.Preferences.Default.Remove(RememberedUsernameKey);
+        SaveRememberedUsernamePreference();
 
         Navigation.NavigateTo("/open-shift", true);
+    }
+
+    private static string TryGetRememberedUsername()
+    {
+        try
+        {
+            return Microsoft.Maui.Storage.Preferences.Default.Get(RememberedUsernameKey, "");
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    private void SaveRememberedUsernamePreference()
+    {
+        try
+        {
+            if (_rememberAccount)
+                Microsoft.Maui.Storage.Preferences.Default.Set(RememberedUsernameKey, _model.Username.Trim());
+            else
+                Microsoft.Maui.Storage.Preferences.Default.Remove(RememberedUsernameKey);
+        }
+        catch (Exception)
+        {
+            // Preferences are unavailable in some test/unpackaged hosts; login must remain local-session only.
+        }
     }
 
     public void Dispose() => _clock.Dispose();

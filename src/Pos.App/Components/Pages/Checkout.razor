@@ -5,6 +5,9 @@
 @inject IOrderStore Store
 @inject IReceiptPrinter Printer
 @inject AuthSession Auth
+@inject IProductStore Products
+@inject IOptionGroupStore OptionGroups
+@inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject NavigationManager Nav
 
 <section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
@@ -191,6 +194,13 @@
             </Alert>
         }
 
+        @if (_cartValidationError is not null)
+        {
+            <Alert Variant="destructive" Class="px-3 py-2 text-xs">
+                <AlertDescription>@_cartValidationError</AlertDescription>
+            </Alert>
+        }
+
         <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover"
                 Disabled="@(!CanConfirm)"
                 OnClick="Confirm">
@@ -233,6 +243,7 @@
     private string _code = "";
     private bool _saving;
     private string? _printWarning;
+    private string? _cartValidationError;
     private Pos.Core.Order? _savedOrder;
 
     private bool Settled => Payment.IsSettled(_tendered, Order.Total);
@@ -240,7 +251,7 @@
 
     // Chỉ tiền mặt mới phải nhập số. Các phương thức khác coi như máy POS/app đã xác nhận.
     private bool CanConfirm =>
-        !Order.IsEmpty && !_saving && (_method != PaymentMethod.Cash || Settled);
+        !Order.IsEmpty && !_saving && _cartValidationError is null && (_method != PaymentMethod.Cash || Settled);
 
     protected override async Task OnInitializedAsync()
     {
@@ -251,6 +262,7 @@
             return;
         }
 
+        await ValidateCartAsync();
         _code = await Store.NextCodeAsync();
     }
 
@@ -271,6 +283,7 @@
 
     private async Task Confirm()
     {
+        await ValidateCartAsync();
         if (!CanConfirm) return;
 
         _saving = true;
@@ -311,6 +324,21 @@
         Order.Clear();
         _saving = false;
         Nav.NavigateTo("/");
+    }
+
+    private async Task ValidateCartAsync()
+    {
+        if (Order.IsEmpty)
+        {
+            _cartValidationError = null;
+            return;
+        }
+
+        var result = Order.ValidateAgainstCatalog(
+            await Products.SellableAsync(),
+            await OptionGroups.AllAsync(),
+            await ProductOptionAssignments.AllAsync());
+        _cartValidationError = result.Success ? null : result.Error;
     }
 
     private static string MethodIcon(PaymentMethod m) =>

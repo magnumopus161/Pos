@@ -5,6 +5,7 @@
 @inject ISettingsStore Settings
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
+@inject ICategoryStore Categories
 @inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
@@ -23,15 +24,15 @@
             </div>
 
             <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm">
-                @foreach (var c in _categories)
+                @foreach (var c in _categoryFilters)
                 {
                     var category = c;
-                    var active = category == _activeCategory;
+                    var active = category.Id == _activeCategoryId;
                     <Button Type="button"
                             Variant="@(active ? "default" : "outline")"
                             Class="@(active ? ActivePill : InactivePill)"
-                            OnClick="@(() => _activeCategory = category)">
-                        @category
+                            OnClick="@(() => _activeCategoryId = category.Id)">
+                        @category.Label
                     </Button>
                 }
             </div>
@@ -171,7 +172,7 @@
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
         <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Cấu hình món</DialogDescription>
         <DialogTitle Class="mt-1 text-xl">@(_configProduct?.Name ?? "Chọn món")</DialogTitle>
-        <p class="text-sm text-muted-foreground tabular-nums">Giá hiện tại: <span class="font-semibold text-primary">@Money.Format(ConfiguredUnitPrice)</span></p>
+        <p class="text-sm text-muted-foreground tabular-nums">Giá hiện tại: <span class="font-semibold text-primary">@Money.Format(ConfiguredUnitPrice)</span> · Thành tiền <span class="font-semibold text-primary">@Money.Format(ConfiguredLineTotal)</span></p>
     </DialogHeader>
 
     <div class="max-h-[60vh] overflow-y-auto px-5 py-4 space-y-4">
@@ -210,6 +211,19 @@
                 </CardContent>
             </Card>
         }
+        <Field>
+            <FieldLabel>Số lượng</FieldLabel>
+            <ButtonGroup Class="w-fit rounded-md bg-secondary border border-border p-0.5">
+                <Button Type="button" Variant="ghost" Size="icon-sm" OnClick="DecreaseConfigQuantity" aria-label="Giảm số lượng">
+                    <Icon Name="minus" />
+                </Button>
+                <span class="inline-flex w-10 self-stretch items-center justify-center text-sm font-semibold leading-none tabular-nums">@_configQuantity</span>
+                <Button Type="button" Variant="ghost" Size="icon-sm" OnClick="IncreaseConfigQuantity" aria-label="Tăng số lượng">
+                    <Icon Name="plus" />
+                </Button>
+            </ButtonGroup>
+            <FieldDescription>Thành tiền dòng: @Money.Format(ConfiguredLineTotal).</FieldDescription>
+        </Field>
         <Field>
             <FieldLabel For="config-note">Ghi chú pha chế</FieldLabel>
             <Textarea id="config-note" @bind-Value="_configNote" Placeholder="Ví dụ: không dùng sữa đặc, ít ngọt..." />
@@ -271,9 +285,10 @@
         _ => "utensils",
     };
 
-    private const string AllCategories = "Tất cả";
-    private string[] _categories = [AllCategories];
-    private string _activeCategory = AllCategories;
+    private const string AllCategories = "all";
+    private sealed record CategoryFilter(string Id, string Label);
+    private IReadOnlyList<CategoryFilter> _categoryFilters = [new(AllCategories, "Tất cả")];
+    private string _activeCategoryId = AllCategories;
     private string _search = "";
     private int _orderNumber = 1042;
 
@@ -283,6 +298,7 @@
     private Product? _configProduct;
     private readonly Dictionary<string, HashSet<string>> _configSelections = [];
     private string _configNote = "";
+    private int _configQuantity = 1;
     private CartLine? _editingNoteLine;
     private string _lineNoteText = "";
     private string? _configError;
@@ -293,11 +309,17 @@
         _products = await Products.SellableAsync();
         _optionGroups = await OptionGroups.AllAsync();
         _assignments = await ProductOptionAssignments.AllAsync();
-        _categories = [AllCategories, .. _products.Select(x => x.Category).Distinct().Order()];
+        var activeCategories = (await Categories.AllAsync())
+            .Where(category => category.IsActive && !category.IsArchived)
+            .OrderBy(category => category.SortOrder)
+            .ToList();
+        _categoryFilters = [new(AllCategories, "Tất cả"), .. activeCategories.Select(category => new CategoryFilter(category.Id, category.Name))];
+        if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
+            _activeCategoryId = AllCategories;
     }
 
     private IEnumerable<Product> VisibleProducts =>
-        _products.Where(p => _activeCategory == AllCategories || p.Category == _activeCategory)
+        _products.Where(p => _activeCategoryId == AllCategories || p.CategoryId == _activeCategoryId)
                  .Where(p => string.IsNullOrWhiteSpace(_search)
                              || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
 
@@ -313,13 +335,16 @@
         ? 0
         : _configProduct.Price + SelectedConfigOptions().Sum(option => option.PriceAdjustment);
 
-    private bool CanConfirmConfiguration => _configProduct is not null && ValidateConfiguration(setError: false);
+    private decimal ConfiguredLineTotal => ConfiguredUnitPrice * _configQuantity;
+
+    private bool CanConfirmConfiguration => _configProduct is not null && _configQuantity > 0 && ValidateConfiguration(setError: false);
 
     private void BeginConfigure(Product product)
     {
         _configProduct = product;
         _configSelections.Clear();
         _configNote = "";
+        _configQuantity = 1;
         _configError = null;
     }
 
@@ -328,6 +353,7 @@
         _configProduct = null;
         _configSelections.Clear();
         _configNote = "";
+        _configQuantity = 1;
         _configError = null;
     }
 
@@ -362,10 +388,13 @@
 
     private void ConfirmConfiguration()
     {
-        if (_configProduct is null || !ValidateConfiguration(setError: true)) return;
-        Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote);
+        if (_configProduct is null || _configQuantity <= 0 || !ValidateConfiguration(setError: true)) return;
+        Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote, _configQuantity);
         CancelConfigure();
     }
+
+    private void DecreaseConfigQuantity(MouseEventArgs _) => _configQuantity = Math.Max(1, _configQuantity - 1);
+    private void IncreaseConfigQuantity(MouseEventArgs _) => _configQuantity = Math.Min(99, _configQuantity + 1);
 
     private void BeginEditLineNote(CartLine line)
     {

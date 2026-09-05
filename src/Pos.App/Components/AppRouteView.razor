@@ -25,6 +25,7 @@ else
         var isSetup = page == typeof(Pages.Setup);
         var isLogin = page == typeof(Pages.Login);
         var isOpenShift = page == typeof(Pages.OpenShift);
+        var isLogout = page == typeof(Pages.Logout);
         var isDenied = page == typeof(Pages.AccessDenied);
         var needsSetup = await Auth.NeedsSetupAsync();
 
@@ -44,6 +45,7 @@ else
         if (!Auth.IsAuthenticated)
         {
             if (isLogin) _allowed = true;
+            else if (isLogout) Navigation.NavigateTo("/login", true);
             else
             {
                 var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
@@ -52,6 +54,12 @@ else
                 var returnUrl = Uri.EscapeDataString(requestedPath);
                 Navigation.NavigateTo($"/login?returnUrl={returnUrl}", true);
             }
+            return;
+        }
+
+        if (isLogout)
+        {
+            _allowed = true;
             return;
         }
 

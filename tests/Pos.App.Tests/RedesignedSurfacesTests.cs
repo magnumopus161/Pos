@@ -178,6 +178,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton(cart);
         Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
         Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake(new Category("tea-cat", "Trà sữa", 0)));
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake(
             new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [
                 new MenuOptionValue("m", "M", 0, 0),
@@ -213,6 +214,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton(cart);
         Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
         Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake(new Category("tea-cat", "Trà sữa", 0)));
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
 
@@ -276,6 +278,9 @@ public sealed class CheckoutTests : BunitContext
     {
         Services.AddSingleton(cart);
         Services.AddSingleton<IOrderStore>(orders);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake(cart.Lines.Select(line => line.Product).ToArray()));
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
         Services.AddSingleton<IReceiptPrinter>(printer);
         Services.AddSingleton(new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake()));
     }
@@ -468,4 +473,5 @@ internal sealed class PasswordHasherFake : IPasswordHasher
 {
     public string Hash(string password) => password;
     public bool Verify(string password, string encodedHash) => password == encodedHash;
+    public bool NeedsRehash(string encodedHash) => false;
 }

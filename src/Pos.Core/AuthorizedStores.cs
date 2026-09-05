@@ -125,6 +125,16 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
     }
 }
 
+public sealed class AuthorizedWorkSessionReportStore(IWorkSessionReportStore inner, AuthSession auth) : IWorkSessionReportStore
+{
+    public Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate)
+    {
+        if (!auth.HasPermission(PosPermission.ReportsOrders) && !auth.HasPermission(PosPermission.ReportsHistory))
+            throw new UnauthorizedAccessException();
+        return inner.ByBusinessDateAsync(businessDate);
+    }
+}
+
 public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : IOrderStore
 {
     public Task<string> NextCodeAsync()

@@ -2,6 +2,7 @@
 @layout CheckoutLayout
 @implements IDisposable
 @inject AuthSession Auth
+@inject Cart Cart
 @inject NavigationManager Navigation
 
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
@@ -96,12 +97,13 @@
                     <CardContent Class="mt-5 space-y-5 px-0">
                         <Field>
                             <FieldLabel>Ca làm việc <span class="text-primary">*</span></FieldLabel>
-                            <div class="grid grid-cols-3 gap-2.5">
+                            <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true">
                                 @foreach (var option in ShiftOptions)
                                 {
                                     var item = option;
                                     var selected = _shift == item.Value;
                                     <Button Type="button" Variant="outline" Class="@ShiftButtonClass(item.Value)"
+                                            role="radio" aria-checked="@(selected ? "true" : "false")"
                                             aria-pressed="@(selected ? "true" : "false")" OnClick="@(() => SelectShift(item.Value))">
                                         <Avatar Class="size-8">
                                             <AvatarFallback Class="@ShiftIconClass(item.Value)">
@@ -128,7 +130,7 @@
                                 <InputGroupAddon>
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
-                                <Input id="opening-cash" Type="number" min="0" step="1000" inputmode="numeric"
+                                <Input id="opening-cash" Type="number" min="0" max="@AuthSession.MaxOpeningCash" step="1000" inputmode="numeric"
                                        Value="@_openingCash" ValueChanged="OpeningCashChanged"
                                        data-slot="input-group-control"
                                        Class="flex-1 rounded-none border-0 bg-transparent font-mono font-semibold tabular-nums shadow-none focus-visible:ring-0" />
@@ -138,7 +140,7 @@
                             </InputGroup>
                             <FieldDescription>
                                 <Icon Name="info" Class="mr-1 inline size-3.5 text-primary" />
-                                Số tiền thực tế đang có trong ngăn kéo.
+                                Số tiền thực tế đang có trong ngăn kéo. Tối đa @Money.Format(AuthSession.MaxOpeningCash).
                             </FieldDescription>
                             <div class="flex flex-wrap items-center gap-1.5 pt-1">
                                 <span class="mr-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Cộng nhanh:</span>
@@ -167,7 +169,7 @@
 
                         @if (_error is not null)
                         {
-                            <Alert Variant="destructive">
+                            <Alert Variant="destructive" role="alert" aria-live="assertive">
                                 <AlertDescription>@_error</AlertDescription>
                             </Alert>
                         }
@@ -219,7 +221,7 @@
     private readonly ShiftFormModel _model = new();
     private readonly System.Threading.Timer _clock;
     private DateTime _now = DateTime.Now;
-    private WorkShift _shift = WorkShift.Morning;
+    private WorkShift? _shift;
     private string _openingCash = "1500000";
     private bool _busy;
     private string? _error;
@@ -271,7 +273,7 @@
     private void AddAmount(long amount)
     {
         var current = ParseCurrency(_openingCash);
-        var total = current > long.MaxValue - amount ? long.MaxValue : current + amount;
+        var total = current > AuthSession.MaxOpeningCash - amount ? AuthSession.MaxOpeningCash : current + amount;
         _openingCash = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _error = null;
     }
@@ -290,16 +292,27 @@
     private async Task Open()
     {
         if (_busy) return;
+        if (_shift is null)
+        {
+            _error = "Vui lòng chọn ca làm việc.";
+            return;
+        }
+
         var cash = ParseCurrency(_openingCash);
         if (cash < 0)
         {
             _error = "Tiền mặt đầu ca phải là số nguyên không âm.";
             return;
         }
+        if (cash > AuthSession.MaxOpeningCash)
+        {
+            _error = $"Tiền mặt đầu ca không được vượt quá {Money.Format(AuthSession.MaxOpeningCash)}.";
+            return;
+        }
 
         _busy = true;
         _error = null;
-        var result = await Auth.OpenShiftAsync(_shift, cash);
+        var result = await Auth.OpenShiftAsync(_shift.Value, cash);
         _busy = false;
         if (!result.Success)
         {
@@ -311,6 +324,7 @@
 
     private void Logout()
     {
+        Cart.Clear();
         Auth.Logout();
         Navigation.NavigateTo("/login", true);
     }

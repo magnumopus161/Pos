@@ -3,6 +3,40 @@ namespace Pos.Core.Tests;
 public sealed class ConfigurableCartTests
 {
     [Fact]
+    public void Cart_validation_rejects_disabled_selected_options_before_checkout()
+    {
+        var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        var cart = new Cart();
+        cart.AddConfigured(product, [new CartSelectedOption("size", "Size", "l", "L", 10_000m)]);
+        var groups = new[]
+        {
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false,
+            [
+                new MenuOptionValue("l", "L", 10_000m, 0, IsAvailable: false)
+            ])
+        };
+
+        var result = cart.ValidateAgainstCatalog([product], groups, [new ProductOptionAssignment("tea", "size", 0, true)]);
+
+        Assert.False(result.Success);
+        Assert.Contains("đã ngừng dùng", result.Error);
+    }
+
+    [Fact]
+    public void Configured_add_supports_quantity_and_merges_identical_lines()
+    {
+        var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        var cart = new Cart();
+
+        cart.AddConfigured(product, [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], "ít đá", quantity: 2);
+        cart.AddConfigured(product, [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], " ít  đá ", quantity: 3);
+
+        var line = Assert.Single(cart.Lines);
+        Assert.Equal(5, line.Quantity);
+        Assert.Equal(300_000m, line.LineTotal);
+    }
+
+    [Fact]
     public void Configured_options_update_unit_price_and_merge_by_same_selection_and_note()
     {
         var cart = new Cart();

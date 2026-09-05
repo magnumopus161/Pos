@@ -49,7 +49,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton<IUserStore>(_ => new SqliteUserStore(databasePath));
-		builder.Services.AddSingleton<IWorkSessionStore>(_ => new SqliteWorkSessionStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
+		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
+		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
+			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
 		builder.Services.AddSingleton<UserAdministration>();
