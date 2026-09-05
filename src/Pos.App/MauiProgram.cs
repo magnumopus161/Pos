@@ -45,17 +45,30 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCategoryStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton<IUserStore>(_ => new SqliteUserStore(databasePath));
 		builder.Services.AddSingleton<IWorkSessionStore>(_ => new SqliteWorkSessionStore(databasePath));
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
 		builder.Services.AddSingleton<UserAdministration>();
+		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
+			sp.GetRequiredService<ICategoryStore>(),
+			sp.GetRequiredService<IOptionGroupStore>(),
+			sp.GetRequiredService<IProductOptionAssignmentStore>()));
 		builder.Services.AddSingleton<IOrderStore>(sp =>
 			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ISettingsStore>(sp =>
 			new AuthorizedSettingsStore(sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IProductStore>(sp =>
 			new AuthorizedProductStore(sp.GetRequiredService<SqliteProductStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICategoryStore>(sp =>
+			new AuthorizedCategoryStore(sp.GetRequiredService<SqliteCategoryStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IOptionGroupStore>(sp =>
+			new AuthorizedOptionGroupStore(sp.GetRequiredService<SqliteOptionGroupStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IProductOptionAssignmentStore>(sp =>
+			new AuthorizedProductOptionAssignmentStore(sp.GetRequiredService<SqliteProductOptionAssignmentStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 

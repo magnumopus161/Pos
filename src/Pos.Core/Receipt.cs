@@ -34,6 +34,12 @@ public static class Receipt
                 $"  {item.Quantity} x {Money.Amount(item.UnitPrice)}",
                 Money.Amount(item.LineTotal), width));
 
+            foreach (var option in item.Options)
+            {
+                var price = option.PriceAdjustment == 0m ? "" : $" {SignedAmount(option.PriceAdjustment)}";
+                sb.AppendLine(Truncate($"  - {option.GroupLabel}: {option.ValueLabel}{price}", width));
+            }
+
             if (!string.IsNullOrWhiteSpace(item.Note))
                 sb.AppendLine(Truncate($"  ({item.Note})", width));
         }
@@ -64,6 +70,8 @@ public static class Receipt
 
         return sb.ToString();
     }
+
+    private static string SignedAmount(decimal amount) => amount > 0m ? $"+{Money.Amount(amount)}" : Money.Amount(amount);
 
     private static string MethodLabel(PaymentMethod m) => m switch
     {

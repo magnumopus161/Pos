@@ -1,5 +1,82 @@
 namespace Pos.Core;
 
+public sealed class AuthorizedCategoryStore(ICategoryStore inner, AuthSession auth) : ICategoryStore
+{
+    public Task<IReadOnlyList<Category>> AllAsync()
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage) && !auth.HasPermission(PosPermission.SalesAccess))
+            throw new UnauthorizedAccessException();
+        return inner.AllAsync();
+    }
+
+    public Task SaveAsync(Category category)
+    {
+        RequireCatalogManage();
+        return inner.SaveAsync(category);
+    }
+
+    public Task ArchiveAsync(string id)
+    {
+        RequireCatalogManage();
+        return inner.ArchiveAsync(id);
+    }
+
+    private void RequireCatalogManage()
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage)) throw new UnauthorizedAccessException();
+    }
+}
+
+public sealed class AuthorizedOptionGroupStore(IOptionGroupStore inner, AuthSession auth) : IOptionGroupStore
+{
+    public Task<IReadOnlyList<MenuOptionGroup>> AllAsync()
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage) && !auth.HasPermission(PosPermission.SalesAccess))
+            throw new UnauthorizedAccessException();
+        return inner.AllAsync();
+    }
+
+    public Task SaveAsync(MenuOptionGroup group)
+    {
+        RequireCatalogManage();
+        return inner.SaveAsync(group);
+    }
+
+    public Task ArchiveAsync(string id)
+    {
+        RequireCatalogManage();
+        return inner.ArchiveAsync(id);
+    }
+
+    private void RequireCatalogManage()
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage)) throw new UnauthorizedAccessException();
+    }
+}
+
+public sealed class AuthorizedProductOptionAssignmentStore(IProductOptionAssignmentStore inner, AuthSession auth) : IProductOptionAssignmentStore
+{
+    public Task<IReadOnlyList<ProductOptionAssignment>> AllAsync()
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage) && !auth.HasPermission(PosPermission.SalesAccess))
+            throw new UnauthorizedAccessException();
+        return inner.AllAsync();
+    }
+
+    public Task<IReadOnlyList<ProductOptionAssignment>> ByProductAsync(string productId)
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage) && !auth.HasPermission(PosPermission.SalesAccess))
+            throw new UnauthorizedAccessException();
+        return inner.ByProductAsync(productId);
+    }
+
+    public Task SaveForProductAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments)
+    {
+        if (!auth.HasPermission(PosPermission.CatalogManage)) throw new UnauthorizedAccessException();
+        return inner.SaveForProductAsync(productId, assignments);
+    }
+}
+
 public sealed class AuthorizedProductStore(IProductStore inner, AuthSession auth) : IProductStore
 {
     public Task<IReadOnlyList<Product>> AllAsync()

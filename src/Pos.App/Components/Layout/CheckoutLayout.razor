@@ -5,6 +5,6 @@
 
    No <OverlayProvider />: a Blazor WebView has no Lumeo portal layer, and the library renders
    dialogs / popovers with native <dialog> / [popover] in the top layer, so nothing to provide. *@
-<div class="flex h-full overflow-hidden bg-background text-foreground">
+<div class="flex h-full flex-col overflow-y-auto bg-background text-foreground lg:flex-row lg:overflow-hidden">
     @Body
 </div>

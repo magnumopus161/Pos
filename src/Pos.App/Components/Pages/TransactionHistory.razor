@@ -43,27 +43,29 @@
                             <PopoverContent Id="history-date-panel" Align="start" Class="w-fit p-3 space-y-3">
                                 <div class="grid grid-cols-2 gap-2">
                                     <Select Size="sm" @bind-Value="CalendarMonthValue" aria-label="Chọn tháng">
-                                        @for (var month = 1; month <= 12; month++)
+                                        @foreach (var option in MonthOptions)
                                         {
-                                            <SelectItem Value="@month.ToString(System.Globalization.CultureInfo.InvariantCulture)">
-                                                Tháng @month
+                                            <SelectItem @key="option.Value" Value="@option.Value">
+                                                @option.Label
                                             </SelectItem>
                                         }
                                     </Select>
                                     <Select Size="sm" @bind-Value="CalendarYearValue" aria-label="Chọn năm">
-                                        @for (var year = CalendarFromYear; year <= CalendarToYear; year++)
+                                        @foreach (var option in YearOptions)
                                         {
-                                            <SelectItem Value="@year.ToString(System.Globalization.CultureInfo.InvariantCulture)">
-                                                @year
+                                            <SelectItem @key="option.Value" Value="@option.Value">
+                                                @option.Label
                                             </SelectItem>
                                         }
                                     </Select>
                                 </div>
 
-                                <Calendar Name="history-date"
+                                <Calendar @key="CalendarRenderKey"
+                                          Name="history-date"
                                           Month="@_calendarMonth"
                                           Selected="@_date"
                                           Today="@Today"
+                                          Disabled="@(date => date > Today)"
                                           @onchange="CalendarChanged" />
                             </PopoverContent>
 
@@ -164,41 +166,15 @@
                                     </TableCell>
                                 </TableRow>
 
-                                <Dialog Id="@dialogId" Class="shadow-none" CloseLabel="Đóng">
-                                    <DialogHeader>
-                                        <DialogTitle Class="tabular-nums">@order.Code</DialogTitle>
-                                        <DialogDescription>
-                                            @order.PlacedAt.ToString("HH:mm · dd/MM/yyyy") · @(string.IsNullOrWhiteSpace(order.CashierName) ? "Dữ liệu cũ" : order.CashierName)
-                                        </DialogDescription>
-                                    </DialogHeader>
-                                    <div class="max-h-72 space-y-1 overflow-y-auto">
-                                        @foreach (var item in order.Items)
-                                        {
-                                            <Item Size="sm" Variant="outline">
-                                                <ItemContent>
-                                                    <ItemTitle>@item.Name</ItemTitle>
-                                                    <ItemDescription>@item.Quantity × @Money.Format(item.UnitPrice)</ItemDescription>
-                                                    @if (!string.IsNullOrWhiteSpace(item.Note))
-                                                    {
-                                                        <ItemDescription>Ghi chú: @item.Note</ItemDescription>
-                                                    }
-                                                </ItemContent>
-                                                <ItemActions Class="font-semibold tabular-nums">@Money.Format(item.LineTotal)</ItemActions>
-                                            </Item>
-                                        }
-                                    </div>
-                                    <Separator />
-                                    <div class="space-y-2 text-sm">
-                                        <div class="flex justify-between text-muted-foreground"><span>Tạm tính</span><span class="tabular-nums">@Money.Format(order.Subtotal)</span></div>
-                                        <div class="flex justify-between text-muted-foreground"><span>Thuế (@order.VatRate.ToString("0.##")%)</span><span class="tabular-nums">@Money.Format(order.Tax)</span></div>
-                                        <div class="flex justify-between text-base font-bold"><span>Tổng cộng</span><span class="tabular-nums">@Money.Format(order.Total)</span></div>
-                                    </div>
-                                    <DialogFooter><DialogClose>Đóng</DialogClose></DialogFooter>
-                                </Dialog>
                             }
                         </TableBody>
                     </Table>
                 </Card>
+
+                @foreach (var order in PagedOrders)
+                {
+                    <OrderDetailDialog Id="@($"history-{order.Code}")" Order="@order" />
+                }
 
                 <footer class="flex flex-col items-center justify-between gap-3 pb-2 text-xs text-muted-foreground md:flex-row">
                     <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@Visible.Count</span> giao dịch</p>
@@ -244,7 +220,20 @@
     }
 
     private int CalendarFromYear => Today.Year - 10;
-    private int CalendarToYear => Today.Year + 1;
+    private int CalendarToYear => Today.Year;
+    private string CalendarRenderKey => $"{_calendarMonth:yyyy-MM}-{_date:yyyy-MM-dd}";
+
+    private static IReadOnlyList<SelectOption> MonthOptions { get; } = Enumerable.Range(1, 12)
+        .Select(month => new SelectOption(
+            month.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            $"Tháng {month}"))
+        .ToArray();
+
+    private IReadOnlyList<SelectOption> YearOptions => Enumerable.Range(CalendarFromYear, CalendarToYear - CalendarFromYear + 1)
+        .Select(year => new SelectOption(
+            year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            year.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        .ToArray();
 
     private string CalendarMonthValue
     {
@@ -252,7 +241,7 @@
         set
         {
             if (!int.TryParse(value, out var month) || month is < 1 or > 12) return;
-            _calendarMonth = new DateOnly(_calendarMonth.Year, month, 1);
+            SetCalendarMonth(new DateOnly(_calendarMonth.Year, month, 1));
         }
     }
 
@@ -261,8 +250,8 @@
         get => _calendarMonth.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
         set
         {
-            if (!int.TryParse(value, out var year) || year is < 1 or > 9999) return;
-            _calendarMonth = new DateOnly(year, _calendarMonth.Month, 1);
+            if (!int.TryParse(value, out var year) || year < CalendarFromYear || year > CalendarToYear) return;
+            SetCalendarMonth(new DateOnly(year, _calendarMonth.Month, 1));
         }
     }
 
@@ -322,13 +311,19 @@
             return;
         }
 
-        if (next == _date) return;
-
         _date = next;
         _calendarMonth = new DateOnly(next.Year, next.Month, 1);
         _page = 1;
         await LoadAsync();
     }
+
+    private void SetCalendarMonth(DateOnly month)
+    {
+        var safeMonth = month > Today ? new DateOnly(Today.Year, Today.Month, 1) : month;
+        _calendarMonth = safeMonth;
+    }
+
+    private sealed record SelectOption(string Value, string Label);
 
     private bool MatchesSearch(Order order)
     {

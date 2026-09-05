@@ -17,9 +17,58 @@ internal sealed class ProductRow
     public string Name { get; set; } = "";
     public decimal Price { get; set; }
     [Indexed] public string Category { get; set; } = "";
+    [Indexed] public string? CategoryId { get; set; }
     public string? Image { get; set; }
     [Indexed] public bool IsAvailable { get; set; }
     [Indexed] public bool IsArchived { get; set; }
+}
+
+[Table("categories")]
+internal sealed class CategoryRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    [Indexed] public string NormalizedName { get; set; } = "";
+    [Indexed] public int SortOrder { get; set; }
+    [Indexed] public bool IsActive { get; set; } = true;
+    [Indexed] public bool IsArchived { get; set; }
+}
+
+[Table("option_groups")]
+internal sealed class OptionGroupRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    [Indexed] public string NormalizedLabel { get; set; } = "";
+    public string Mode { get; set; } = nameof(OptionSelectionMode.Single);
+    public int MinSelections { get; set; }
+    public int MaxSelections { get; set; } = 1;
+    [Indexed] public int SortOrder { get; set; }
+    [Indexed] public bool IsAvailable { get; set; } = true;
+    [Indexed] public bool IsArchived { get; set; }
+}
+
+[Table("option_values")]
+internal sealed class OptionValueRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed] public string GroupId { get; set; } = "";
+    public string Label { get; set; } = "";
+    [Indexed] public string NormalizedLabel { get; set; } = "";
+    public decimal PriceAdjustment { get; set; }
+    [Indexed] public int SortOrder { get; set; }
+    [Indexed] public bool IsAvailable { get; set; } = true;
+    [Indexed] public bool IsArchived { get; set; }
+}
+
+[Table("product_option_assignments")]
+internal sealed class ProductOptionAssignmentRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed] public string ProductId { get; set; } = "";
+    [Indexed] public string OptionGroupId { get; set; } = "";
+    [Indexed] public int SortOrder { get; set; }
+    [Indexed] public bool IsRequired { get; set; }
 }
 
 public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
@@ -42,6 +91,229 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     internal static SQLiteAsyncConnection CreateConnection(string databasePath) =>
         new(databasePath, SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+}
+
+public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
+{
+    private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
+    private bool _ready;
+
+    public async Task<IReadOnlyList<Category>> AllAsync()
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<CategoryRow>()
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.Name)
+            .ToListAsync();
+        return [.. rows.Select(ToCategory)];
+    }
+
+    public async Task SaveAsync(Category category)
+    {
+        await ReadyAsync();
+        await _db.InsertOrReplaceAsync(ToRow(category));
+    }
+
+    public async Task ArchiveAsync(string id)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<CategoryRow>(id);
+        if (row is null) return;
+        row.IsArchived = true;
+        row.IsActive = false;
+        await _db.UpdateAsync(row);
+    }
+
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<ProductRow>();
+        await _db.CreateTableAsync<CategoryRow>();
+        await SqliteCatalogMigrator.EnsureProductCategoryIdColumnAsync(_db);
+        await SqliteCatalogMigrator.MigrateLegacyCategoriesAsync(_db);
+        _ready = true;
+    }
+
+    private static Category ToCategory(CategoryRow row) =>
+        new(row.Id, row.Name, row.SortOrder, row.IsActive, row.IsArchived);
+
+    internal static CategoryRow ToRow(Category category) => new()
+    {
+        Id = category.Id,
+        Name = category.Name,
+        NormalizedName = Category.NormalizeName(category.Name),
+        SortOrder = category.SortOrder,
+        IsActive = category.IsActive,
+        IsArchived = category.IsArchived,
+    };
+}
+
+public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupStore
+{
+    private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
+    private bool _ready;
+
+    public async Task<IReadOnlyList<MenuOptionGroup>> AllAsync()
+    {
+        await ReadyAsync();
+        var groups = await _db.Table<OptionGroupRow>()
+            .OrderBy(group => group.SortOrder)
+            .ThenBy(group => group.Label)
+            .ToListAsync();
+        var values = await _db.Table<OptionValueRow>()
+            .OrderBy(value => value.SortOrder)
+            .ThenBy(value => value.Label)
+            .ToListAsync();
+        return [.. groups.Select(group => ToGroup(group, values.Where(value => value.GroupId == group.Id).Select(ToValue).ToList()))];
+    }
+
+    public async Task SaveAsync(MenuOptionGroup group)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.InsertOrReplace(ToRow(group));
+            var existing = connection.Table<OptionValueRow>().Where(value => value.GroupId == group.Id).ToList();
+            foreach (var old in existing.Where(old => group.Values.All(value => value.Id != old.Id)))
+            {
+                old.IsArchived = true;
+                old.IsAvailable = false;
+                connection.Update(old);
+            }
+            foreach (var value in group.Values)
+            {
+                connection.InsertOrReplace(ToRow(group.Id, value));
+            }
+        });
+    }
+
+    public async Task ArchiveAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var row = connection.Find<OptionGroupRow>(id);
+            if (row is null) return;
+            row.IsArchived = true;
+            row.IsAvailable = false;
+            connection.Update(row);
+            foreach (var value in connection.Table<OptionValueRow>().Where(value => value.GroupId == id).ToList())
+            {
+                value.IsArchived = true;
+                value.IsAvailable = false;
+                connection.Update(value);
+            }
+        });
+    }
+
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<OptionGroupRow>();
+        await _db.CreateTableAsync<OptionValueRow>();
+        _ready = true;
+    }
+
+    private static MenuOptionGroup ToGroup(OptionGroupRow row, IReadOnlyList<MenuOptionValue> values) => new(
+        row.Id,
+        row.Label,
+        Enum.TryParse<OptionSelectionMode>(row.Mode, out var mode) ? mode : OptionSelectionMode.Single,
+        row.MinSelections,
+        row.MaxSelections,
+        row.SortOrder,
+        row.IsAvailable,
+        row.IsArchived,
+        values);
+
+    private static MenuOptionValue ToValue(OptionValueRow row) => new(
+        row.Id,
+        row.Label,
+        row.PriceAdjustment,
+        row.SortOrder,
+        row.IsAvailable,
+        row.IsArchived);
+
+    private static OptionGroupRow ToRow(MenuOptionGroup group) => new()
+    {
+        Id = group.Id,
+        Label = group.Label,
+        NormalizedLabel = Category.NormalizeName(group.Label),
+        Mode = group.Mode.ToString(),
+        MinSelections = group.MinSelections,
+        MaxSelections = group.MaxSelections,
+        SortOrder = group.SortOrder,
+        IsAvailable = group.IsAvailable,
+        IsArchived = group.IsArchived,
+    };
+
+    private static OptionValueRow ToRow(string groupId, MenuOptionValue value) => new()
+    {
+        Id = value.Id,
+        GroupId = groupId,
+        Label = value.Label,
+        NormalizedLabel = Category.NormalizeName(value.Label),
+        PriceAdjustment = value.PriceAdjustment,
+        SortOrder = value.SortOrder,
+        IsAvailable = value.IsAvailable,
+        IsArchived = value.IsArchived,
+    };
+}
+
+public sealed class SqliteProductOptionAssignmentStore(string databasePath) : IProductOptionAssignmentStore
+{
+    private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
+    private bool _ready;
+
+    public async Task<IReadOnlyList<ProductOptionAssignment>> AllAsync()
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<ProductOptionAssignmentRow>()
+            .OrderBy(row => row.ProductId)
+            .ThenBy(row => row.SortOrder)
+            .ToListAsync();
+        return [.. rows.Select(ToAssignment)];
+    }
+
+    public async Task<IReadOnlyList<ProductOptionAssignment>> ByProductAsync(string productId)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<ProductOptionAssignmentRow>()
+            .Where(row => row.ProductId == productId)
+            .OrderBy(row => row.SortOrder)
+            .ToListAsync();
+        return [.. rows.Select(ToAssignment)];
+    }
+
+    public async Task SaveForProductAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            foreach (var row in connection.Table<ProductOptionAssignmentRow>().Where(row => row.ProductId == productId).ToList())
+                connection.Delete(row);
+
+            foreach (var assignment in assignments.OrderBy(item => item.SortOrder))
+                connection.Insert(ToRow(assignment with { ProductId = productId }));
+        });
+    }
+
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<ProductOptionAssignmentRow>();
+        _ready = true;
+    }
+
+    private static ProductOptionAssignment ToAssignment(ProductOptionAssignmentRow row) => new(row.ProductId, row.OptionGroupId, row.SortOrder, row.IsRequired);
+
+    private static ProductOptionAssignmentRow ToRow(ProductOptionAssignment assignment) => new()
+    {
+        Id = $"{assignment.ProductId}:{assignment.OptionGroupId}",
+        ProductId = assignment.ProductId,
+        OptionGroupId = assignment.OptionGroupId,
+        SortOrder = assignment.SortOrder,
+        IsRequired = assignment.IsRequired,
+    };
 }
 
 public sealed class SqliteProductStore(string databasePath) : IProductStore
@@ -86,6 +358,8 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
     {
         if (_ready) return;
         await _db.CreateTableAsync<ProductRow>();
+        await _db.CreateTableAsync<CategoryRow>();
+        await SqliteCatalogMigrator.EnsureProductCategoryIdColumnAsync(_db);
         foreach (var product in SeedProducts)
         {
             if (await _db.FindAsync<ProductRow>(product.Id) is null)
@@ -100,11 +374,12 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
             row.IsAvailable = false;
             await _db.UpdateAsync(row);
         }
+        await SqliteCatalogMigrator.MigrateLegacyCategoriesAsync(_db);
         _ready = true;
     }
 
     private static Product ToProduct(ProductRow row) =>
-        new(row.Id, row.Name, row.Price, row.Category, row.Image, row.IsAvailable, row.IsArchived);
+        new(row.Id, row.Name, row.Price, row.Category, row.Image, row.IsAvailable, row.IsArchived, row.CategoryId);
 
     private static ProductRow ToRow(Product product) => new()
     {
@@ -112,6 +387,7 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         Name = product.Name,
         Price = product.Price,
         Category = product.Category,
+        CategoryId = product.CategoryId,
         Image = product.Image,
         IsAvailable = product.IsAvailable,
         IsArchived = product.IsArchived,
@@ -135,4 +411,56 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         "matcha-latte", "peach-tea", "croissant", "brownie", "cream-puff", "tiramisu",
         "fries", "baguette",
     ];
+}
+
+internal static class SqliteCatalogMigrator
+{
+    public static async Task EnsureProductCategoryIdColumnAsync(SQLiteAsyncConnection db)
+    {
+        try
+        {
+            await db.ExecuteAsync("ALTER TABLE products ADD COLUMN CategoryId TEXT");
+        }
+        catch (SQLiteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+        {
+        }
+    }
+
+    public static async Task MigrateLegacyCategoriesAsync(SQLiteAsyncConnection db)
+    {
+        var products = await db.Table<ProductRow>().ToListAsync();
+        var categories = await db.Table<CategoryRow>().ToListAsync();
+        var nextOrder = categories.Count == 0 ? 0 : categories.Max(category => category.SortOrder) + 1;
+
+        foreach (var group in products
+            .Where(product => !string.IsNullOrWhiteSpace(product.Category))
+            .GroupBy(product => Category.NormalizeName(product.Category)))
+        {
+            var category = categories.FirstOrDefault(row => row.NormalizedName == group.Key);
+            if (category is null)
+            {
+                var displayName = group.Select(product => product.Category.Trim())
+                    .OrderByDescending(value => value.Length)
+                    .First();
+                category = new CategoryRow
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = displayName,
+                    NormalizedName = group.Key,
+                    SortOrder = nextOrder++,
+                    IsActive = true,
+                    IsArchived = false,
+                };
+                await db.InsertAsync(category);
+                categories.Add(category);
+            }
+
+            foreach (var product in group.Where(product => string.IsNullOrWhiteSpace(product.CategoryId)))
+            {
+                product.CategoryId = category.Id;
+                product.Category = category.Name;
+                await db.UpdateAsync(product);
+            }
+        }
+    }
 }

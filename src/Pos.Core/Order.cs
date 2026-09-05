@@ -2,8 +2,24 @@ namespace Pos.Core;
 
 public enum OrderStatus { Paid, Cancelled, Refunded }
 
-public sealed record OrderItem(string Name, decimal UnitPrice, int Quantity, string Note = "")
+public sealed record OrderItemOption(
+    string GroupId,
+    string GroupLabel,
+    string ValueId,
+    string ValueLabel,
+    decimal PriceAdjustment);
+
+public sealed record OrderItem(
+    string Name,
+    decimal UnitPrice,
+    int Quantity,
+    string Note = "",
+    string ProductId = "",
+    decimal BasePrice = 0m,
+    IReadOnlyList<OrderItemOption>? Options = null)
 {
+    public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
+    public decimal SnapshotBasePrice => BasePrice == 0m ? UnitPrice - Options.Sum(option => option.PriceAdjustment) : BasePrice;
     public decimal LineTotal => UnitPrice * Quantity;
 }
 
@@ -39,7 +55,19 @@ public sealed record Order(
         UserAccount? cashier = null, WorkSession? workSession = null)
     {
         var items = cart.Lines
-            .Select(l => new OrderItem(l.Product.Name, l.Product.Price, l.Quantity, l.Note))
+            .Select(l => new OrderItem(
+                l.Product.Name,
+                l.UnitPrice,
+                l.Quantity,
+                l.Note,
+                l.Product.Id,
+                l.Product.Price,
+                l.SelectedOptions.Select(option => new OrderItemOption(
+                    option.GroupId,
+                    option.GroupLabel,
+                    option.ValueId,
+                    option.ValueLabel,
+                    option.PriceAdjustment)).ToList()))
             .ToList();
 
         return new Order(

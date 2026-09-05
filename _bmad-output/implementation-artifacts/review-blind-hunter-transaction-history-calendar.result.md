@@ -1,0 +1,17 @@
+- `Enumerable.Range(CalendarFromYear, CalendarToYear - CalendarFromYear + 1)` throws when `CalendarFromYear > CalendarToYear`; the previous loop simply rendered no options. Validate or normalize the bounds first.
+- The year-range count calculation can overflow for extreme values, producing an invalid count or incorrect range. Use checked validation or retain the bounded loop.
+- `Enumerable.Range` cannot represent every theoretically valid inclusive `int` interval near `int.MaxValue`; constrain calendar years to the supported date range before constructing it.
+- The new `Enumerable.Range` calls require `System.Linq`; ensure it is imported explicitly rather than relying on project-wide implicit usings.
+- Replacing simple loops with `Enumerable.Range` adds avoidable iterator machinery without demonstrating a functional need, particularly for the fixed 12-month sequence.
+- Verify that `Disabled` is actually the calendar component’s per-date predicate parameter. Many components use `Disabled` as a single Boolean and expose a differently named callback such as `DisabledDateFunc`.
+- Changing `@onchange` to `@oninput` may prevent `CalendarChanged` from running because calendar selection components commonly emit `change` events, not `input` events.
+- If the component does emit `input`, it can fire more frequently or for intermediate values, causing redundant state updates and rendering. The handler should tolerate and debounce such events if appropriate.
+- Removing `@onchange` risks missing keyboard selections, focus-driven commits, or accessibility interactions that produce `change` without producing `input`.
+- The `CalendarChanged` method’s event argument type and parsing logic are not shown as being updated for the new event; confirm that it accepts the payload produced by `@oninput`.
+- Comparing full date-time values with `date > Today` can disable a time later on the current day. Normalize both operands to calendar dates when the intent is to block only future days.
+- The comparison does not document or normalize time zones and `DateTimeKind`, so UTC, local, and unspecified values can classify dates inconsistently around midnight.
+- If `Today` is captured once when the component initializes, the enabled date range becomes stale when the application remains open across midnight. Refresh it or derive the current date when evaluating the predicate.
+- A previously selected future date can remain in `_date` even after future dates are disabled. Validate or clear existing selection state as well as blocking new UI selections.
+- Disabling dates only in the UI does not protect `CalendarChanged` or downstream queries from manually supplied future values. Enforce the same upper bound in the handler or domain validation.
+- The month and year controls can still navigate into future-only periods, leaving the user with a calendar containing no selectable dates. Their available values or navigation bounds should also respect `Today`.
+- No tests accompany the changes for reversed year bounds, year-boundary navigation, selecting today versus tomorrow, time-zone/midnight behavior, keyboard interaction, or the new event semantics.

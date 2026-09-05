@@ -66,6 +66,7 @@
             link.click();
             URL.revokeObjectURL(url);
         };
+        window.pos.closeDialog = (id) => document.getElementById(id)?.close();
     </script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 

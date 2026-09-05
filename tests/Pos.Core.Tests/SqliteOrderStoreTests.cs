@@ -48,6 +48,28 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Configured_item_snapshots_survive_round_trip()
+    {
+        var at = new DateTimeOffset(2026, 8, 29, 14, 30, 0, TimeSpan.FromHours(7));
+        var cart = new Cart();
+        cart.AddConfigured(new Product("tea", "Trà sữa", 50_000m, "Trà sữa"), [
+            new CartSelectedOption("size", "Size", "l", "L", 10_000m),
+            new CartSelectedOption("sugar", "Đường", "50", "50%", 0m),
+        ], "ít đá");
+        var original = Order.From(cart, "ORD-SNAPSHOT", at, PaymentMethod.Cash, 100_000m);
+
+        await _store.SaveAsync(original);
+        var back = (await _store.ByDateAsync(DateOnly.FromDateTime(at.Date))).Single();
+
+        var item = Assert.Single(back.Items);
+        Assert.Equal("tea", item.ProductId);
+        Assert.Equal(50_000m, item.BasePrice);
+        Assert.Equal(60_000m, item.UnitPrice);
+        Assert.Equal("ít đá", item.Note);
+        Assert.Equal(["L", "50%"], item.Options.Select(option => option.ValueLabel).ToList());
+    }
+
+    [Fact]
     public async Task Money_survives_the_round_trip_without_losing_a_dong()
     {
         // sqlite-net không có kiểu decimal thật — nếu nó hạ xuống double thì

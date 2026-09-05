@@ -3,6 +3,8 @@
 @inject Cart Order
 @inject IProductStore Products
 @inject ISettingsStore Settings
+@inject IOptionGroupStore OptionGroups
+@inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
@@ -41,14 +43,14 @@
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <Button Type="button" Variant="ghost" OnClick="@(() => Order.Add(product))"
-                            Class="group h-auto p-3 bg-card hover:bg-card border border-border rounded-xl shadow-e1
+                    <DialogTrigger Target="product-configurator" Type="button" Variant="ghost" @onclick="@(() => BeginConfigure(product))"
+                                   Class="group h-auto p-3 bg-card hover:bg-card border border-border rounded-xl shadow-e1
                                    hover:shadow-e2 hover:border-primary/60 text-foreground text-center flex flex-col items-center
                                    cursor-pointer transition-all">
                         @if (product.Image is not null)
                         {
                             <div class="w-full h-36 rounded-lg overflow-hidden bg-muted mb-3">
-                                <img src="@($"img/products/{product.Image}")" alt="@product.Name"
+                                <img src="@ProductImageSource(product.Image)" alt="@product.Name"
                                      class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105" />
                             </div>
                         }
@@ -64,7 +66,7 @@
                         }
                         <h3 class="text-sm font-semibold leading-snug line-clamp-1 mb-1 group-hover:text-primary transition-colors">@product.Name</h3>
                         <p class="text-sm font-bold text-primary tabular-nums mt-auto">@Money.Format(product.Price)</p>
-                    </Button>
+                    </DialogTrigger>
                 }
             </div>
 
@@ -119,6 +121,9 @@
                     </ItemContent>
 
                     <ItemActions>
+                        <DialogTrigger Target="line-note-editor" Type="button" Variant="ghost" Size="icon-sm" @onclick="@(() => BeginEditLineNote(cartLine))" aria-label="@($"Sửa ghi chú {cartLine.Product.Name}")">
+                            <Icon Name="sticky-note" />
+                        </DialogTrigger>
                         <ButtonGroup Class="shrink-0 rounded-md bg-secondary border border-border p-0.5 [&_svg]:size-3">
                             <Button Type="button" Variant="ghost" OnClick="@(() => Order.Change(cartLine, -1))"
                                     Class="size-6 p-0 rounded text-muted-foreground hover:bg-transparent hover:text-foreground transition-colors">
@@ -162,6 +167,86 @@
     </aside>
 </div>
 
+<Dialog Id="product-configurator" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden p-0 shadow-none sm:max-w-xl" CloseLabel="Đóng cấu hình món">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Cấu hình món</DialogDescription>
+        <DialogTitle Class="mt-1 text-xl">@(_configProduct?.Name ?? "Chọn món")</DialogTitle>
+        <p class="text-sm text-muted-foreground tabular-nums">Giá hiện tại: <span class="font-semibold text-primary">@Money.Format(ConfiguredUnitPrice)</span></p>
+    </DialogHeader>
+
+    <div class="max-h-[60vh] overflow-y-auto px-5 py-4 space-y-4">
+        @if (_configProduct is not null && ConfigGroups.Count == 0)
+        {
+            <Empty Class="border border-border bg-card">
+                <EmptyHeader>
+                    <EmptyIcon><Icon Name="coffee" /></EmptyIcon>
+                    <EmptyDescription>Món này không có tùy chọn. Xác nhận để thêm vào giỏ.</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
+        }
+        @foreach (var group in ConfigGroups)
+        {
+            <Card Size="sm" Class="border-border shadow-none">
+                <CardHeader>
+                    <CardTitle Class="text-sm">@group.Label</CardTitle>
+                    <CardDescription>@ConstraintText(group)</CardDescription>
+                </CardHeader>
+                <CardContent Class="flex flex-wrap gap-2">
+                    @foreach (var value in group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder))
+                    {
+                        var selected = IsValueSelected(group.Id, value.Id);
+                        <Button Type="button"
+                                Variant="@(selected ? "default" : "outline")"
+                                Size="sm"
+                                OnClick="@(() => ToggleConfigValue(group, value))"
+                                aria-pressed="@selected">
+                            @value.Label
+                            @if (value.PriceAdjustment != 0)
+                            {
+                                <span class="tabular-nums">@(value.PriceAdjustment > 0 ? "+" : "")@Money.Format(value.PriceAdjustment)</span>
+                            }
+                        </Button>
+                    }
+                </CardContent>
+            </Card>
+        }
+        <Field>
+            <FieldLabel For="config-note">Ghi chú pha chế</FieldLabel>
+            <Textarea id="config-note" @bind-Value="_configNote" Placeholder="Ví dụ: không dùng sữa đặc, ít ngọt..." />
+            <FieldDescription>Ghi chú chỉ áp dụng cho dòng món này.</FieldDescription>
+        </Field>
+        @if (!string.IsNullOrWhiteSpace(_configError))
+        {
+            <Alert Variant="destructive">
+                <AlertDescription>@_configError</AlertDescription>
+            </Alert>
+        }
+    </div>
+
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <DialogClose Variant="secondary" @onclick="CancelConfigure">Hủy</DialogClose>
+        <DialogClose Disabled="@(!CanConfirmConfiguration)" @onclick="ConfirmConfiguration">Thêm vào giỏ</DialogClose>
+    </DialogFooter>
+</Dialog>
+
+<Dialog Id="line-note-editor" Class="gap-0 overflow-hidden p-0 shadow-none sm:max-w-md" CloseLabel="Đóng ghi chú món">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Ghi chú món</DialogDescription>
+        <DialogTitle Class="mt-1 text-lg">@(_editingNoteLine?.Product.Name ?? "Dòng món")</DialogTitle>
+    </DialogHeader>
+    <div class="px-5 py-4">
+        <Field>
+            <FieldLabel For="line-note">Yêu cầu riêng</FieldLabel>
+            <Textarea id="line-note" @bind-Value="_lineNoteText" Placeholder="Ví dụ: không dùng sữa đặc..." />
+            <FieldDescription>Sửa ghi chú có thể gộp dòng nếu món và tùy chọn giống nhau.</FieldDescription>
+        </Field>
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <DialogClose Variant="secondary" @onclick="CancelLineNoteEdit">Hủy</DialogClose>
+        <DialogClose @onclick="SaveLineNote">Lưu ghi chú</DialogClose>
+    </DialogFooter>
+</Dialog>
+
 @code {
     private const string PillBase =
         "px-4 h-8 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all";
@@ -170,6 +255,12 @@
     private const string InactivePill = PillBase + " bg-card hover:bg-accent hover:text-accent-foreground hover:border-primary/20";
 
     private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
+
+    private static string ProductImageSource(string image) => image.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+        || image.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || image.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? image
+            : $"img/products/{image}";
 
     private static string CategoryIcon(string category) => category switch
     {
@@ -187,11 +278,21 @@
     private int _orderNumber = 1042;
 
     private IReadOnlyList<Product> _products = [];
+    private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
+    private IReadOnlyList<ProductOptionAssignment> _assignments = [];
+    private Product? _configProduct;
+    private readonly Dictionary<string, HashSet<string>> _configSelections = [];
+    private string _configNote = "";
+    private CartLine? _editingNoteLine;
+    private string _lineNoteText = "";
+    private string? _configError;
 
     protected override async Task OnInitializedAsync()
     {
         Order.SetVatRate(await Settings.GetVatRateAsync());
         _products = await Products.SellableAsync();
+        _optionGroups = await OptionGroups.AllAsync();
+        _assignments = await ProductOptionAssignments.AllAsync();
         _categories = [AllCategories, .. _products.Select(x => x.Category).Distinct().Order()];
     }
 
@@ -200,8 +301,133 @@
                  .Where(p => string.IsNullOrWhiteSpace(_search)
                              || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
 
+    private IReadOnlyList<MenuOptionGroup> ConfigGroups => _configProduct is null
+        ? []
+        : _assignments.Where(assignment => assignment.ProductId == _configProduct.Id)
+            .OrderBy(assignment => assignment.SortOrder)
+            .Select(assignment => _optionGroups.FirstOrDefault(group => group.Id == assignment.OptionGroupId && group.IsAvailable && !group.IsArchived))
+            .OfType<MenuOptionGroup>()
+            .ToList();
+
+    private decimal ConfiguredUnitPrice => _configProduct is null
+        ? 0
+        : _configProduct.Price + SelectedConfigOptions().Sum(option => option.PriceAdjustment);
+
+    private bool CanConfirmConfiguration => _configProduct is not null && ValidateConfiguration(setError: false);
+
+    private void BeginConfigure(Product product)
+    {
+        _configProduct = product;
+        _configSelections.Clear();
+        _configNote = "";
+        _configError = null;
+    }
+
+    private void CancelConfigure()
+    {
+        _configProduct = null;
+        _configSelections.Clear();
+        _configNote = "";
+        _configError = null;
+    }
+
+    private void ToggleConfigValue(MenuOptionGroup group, MenuOptionValue value)
+    {
+        if (!_configSelections.TryGetValue(group.Id, out var selected))
+        {
+            selected = [];
+            _configSelections[group.Id] = selected;
+        }
+
+        if (group.Mode == OptionSelectionMode.Single)
+        {
+            selected.Clear();
+            selected.Add(value.Id);
+        }
+        else if (!selected.Add(value.Id))
+        {
+            selected.Remove(value.Id);
+        }
+
+        if (selected.Count > group.MaxSelections)
+        {
+            if (group.MaxSelections == 0) selected.Clear();
+            else selected.Remove(selected.First(id => id != value.Id));
+        }
+        ValidateConfiguration(setError: true);
+    }
+
+    private bool IsValueSelected(string groupId, string valueId) =>
+        _configSelections.TryGetValue(groupId, out var selected) && selected.Contains(valueId);
+
+    private void ConfirmConfiguration()
+    {
+        if (_configProduct is null || !ValidateConfiguration(setError: true)) return;
+        Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote);
+        CancelConfigure();
+    }
+
+    private void BeginEditLineNote(CartLine line)
+    {
+        _editingNoteLine = line;
+        _lineNoteText = line.Note;
+    }
+
+    private void CancelLineNoteEdit()
+    {
+        _editingNoteLine = null;
+        _lineNoteText = "";
+    }
+
+    private void SaveLineNote()
+    {
+        if (_editingNoteLine is not null)
+            Order.SetNote(_editingNoteLine, _lineNoteText);
+        CancelLineNoteEdit();
+    }
+
+    private IReadOnlyList<CartSelectedOption> SelectedConfigOptions() => ConfigGroups
+        .SelectMany(group => group.Values
+            .Where(value => value.IsAvailable && !value.IsArchived && IsValueSelected(group.Id, value.Id))
+            .OrderBy(value => value.SortOrder)
+            .Select(value => new CartSelectedOption(group.Id, group.Label, value.Id, value.Label, value.PriceAdjustment)))
+        .ToList();
+
+    private bool ValidateConfiguration(bool setError)
+    {
+        foreach (var group in ConfigGroups)
+        {
+            var count = _configSelections.TryGetValue(group.Id, out var selected) ? selected.Count : 0;
+            if (count < group.MinSelections)
+            {
+                if (setError) _configError = $"Chọn ít nhất {group.MinSelections} lựa chọn cho {group.Label}.";
+                return false;
+            }
+            if (count > group.MaxSelections)
+            {
+                if (setError) _configError = $"Chỉ được chọn tối đa {group.MaxSelections} lựa chọn cho {group.Label}.";
+                return false;
+            }
+        }
+        if (setError) _configError = null;
+        return true;
+    }
+
+    private static string ConstraintText(MenuOptionGroup group) => group.Mode == OptionSelectionMode.Single
+        ? group.MinSelections > 0 ? "Bắt buộc chọn 1 lựa chọn." : "Chọn tối đa 1 lựa chọn."
+        : $"Chọn từ {group.MinSelections} đến {group.MaxSelections} lựa chọn.";
+
     private static string LineNote(CartLine line) =>
-        string.IsNullOrEmpty(line.Note)
-            ? Money.Format(line.Product.Price)
-            : $"{Money.Format(line.Product.Price)} · {line.Note}";
+        string.IsNullOrEmpty(LineDetails(line))
+            ? Money.Format(line.UnitPrice)
+            : $"{Money.Format(line.UnitPrice)} · {LineDetails(line)}";
+
+    private static string LineDetails(CartLine line)
+    {
+        var options = line.SelectedOptions.Count == 0
+            ? ""
+            : string.Join(", ", line.SelectedOptions.Select(option => option.ValueLabel));
+        if (string.IsNullOrWhiteSpace(line.Note)) return options;
+        return string.IsNullOrWhiteSpace(options) ? line.Note : $"{options} · {line.Note}";
+    }
 }

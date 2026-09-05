@@ -122,39 +122,7 @@
                             </CardContent>
                         </Card>
 
-                        <Dialog Id="@dialogId" Class="shadow-none" CloseLabel="Đóng">
-                            <DialogHeader>
-                                <DialogTitle Class="tabular-nums">@order.Code</DialogTitle>
-                                <DialogDescription>
-                                    @order.PlacedAt.ToString("HH:mm · dd/MM/yyyy") · @(string.IsNullOrWhiteSpace(order.CashierName) ? "Dữ liệu cũ" : order.CashierName)
-                                </DialogDescription>
-                            </DialogHeader>
-
-                            <div class="max-h-72 space-y-1 overflow-y-auto">
-                                @foreach (var item in order.Items)
-                                {
-                                    <Item Size="sm" Variant="outline">
-                                        <ItemContent>
-                                            <ItemTitle>@item.Name</ItemTitle>
-                                            <ItemDescription>@item.Quantity × @Money.Format(item.UnitPrice)</ItemDescription>
-                                            @if (!string.IsNullOrWhiteSpace(item.Note))
-                                            {
-                                                <ItemDescription>Ghi chú: @item.Note</ItemDescription>
-                                            }
-                                        </ItemContent>
-                                        <ItemActions Class="font-semibold tabular-nums">@Money.Format(item.LineTotal)</ItemActions>
-                                    </Item>
-                                }
-                            </div>
-
-                            <Separator />
-                            <div class="space-y-2 text-sm">
-                                <div class="flex justify-between text-muted-foreground"><span>Tạm tính</span><span class="tabular-nums">@Money.Format(order.Subtotal)</span></div>
-                                <div class="flex justify-between text-muted-foreground"><span>Thuế (@order.VatRate.ToString("0.##")%)</span><span class="tabular-nums">@Money.Format(order.Tax)</span></div>
-                                <div class="flex justify-between text-base font-bold"><span>Tổng cộng</span><span class="tabular-nums">@Money.Format(order.Total)</span></div>
-                            </div>
-                            <DialogFooter><DialogClose>Đóng</DialogClose></DialogFooter>
-                        </Dialog>
+                        <OrderDetailDialog Id="@dialogId" Order="@order" />
                     }
 
                     <Card Size="sm" Class="min-h-40 justify-center border-dashed bg-card/40 shadow-none">
@@ -273,7 +241,7 @@
     private static string StatusBadgeClass(OrderStatus status) => status switch
     {
         OrderStatus.Cancelled => "border-destructive/30 bg-destructive/10 text-destructive",
-        OrderStatus.Refunded => "border-amber-300 bg-amber-50 text-amber-700",
+        OrderStatus.Refunded => "border-warning/30 bg-warning-light text-warning-text",
         _ => "border-positive/30 bg-positive-light text-positive-text"
     };
 

@@ -7,9 +7,9 @@
 @inject AuthSession Auth
 @inject NavigationManager Nav
 
-<section class="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
+<section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
 
-    <header class="shrink-0 px-8 py-5 border-b border-border/70 bg-background flex items-center gap-4">
+    <header class="flex shrink-0 items-center gap-4 border-b border-border bg-card px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
         <Button Variant="ghost" Size="icon"
                 OnClick="@(() => Nav.NavigateTo("/"))">
             <Icon Name="arrow-left" />
@@ -22,7 +22,7 @@
         </div>
     </header>
 
-    <div class="flex-1 min-h-0 overflow-y-auto px-8 py-6 flex flex-col gap-6">
+    <div class="flex min-h-0 flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6">
 
         @* ---------- Phương thức thanh toán ---------- *@
         <div>
@@ -35,6 +35,7 @@
                     var method = m;
                     var active = method.Value == _method;
                     <Button Type="button" OnClick="@(() => SelectMethod(method.Value))"
+                            Disabled="@(_savedOrder is not null)" aria-pressed="@active"
                             Class="@MethodTile(active)">
                         <Icon Name="@method.Icon" />
                         <span class="text-sm font-medium">@method.Label</span>
@@ -46,7 +47,7 @@
         @* ---------- Bàn phím số: chỉ tiền mặt mới cần ---------- *@
         @if (_method == PaymentMethod.Cash)
         {
-            <Card Size="sm" Class="gap-3 p-3 shadow-e1">
+            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
 
                 <div class="flex items-end justify-between gap-6">
                     <div>
@@ -78,7 +79,7 @@
                     {
                         var amount = s;
                         <Button Variant="outline" Class="rounded-full tabular-nums"
-                                OnClick="@(() => _tendered = amount)">
+                                Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)">
                             @Money.Format(amount)
                         </Button>
                     }
@@ -88,9 +89,9 @@
                     @foreach (var key in Keys)
                     {
                         var k = key;
-                        <Button Type="button" OnClick="@(() => Press(k))" Class="@NumKey">@k</Button>
+                        <Button Type="button" OnClick="@(() => Press(k))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@k</Button>
                     }
-                    <Button Type="button" OnClick="Backspace"
+                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)"
                             Class="@($"{NumKey} text-muted-foreground [&_svg]:size-5")">
                         <Icon Name="delete" />
                     </Button>
@@ -99,7 +100,7 @@
         }
         else
         {
-            <Empty Class="bg-card shadow-e1 p-8 gap-3 border-0">
+            <Empty Class="gap-3 border border-border bg-card p-8 shadow-none">
                 <EmptyHeader>
                     <EmptyIcon Class="size-12 rounded-full bg-secondary text-muted-foreground [&_svg]:size-5">
                         <Icon Name="@MethodIcon(_method)" />
@@ -122,21 +123,21 @@
                                  text-muted-foreground [&_svg]:size-4">
                         <Icon Name="search" />
                     </span>
-                    <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" data-icon-start />
+                    <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" data-icon-start disabled="@(_savedOrder is not null)" />
                 </div>
             </Field>
             <Field>
                 <FieldLabel For="note" Class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     Ghi chú đơn
                 </FieldLabel>
-                <Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" />
+                <Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" disabled="@(_savedOrder is not null)" />
             </Field>
         </div>
     </div>
 </section>
 
 @* ---------- Cột phải: tóm tắt đơn ---------- *@
-<aside class="w-96 shrink-0 h-full bg-card border-l border-border/70 flex flex-col min-h-0">
+<aside class="flex min-h-[28rem] w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0">
 
     <CardHeader Class="border-b border-border/70 shrink-0 py-3.5">
         <CardTitle Class="text-lg tracking-tight">Tóm tắt đơn</CardTitle>
@@ -145,7 +146,7 @@
         </CardAction>
     </CardHeader>
 
-    <div class="flex-1 min-h-0 overflow-y-auto">
+    <div class="min-h-0 flex-1 overflow-y-auto">
         @foreach (var line in Order.Lines)
         {
             <Item Class="rounded-none border-b border-border/70 px-4 py-3">
@@ -154,7 +155,7 @@
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle Class="text-sm font-medium truncate">@line.Product.Name</ItemTitle>
-                    <ItemDescription Class="tabular-nums">@Money.Format(line.Product.Price)</ItemDescription>
+                    <ItemDescription Class="tabular-nums">@Money.Format(line.UnitPrice)</ItemDescription>
                 </ItemContent>
                 <ItemActions Class="text-sm font-semibold tabular-nums shrink-0">
                     @Money.Format(line.LineTotal)
@@ -190,11 +191,11 @@
             </Alert>
         }
 
-        <Button Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20 hover:bg-primary-hover"
+        <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover"
                 Disabled="@(!CanConfirm)"
                 OnClick="Confirm">
             <Icon Name="check" />
-            @(_saving ? "Đang lưu..." : _printWarning is null ? "Xác nhận thanh toán" : "In lại")
+            @(_saving ? "Đang xử lý..." : _savedOrder is null ? "Xác nhận thanh toán" : "In lại")
         </Button>
 
         @if (_method == PaymentMethod.Cash && !Settled && !Order.IsEmpty)
@@ -232,6 +233,7 @@
     private string _code = "";
     private bool _saving;
     private string? _printWarning;
+    private Pos.Core.Order? _savedOrder;
 
     private bool Settled => Payment.IsSettled(_tendered, Order.Total);
     private decimal Change => Payment.ChangeDue(_tendered, Order.Total);
@@ -274,21 +276,34 @@
         _saving = true;
         _printWarning = null;
 
-        var order = Pos.Core.Order.From(
-            Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim(),
-            Auth.User, Auth.WorkSession);
+        if (_savedOrder is null)
+        {
+            _savedOrder = Pos.Core.Order.From(
+                Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim(),
+                Auth.User, Auth.WorkSession);
 
-        // Lưu TRƯỚC, in SAU. Máy in hỏng thì vẫn phải ghi nhận được doanh thu —
-        // mất tờ bill còn sửa được, mất đơn thì không.
-        await Store.SaveAsync(order);
+            // Lưu TRƯỚC, in SAU. Khi in lỗi, lần bấm tiếp theo chỉ in lại đúng snapshot
+            // đã lưu, không tạo hoặc ghi đè đơn lần nữa.
+            try
+            {
+                await Store.SaveAsync(_savedOrder);
+            }
+            catch (Exception ex)
+            {
+                _printWarning = $"Không lưu được đơn: {ex.Message}";
+                _savedOrder = null;
+                _saving = false;
+                return;
+            }
+        }
 
         try
         {
-            await Printer.PrintAsync(order);
+            await Printer.PrintAsync(_savedOrder);
         }
         catch (Exception ex)
         {
-            _printWarning = $"Đã lưu đơn {order.Code} nhưng không in được bill: {ex.Message}";
+            _printWarning = $"Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}";
             _saving = false;
             return;
         }
@@ -313,6 +328,6 @@
         "h-28 rounded-[var(--radius)] flex flex-col items-center justify-center gap-2 " +
         "[&_svg]:size-6 transition-[box-shadow,transform] duration-150 active:scale-[0.985] " +
         (active
-            ? "bg-primary text-primary-foreground shadow-e2"
-            : "bg-card text-muted-foreground shadow-e1 hover:shadow-e2");
+            ? "border border-primary bg-primary text-primary-foreground"
+            : "border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-accent");
 }

@@ -5,6 +5,7 @@
     <Project Path="src/Pos.Data/Pos.Data.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Pos.App.Tests/Pos.App.Tests.csproj" />
     <Project Path="tests/Pos.Core.Tests/Pos.Core.Tests.csproj" />
   </Folder>
 </Solution>
