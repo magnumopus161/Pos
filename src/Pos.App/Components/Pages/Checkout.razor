@@ -101,6 +101,14 @@
     <CardFooter Class="shrink-0 flex-col items-stretch gap-4 border-t border-border py-4">
         <div class="space-y-2 text-sm">
             <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span>@Money.Format(Order.Subtotal)</span></div>
+            @foreach (var adjustment in Order.Adjustments)
+            {
+                <div class="flex justify-between text-positive-text"><span>@adjustment.Label</span><span class="tabular-nums">-@Money.Format(adjustment.Amount)</span></div>
+            }
+            @if (Order.DiscountTotal > 0m)
+            {
+                <div class="flex justify-between"><span class="text-muted-foreground">Sau giảm</span><span>@Money.Format(Order.NetSubtotal)</span></div>
+            }
             <div class="flex justify-between"><span class="text-muted-foreground">VAT @VatLabel</span><span>@Money.Format(Order.Tax)</span></div>
             <Separator />
             <div class="flex items-baseline justify-between font-bold"><span>Tổng</span><span class="text-2xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>

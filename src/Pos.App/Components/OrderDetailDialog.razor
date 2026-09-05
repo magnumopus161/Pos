@@ -87,6 +87,14 @@
 
         <section class="mt-4 space-y-2 text-sm" aria-label="Tổng tiền hóa đơn">
             <div class="flex justify-between gap-4 text-muted-foreground"><span>Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
+            @foreach (var adjustment in Order.Adjustments)
+            {
+                <div class="flex justify-between gap-4 text-positive-text"><span>@adjustment.Label</span><span class="tabular-nums">-@Money.Format(adjustment.Amount)</span></div>
+            }
+            @if (Order.DiscountTotal > 0m)
+            {
+                <div class="flex justify-between gap-4 text-muted-foreground"><span>Sau giảm</span><span class="tabular-nums">@Money.Format(Order.NetSalesSubtotal)</span></div>
+            }
             <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <Separator />
             <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Tổng cộng</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>

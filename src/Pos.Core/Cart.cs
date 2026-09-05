@@ -53,22 +53,43 @@ public sealed class CartLine
 public sealed class Cart
 {
     private readonly List<CartLine> _lines = [];
+    private readonly List<PriceAdjustment> _adjustments = [];
     private decimal _vatRate = Vat.DefaultRate;
 
     public IReadOnlyList<CartLine> Lines => _lines;
+    public IReadOnlyList<PriceAdjustment> Adjustments => _adjustments;
+    public CustomerSnapshot? CustomerSnapshot { get; private set; }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
     public decimal VatRate => _vatRate;
 
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
-    public decimal Tax => Vat.On(Subtotal, _vatRate);
-    public decimal Total => Vat.Total(Subtotal, _vatRate);
+    public decimal DiscountTotal => _adjustments.Sum(adjustment => adjustment.Amount);
+    public decimal NetSubtotal => Math.Max(Subtotal - DiscountTotal, 0m);
+    public decimal Tax => Vat.On(NetSubtotal, _vatRate);
+    public decimal Total => Vat.Total(NetSubtotal, _vatRate);
 
     public string PaymentSnapshotKey()
     {
         var snapshot = new
         {
             VatRate,
+            Customer = CustomerSnapshot,
+            Adjustments = _adjustments.Select(adjustment => new
+            {
+                adjustment.Source,
+                adjustment.Kind,
+                adjustment.Label,
+                adjustment.RequestedValue,
+                adjustment.Amount,
+                adjustment.Reason,
+                adjustment.ActorId,
+                adjustment.ApproverId,
+                adjustment.RuleId,
+                adjustment.RuleVersion,
+                adjustment.CouponCodeMasked,
+                Allocations = adjustment.Allocations.Select(allocation => new { allocation.LineId, allocation.Amount })
+            }),
             Lines = _lines.Select(line => new
             {
                 line.Product.Id,
@@ -90,11 +111,31 @@ public sealed class Cart
 
     public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
 
+    public void AttachCustomer(CustomerSnapshot customer) => CustomerSnapshot = customer;
+    public void DetachCustomer() => CustomerSnapshot = null;
+
+    public void ApplyAdjustment(PriceAdjustment adjustment)
+    {
+        if (adjustment.Amount <= 0m || adjustment.Amount > NetSubtotal)
+            throw new InvalidOperationException("Giảm giá không hợp lệ với tổng hiện tại.");
+        if (adjustment.Source == PriceAdjustmentSource.Manual)
+            _adjustments.RemoveAll(item => item.Source == PriceAdjustmentSource.Manual);
+        if (adjustment.Source == PriceAdjustmentSource.Coupon)
+            _adjustments.RemoveAll(item => item.Source == PriceAdjustmentSource.Coupon);
+        if (adjustment.Source == PriceAdjustmentSource.Loyalty)
+            _adjustments.RemoveAll(item => item.Source == PriceAdjustmentSource.Loyalty);
+        _adjustments.Add(adjustment);
+    }
+
+    public void RemoveAdjustments(PriceAdjustmentSource source) => _adjustments.RemoveAll(item => item.Source == source);
+    public void ClearAdjustments() => _adjustments.Clear();
+
     public void Add(Product product) => AddConfigured(product, [], quantity: 1);
 
     public void AddCombo(ComboProduct combo, IReadOnlyList<CartComboComponent> components, string note = "", int quantity = 1)
     {
         if (quantity <= 0) return;
+        ClearAdjustments();
         var normalizedNote = NormalizeNote(note);
         var normalizedComponents = components
             .OrderBy(component => component.SlotId, StringComparer.Ordinal)
@@ -122,6 +163,7 @@ public sealed class Cart
     public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1)
     {
         if (quantity <= 0) return;
+        ClearAdjustments();
         var normalizedNote = NormalizeNote(note);
         var normalizedOptions = NormalizeOptions(selectedOptions);
         var line = _lines.FirstOrDefault(l => l.Product.Id == product.Id
@@ -134,6 +176,7 @@ public sealed class Cart
     public void SetNote(CartLine line, string note)
     {
         if (!_lines.Contains(line)) return;
+        ClearAdjustments();
         var normalizedNote = NormalizeNote(note);
         var mergeTarget = _lines.FirstOrDefault(candidate => !ReferenceEquals(candidate, line)
             && candidate.Product.Id == line.Product.Id
@@ -154,11 +197,17 @@ public sealed class Cart
     /// <summary>Đổi số lượng. Về 0 hoặc âm thì bỏ dòng khỏi giỏ.</summary>
     public void Change(CartLine line, int delta)
     {
+        ClearAdjustments();
         line.Quantity += delta;
         if (line.Quantity <= 0) _lines.Remove(line);
     }
 
-    public void Clear() => _lines.Clear();
+    public void Clear()
+    {
+        _lines.Clear();
+        _adjustments.Clear();
+        CustomerSnapshot = null;
+    }
 
     public CartValidationResult ValidateAgainstCatalog(
         IReadOnlyList<Product> products,

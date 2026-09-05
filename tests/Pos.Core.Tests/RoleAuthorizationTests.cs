@@ -57,6 +57,37 @@ public sealed class RoleAuthorizationTests
     }
 
     [Fact]
+    public async Task Permission_migration_grants_receipt_invoice_claims_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-receipt-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            foreach (var permission in new[] { PosPermission.ReceiptsReprint, PosPermission.InvoicesIssue, PosPermission.InvoicesManage })
+            {
+                await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                    AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(permission));
+            }
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260905-add-receipt-invoice-permissions");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.ReceiptsReprint, administrator.Permissions);
+            Assert.Contains(PosPermission.InvoicesIssue, administrator.Permissions);
+            Assert.Contains(PosPermission.InvoicesManage, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
     public async Task Assigned_role_cannot_be_deleted_and_inactive_role_blocks_login()
     {
         var context = await Context.CreateAsync();

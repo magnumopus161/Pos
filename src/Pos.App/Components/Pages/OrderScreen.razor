@@ -7,6 +7,7 @@
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject ICategoryStore Categories
 @inject IComboStore Combos
+@inject IServiceProvider Services
 @inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
@@ -162,6 +163,20 @@
                     <span class="text-muted-foreground">Tạm tính</span>
                     <span class="font-semibold tabular-nums">@Money.Format(Order.Subtotal)</span>
                 </div>
+                @if (Order.DiscountTotal > 0m)
+                {
+                    @foreach (var adjustment in Order.Adjustments)
+                    {
+                        <div class="flex justify-between text-positive-text">
+                            <span>@adjustment.Label</span>
+                            <span class="font-semibold tabular-nums">-@Money.Format(adjustment.Amount)</span>
+                        </div>
+                    }
+                    <div class="flex justify-between">
+                        <span class="text-muted-foreground">Sau giảm</span>
+                        <span class="font-semibold tabular-nums">@Money.Format(Order.NetSubtotal)</span>
+                    </div>
+                }
                 <div class="flex justify-between">
                     <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
                     <span class="font-semibold tabular-nums">@Money.Format(Order.Tax)</span>
@@ -172,6 +187,11 @@
                     <span class="text-2xl font-bold tracking-tight text-primary tabular-nums">@Money.Format(Order.Total)</span>
                 </div>
             </div>
+
+            <DialogTrigger Target="discounts-promotions" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@Order.IsEmpty">
+                <span class="inline-flex items-center gap-2"><Icon Name="badge-percent" />Giảm giá & khuyến mãi</span>
+                <span class="tabular-nums">@(Order.DiscountTotal > 0m ? $"-{Money.Format(Order.DiscountTotal)}" : "Chưa áp dụng")</span>
+            </DialogTrigger>
 
             <Button Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20 hover:bg-primary-hover"
                     Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
@@ -366,6 +386,37 @@
     </DialogFooter>
 </Dialog>
 
+<Dialog Id="discounts-promotions" Class="gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-lg" CloseLabel="Đóng giảm giá">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Điều chỉnh giá</DialogDescription>
+        <DialogTitle Class="mt-1 text-xl">Giảm giá & khuyến mãi</DialogTitle>
+    </DialogHeader>
+    <div class="space-y-4 px-5 py-4 text-sm">
+        <div class="grid grid-cols-2 gap-2">
+            <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(!CanApplyDiscount)" OnClick="@(() => ApplyPresetDiscount(10m))">Giảm 10%</Button>
+            <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(!CanApplyDiscount)" OnClick="@(() => ApplyPresetDiscount(20m))">Giảm 20%</Button>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <Field Invalid="@(_discountError is not null)"><FieldLabel For="discount-percent">Giảm theo %</FieldLabel><Input id="discount-percent" type="number" min="0" max="100" step="0.01" @bind-Value="_discountPercentText" Placeholder="VD: 10" /></Field>
+            <Field Invalid="@(_discountError is not null)"><FieldLabel For="discount-amount">Giảm tiền</FieldLabel><Input id="discount-amount" type="number" min="0" step="1000" @bind-Value="_discountAmountText" Placeholder="VD: 30000" /></Field>
+        </div>
+        <Field><FieldLabel For="discount-reason">Lý do</FieldLabel><Input id="discount-reason" @bind-Value="_discountReason" Placeholder="Bắt buộc khi giảm thủ công" /></Field>
+        <div class="rounded-md border border-border bg-secondary/50 p-3 space-y-1">
+            <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Tổng giảm</span><span class="tabular-nums">-@Money.Format(Order.DiscountTotal)</span></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">VAT</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
+            <div class="flex justify-between font-bold"><span>Phải trả</span><span class="tabular-nums text-primary">@Money.Format(Order.Total)</span></div>
+        </div>
+        @if (_discountError is not null) { <Alert Variant="destructive"><AlertDescription>@_discountError</AlertDescription></Alert> }
+        @if (!CanApplyDiscount) { <Alert><AlertDescription>Tài khoản hiện tại chưa có quyền Discount.Apply. Vui lòng nhờ quản lý duyệt.</AlertDescription></Alert> }
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <Button Type="button" Variant="ghost" Disabled="@(Order.DiscountTotal <= 0m)" OnClick="ClearDiscounts">Xóa giảm</Button>
+        <DialogClose Variant="secondary">Đóng</DialogClose>
+        <DialogClose Disabled="@(!CanApplyDiscount)" @onclick="ApplyCustomDiscount">Áp dụng</DialogClose>
+    </DialogFooter>
+</Dialog>
+
 @code {
     private const string PillBase =
         "px-4 h-8 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all";
@@ -414,6 +465,12 @@
     private CartLine? _editingNoteLine;
     private string _lineNoteText = "";
     private string? _configError;
+    private string _discountPercentText = "";
+    private string _discountAmountText = "";
+    private string _discountReason = "";
+    private string? _discountError;
+    private AuthSession? Auth => (AuthSession?)Services.GetService(typeof(AuthSession));
+    private bool CanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -428,6 +485,40 @@
         _categoryFilters = [new(AllCategories, "Tất cả"), .. activeCategories.Select(category => new CategoryFilter(category.Id, category.Name))];
         if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
             _activeCategoryId = AllCategories;
+    }
+
+    private void ApplyPresetDiscount(decimal percent)
+    {
+        _discountPercentText = percent.ToString("0.##");
+        _discountAmountText = "";
+        ApplyCustomDiscount();
+    }
+
+    private void ApplyCustomDiscount()
+    {
+        _discountError = null;
+        var auth = Auth;
+        if (auth?.User is null) { _discountError = "Chưa đăng nhập."; return; }
+        if (string.IsNullOrWhiteSpace(_discountReason)) { _discountError = "Vui lòng nhập lý do giảm giá."; return; }
+        try
+        {
+            PriceAdjustment adjustment;
+            if (decimal.TryParse(_discountAmountText, out var amount) && amount > 0m)
+                adjustment = DiscountCalculator.ManualFixed(Order, amount, _discountReason.Trim(), auth.User);
+            else if (decimal.TryParse(_discountPercentText, out var percent) && percent > 0m)
+                adjustment = DiscountCalculator.ManualPercentage(Order, percent, _discountReason.Trim(), auth.User);
+            else { _discountError = "Nhập phần trăm hoặc số tiền giảm hợp lệ."; return; }
+            Order.ApplyAdjustment(adjustment);
+            _discountPercentText = "";
+            _discountAmountText = "";
+        }
+        catch (Exception ex) { _discountError = ex.Message; }
+    }
+
+    private void ClearDiscounts()
+    {
+        Order.ClearAdjustments();
+        _discountError = null;
     }
 
     private IEnumerable<Product> VisibleProducts =>

@@ -19,9 +19,13 @@ internal sealed class OrderRow
     public string ItemsJson { get; set; } = "[]";
 
     public decimal Subtotal { get; set; }
+    public decimal DiscountTotal { get; set; }
+    public decimal NetSubtotal { get; set; }
     public decimal VatRate { get; set; } = Vat.DefaultRate;
     public decimal Tax { get; set; }
     public decimal Total { get; set; }
+    public string AdjustmentsJson { get; set; } = "[]";
+    public string CustomerSnapshotJson { get; set; } = "";
 
     public int Method { get; set; }
     public decimal Tendered { get; set; }
@@ -174,6 +178,8 @@ public sealed class SqliteOrderStore : IOrderStore
         PlacedDate = o.PlacedAt.ToString("yyyy-MM-dd"),
         ItemsJson = JsonSerializer.Serialize(o.Items),
         Subtotal = o.Subtotal,
+        DiscountTotal = o.DiscountTotal,
+        NetSubtotal = o.NetSalesSubtotal,
         VatRate = o.VatRate,
         Tax = o.Tax,
         Total = o.Total,
@@ -182,6 +188,8 @@ public sealed class SqliteOrderStore : IOrderStore
         Change = o.Change,
         Status = (int)o.Status,
         PaymentsJson = JsonSerializer.Serialize(o.Payments),
+        AdjustmentsJson = JsonSerializer.Serialize(o.Adjustments),
+        CustomerSnapshotJson = o.CustomerSnapshot is null ? "" : JsonSerializer.Serialize(o.CustomerSnapshot),
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -199,7 +207,9 @@ public sealed class SqliteOrderStore : IOrderStore
         (PaymentMethod)r.Method, r.Tendered, r.Change,
         (OrderStatus)r.Status, r.Customer, r.Note,
         r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName,
-        StoredPayments(r));
+        StoredPayments(r), r.DiscountTotal, r.NetSubtotal == 0m && r.DiscountTotal == 0m ? r.Subtotal : r.NetSubtotal,
+        JsonSerializer.Deserialize<List<PriceAdjustment>>(r.AdjustmentsJson ?? "[]") ?? [],
+        string.IsNullOrWhiteSpace(r.CustomerSnapshotJson) ? null : JsonSerializer.Deserialize<CustomerSnapshot>(r.CustomerSnapshotJson));
 
     private static IReadOnlyList<PaymentLine> StoredPayments(OrderRow row)
     {

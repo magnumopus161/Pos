@@ -68,6 +68,18 @@ public static class Receipt
 
         sb.AppendLine(new string('-', width));
         sb.AppendLine(Pair("Tam tinh", Money.Amount(snapshot.Subtotal), width));
+        foreach (var adjustment in snapshot.Adjustments)
+        {
+            var label = adjustment.Source switch
+            {
+                PriceAdjustmentSource.Coupon when !string.IsNullOrWhiteSpace(adjustment.CouponCodeMasked) => $"Coupon {adjustment.CouponCodeMasked}",
+                PriceAdjustmentSource.Promotion => "KM " + adjustment.Label,
+                PriceAdjustmentSource.Loyalty => "Diem thanh vien",
+                _ => adjustment.Label
+            };
+            sb.AppendLine(Pair(label, "-" + Money.Amount(adjustment.Amount), width));
+        }
+        if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tong giam", "-" + Money.Amount(snapshot.DiscountTotal), width));
         sb.AppendLine(Pair($"Thue VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
         sb.AppendLine(Pair("TONG CONG", Money.Amount(snapshot.Total), width));
 

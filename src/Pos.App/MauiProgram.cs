@@ -64,6 +64,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton<AuthSession>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
+		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(
+			sp.GetRequiredService<SqliteOrderStore>(),
+			sp.GetRequiredService<SqliteWorkSessionStore>(),
+			sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),

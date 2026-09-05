@@ -20,6 +20,11 @@ public enum PosPermission
     ReceiptsReprint,
     InvoicesIssue,
     InvoicesManage,
+    DiscountApply,
+    DiscountOverrideLimit,
+    PromotionsManage,
+    CustomersLookup,
+    LoyaltyRedeem,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -210,6 +215,11 @@ public static class PermissionClaimCatalog
         new(PosPermission.ReceiptsReprint, "Receipts.Reprint", "Bán hàng", "In lại hóa đơn", "In lại bill đã thanh toán từ lịch sử."),
         new(PosPermission.InvoicesIssue, "Invoices.Issue", "Hóa đơn điện tử", "Phát hành HĐĐT", "Nhập thông tin người mua, phát hành, kiểm tra và gửi lại HĐĐT."),
         new(PosPermission.InvoicesManage, "Invoices.Manage", "Hóa đơn điện tử", "Quản lý HĐĐT", "Cấu hình provider, xem lỗi kỹ thuật và xử lý nghiệp vụ HĐĐT."),
+        new(PosPermission.DiscountApply, "Discount.Apply", "Bán hàng", "Áp dụng giảm giá", "Tạo hoặc gỡ giảm giá thủ công trong giới hạn được duyệt."),
+        new(PosPermission.DiscountOverrideLimit, "Discount.OverrideLimit", "Bán hàng", "Duyệt vượt giới hạn giảm giá", "Phê duyệt một thao tác giảm giá vượt quyền của thu ngân."),
+        new(PosPermission.PromotionsManage, "Promotions.Manage", "Khuyến mãi", "Quản lý khuyến mãi", "Cấu hình coupon, promotion, chính sách tích điểm và điều chỉnh điểm."),
+        new(PosPermission.CustomersLookup, "Customers.Lookup", "Khuyến mãi", "Tra cứu thành viên", "Tìm và gắn khách hàng thành viên theo số điện thoại."),
+        new(PosPermission.LoyaltyRedeem, "Loyalty.Redeem", "Khuyến mãi", "Dùng điểm", "Dùng điểm tích lũy để giảm giá đơn hàng khi khách đồng ý."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();

@@ -304,16 +304,31 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
 
     private static void ApplyPermissionMigrations(SQLiteConnection connection, IReadOnlyList<UserRow> users)
     {
-        GrantIntroducedPermission(connection, users, "20260905-add-cash-drawer-open", PosPermission.CashDrawerOpen, new HashSet<PosPermission>());
-        GrantIntroducedPermission(connection, users, "20260905-add-shift-close", PosPermission.ShiftsClose,
+        // Roles that had every permission before a new permission was introduced were full
+        // administrator roles. Grant additive claims to those roles without broadening custom roles.
+        GrantNewClaimsToEligibleRoles(connection, users, "20260905-add-cash-drawer-open",
+            new HashSet<PosPermission> { PosPermission.CashDrawerOpen, PosPermission.ReceiptsReprint, PosPermission.InvoicesIssue, PosPermission.InvoicesManage, PosPermission.ShiftsClose },
+            new HashSet<PosPermission> { PosPermission.CashDrawerOpen },
+            new HashSet<PosPermission>());
+        GrantNewClaimsToEligibleRoles(connection, users, "20260905-add-receipt-invoice-permissions",
+            new HashSet<PosPermission> { PosPermission.ReceiptsReprint, PosPermission.InvoicesIssue, PosPermission.InvoicesManage, PosPermission.ShiftsClose },
+            new HashSet<PosPermission> { PosPermission.ReceiptsReprint, PosPermission.InvoicesIssue, PosPermission.InvoicesManage },
+            new HashSet<PosPermission>());
+        GrantNewClaimsToEligibleRoles(connection, users, "20260905-add-shift-close",
+            new HashSet<PosPermission> { PosPermission.ShiftsClose },
+            new HashSet<PosPermission> { PosPermission.ShiftsClose },
             new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout });
     }
 
-    private static void GrantIntroducedPermission(SQLiteConnection connection, IReadOnlyList<UserRow> users, string migrationId,
-        PosPermission introduced, IReadOnlySet<PosPermission> roleEligibility)
+    private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,
+        string migrationId, IReadOnlySet<PosPermission> eligibilityNewClaims, IReadOnlySet<PosPermission> claimsToGrant,
+        IReadOnlySet<PosPermission> roleEligibility)
     {
         if (connection.Find<AuthenticationMigrationRow>(migrationId) is not null) return;
-        var previousFullSet = PermissionClaimCatalog.EveryPermission.Where(permission => permission != introduced).ToHashSet();
+
+        var previousFullSet = PermissionClaimCatalog.EveryPermission
+            .Where(permission => !eligibilityNewClaims.Contains(permission))
+            .ToHashSet();
         var eligibleRoleIds = users.Where(user => user.IsActive)
             .Select(user => user.RoleId)
             .Where(roleId => !string.IsNullOrWhiteSpace(roleId))
@@ -328,9 +343,12 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
 
         foreach (var roleId in eligibleRoleIds)
         {
-            var key = PermissionClaimCatalog.Key(introduced);
-            if (!connection.Table<RoleClaimRow>().Any(row => row.RoleId == roleId && row.ClaimKey == key))
-                connection.Insert(new RoleClaimRow { RoleId = roleId, ClaimKey = key });
+            foreach (var permission in claimsToGrant)
+            {
+                var key = PermissionClaimCatalog.Key(permission);
+                if (!connection.Table<RoleClaimRow>().Any(row => row.RoleId == roleId && row.ClaimKey == key))
+                    connection.Insert(new RoleClaimRow { RoleId = roleId, ClaimKey = key });
+            }
         }
         connection.Insert(new AuthenticationMigrationRow { Id = migrationId, AppliedAt = DateTimeOffset.Now.ToString("O") });
     }

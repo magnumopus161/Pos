@@ -64,9 +64,15 @@ public sealed record Order(
     string? WorkSessionId = null,
     string? RoleId = null,
     string RoleName = "",
-    IReadOnlyList<PaymentLine>? Payments = null)
+    IReadOnlyList<PaymentLine>? Payments = null,
+    decimal DiscountTotal = 0m,
+    decimal NetSubtotal = 0m,
+    IReadOnlyList<PriceAdjustment>? Adjustments = null,
+    CustomerSnapshot? CustomerSnapshot = null)
 {
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
+    public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
+    public decimal NetSalesSubtotal => NetSubtotal == 0m && DiscountTotal == 0m ? Subtotal : NetSubtotal;
     public int ItemCount => Items.Sum(i => i.Quantity);
     public string PaymentSummary => Payment.Summary(Payments, Method);
 
@@ -112,7 +118,8 @@ public sealed record Order(
             OrderStatus.Paid, customer, note,
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
-            workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine]);
+            workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
+            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot);
     }
 
     public static Order FromPaymentSession(
