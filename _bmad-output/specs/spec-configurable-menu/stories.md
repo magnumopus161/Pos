@@ -20,7 +20,11 @@
 
 ### Acceptance criteria
 
-- A group supports label, single/multiple mode, minimum, maximum, order, and availability.
+- A group supports label, single/multiple mode, order, and availability.
+- For `Single`, the group form shows no required, minimum, or maximum controls and normalizes intrinsic cardinality to `min = 1, max = 1`.
+- For `Multiple`, the group form shows the minimum used when a product assignment is required and the maximum allowed.
+- Changing a group from `Multiple` to `Single` discards its editable cardinality and normalizes it to `min = 1, max = 1`.
+- Required/optional state is not stored on the reusable group.
 - A value supports label, signed price adjustment, order, and availability.
 - Invalid selection rules cannot be saved.
 - No size, topping, sugar, or ice-specific field/enum is required by the domain.
@@ -33,6 +37,8 @@
 
 - Product management lists available groups and current assignments.
 - Assignments can be added, removed, and reordered without affecting other products.
+- Each assignment is explicitly required or optional; this assignment setting is the sole source of required/optional behavior.
+- Optional assignments allow zero selections. Required assignments enforce one selection for `Single` or the configured required minimum for `Multiple`.
 - A required assignment cannot become impossible due to insufficient active values.
 - Only accounts with `Catalog.Manage` may modify assignments.
 
@@ -44,7 +50,7 @@
 
 - Selecting a configurable product opens a touch-friendly shadcn configurator.
 - Groups and values render from persisted data in configured order.
-- Required/min/max constraints are enforced and explained in Vietnamese.
+- Required single-select and minimum/maximum multi-select constraints are enforced and explained in Vietnamese.
 - The displayed price updates from base price plus selected adjustments.
 - Cancel adds nothing; confirm adds the validated configuration.
 

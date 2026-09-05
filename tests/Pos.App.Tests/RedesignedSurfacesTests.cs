@@ -73,7 +73,7 @@ public sealed class MenuManagementTests : BunitContext
     }
 
     [Fact]
-    public void Option_group_editor_rejects_invalid_rules_and_saves_values()
+    public void Single_option_group_hides_redundant_rules_and_saves_fixed_cardinality()
     {
         var productStore = new ProductStoreFake(new Product("coffee", "Cà phê", 35_000m, "Cà phê", categoryId: "coffee-cat"));
         var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê"));
@@ -89,19 +89,35 @@ public sealed class MenuManagementTests : BunitContext
         var cut = Render<MenuManagement>();
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
-        cut.Find("#option-group-label").Change("Size");
-        cut.Find("#option-group-max").Change("2");
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Lưu nhóm").Click();
-        Assert.Contains("Nhóm chọn một chỉ được chọn tối đa 1 giá trị", cut.Markup);
+        Assert.Empty(cut.FindAll("#option-group-min"));
+        Assert.Empty(cut.FindAll("#option-group-max"));
+        Assert.Empty(cut.FindAll("#option-group-required"));
+        Assert.Contains("Tính bắt buộc được đặt khi gán nhóm vào món", cut.Markup);
 
-        cut.Find("#option-group-max").Change("1");
+        cut.Find("#option-group-label").Change("Size");
         cut.FindAll("input[placeholder='Ví dụ: L']").Single().Change("L");
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Lưu nhóm").Click();
 
         var group = Assert.Single(optionStore.Groups);
         Assert.Equal("Size", group.Label);
         Assert.Equal(OptionSelectionMode.Single, group.Mode);
+        Assert.Equal(1, group.MinSelections);
+        Assert.Equal(1, group.MaxSelections);
         Assert.Contains(group.Values, value => value.Label == "L");
+    }
+
+    [Fact]
+    public void Multiple_option_group_exposes_minimum_and_maximum_inputs()
+    {
+        RegisterCatalogServices(new ProductStoreFake(), new Category("tea-cat", "Trà"));
+        var cut = Render<MenuManagement>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
+        cut.Find("#option-mode-multiple").Change(true);
+
+        Assert.Equal("Tối thiểu khi bắt buộc", cut.Find("label[for='option-group-min']").TextContent.Trim());
+        Assert.NotNull(cut.Find("#option-group-max"));
+        Assert.Empty(cut.FindAll("#option-group-required"));
     }
 
     [Fact]

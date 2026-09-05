@@ -6,7 +6,7 @@ namespace Pos.Core.Tests;
 public sealed class RoleAuthorizationTests
 {
     [Fact]
-    public async Task Login_materializes_effective_permission_claims_and_deny_wins()
+    public async Task Login_materializes_permissions_from_assigned_role_only()
     {
         var context = await Context.CreateAsync();
         var roleResult = await context.Roles.SaveAsync(null, "Quản lý ca", "Theo dõi đơn hàng", true,
@@ -14,20 +14,18 @@ public sealed class RoleAuthorizationTests
         Assert.True(roleResult.Success, roleResult.Error);
         var role = Assert.Single(await context.Roles.AllAsync(), x => x.Name == "Quản lý ca");
 
-        var userResult = await context.Users.SaveAsync(null, "Quản lý A", "manager", "manager-password", role.Id,
-            new HashSet<PosPermission> { PosPermission.ReportsHistory },
-            new HashSet<PosPermission> { PosPermission.ReportsOrders }, true);
+        var userResult = await context.Users.SaveAsync(null, "Quản lý A", "manager", "manager-password", role.Id, true);
         Assert.True(userResult.Success, userResult.Error);
         var storedUser = Assert.Single(await context.Users.AllAsync(), x => x.Username == "manager");
-        Assert.Contains(PosPermission.ReportsHistory, storedUser.AllowedClaims);
+        Assert.Equal(role.Claims, storedUser.Permissions);
 
         context.Auth.Logout();
         Assert.True((await context.Auth.LoginAsync("manager", "manager-password")).Success);
         Assert.True(context.Auth.HasPermission(PosPermission.SalesAccess));
-        Assert.True(context.Auth.HasPermission(PosPermission.ReportsHistory));
-        Assert.False(context.Auth.HasPermission(PosPermission.ReportsOrders));
+        Assert.True(context.Auth.HasPermission(PosPermission.ReportsOrders));
+        Assert.False(context.Auth.HasPermission(PosPermission.ReportsHistory));
         Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Sales.Access");
-        Assert.DoesNotContain(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Reports.Orders");
+        Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Reports.Orders");
         Assert.Equal(role.Id, context.Auth.Principal.FindFirst("role_id")?.Value);
     }
 
@@ -39,7 +37,7 @@ public sealed class RoleAuthorizationTests
             new HashSet<PosPermission> { PosPermission.ReportsHistory });
         Assert.True(created.Success, created.Error);
         var role = Assert.Single(await context.Roles.AllAsync(), x => x.Name == "Kế toán");
-        Assert.True((await context.Users.SaveAsync(null, "Kế toán A", "accountant", "accountant-password", role.Id, new HashSet<PosPermission>(), new HashSet<PosPermission>(), true)).Success);
+        Assert.True((await context.Users.SaveAsync(null, "Kế toán A", "accountant", "accountant-password", role.Id, true)).Success);
 
         var deletion = await context.Roles.DeleteAsync(role.Id);
         Assert.False(deletion.Success);

@@ -119,6 +119,23 @@ public sealed class ConfigurableCartTests
     }
 
     [Fact]
+    public void Product_assignment_is_the_source_of_required_option_behavior()
+    {
+        var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        var group = new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false,
+            [new MenuOptionValue("m", "M", 0m, 0)]);
+        var cart = new Cart();
+        cart.Add(product);
+
+        var optional = cart.ValidateAgainstCatalog([product], [group], [new ProductOptionAssignment("tea", "size", 0, false)]);
+        var required = cart.ValidateAgainstCatalog([product], [group], [new ProductOptionAssignment("tea", "size", 0, true)]);
+
+        Assert.True(optional.Success, optional.Error);
+        Assert.False(required.Success);
+        Assert.Contains("thiếu lựa chọn", required.Error);
+    }
+
+    [Fact]
     public void Configured_add_supports_quantity_and_merges_identical_lines()
     {
         var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");

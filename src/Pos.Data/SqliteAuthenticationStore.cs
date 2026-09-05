@@ -40,15 +40,6 @@ internal sealed class RoleClaimRow
     [Indexed("IX_role_claim", 2, Unique = true)] public string ClaimKey { get; set; } = "";
 }
 
-[Table("user_claim_overrides")]
-internal sealed class UserClaimOverrideRow
-{
-    [PrimaryKey, AutoIncrement] public int Key { get; set; }
-    [Indexed("IX_user_claim", 1, Unique = true)] public string UserId { get; set; } = "";
-    [Indexed("IX_user_claim", 2, Unique = true)] public string ClaimKey { get; set; } = "";
-    public int Effect { get; set; }
-}
-
 [Table("work_sessions")]
 internal sealed class WorkSessionRow
 {
@@ -81,8 +72,8 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             await _db.CreateTableAsync<UserRow>();
             await _db.CreateTableAsync<RoleRow>();
             await _db.CreateTableAsync<RoleClaimRow>();
-            await _db.CreateTableAsync<UserClaimOverrideRow>();
             await MigrateLegacyAsync();
+            await _db.ExecuteAsync("DROP TABLE IF EXISTS user_claim_overrides");
             _ready = true;
         }
         finally { _initializing.Release(); }
@@ -100,12 +91,6 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
                 var administrator = user.Role == 1;
                 user.RoleId = administrator ? AccessPolicy.AdministratorRoleId : AccessPolicy.CashierRoleId;
                 connection.Update(user);
-                var defaults = administrator ? PermissionClaimCatalog.EveryPermission : AccessPolicy.CashierDefaults;
-                var legacy = ParseLegacyPermissions(user.Permissions);
-                if (administrator && Enum.GetValues<PosPermission>().Where(x => x != PosPermission.RolesManage).All(legacy.Contains))
-                    legacy.Add(PosPermission.RolesManage);
-                foreach (var permission in legacy.Except(defaults)) InsertOverride(connection, user.Id, permission, ClaimOverrideEffect.Allow);
-                foreach (var permission in defaults.Except(legacy)) InsertOverride(connection, user.Id, permission, ClaimOverrideEffect.Deny);
             }
             if (users.Count > 0 && !HasFullAdministrator(connection))
                 throw new InvalidOperationException("Di chuyển quyền thất bại: hệ thống không còn quản trị viên đầy đủ.");
@@ -255,11 +240,8 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
     {
         var role = await _db.FindAsync<RoleRow>(row.RoleId);
         var roleClaims = role is null ? new HashSet<PosPermission>() : await ClaimsForAsync(role.Id);
-        var overrides = await _db.Table<UserClaimOverrideRow>().Where(x => x.UserId == row.Id).ToListAsync();
-        var allows = ParseOverrides(overrides, ClaimOverrideEffect.Allow);
-        var denies = ParseOverrides(overrides, ClaimOverrideEffect.Deny);
         return new(row.Id, row.Username, row.NormalizedUsername, row.DisplayName, row.RoleId,
-            role?.Name ?? "Vai trò không tồn tại", role?.IsActive == true, row.PasswordHash, roleClaims, allows, denies,
+            role?.Name ?? "Vai trò không tồn tại", role?.IsActive == true, row.PasswordHash, roleClaims,
             row.IsActive, ParseDate(row.CreatedAt), ParseDate(row.UpdatedAt));
     }
 
@@ -287,20 +269,7 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
         }
     }
 
-    private static void PersistUser(SQLiteConnection connection, UserAccount user)
-    {
-        connection.InsertOrReplace(ToRow(user));
-        connection.Execute("DELETE FROM user_claim_overrides WHERE UserId = ?", user.Id);
-        foreach (var permission in user.AllowedClaims) InsertOverride(connection, user.Id, permission, ClaimOverrideEffect.Allow);
-        foreach (var permission in user.DeniedClaims) InsertOverride(connection, user.Id, permission, ClaimOverrideEffect.Deny);
-    }
-
-    private static void InsertOverride(SQLiteConnection connection, string userId, PosPermission permission, ClaimOverrideEffect effect)
-    {
-        if (PermissionClaimCatalog.IsKnown(permission))
-            connection.Execute("INSERT OR REPLACE INTO user_claim_overrides (UserId, ClaimKey, Effect) VALUES (?, ?, ?)",
-                userId, PermissionClaimCatalog.Key(permission), (int)effect);
-    }
+    private static void PersistUser(SQLiteConnection connection, UserAccount user) => connection.InsertOrReplace(ToRow(user));
 
     private static bool HasFullAdministrator(SQLiteConnection connection) => connection.Table<UserRow>().ToList()
         .Any(user => user.IsActive && Effective(connection, user).SetEquals(PermissionClaimCatalog.EveryPermission));
@@ -309,26 +278,19 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
     {
         var role = connection.Find<RoleRow>(user.RoleId);
         if (role?.IsActive != true) return [];
-        var result = ClaimsFor(connection, role.Id);
-        var overrides = connection.Table<UserClaimOverrideRow>().Where(x => x.UserId == user.Id).ToList();
-        result.UnionWith(ParseOverrides(overrides, ClaimOverrideEffect.Allow));
-        result.ExceptWith(ParseOverrides(overrides, ClaimOverrideEffect.Deny));
-        return result;
+        return ClaimsFor(connection, role.Id);
     }
 
     private static HashSet<PosPermission> Effective(SQLiteConnection connection, UserAccount user)
     {
         var role = connection.Find<RoleRow>(user.RoleId);
         if (role?.IsActive != true) return [];
-        var result = ClaimsFor(connection, role.Id);
-        result.UnionWith(user.AllowedClaims); result.ExceptWith(user.DeniedClaims); return result;
+        return ClaimsFor(connection, role.Id);
     }
 
     private static HashSet<PosPermission> ClaimsFor(SQLiteConnection connection, string roleId) =>
         ParseClaims(connection.Table<RoleClaimRow>().Where(x => x.RoleId == roleId).ToList().Select(x => x.ClaimKey));
     private static HashSet<PosPermission> ParseClaims(IEnumerable<string> keys) => keys.Select(key => PermissionClaimCatalog.TryParse(key, out var value) ? (PosPermission?)value : null).Where(x => x.HasValue).Select(x => x!.Value).ToHashSet();
-    private static HashSet<PosPermission> ParseOverrides(IEnumerable<UserClaimOverrideRow> rows, ClaimOverrideEffect effect) => ParseClaims(rows.Where(x => x.Effect == (int)effect).Select(x => x.ClaimKey));
-    private static HashSet<PosPermission> ParseLegacyPermissions(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Enum.TryParse<PosPermission>(x, out var p) ? (PosPermission?)p : null).Where(x => x.HasValue).Select(x => x!.Value).ToHashSet();
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.TryParse(value, out var result) ? result : DateTimeOffset.Now;
     private static UserRow ToRow(UserAccount user) => new() { Id = user.Id, Username = user.Username, NormalizedUsername = user.NormalizedUsername, DisplayName = user.DisplayName, RoleId = user.RoleId, PasswordHash = user.PasswordHash, IsActive = user.IsActive, CreatedAt = user.CreatedAt.ToString("O"), UpdatedAt = user.UpdatedAt.ToString("O") };
     private static RoleRow ToRow(RoleRecord role) => new() { Id = role.Id, Name = role.Name, NormalizedName = role.NormalizedName, Description = role.Description, IsActive = role.IsActive, CreatedAt = role.CreatedAt.ToString("O"), UpdatedAt = role.UpdatedAt.ToString("O") };

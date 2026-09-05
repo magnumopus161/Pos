@@ -223,19 +223,24 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         if (_ready) return;
         await _db.CreateTableAsync<OptionGroupRow>();
         await _db.CreateTableAsync<OptionValueRow>();
+        await _db.ExecuteAsync("UPDATE option_groups SET MinSelections = 1, MaxSelections = 1 WHERE Mode = ?", nameof(OptionSelectionMode.Single));
         _ready = true;
     }
 
-    private static MenuOptionGroup ToGroup(OptionGroupRow row, IReadOnlyList<MenuOptionValue> values) => new(
-        row.Id,
-        row.Label,
-        Enum.TryParse<OptionSelectionMode>(row.Mode, out var mode) ? mode : OptionSelectionMode.Single,
-        row.MinSelections,
-        row.MaxSelections,
-        row.SortOrder,
-        row.IsAvailable,
-        row.IsArchived,
-        values);
+    private static MenuOptionGroup ToGroup(OptionGroupRow row, IReadOnlyList<MenuOptionValue> values)
+    {
+        var mode = Enum.TryParse<OptionSelectionMode>(row.Mode, out var parsed) ? parsed : OptionSelectionMode.Single;
+        return new MenuOptionGroup(
+            row.Id,
+            row.Label,
+            mode,
+            mode == OptionSelectionMode.Single ? 1 : row.MinSelections,
+            mode == OptionSelectionMode.Single ? 1 : row.MaxSelections,
+            row.SortOrder,
+            row.IsAvailable,
+            row.IsArchived,
+            values);
+    }
 
     private static MenuOptionValue ToValue(OptionValueRow row) => new(
         row.Id,
@@ -251,8 +256,8 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         Label = group.Label,
         NormalizedLabel = Category.NormalizeName(group.Label),
         Mode = group.Mode.ToString(),
-        MinSelections = group.MinSelections,
-        MaxSelections = group.MaxSelections,
+        MinSelections = group.Mode == OptionSelectionMode.Single ? 1 : group.MinSelections,
+        MaxSelections = group.Mode == OptionSelectionMode.Single ? 1 : group.MaxSelections,
         SortOrder = group.SortOrder,
         IsAvailable = group.IsAvailable,
         IsArchived = group.IsArchived,

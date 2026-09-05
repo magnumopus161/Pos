@@ -701,7 +701,7 @@
         foreach (var group in ConfigGroups)
         {
             var count = _configSelections.TryGetValue(group.Id, out var selected) ? selected.Count : 0;
-            var minimum = _configProduct is null ? group.MinSelections : RequiredMinimum(_configProduct.Id, group);
+            var minimum = _configProduct is null ? 0 : RequiredMinimum(_configProduct.Id, group);
             if (count < minimum)
             {
                 if (setError) _configError = $"Chọn ít nhất {minimum} lựa chọn cho {group.Label}.";
@@ -720,14 +720,14 @@
     private int RequiredMinimum(string productId, MenuOptionGroup group) =>
         _assignments.Any(assignment => assignment.ProductId == productId && assignment.OptionGroupId == group.Id && assignment.IsRequired)
             ? Math.Max(1, group.MinSelections)
-            : group.MinSelections;
+            : 0;
 
     private string ConstraintText(MenuOptionGroup group) =>
         ConstraintText(group, _configProduct?.Id);
 
     private string ConstraintText(MenuOptionGroup group, string? productId)
     {
-        var minimum = productId is null ? group.MinSelections : RequiredMinimum(productId, group);
+        var minimum = productId is null ? 0 : RequiredMinimum(productId, group);
         return group.Mode == OptionSelectionMode.Single
             ? minimum > 0 ? "Bắt buộc chọn 1 lựa chọn." : "Chọn tối đa 1 lựa chọn."
             : $"Chọn từ {minimum} đến {group.MaxSelections} lựa chọn.";

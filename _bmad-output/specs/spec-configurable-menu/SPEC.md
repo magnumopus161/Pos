@@ -35,15 +35,15 @@ The current sales screen adds a product immediately when its card is selected, a
 
 - **CAP-3 — Generic option groups**
   - **intent:** Administrators can configure reusable option groups without code changes. `Kích cỡ`, `Topping`, `Mức đường`, and `Cách để đá` are examples of the same generic model, not hard-coded fields.
-  - **success:** An administrator can create a group, set its label, selection mode, required/minimum/maximum selections, display order, and active state. Adding a new group such as `Nhiệt độ` requires no Razor/C# enum or schema change.
+  - **success:** An administrator can create a group, set its label, selection mode, display order, and active state. `Single` has fixed cardinality of one; `Multiple` exposes the minimum used when an assignment is required and the maximum allowed. Whether the group is required is configured only when assigning it to a product. Adding a new group such as `Nhiệt độ` requires no Razor/C# enum or schema change.
 
 - **CAP-4 — Option values and price adjustments**
   - **intent:** Each option group contains administrator-managed values with optional price adjustments.
   - **success:** Values such as `Size M`, `Size L +9.000 ₫`, `Trân châu +10.000 ₫`, `50% đường`, or `Đá riêng` can be created, reordered, activated/deactivated, and archived. The configurator and total update from persisted data.
 
 - **CAP-5 — Single- and multi-select rules**
-  - **intent:** A group can allow exactly one choice or multiple choices, with configurable minimum and maximum counts.
-  - **success:** Size and sugar can require one selection; toppings can allow zero through an administrator-defined maximum. The cashier cannot add the item until every group's persisted constraints are satisfied.
+  - **intent:** A group can allow at most one choice or multiple choices without exposing redundant cardinality controls.
+  - **success:** For `Single`, cardinality is fixed to `min = 1, max = 1` internally and no cardinality or required control appears in the group editor. For `Multiple`, administrators configure the minimum used by required product assignments and the maximum count. A product-group assignment is the sole source of required/optional state: optional permits zero selections, while required enforces the group's minimum (at least one). The cashier cannot add the item until every assigned group's effective constraints are satisfied.
 
 - **CAP-6 — Assign option groups to products**
   - **intent:** Administrators choose which reusable groups apply to each product and their order for that product.
@@ -91,7 +91,9 @@ An option group is data, not application logic:
 
 - Stable ID and administrator-facing/display name.
 - Selection mode: `Single` or `Multiple`.
-- Minimum and maximum selection count, with `0` minimum representing optional.
+- `Single` exposes no required/optional or cardinality setting in the group editor. The domain stores its intrinsic cardinality as `min = 1, max = 1`.
+- `Multiple` exposes the minimum selection count used when required and the maximum selection count.
+- Required/optional state belongs exclusively to each product-group assignment. An optional assignment has an effective minimum of `0`; a required assignment has an effective minimum of at least `1`.
 - Display order and active/archived state.
 - A list of stable option values, each with label, signed price adjustment, display order, and active/archived state.
 - Optional reusable assignment to one or more products.
@@ -121,7 +123,7 @@ A combo is a sellable catalog item composed of administrator-defined slots. Each
 - Use `Unpoly.Blazor.Shadcn` components. Category selection uses the library combobox rather than native input/select. Product configuration uses library dialog/sheet, field, choice, textarea, badge, and validation components where available.
 - Do not hard-code size, topping, sugar, ice, or future option labels/values in application code.
 - Use VND-safe decimal or integer arithmetic; never binary floating point for prices.
-- Administrative edits must fail validation when they would create impossible rules, including maximum below minimum, single-select maximum above one, or an active required group with too few active values.
+- Administrative edits must fail validation when they would create impossible rules, including a multiple-select maximum below its required minimum or a required assignment with too few active values. A single-select group is always normalized to `1..1`; optionality is applied by its product assignment and administrators cannot enter cardinality values for this mode.
 - UI must remain practical for touch operation at the till and keyboard-operable.
 - All user-facing copy is Vietnamese.
 
@@ -140,7 +142,7 @@ A combo is a sellable catalog item composed of administrator-defined slots. Each
 2. Renaming a category automatically moves it to its new alphabetical position everywhere while products retain the same category ID.
 3. Product editing selects category `Trà sữa` from a combobox and does not accept arbitrary category text.
 4. Admin creates reusable groups for size, topping, sugar, and ice handling without code changes.
-5. Admin assigns required single-select size and sugar groups plus optional multi-select toppings to a milk tea.
+5. Admin configures size and sugar as `Single`; the group UI contains no redundant required/minimum/maximum controls and persists intrinsic cardinality `min = 1, max = 1`. When assigning those groups to a product, the admin marks the assignments required or optional. For toppings, the admin configures the minimum used when required and the maximum allowed.
 6. Cashier selects the category, selects a milk tea, and receives its data-driven configurator instead of an immediate cart addition.
 7. Add is blocked until all required generic groups satisfy their configured constraints.
 8. Selecting Size L and two toppings recalculates the displayed unit and line totals correctly.

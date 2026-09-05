@@ -3,25 +3,14 @@
 @inject UserAdministration Users
 @inject RoleAdministration Roles
 @inject AuthSession Auth
+@inject IJSRuntime JS
 
 <section class="flex h-full min-h-0 flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
         <div class="mx-auto flex max-w-7xl flex-col gap-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tài khoản, vai trò &amp; quyền</h1>
-                    <p class="mt-1 text-sm text-muted-foreground">Phân quyền theo claim, không phụ thuộc tên vai trò.</p>
-                </div>
-                <ButtonGroup>
-                    @if (Auth.HasPermission(PosPermission.UsersManage))
-                    {
-                        <DialogTrigger Target="@UserDialogId" Size="sm" @onclick="NewUser" Class="shrink-0"><Icon Name="user-plus" />Thêm tài khoản</DialogTrigger>
-                    }
-                    @if (Auth.HasPermission(PosPermission.RolesManage))
-                    {
-                        <DialogTrigger Target="@RoleDialogId" Size="sm" Variant="outline" @onclick="NewRole" Class="shrink-0"><Icon Name="plus" />Thêm vai trò</DialogTrigger>
-                    }
-                </ButtonGroup>
+            <div>
+                <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tài khoản, vai trò &amp; quyền</h1>
+                <p class="mt-1 text-sm text-muted-foreground">Gán vai trò cho tài khoản và quản lý quyền của từng vai trò.</p>
             </div>
         </div>
     </header>
@@ -35,6 +24,9 @@
         <TabsContent Value="accounts" Class="min-h-0 overflow-y-auto pt-3">
             @if (Auth.HasPermission(PosPermission.UsersManage))
             {
+                <div class="mb-3 flex justify-end">
+                    <DialogTrigger Target="@UserDialogId" Size="sm" @onclick="NewUser"><Icon Name="user-plus" />Thêm tài khoản</DialogTrigger>
+                </div>
                 <Card Class="gap-0 overflow-hidden p-0 shadow-none">
                     @foreach (var user in FilteredUsers)
                     {
@@ -45,7 +37,7 @@
                                     @user.DisplayName
                                     @if (!user.IsActive || !user.RoleIsActive) { <Badge Variant="outline">Không hoạt động</Badge> }
                                 </ItemTitle>
-                                <ItemDescription>@@@user.Username · @user.RoleName · @user.Permissions.Count quyền hiệu lực</ItemDescription>
+                                <ItemDescription>@@@user.Username · @user.RoleName · @user.Permissions.Count quyền từ vai trò</ItemDescription>
                             </ItemContent>
                             <ItemActions>
                                 <DialogTrigger Target="@UserDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditUser(user))"><Icon Name="pencil" />Sửa</DialogTrigger>
@@ -59,9 +51,12 @@
         <TabsContent Value="roles" Hidden Class="min-h-0 overflow-y-auto pt-3">
             @if (Auth.HasPermission(PosPermission.RolesManage))
             {
-                <div class="relative mb-3 max-w-md">
-                    <Icon Name="search" Class="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input Class="ps-9" data-icon-start Placeholder="Tìm vai trò..." @bind-Value="_roleSearch" />
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="relative w-full max-w-md">
+                        <Icon Name="search" Class="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input Class="ps-9" data-icon-start Placeholder="Tìm vai trò..." @bind-Value="_roleSearch" />
+                    </div>
+                    <DialogTrigger Target="@RoleDialogId" Size="sm" @onclick="NewRole"><Icon Name="plus" />Thêm vai trò</DialogTrigger>
                 </div>
                 <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     @foreach (var role in FilteredRoles)
@@ -98,21 +93,27 @@
 <Dialog Id="@UserDialogId" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-[760px]" CloseLabel="Đóng cửa sổ tài khoản" data-purpose="user-editor-dialog" data-density="compact">
     <DialogHeader Class="px-5 pb-3 pt-5 pe-14">
         <DialogTitle Class="font-display text-xl font-bold tracking-tight text-foreground">@(_editingUserId is null ? "Thêm tài khoản" : "Chỉnh sửa tài khoản")</DialogTitle>
-        <DialogDescription Class="text-xs leading-relaxed">Vai trò cung cấp quyền mặc định; allow/deny chỉ dùng cho ngoại lệ.</DialogDescription>
+        <DialogDescription Class="text-xs leading-relaxed">Mỗi tài khoản nhận toàn bộ quyền từ vai trò được gán.</DialogDescription>
     </DialogHeader>
     <ScrollArea Class="flex-1 px-5 py-4">
         <div class="space-y-4">
             <div class="grid gap-3 sm:grid-cols-2">
-                <Field><FieldLabel>Tên hiển thị</FieldLabel><Input @bind-Value="_userDisplayName" /></Field>
-                <Field><FieldLabel>Tên đăng nhập</FieldLabel><Input @bind-Value="_username" /></Field>
-                <Field>
-                    <FieldLabel>@(_editingUserId is null ? "Mật khẩu" : "Mật khẩu mới")</FieldLabel>
-                    <Input Type="password" autocomplete="new-password" @bind-Value="_password" />
-                    @if (_editingUserId is not null) { <FieldDescription>Để trống nếu không thay đổi.</FieldDescription> }
+                <Field Invalid="@(_displayNameError is not null)">
+                    <FieldLabel>Tên hiển thị</FieldLabel>
+                    <Input aria-invalid="@(_displayNameError is not null)" @bind-Value="_userDisplayName" @bind-Value:after="ClearDisplayNameError" />
+                    @if (_displayNameError is not null) { <FieldError>@_displayNameError</FieldError> }
                 </Field>
-                <Field>
+                <Field><FieldLabel>Tên đăng nhập</FieldLabel><Input @bind-Value="_username" /></Field>
+                <Field Invalid="@(_passwordError is not null)">
+                    <FieldLabel>@(_editingUserId is null ? "Mật khẩu" : "Mật khẩu mới")</FieldLabel>
+                    <Input Type="password" autocomplete="new-password" aria-invalid="@(_passwordError is not null)" @bind-Value="_password" @bind-Value:after="ClearPasswordError" />
+                    @if (_editingUserId is not null) { <FieldDescription>Để trống nếu không thay đổi.</FieldDescription> }
+                    @if (_passwordError is not null) { <FieldError>@_passwordError</FieldError> }
+                </Field>
+                <Field Invalid="@(_passwordConfirmationError is not null)">
                     <FieldLabel>Nhập lại mật khẩu</FieldLabel>
-                    <Input Type="password" autocomplete="new-password" @bind-Value="_passwordConfirmation" />
+                    <Input Type="password" autocomplete="new-password" aria-invalid="@(_passwordConfirmationError is not null)" @bind-Value="_passwordConfirmation" @bind-Value:after="ClearPasswordConfirmationError" />
+                    @if (_passwordConfirmationError is not null) { <FieldError>@_passwordConfirmationError</FieldError> }
                 </Field>
             </div>
             <Field>
@@ -129,32 +130,6 @@
                 </Combobox>
             </Field>
 
-            <FieldSet>
-                <FieldLegend>Quyền hiệu lực</FieldLegend>
-                <FieldDescription>Hiệu lực = quyền vai trò + cho phép riêng − từ chối riêng. Từ chối luôn ưu tiên.</FieldDescription>
-                <FieldGroup Class="gap-2">
-                    @foreach (var definition in PermissionClaimCatalog.All)
-                    {
-                        var permission = definition.Permission;
-                        <div class="rounded-lg border border-border bg-background p-3">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="min-w-0"><p class="text-sm font-semibold leading-tight">@definition.Label</p><p class="mt-1 text-xs leading-relaxed text-muted-foreground">@definition.Key · @definition.Description</p></div>
-                                <Badge Variant="outline" Class="shrink-0">@(PreviewUserPermissions.Contains(permission) ? "Có quyền" : "Không có")</Badge>
-                            </div>
-                            <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                                <Field Orientation="horizontal" Class="items-center justify-between rounded-md bg-secondary px-2 py-1.5">
-                                    <FieldLabel Class="font-normal">Cho phép riêng</FieldLabel>
-                                    <Switch Size="sm" Checked="@_userAllows.Contains(permission)" CheckedChanged="@(value => SetAllow(permission, value))" Disabled="@(!Auth.HasPermission(permission))" />
-                                </Field>
-                                <Field Orientation="horizontal" Class="items-center justify-between rounded-md bg-secondary px-2 py-1.5">
-                                    <FieldLabel Class="font-normal">Từ chối riêng</FieldLabel>
-                                    <Switch Size="sm" Checked="@_userDenies.Contains(permission)" CheckedChanged="@(value => SetDeny(permission, value))" />
-                                </Field>
-                            </div>
-                        </div>
-                    }
-                </FieldGroup>
-            </FieldSet>
             <Field Orientation="horizontal" Class="items-center justify-between rounded-md bg-secondary px-3 py-2">
                 <FieldLabel>Được phép đăng nhập</FieldLabel><Switch Size="sm" @bind-Checked="_userActive" Disabled="@(_editingUserId == Auth.User?.Id)" />
             </Field>
@@ -174,7 +149,7 @@
     </DialogHeader>
     <ScrollArea Class="flex-1 px-5 py-4">
         <div class="space-y-4">
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-3">
                 <Field><FieldLabel>Tên vai trò</FieldLabel><Input @bind-Value="_roleName" /></Field>
                 <Field><FieldLabel>Mô tả</FieldLabel><Textarea @bind-Value="_roleDescription" /></Field>
             </div>
@@ -217,9 +192,8 @@
     private IReadOnlyList<RoleRecord> _roles = [];
     private readonly Dictionary<string, int> _accountCounts = [];
     private bool _savingUser, _userActive = true;
-    private string? _editingUserId, _userError;
+    private string? _editingUserId, _userError, _displayNameError, _passwordError, _passwordConfirmationError;
     private string _userDisplayName = "", _username = "", _password = "", _passwordConfirmation = "", _userRoleId = "";
-    private HashSet<PosPermission> _userAllows = [], _userDenies = [];
     private bool _savingRole, _roleActive = true, _confirmRoleReduction;
     private string? _editingRoleId, _roleError;
     private string _roleName = "", _roleDescription = "", _roleSearch = "";
@@ -229,10 +203,6 @@
     private IEnumerable<UserAccount> FilteredUsers => _users;
     private IEnumerable<RoleRecord> FilteredRoles => _roles.Where(x => string.IsNullOrWhiteSpace(_roleSearch) || $"{x.Name} {x.Description}".Contains(_roleSearch, StringComparison.CurrentCultureIgnoreCase));
     private string SelectedUserRoleLabel => _roles.FirstOrDefault(x => x.Id == _userRoleId)?.Name ?? "Chọn vai trò";
-    private IReadOnlySet<PosPermission> PreviewUserPermissions
-    {
-        get { var result = (_roles.FirstOrDefault(x => x.Id == _userRoleId)?.Claims ?? new HashSet<PosPermission>()).Concat(_userAllows).ToHashSet(); result.ExceptWith(_userDenies); return result; }
-    }
 
     protected override async Task OnInitializedAsync() => await Reload();
     private async Task Reload()
@@ -248,19 +218,68 @@
     }
     private int AccountCount(string? roleId) => roleId is not null && _accountCounts.TryGetValue(roleId, out var count) ? count : 0;
 
-    private void NewUser() { _editingUserId = null; _userDisplayName = _username = _password = _passwordConfirmation = ""; _userRoleId = _roles.FirstOrDefault(x => x.IsActive)?.Id ?? ""; _userAllows = []; _userDenies = []; _userActive = true; _userError = null; }
-    private void EditUser(UserAccount user) { _editingUserId = user.Id; _userDisplayName = user.DisplayName; _username = user.Username; _password = _passwordConfirmation = ""; _userRoleId = user.RoleId; _userAllows = user.AllowedClaims.ToHashSet(); _userDenies = user.DeniedClaims.ToHashSet(); _userActive = user.IsActive; _userError = null; }
+    private void NewUser() { _editingUserId = null; _userDisplayName = _username = _password = _passwordConfirmation = ""; _userRoleId = _roles.FirstOrDefault(x => x.IsActive)?.Id ?? ""; _userActive = true; ClearUserErrors(); }
+    private void EditUser(UserAccount user) { _editingUserId = user.Id; _userDisplayName = user.DisplayName; _username = user.Username; _password = _passwordConfirmation = ""; _userRoleId = user.RoleId; _userActive = user.IsActive; ClearUserErrors(); }
     private void SelectUserRole(string id) => _userRoleId = id;
-    private void SetAllow(PosPermission permission, bool enabled) { if (enabled) { _userAllows.Add(permission); _userDenies.Remove(permission); } else _userAllows.Remove(permission); }
-    private void SetDeny(PosPermission permission, bool enabled) { if (enabled) { _userDenies.Add(permission); _userAllows.Remove(permission); } else _userDenies.Remove(permission); }
-    private async Task SaveUser() { if (_savingUser) return; if (_password != _passwordConfirmation) { _userError = "Mật khẩu nhập lại không khớp."; return; } _savingUser = true; var result = await Users.SaveAsync(_editingUserId, _userDisplayName, _username, string.IsNullOrEmpty(_password) ? null : _password, _userRoleId, _userAllows, _userDenies, _userActive); _password = _passwordConfirmation = ""; _savingUser = false; if (!result.Success) { _userError = result.Error; return; } CancelUser(); await Reload(); }
-    private void CancelUser() { _userError = null; _password = _passwordConfirmation = ""; }
+    private async Task SaveUser()
+    {
+        if (_savingUser) return;
+        ClearUserErrors();
+        if (_password != _passwordConfirmation)
+        {
+            _passwordConfirmationError = "Mật khẩu nhập lại không khớp.";
+            return;
+        }
+
+        var creating = _editingUserId is null;
+        _savingUser = true;
+        var result = await Users.SaveAsync(_editingUserId, _userDisplayName, _username,
+            string.IsNullOrEmpty(_password) ? null : _password, _userRoleId, _userActive);
+        _savingUser = false;
+        if (!result.Success)
+        {
+            if (IsDisplayNameError(result.Error)) _displayNameError = result.Error;
+            else if (IsPasswordError(result.Error)) _passwordError = result.Error;
+            else _userError = result.Error;
+            return;
+        }
+
+        CancelUser();
+        await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", UserDialogId);
+        await JS.InvokeVoidAsync("toast.success", creating ? "Đã thêm tài khoản." : "Đã cập nhật tài khoản.");
+    }
+    private void CancelUser() { ClearUserErrors(); _password = _passwordConfirmation = ""; }
+    private void ClearUserErrors() { _userError = _displayNameError = _passwordError = _passwordConfirmationError = null; }
+    private void ClearDisplayNameError() => _displayNameError = null;
+    private void ClearPasswordError() => _passwordError = null;
+    private void ClearPasswordConfirmationError() => _passwordConfirmationError = null;
+    private static bool IsDisplayNameError(string? error) => error?.Contains("tên hiển thị", StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsPasswordError(string? error) => error?.StartsWith("Mật khẩu", StringComparison.OrdinalIgnoreCase) == true || error?.Contains("mật khẩu", StringComparison.OrdinalIgnoreCase) == true;
 
     private void NewRole() { _editingRoleId = null; _roleName = _roleDescription = ""; _roleClaims = []; _roleActive = true; _roleError = null; _confirmRoleReduction = false; }
     private void EditRole(RoleRecord role) { _editingRoleId = role.Id; _roleName = role.Name; _roleDescription = role.Description; _roleClaims = role.Claims.ToHashSet(); _roleActive = role.IsActive; _roleError = null; _confirmRoleReduction = false; }
     private void ToggleRoleClaim(PosPermission permission, bool enabled) { if (enabled) _roleClaims.Add(permission); else _roleClaims.Remove(permission); _confirmRoleReduction = false; }
     private void SetRoleGroup(IEnumerable<PermissionClaimCatalog.Definition> group, bool enabled) { foreach (var item in group) { if (enabled && Auth.HasPermission(item.Permission)) _roleClaims.Add(item.Permission); else if (!enabled) _roleClaims.Remove(item.Permission); } _confirmRoleReduction = false; }
-    private async Task SaveRole() { if (_savingRole) return; _savingRole = true; var result = await Roles.SaveAsync(_editingRoleId, _roleName, _roleDescription, _roleActive, _roleClaims, _confirmRoleReduction); _savingRole = false; if (!result.Success) { _roleError = result.Error; if (result.Error?.StartsWith("Thay đổi ảnh hưởng", StringComparison.Ordinal) == true) _confirmRoleReduction = true; return; } CancelRole(); await Reload(); }
+    private async Task SaveRole()
+    {
+        if (_savingRole) return;
+        var creating = _editingRoleId is null;
+        _savingRole = true;
+        var result = await Roles.SaveAsync(_editingRoleId, _roleName, _roleDescription, _roleActive, _roleClaims, _confirmRoleReduction);
+        _savingRole = false;
+        if (!result.Success)
+        {
+            _roleError = result.Error;
+            if (result.Error?.StartsWith("Thay đổi ảnh hưởng", StringComparison.Ordinal) == true) _confirmRoleReduction = true;
+            return;
+        }
+
+        CancelRole();
+        await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", RoleDialogId);
+        await JS.InvokeVoidAsync("toast.success", creating ? "Đã thêm vai trò." : "Đã cập nhật vai trò.");
+    }
     private async Task DeleteRole(RoleRecord role) { var result = await Roles.DeleteAsync(role.Id); if (!result.Success) { EditRole(role); _roleError = result.Error; return; } await Reload(); }
     private void CancelRole() { _roleError = null; _confirmRoleReduction = false; }
     private static string Initials(string value) => string.Concat(value.Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));

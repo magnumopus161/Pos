@@ -213,12 +213,9 @@ public sealed class AuthenticationTests
         await auth.SetupAdministratorAsync("Quản trị", "admin", "admin-password");
         await auth.LoginAsync("admin", "admin-password");
         await auth.OpenShiftAsync(WorkShift.Morning, 0);
-        var admin = new UserAdministration(users, new TestHasher(), auth);
-
-        var result = await admin.SaveAsync(null, "Thu ngân", "cashier", "cashier-password",
-            UserRole.Cashier, AccessPolicy.Defaults(UserRole.Cashier), true);
-
-        Assert.True(result.Success);
+        var now = DateTimeOffset.Now;
+        await users.SaveAsync(new UserAccount("cashier", "cashier", "CASHIER", "Thu ngân", UserRole.Cashier,
+            new TestHasher().Hash("cashier-password"), AccessPolicy.CashierDefaults, true, now, now));
         auth.Logout();
         await auth.LoginAsync("cashier", "cashier-password");
         Assert.True(auth.HasPermission(PosPermission.SalesAccess));

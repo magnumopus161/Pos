@@ -89,6 +89,12 @@ html[data-density="compact"] [data-slot="input-group-addon"] {
     padding-block: 0.125rem;
 }
 
+/* The library intentionally gives single-select menus extra width. In the POS,
+   popup edges align with their trigger so they do not overflow compact dialogs. */
+html[data-density="compact"] [data-slot="combobox-content"] {
+    min-width: var(--anchor-width);
+}
+
 /* Input có icon đặt tuyệt đối phải giữ đủ khoảng trống. Selector density có
    specificity cao hơn utility ps/pl nên utility riêng trên component không thể tự thắng. */
 html[data-density="compact"] [data-slot="input"][data-icon-start] {

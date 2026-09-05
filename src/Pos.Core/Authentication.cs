@@ -17,7 +17,6 @@ public enum PosPermission
     RolesManage,
 }
 
-public enum ClaimOverrideEffect { Allow, Deny }
 public enum WorkShift { Morning, Afternoon, Evening }
 
 public sealed record RoleRecord(
@@ -30,8 +29,6 @@ public sealed record RoleRecord(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-public sealed record UserClaimOverride(PosPermission Permission, ClaimOverrideEffect Effect);
-
 public sealed record UserAccount(
     string Id,
     string Username,
@@ -42,15 +39,11 @@ public sealed record UserAccount(
     bool RoleIsActive,
     string PasswordHash,
     IReadOnlySet<PosPermission> RoleClaims,
-    IReadOnlySet<PosPermission> AllowedClaims,
-    IReadOnlySet<PosPermission> DeniedClaims,
     bool IsActive,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
     public IReadOnlySet<PosPermission> Permissions => RoleClaims
-        .Concat(AllowedClaims)
-        .Except(DeniedClaims)
         .Where(PermissionClaimCatalog.IsKnown)
         .ToHashSet();
 
@@ -61,7 +54,7 @@ public sealed record UserAccount(
         : this(id, username, normalizedUsername, displayName,
             role == UserRole.Administrator ? AccessPolicy.AdministratorRoleId : AccessPolicy.CashierRoleId,
             role == UserRole.Administrator ? "Quản trị viên" : "Thu ngân", true, passwordHash,
-            permissions, new HashSet<PosPermission>(), new HashSet<PosPermission>(), isActive, createdAt, updatedAt) { }
+            permissions, isActive, createdAt, updatedAt) { }
 }
 
 public sealed record WorkSession(
@@ -247,7 +240,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         var now = DateTimeOffset.Now;
         var account = new UserAccount(Guid.NewGuid().ToString("N"), AccessPolicy.CleanUsername(username), AccessPolicy.NormalizeUsername(username),
             displayName.Trim().Normalize(NormalizationForm.FormKC), AccessPolicy.AdministratorRoleId, "Quản trị viên", true,
-            passwords.Hash(password), PermissionClaimCatalog.EveryPermission, new HashSet<PosPermission>(), new HashSet<PosPermission>(), true, now, now);
+            passwords.Hash(password), PermissionClaimCatalog.EveryPermission, true, now, now);
         return await users.TryCreateFirstAsync(account) ? (true, null) : (false, "Thiết lập ban đầu đã hoàn tất.");
     }
 
@@ -349,31 +342,24 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 public sealed class UserAdministration
 {
     private readonly IUserStore users;
-    private readonly IRoleStore? roles;
+    private readonly IRoleStore roles;
     private readonly IPasswordHasher passwords;
     private readonly AuthSession auth;
 
     public UserAdministration(IUserStore users, IRoleStore roles, IPasswordHasher passwords, AuthSession auth)
     { this.users = users; this.roles = roles; this.passwords = passwords; this.auth = auth; }
 
-    public UserAdministration(IUserStore users, IPasswordHasher passwords, AuthSession auth)
-    { this.users = users; this.passwords = passwords; this.auth = auth; }
-
     public Task<IReadOnlyList<UserAccount>> AllAsync() { EnsureAuthorized(); return users.AllAsync(); }
     public Task<IReadOnlyList<RoleRecord>> ActiveRolesAsync() { EnsureAuthorized(); return ActiveRolesCore(); }
-    private async Task<IReadOnlyList<RoleRecord>> ActiveRolesCore() => roles is null ? [] : (await roles.AllAsync()).Where(x => x.IsActive).ToList();
+    private async Task<IReadOnlyList<RoleRecord>> ActiveRolesCore() => (await roles.AllAsync()).Where(x => x.IsActive).ToList();
 
     public async Task<AdministrationResult> SaveAsync(string? id, string displayName, string username, string? password,
-        string roleId, IReadOnlySet<PosPermission> allows, IReadOnlySet<PosPermission> denies, bool active)
+        string roleId, bool active)
     {
         EnsureAuthorized();
-        if (allows.Overlaps(denies)) return AdministrationResult.Fail("Một quyền không thể vừa được cho phép vừa bị từ chối.");
-        if (allows.Concat(denies).Any(x => !PermissionClaimCatalog.IsKnown(x))) return AdministrationResult.Fail("Danh sách quyền chứa claim không được hỗ trợ.");
         var all = await users.AllAsync();
         var existing = id is null ? null : all.FirstOrDefault(x => x.Id == id);
-        if (allows.Except(existing?.AllowedClaims ?? new HashSet<PosPermission>()).Except(auth.User!.Permissions).Any())
-            return AdministrationResult.Fail("Bạn không thể cấp quyền mà mình không có.");
-        var role = roles is null ? null : await roles.FindByIdAsync(roleId);
+        var role = await roles.FindByIdAsync(roleId);
         if (role?.IsActive != true) return AdministrationResult.Fail("Vai trò không tồn tại hoặc đang bị vô hiệu hóa.");
         var normalized = AccessPolicy.NormalizeUsername(username);
         if (all.Any(x => x.NormalizedUsername == normalized && x.Id != id)) return AdministrationResult.Fail("Tên đăng nhập đã tồn tại.");
@@ -383,27 +369,10 @@ public sealed class UserAdministration
         var account = new UserAccount(existing?.Id ?? Guid.NewGuid().ToString("N"), AccessPolicy.CleanUsername(username), normalized,
             displayName.Trim().Normalize(NormalizationForm.FormKC), role.Id, role.Name, role.IsActive,
             string.IsNullOrEmpty(password) ? existing!.PasswordHash : passwords.Hash(password), role.Claims,
-            allows.ToHashSet(), denies.ToHashSet(), active, existing?.CreatedAt ?? now, now);
+            active, existing?.CreatedAt ?? now, now);
         var result = await users.SaveManagedAsync(account, auth.User!.Id, auth.User.Permissions);
         if (result.Success && account.Id == auth.User.Id) await auth.RefreshAsync();
         return result;
-    }
-
-    public async Task<AdministrationResult> SaveAsync(string? id, string displayName, string username, string? password,
-        UserRole role, IReadOnlySet<PosPermission> permissions, bool active)
-    {
-        EnsureAuthorized();
-        var all = await users.AllAsync();
-        var normalized = AccessPolicy.NormalizeUsername(username);
-        if (all.Any(x => x.NormalizedUsername == normalized && x.Id != id)) return AdministrationResult.Fail("Tên đăng nhập đã tồn tại.");
-        var existing = id is null ? null : all.FirstOrDefault(x => x.Id == id);
-        var validation = AuthSession.ValidateCredentials(displayName, username, existing is null ? password ?? "" : string.IsNullOrEmpty(password) ? "unchanged-password" : password);
-        if (validation is not null) return AdministrationResult.Fail(validation);
-        var now = DateTimeOffset.Now;
-        var account = new UserAccount(existing?.Id ?? Guid.NewGuid().ToString("N"), AccessPolicy.CleanUsername(username), normalized,
-            displayName.Trim().Normalize(NormalizationForm.FormKC), role,
-            string.IsNullOrEmpty(password) ? existing!.PasswordHash : passwords.Hash(password), permissions, active, existing?.CreatedAt ?? now, now);
-        return await users.SaveManagedAsync(account, auth.User!.Id, auth.User.Permissions);
     }
 
     private void EnsureAuthorized() { if (!auth.HasPermission(PosPermission.UsersManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền quản lý người dùng."); }

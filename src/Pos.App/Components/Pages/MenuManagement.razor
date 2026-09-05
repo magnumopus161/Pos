@@ -308,14 +308,23 @@
                         </RadioGroup>
                     </Field>
 
-                    <Field>
-                        <FieldLabel For="option-group-min">Tối thiểu</FieldLabel>
-                        <Input id="option-group-min" type="number" min="0" step="1" @bind-Value="_optionGroupMin" />
-                    </Field>
-                    <Field>
-                        <FieldLabel For="option-group-max">Tối đa</FieldLabel>
-                        <Input id="option-group-max" type="number" min="0" step="1" @bind-Value="_optionGroupMax" />
-                    </Field>
+                    @if (_optionGroupMode == nameof(OptionSelectionMode.Single))
+                    {
+                        <Field Class="justify-center">
+                            <FieldDescription>Nhóm chọn một luôn cho phép tối đa 1 giá trị. Tính bắt buộc được đặt khi gán nhóm vào món.</FieldDescription>
+                        </Field>
+                    }
+                    else
+                    {
+                        <Field>
+                            <FieldLabel For="option-group-min">Tối thiểu khi bắt buộc</FieldLabel>
+                            <Input id="option-group-min" type="number" min="1" step="1" @bind-Value="_optionGroupMin" />
+                        </Field>
+                        <Field>
+                            <FieldLabel For="option-group-max">Tối đa</FieldLabel>
+                            <Input id="option-group-max" type="number" min="1" step="1" @bind-Value="_optionGroupMax" />
+                        </Field>
+                    }
 
                     <Field>
                         <FieldLabel For="option-group-order">Thứ tự</FieldLabel>
@@ -614,7 +623,7 @@
     private string? _editingOptionGroupId;
     private string _optionGroupLabel = "";
     private string _optionGroupMode = nameof(OptionSelectionMode.Single);
-    private string _optionGroupMin = "0";
+    private string _optionGroupMin = "1";
     private string _optionGroupMax = "1";
     private string _optionGroupOrder = "0";
     private bool _optionGroupAvailable = true;
@@ -861,7 +870,7 @@
         _editingOptionGroupId = null;
         _optionGroupLabel = "";
         _optionGroupMode = nameof(OptionSelectionMode.Single);
-        _optionGroupMin = "0";
+        _optionGroupMin = "1";
         _optionGroupMax = "1";
         _optionGroupOrder = VisibleOptionGroups.Count.ToString();
         _optionGroupAvailable = true;
@@ -874,7 +883,7 @@
         _editingOptionGroupId = group.Id;
         _optionGroupLabel = group.Label;
         _optionGroupMode = group.Mode.ToString();
-        _optionGroupMin = group.MinSelections.ToString();
+        _optionGroupMin = Math.Max(1, group.MinSelections).ToString();
         _optionGroupMax = group.MaxSelections.ToString();
         _optionGroupOrder = group.SortOrder.ToString();
         _optionGroupAvailable = group.IsAvailable;
@@ -888,8 +897,12 @@
     private void SetOptionGroupMode(string mode, bool selected)
     {
         if (!selected) return;
+        if (mode == nameof(OptionSelectionMode.Single))
+        {
+            _optionGroupMin = "1";
+            _optionGroupMax = "1";
+        }
         _optionGroupMode = mode;
-        if (mode == nameof(OptionSelectionMode.Single)) _optionGroupMax = "1";
     }
 
     private void AddOptionValue() => _optionValues.Add(NewOptionValueEditor(_optionValues.Count));
@@ -908,9 +921,20 @@
     private async Task SaveOptionGroup()
     {
         if (!Enum.TryParse<OptionSelectionMode>(_optionGroupMode, out var mode)
-            || !int.TryParse(_optionGroupMin, out var min)
-            || !int.TryParse(_optionGroupMax, out var max)
             || !int.TryParse(_optionGroupOrder, out var sortOrder))
+        {
+            _optionGroupError = "Quy tắc chọn không hợp lệ.";
+            return;
+        }
+
+        int min;
+        int max;
+        if (mode == OptionSelectionMode.Single)
+        {
+            min = 1;
+            max = 1;
+        }
+        else if (!int.TryParse(_optionGroupMin, out min) || !int.TryParse(_optionGroupMax, out max))
         {
             _optionGroupError = "Quy tắc chọn không hợp lệ.";
             return;
@@ -957,9 +981,11 @@
 
     private static string OptionGroupSummary(MenuOptionGroup group)
     {
-        var mode = group.Mode == OptionSelectionMode.Single ? "Chọn một" : "Chọn nhiều";
+        var rule = group.Mode == OptionSelectionMode.Single
+            ? "Chọn một"
+            : $"Chọn nhiều · tối thiểu {Math.Max(1, group.MinSelections)} khi bắt buộc, tối đa {group.MaxSelections}";
         var status = group.IsArchived ? "Đã lưu trữ" : group.IsAvailable ? "Đang dùng" : "Tạm tắt";
-        return $"{mode} · tối thiểu {group.MinSelections}, tối đa {group.MaxSelections} · {status}";
+        return $"{rule} · {status}";
     }
 
     private static string OptionPriceLabel(decimal adjustment) => adjustment switch

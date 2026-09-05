@@ -191,10 +191,16 @@ public sealed class CatalogAdministration(
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
         var normalizedLabel = CleanLabel(group.Label);
         if (string.IsNullOrWhiteSpace(normalizedLabel)) return CatalogResult.Fail("Nhập tên nhóm tùy chọn.");
-        if (group.MinSelections < 0) return CatalogResult.Fail("Số lựa chọn tối thiểu không hợp lệ.");
-        if (group.MaxSelections < 0) return CatalogResult.Fail("Số lựa chọn tối đa không hợp lệ.");
-        if (group.MinSelections > group.MaxSelections) return CatalogResult.Fail("Tối thiểu không được lớn hơn tối đa.");
-        if (group.Mode == OptionSelectionMode.Single && group.MaxSelections > 1) return CatalogResult.Fail("Nhóm chọn một chỉ được chọn tối đa 1 giá trị.");
+        if (group.Mode == OptionSelectionMode.Single)
+        {
+            group = group with { MinSelections = 1, MaxSelections = 1 };
+        }
+        else
+        {
+            if (group.MinSelections < 0) return CatalogResult.Fail("Số lựa chọn tối thiểu không hợp lệ.");
+            if (group.MaxSelections < 0) return CatalogResult.Fail("Số lựa chọn tối đa không hợp lệ.");
+            if (group.MinSelections > group.MaxSelections) return CatalogResult.Fail("Tối thiểu không được lớn hơn tối đa.");
+        }
 
         var existingGroups = await optionGroups.AllAsync();
         if (existingGroups.Any(existing => !existing.IsArchived && existing.Id != group.Id && Category.NormalizeName(existing.Label) == Category.NormalizeName(normalizedLabel)))
@@ -211,14 +217,14 @@ public sealed class CatalogAdministration(
         }
 
         var activeValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived);
-        if (group.IsAvailable && !group.IsArchived && group.MinSelections > activeValueCount)
-            return CatalogResult.Fail("Không đủ giá trị đang dùng cho số lựa chọn tối thiểu.");
         if (group.IsAvailable && !group.IsArchived && productOptionAssignments is not null && !string.IsNullOrWhiteSpace(group.Id))
         {
             var assignments = await productOptionAssignments.AllAsync();
             if (assignments.Any(assignment => assignment.OptionGroupId == group.Id && assignment.IsRequired) && activeValueCount < Math.Max(1, group.MinSelections))
                 return CatalogResult.Fail("Nhóm đang được gán bắt buộc và cần ít nhất một giá trị đang dùng.");
         }
+        if (group.IsAvailable && !group.IsArchived && group.MinSelections > activeValueCount)
+            return CatalogResult.Fail("Không đủ giá trị đang dùng cho số lựa chọn tối thiểu.");
 
         await optionGroups.SaveAsync(group with
         {
@@ -307,7 +313,7 @@ public sealed class CatalogAdministration(
             if (group is null) return CatalogResult.Fail("Nhóm tùy chọn không hợp lệ hoặc đã ngừng dùng.");
 
             var activeValueCount = group.Values.Count(value => !value.IsArchived && value.IsAvailable);
-            var requiredMinimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : group.MinSelections;
+            var requiredMinimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
             if (group.MaxSelections < requiredMinimum || activeValueCount < requiredMinimum)
                 return CatalogResult.Fail($"Nhóm '{group.Label}' không đủ giá trị đang dùng cho yêu cầu bắt buộc.");
 

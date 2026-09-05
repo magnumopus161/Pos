@@ -43,12 +43,6 @@ public sealed class CatalogCategoryTests
         var optionStore = new MemoryOptionGroupStore();
         var admin = new CatalogAdministration(categoryStore, optionStore);
 
-        var invalidSingle = new MenuOptionGroup("", "Size", OptionSelectionMode.Single, 0, 2, 0, true, false,
-        [
-            new MenuOptionValue("", "M", 0m, 0),
-        ]);
-        Assert.False((await admin.SaveOptionGroupAsync(invalidSingle)).Success);
-
         var invalidMinimum = new MenuOptionGroup("", "Topping", OptionSelectionMode.Multiple, 2, 3, 0, true, false,
         [
             new MenuOptionValue("", "Trân châu", 5_000m, 0),
@@ -70,6 +64,24 @@ public sealed class CatalogCategoryTests
         Assert.Contains(saved.Values, value => value.Label == "Trân châu" && value.PriceAdjustment == 5_000m);
         Assert.Contains(saved.Values, value => value.Label == "Ít ngọt" && value.PriceAdjustment == -2_000m && !value.IsAvailable);
         Assert.True((await admin.SaveOptionGroupAsync(valid with { Id = saved.Id, Values = [.. saved.Values, saved.Values[0] with { Id = "other" }] })).Success == false);
+    }
+
+    [Theory]
+    [InlineData(0, 9, 1, 1)]
+    [InlineData(3, 0, 1, 1)]
+    public async Task Single_select_group_normalizes_required_state_and_maximum(int inputMin, int inputMax, int expectedMin, int expectedMax)
+    {
+        var optionStore = new MemoryOptionGroupStore();
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore);
+        var group = new MenuOptionGroup("", "Size", OptionSelectionMode.Single, inputMin, inputMax, 0, true, false,
+            [new MenuOptionValue("", "M", 0m, 0)]);
+
+        var result = await admin.SaveOptionGroupAsync(group);
+
+        Assert.True(result.Success, result.Error);
+        var saved = Assert.Single(await optionStore.AllAsync());
+        Assert.Equal(expectedMin, saved.MinSelections);
+        Assert.Equal(expectedMax, saved.MaxSelections);
     }
 
     [Fact]

@@ -164,7 +164,7 @@ public sealed class Cart
 
                 selectedByGroup.TryGetValue(group.Id, out var selected);
                 var count = selected?.Count ?? 0;
-                var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : group.MinSelections;
+                var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
                 if (count < minimum)
                     return CartValidationResult.Fail($"Món '{line.Product.Name}' thiếu lựa chọn cho {group.Label}. Vui lòng cấu hình lại món.");
                 if (count > group.MaxSelections)
@@ -236,7 +236,7 @@ public sealed class Cart
                     if (group is null) return CartValidationResult.Fail($"Nhóm tùy chọn của '{component.ProductName}' đã ngừng dùng. Vui lòng cấu hình lại combo.");
                     selectedByGroup.TryGetValue(group.Id, out var selected);
                     var count = selected?.Count ?? 0;
-                    var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : group.MinSelections;
+                    var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
                     if (count < minimum) return CartValidationResult.Fail($"Món '{component.ProductName}' trong combo thiếu lựa chọn cho {group.Label}.");
                     if (count > group.MaxSelections) return CartValidationResult.Fail($"Món '{component.ProductName}' trong combo vượt quá số lựa chọn cho {group.Label}.");
                     foreach (var option in selected ?? [])
