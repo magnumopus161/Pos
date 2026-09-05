@@ -47,93 +47,113 @@
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         <div class="mx-auto max-w-7xl">
             <div class="min-w-0 space-y-3">
-                <Card Size="sm" Class="gap-3 shadow-none">
-                    <CardHeader>
-                        <CardTitle>Danh mục món</CardTitle>
-                        <CardDescription>Tạo, đổi tên, bật/tắt và lưu trữ; danh mục tự sắp xếp theo tên.</CardDescription>
-                        <CardAction>
-                            <DialogTrigger Target="@CategoryDialogId" Size="sm" Variant="outline" @onclick="NewCategory"><Icon Name="plus" />Danh mục</DialogTrigger>
-                        </CardAction>
-                    </CardHeader>
-                    <CardContent Class="space-y-3">
-                        <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                            @foreach (var category in VisibleCategories)
-                            {
-                                <Item Size="sm" Class="rounded-lg border border-border bg-background">
-                                    <ItemContent>
-                                        <ItemTitle>@category.Name</ItemTitle>
-                                        <ItemDescription>@(category.IsArchived ? "Đã lưu trữ" : category.IsActive ? "Đang dùng" : "Tạm tắt")</ItemDescription>
-                                    </ItemContent>
-                                    <ItemActions>
-                                        <ButtonGroup>
-                                            <DialogTrigger Target="@CategoryDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCategory(category))">Sửa</DialogTrigger>
-                                            @if (!category.IsArchived)
-                                            {
-                                                <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCategory(category))">Lưu trữ</Button>
-                                            }
-                                        </ButtonGroup>
-                                    </ItemActions>
-                                </Item>
-                            }
-                        </div>
-                    </CardContent>
+                <Card Size="sm" Class="gap-0 shadow-none" data-purpose="catalog-collapsible-card">
+                    <Collapsible>
+                        <CollapsibleTrigger Class="block w-full cursor-pointer px-3 py-2 text-left text-sm font-semibold text-foreground">
+                            Danh mục món
+                        </CollapsibleTrigger>
+                        <CollapsibleContent Class="border-t border-border">
+                            <CardHeader Class="pt-3">
+                                <CardDescription>Tạo, đổi tên, bật/tắt và lưu trữ; danh mục tự sắp xếp theo tên.</CardDescription>
+                                <CardAction>
+                                    <DialogTrigger Target="@CategoryDialogId" Size="sm" Variant="outline" @onclick="NewCategory"><Icon Name="plus" />Danh mục</DialogTrigger>
+                                </CardAction>
+                            </CardHeader>
+                            <CardContent Class="space-y-3 pt-3">
+                                <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                                    @foreach (var category in VisibleCategories)
+                                    {
+                                        <Item Size="sm" Class="rounded-lg border border-border bg-background">
+                                            <ItemContent>
+                                                <ItemTitle>@category.Name</ItemTitle>
+                                                <ItemDescription>@(category.IsArchived ? "Đã lưu trữ" : category.IsActive ? "Đang dùng" : "Tạm tắt")</ItemDescription>
+                                            </ItemContent>
+                                            <ItemActions>
+                                                <ButtonGroup>
+                                                    <DialogTrigger Target="@CategoryDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCategory(category))">Sửa</DialogTrigger>
+                                                    @if (!category.IsArchived)
+                                                    {
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCategory(category))">Lưu trữ</Button>
+                                                    }
+                                                </ButtonGroup>
+                                            </ItemActions>
+                                        </Item>
+                                    }
+                                </div>
+                            </CardContent>
+                        </CollapsibleContent>
+                    </Collapsible>
                 </Card>
 
-                <Card Size="sm" Class="gap-3 shadow-none">
-                    <CardHeader>
-                        <CardTitle>Nhóm tùy chọn</CardTitle>
-                        <CardDescription>Cấu hình reusable options cho size, topping, đường/đá hoặc lựa chọn bất kỳ mà không hard-code.</CardDescription>
-                        <CardAction>
-                            <DialogTrigger Target="@OptionGroupDialogId" Size="sm" Variant="outline" @onclick="NewOptionGroup"><Icon Name="plus" />Nhóm tùy chọn</DialogTrigger>
-                        </CardAction>
-                    </CardHeader>
-                    <CardContent Class="space-y-3">
-                        <div class="grid gap-2 lg:grid-cols-2">
-                            @foreach (var group in VisibleOptionGroups)
-                            {
-                                <Item Size="sm" Class="rounded-lg border border-border bg-background">
-                                    <ItemContent>
-                                        <ItemTitle>@group.Label</ItemTitle>
-                                        <ItemDescription>@OptionGroupSummary(group)</ItemDescription>
-                                        <div class="mt-2 flex flex-wrap gap-1">
-                                            @foreach (var value in group.Values.Where(value => !value.IsArchived).OrderBy(value => value.SortOrder))
-                                            {
-                                                <Badge Variant="outline">@value.Label @OptionPriceLabel(value.PriceAdjustment)</Badge>
-                                            }
-                                        </div>
-                                    </ItemContent>
-                                    <ItemActions>
-                                        <ButtonGroup>
-                                            <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
-                                            @if (!group.IsArchived)
-                                            {
-                                                <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))">Lưu trữ</Button>
-                                            }
-                                        </ButtonGroup>
-                                    </ItemActions>
-                                </Item>
-                            }
-                        </div>
-                    </CardContent>
+                <Card Size="sm" Class="gap-0 shadow-none" data-purpose="catalog-collapsible-card">
+                    <Collapsible>
+                        <CollapsibleTrigger Class="block w-full cursor-pointer px-3 py-2 text-left text-sm font-semibold text-foreground">
+                            Nhóm tùy chọn
+                        </CollapsibleTrigger>
+                        <CollapsibleContent Class="border-t border-border">
+                            <CardHeader Class="pt-3">
+                                <CardDescription>Cấu hình reusable options cho size, topping, đường/đá hoặc lựa chọn bất kỳ mà không hard-code.</CardDescription>
+                                <CardAction>
+                                    <DialogTrigger Target="@OptionGroupDialogId" Size="sm" Variant="outline" @onclick="NewOptionGroup"><Icon Name="plus" />Nhóm tùy chọn</DialogTrigger>
+                                </CardAction>
+                            </CardHeader>
+                            <CardContent Class="space-y-3 pt-3">
+                                <div class="grid gap-2 lg:grid-cols-2">
+                                    @foreach (var group in VisibleOptionGroups)
+                                    {
+                                        <Item Size="sm" Class="rounded-lg border border-border bg-background">
+                                            <ItemContent>
+                                                <ItemTitle>@group.Label</ItemTitle>
+                                                <ItemDescription>@OptionGroupSummary(group)</ItemDescription>
+                                                <div class="mt-2 flex flex-wrap gap-1">
+                                                    @foreach (var value in group.Values.Where(value => !value.IsArchived).OrderBy(value => value.SortOrder))
+                                                    {
+                                                        <Badge Variant="outline">@value.Label @OptionPriceLabel(value.PriceAdjustment)</Badge>
+                                                    }
+                                                </div>
+                                            </ItemContent>
+                                            <ItemActions>
+                                                <ButtonGroup>
+                                                    <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
+                                                    @if (!group.IsArchived)
+                                                    {
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))">Lưu trữ</Button>
+                                                    }
+                                                </ButtonGroup>
+                                            </ItemActions>
+                                        </Item>
+                                    }
+                                </div>
+                            </CardContent>
+                        </CollapsibleContent>
+                    </Collapsible>
                 </Card>
 
-                <Card Size="sm" Class="gap-3 shadow-none">
-                    <CardHeader>
-                        <CardTitle>Combo sản phẩm</CardTitle>
-                        <CardDescription>Tạo combo với các slot bắt buộc, giá nền và chính sách phụ thu theo món hoặc tùy chọn.</CardDescription>
-                        <CardAction><DialogTrigger Target="@ComboDialogId" Size="sm" Variant="outline" @onclick="NewCombo"><Icon Name="plus" />Combo</DialogTrigger></CardAction>
-                    </CardHeader>
-                    <CardContent Class="space-y-3">
-                        <div class="grid gap-2 lg:grid-cols-2">
-                            @foreach (var combo in VisibleCombos)
-                            {
-                                <Item Size="sm" Class="rounded-lg border border-border bg-background">
-                                    <ItemContent><ItemTitle>@combo.Name</ItemTitle><ItemDescription>@Money.Format(combo.Price) · @combo.Slots.Count slot · @(combo.IsAvailable ? "Đang bán" : "Tạm tắt")</ItemDescription></ItemContent>
-                                    <ItemActions><ButtonGroup><DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))">Lưu trữ</Button></ButtonGroup></ItemActions>
-                                </Item>
-                            }
-                        </div>
-                    </CardContent>
+                <Card Size="sm" Class="gap-0 shadow-none" data-purpose="catalog-collapsible-card">
+                    <Collapsible>
+                        <CollapsibleTrigger Class="block w-full cursor-pointer px-3 py-2 text-left text-sm font-semibold text-foreground">
+                            Combo sản phẩm
+                        </CollapsibleTrigger>
+                        <CollapsibleContent Class="border-t border-border">
+                            <CardHeader Class="pt-3">
+                                <CardDescription>Tạo combo với các slot bắt buộc, giá nền và chính sách phụ thu theo món hoặc tùy chọn.</CardDescription>
+                                <CardAction>
+                                    <DialogTrigger Target="@ComboDialogId" Size="sm" Variant="outline" @onclick="NewCombo"><Icon Name="plus" />Combo</DialogTrigger>
+                                </CardAction>
+                            </CardHeader>
+                            <CardContent Class="space-y-3 pt-3">
+                                <div class="grid gap-2 lg:grid-cols-2">
+                                    @foreach (var combo in VisibleCombos)
+                                    {
+                                        <Item Size="sm" Class="rounded-lg border border-border bg-background">
+                                            <ItemContent><ItemTitle>@combo.Name</ItemTitle><ItemDescription>@Money.Format(combo.Price) · @combo.Slots.Count slot · @(combo.IsAvailable ? "Đang bán" : "Tạm tắt")</ItemDescription></ItemContent>
+                                            <ItemActions><ButtonGroup><DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))">Lưu trữ</Button></ButtonGroup></ItemActions>
+                                        </Item>
+                                    }
+                                </div>
+                            </CardContent>
+                        </CollapsibleContent>
+                    </Collapsible>
                 </Card>
 
                 @if (_products.Count == 0)
@@ -260,52 +280,100 @@
         </DialogFooter>
     </Dialog>
 
-    <Dialog Id="@OptionGroupDialogId" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-3xl" CloseLabel="Đóng cửa sổ nhóm tùy chọn" data-purpose="option-group-editor-dialog">
-        <DialogHeader Class="border-b border-border px-5 pb-3 pt-5 pe-14">
-            <DialogTitle>@(_editingOptionGroupId is null ? "Thêm nhóm tùy chọn" : "Sửa nhóm tùy chọn")</DialogTitle>
+    <Dialog Id="@OptionGroupDialogId" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-[760px]" CloseLabel="Đóng cửa sổ nhóm tùy chọn" data-purpose="option-group-editor-dialog" data-density="compact">
+        <DialogHeader Class="border-b border-border px-6 pb-4 pt-5 pe-14">
+            <DialogTitle Class="font-display text-xl font-bold tracking-tight text-foreground">@(_editingOptionGroupId is null ? "Thêm nhóm tùy chọn" : "Sửa nhóm tùy chọn")</DialogTitle>
             <DialogDescription>Cấu hình quy tắc lựa chọn và các giá trị tái sử dụng cho món.</DialogDescription>
         </DialogHeader>
-        <ScrollArea Class="flex-1 px-5 py-4">
-            <div class="space-y-4">
-                <div class="grid gap-3 md:grid-cols-2">
-                    <Field><FieldLabel For="option-group-label">Tên nhóm</FieldLabel><Input id="option-group-label" @bind-Value="_optionGroupLabel" Placeholder="Ví dụ: Size" /></Field>
+
+        <ScrollArea Class="flex-1 px-6 py-5">
+            <div class="space-y-5">
+                <div class="grid gap-x-5 gap-y-4 md:grid-cols-2 md:items-end">
+                    <Field>
+                        <FieldLabel For="option-group-label">Tên nhóm</FieldLabel>
+                        <Input id="option-group-label" @bind-Value="_optionGroupLabel" Placeholder="Ví dụ: Size" />
+                    </Field>
+
                     <Field>
                         <FieldLabel>Kiểu chọn</FieldLabel>
                         <RadioGroup Class="grid grid-cols-2 gap-2" aria-label="Kiểu chọn của nhóm tùy chọn">
-                            <Label Class="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background p-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                                <RadioGroupItem id="option-mode-single" name="option-group-mode" value="Single" Checked="@(_optionGroupMode == "Single")" CheckedChanged="@((bool selected) => SetOptionGroupMode("Single", selected))" />
-                                <span>Chọn một</span>
+                            <Label Class="@OptionModeClass(nameof(OptionSelectionMode.Single))" For="option-mode-single">
+                                <RadioGroupItem id="option-mode-single" name="option-group-mode" value="Single" Checked="@(_optionGroupMode == nameof(OptionSelectionMode.Single))" CheckedChanged="@((bool selected) => SetOptionGroupMode(nameof(OptionSelectionMode.Single), selected))" />
+                                <span class="font-medium">Chọn một</span>
                             </Label>
-                            <Label Class="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background p-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                                <RadioGroupItem id="option-mode-multiple" name="option-group-mode" value="Multiple" Checked="@(_optionGroupMode == "Multiple")" CheckedChanged="@((bool selected) => SetOptionGroupMode("Multiple", selected))" />
-                                <span>Chọn nhiều</span>
+                            <Label Class="@OptionModeClass(nameof(OptionSelectionMode.Multiple))" For="option-mode-multiple">
+                                <RadioGroupItem id="option-mode-multiple" name="option-group-mode" value="Multiple" Checked="@(_optionGroupMode == nameof(OptionSelectionMode.Multiple))" CheckedChanged="@((bool selected) => SetOptionGroupMode(nameof(OptionSelectionMode.Multiple), selected))" />
+                                <span class="font-medium">Chọn nhiều</span>
                             </Label>
                         </RadioGroup>
                     </Field>
-                    <Field><FieldLabel For="option-group-min">Tối thiểu</FieldLabel><Input id="option-group-min" type="number" min="0" step="1" @bind-Value="_optionGroupMin" /></Field>
-                    <Field><FieldLabel For="option-group-max">Tối đa</FieldLabel><Input id="option-group-max" type="number" min="0" step="1" @bind-Value="_optionGroupMax" /></Field>
-                    <Field><FieldLabel For="option-group-order">Thứ tự</FieldLabel><Input id="option-group-order" type="number" min="0" step="1" @bind-Value="_optionGroupOrder" /></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel For="option-group-available">Đang dùng</FieldLabel><Switch id="option-group-available" Size="sm" @bind-Checked="_optionGroupAvailable" /></Field>
+
+                    <Field>
+                        <FieldLabel For="option-group-min">Tối thiểu</FieldLabel>
+                        <Input id="option-group-min" type="number" min="0" step="1" @bind-Value="_optionGroupMin" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="option-group-max">Tối đa</FieldLabel>
+                        <Input id="option-group-max" type="number" min="0" step="1" @bind-Value="_optionGroupMax" />
+                    </Field>
+
+                    <Field>
+                        <FieldLabel For="option-group-order">Thứ tự</FieldLabel>
+                        <Input id="option-group-order" type="number" min="0" step="1" @bind-Value="_optionGroupOrder" />
+                    </Field>
+                    <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-background px-3 py-0" data-purpose="switch-field">
+                        <FieldLabel For="option-group-available">Đang dùng</FieldLabel>
+                        <Switch id="option-group-available" Size="sm" @bind-Checked="_optionGroupAvailable" />
+                    </Field>
                 </div>
-                <Card Size="sm" Class="gap-3 shadow-none">
-                    <CardHeader><CardTitle Class="text-sm">Giá trị trong nhóm</CardTitle><CardAction><Button Type="button" Size="sm" Variant="outline" OnClick="AddOptionValue"><Icon Name="plus" />Giá trị</Button></CardAction></CardHeader>
-                    <CardContent Class="space-y-2">
+
+                <Card Size="sm" Class="gap-4 rounded-xl border-border bg-background py-4 shadow-none" data-purpose="option-values-panel">
+                    <CardHeader Class="items-center px-4">
+                        <CardTitle Class="font-semibold text-foreground">Giá trị trong nhóm</CardTitle>
+                        <CardAction>
+                            <Button Type="button" Size="sm" Variant="outline" OnClick="AddOptionValue">
+                                <Icon Name="plus" />
+                                Giá trị
+                            </Button>
+                        </CardAction>
+                    </CardHeader>
+                    <CardContent Class="space-y-3 px-4">
                         @foreach (var value in _optionValues.Where(value => !value.IsArchived).OrderBy(value => OptionEditorOrder(value)))
                         {
-                            <div class="grid gap-2 md:grid-cols-[minmax(10rem,1fr)_8rem_6rem_auto_auto] md:items-end">
-                                <Field><FieldLabel>Tên giá trị</FieldLabel><Input Value="@value.Label" ValueChanged="@((string text) => UpdateOptionValueLabel(value.Id, text))" Placeholder="Ví dụ: L" /></Field>
-                                <Field><FieldLabel>Điều chỉnh giá</FieldLabel><Input type="number" step="1000" Value="@value.PriceAdjustmentText" ValueChanged="@((string text) => UpdateOptionValuePrice(value.Id, text))" /></Field>
-                                <Field><FieldLabel>Thứ tự</FieldLabel><Input type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" /></Field>
-                                <Field Orientation="horizontal" Class="items-center gap-2 px-2"><FieldLabel>Đang dùng</FieldLabel><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" /></Field>
-                                <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
+                            <div class="grid grid-cols-12 items-end gap-3 rounded-lg" data-purpose="option-value-row">
+                                <Field Class="col-span-12 sm:col-span-4">
+                                    <FieldLabel>Tên giá trị</FieldLabel>
+                                    <Input Value="@value.Label" ValueChanged="@((string text) => UpdateOptionValueLabel(value.Id, text))" Placeholder="Ví dụ: L" />
+                                </Field>
+                                <Field Class="col-span-6 sm:col-span-2">
+                                    <FieldLabel Class="truncate">Điều chỉnh giá</FieldLabel>
+                                    <Input type="number" step="1000" Value="@value.PriceAdjustmentText" ValueChanged="@((string text) => UpdateOptionValuePrice(value.Id, text))" />
+                                </Field>
+                                <Field Class="col-span-6 sm:col-span-2">
+                                    <FieldLabel>Thứ tự</FieldLabel>
+                                    <Input type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" />
+                                </Field>
+                                <Field Orientation="horizontal" Class="col-span-8 h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0 sm:col-span-3" data-purpose="switch-field">
+                                    <FieldLabel>Đang dùng</FieldLabel>
+                                    <Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />
+                                </Field>
+                                <Button Type="button" Variant="ghost" Size="sm" Class="col-span-4 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
                             </div>
                         }
                     </CardContent>
                 </Card>
-                @if (_optionGroupError is not null) { <FieldError role="alert">@_optionGroupError</FieldError> }
+
+                @if (_optionGroupError is not null)
+                {
+                    <FieldError role="alert">@_optionGroupError</FieldError>
+                }
             </div>
         </ScrollArea>
-        <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary" Size="sm" @onclick="CancelOptionGroup">Hủy</DialogClose><Button Type="button" Size="sm" OnClick="SaveOptionGroup">Lưu nhóm</Button></DialogFooter>
+
+        <DialogFooter Class="border-t border-border bg-background/40 px-6 py-4">
+            <DialogClose Variant="secondary" Size="sm" @onclick="CancelOptionGroup">Hủy</DialogClose>
+            <Button Type="button" Size="sm" OnClick="SaveOptionGroup">Lưu nhóm</Button>
+        </DialogFooter>
     </Dialog>
 
     <Dialog Id="@ComboDialogId" Class="max-h-[92vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-5xl" CloseLabel="Đóng cửa sổ combo" data-purpose="combo-editor-dialog">
@@ -324,34 +392,36 @@
                     {
                         <Card Size="sm" Class="gap-3 shadow-none">
                             <CardContent Class="space-y-3 pt-3">
-                                <div class="grid gap-2 lg:grid-cols-[minmax(9rem,1fr)_5rem_7rem_auto_auto_auto] lg:items-end">
+                                <div class="grid gap-2 lg:grid-cols-[minmax(12rem,1fr)_5rem_8rem] lg:items-end">
                                     <Field><FieldLabel>Tên slot</FieldLabel><Input Value="@slot.Label" ValueChanged="@((string text) => slot.Label = text)" Placeholder="Đồ uống" /></Field>
                                     <Field><FieldLabel>SL</FieldLabel><Input type="number" min="1" step="1" Value="@slot.RequiredQuantityText" ValueChanged="@((string text) => slot.RequiredQuantityText = text)" /></Field>
                                     <Field><FieldLabel>Phụ thu/món</FieldLabel><Input type="number" min="0" step="1000" Value="@slot.ProductSurchargeText" ValueChanged="@((string text) => slot.ProductSurchargeText = text)" /></Field>
-                                    <Field Orientation="horizontal" Class="items-center gap-2 px-2"><FieldLabel>Option</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductOptions" CheckedChanged="@((bool value) => slot.AllowProductOptions = value)" /></Field>
-                                    <Field Orientation="horizontal" Class="items-center gap-2 px-2"><FieldLabel>Phụ thu món</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductSurcharge" CheckedChanged="@((bool value) => slot.AllowProductSurcharge = value)" /></Field>
-                                    <Field Orientation="horizontal" Class="items-center gap-2 px-2"><FieldLabel>Phụ thu option</FieldLabel><Switch Size="sm" Checked="@slot.AllowOptionSurcharges" CheckedChanged="@((bool value) => slot.AllowOptionSurcharges = value)" /></Field>
+                                </div>
+                                <div class="grid gap-2 sm:grid-cols-3">
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Option</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductOptions" CheckedChanged="@((bool value) => slot.AllowProductOptions = value)" /></Field>
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Phụ thu món</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductSurcharge" CheckedChanged="@((bool value) => slot.AllowProductSurcharge = value)" /></Field>
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Phụ thu option</FieldLabel><Switch Size="sm" Checked="@slot.AllowOptionSurcharges" CheckedChanged="@((bool value) => slot.AllowOptionSurcharges = value)" /></Field>
                                 </div>
                                 <div class="grid gap-3 md:grid-cols-2">
                                     <Field>
                                         <FieldLabel>Danh mục hợp lệ</FieldLabel>
                                         <Combobox Target="@ComboCategoryListId(slot)" Multiple Class="w-full">
-                                            @foreach (var categoryId in slot.CategoryIds) { <input type="hidden" name="@($"combo-categories-{slot.Id}")" value="@categoryId" data-combobox-value /> }
-                                            <ComboboxTrigger Target="@ComboCategoryListId(slot)" Class="w-full justify-between"><ComboboxValue data-placeholder="Chọn danh mục…">@ComboCategorySummary(slot)</ComboboxValue></ComboboxTrigger>
+                                            @foreach (var categoryId in slot.CategoryIds.OrderBy(id => id, StringComparer.Ordinal)) { <input type="hidden" name="@($"combo-categories-{slot.Id}")" value="@categoryId" data-combobox-value /> }
+                                            <ComboboxTrigger Target="@ComboCategoryListId(slot)" Class="w-full justify-between"><ComboboxValue data-placeholder="Chọn danh mục…" data-count-label="{n} danh mục đã chọn">@ComboCategorySummary(slot)</ComboboxValue></ComboboxTrigger>
                                             <ComboboxContent Id="@ComboCategoryListId(slot)" Class="w-80">
                                                 <div class="border-b border-border p-2"><ComboboxInput Target="@ComboCategoryListId(slot)" Placeholder="Tìm danh mục…" ShowTrigger="false" /></div>
-                                                <ComboboxList><ComboboxEmpty>Không tìm thấy danh mục.</ComboboxEmpty>@foreach (var category in ActiveCategories) { <ComboboxItem Value="@category.Id" Keywords="@category.Name" Selected="@slot.CategoryIds.Contains(category.Id)" @onclick="@(() => ToggleComboSlotCategory(slot, category.Id))">@category.Name</ComboboxItem> }</ComboboxList>
+                                                <ComboboxList><ComboboxEmpty>Không tìm thấy danh mục.</ComboboxEmpty>@foreach (var category in ActiveCategories) { <ComboboxItem Value="@category.Id" Keywords="@category.Name" Selected="@slot.CategoryIds.Contains(category.Id)" @onclick="@SelectionClick(() => ToggleComboSlotCategory(slot, category.Id))">@category.Name</ComboboxItem> }</ComboboxList>
                                             </ComboboxContent>
                                         </Combobox>
                                     </Field>
                                     <Field>
                                         <FieldLabel>Món hợp lệ</FieldLabel>
                                         <Combobox Target="@ComboProductListId(slot)" Multiple Class="w-full">
-                                            @foreach (var productId in slot.ProductIds) { <input type="hidden" name="@($"combo-products-{slot.Id}")" value="@productId" data-combobox-value /> }
-                                            <ComboboxTrigger Target="@ComboProductListId(slot)" Class="w-full justify-between"><ComboboxValue data-placeholder="Chọn món…">@ComboProductSummary(slot)</ComboboxValue></ComboboxTrigger>
+                                            @foreach (var productId in slot.ProductIds.OrderBy(id => id, StringComparer.Ordinal)) { <input type="hidden" name="@($"combo-products-{slot.Id}")" value="@productId" data-combobox-value /> }
+                                            <ComboboxTrigger Target="@ComboProductListId(slot)" Class="w-full justify-between"><ComboboxValue data-placeholder="Chọn món…" data-count-label="{n} món đã chọn">@ComboProductSummary(slot)</ComboboxValue></ComboboxTrigger>
                                             <ComboboxContent Id="@ComboProductListId(slot)" Class="w-80">
                                                 <div class="border-b border-border p-2"><ComboboxInput Target="@ComboProductListId(slot)" Placeholder="Tìm món…" ShowTrigger="false"><InputGroupAddon><Icon Name="search" /></InputGroupAddon></ComboboxInput></div>
-                                                <ComboboxList><ComboboxEmpty>Không tìm thấy món.</ComboboxEmpty>@foreach (var product in SellableProducts) { <ComboboxItem Value="@product.Id" Keywords="@($"{product.Name} {ProductCategoryName(product)}")" Selected="@slot.ProductIds.Contains(product.Id)" @onclick="@(() => ToggleComboSlotProduct(slot, product.Id))">@product.Name <span class="ml-auto text-xs text-muted-foreground">@ProductCategoryName(product)</span></ComboboxItem> }</ComboboxList>
+                                                <ComboboxList><ComboboxEmpty>Không tìm thấy món.</ComboboxEmpty>@foreach (var product in SellableProducts) { <ComboboxItem Value="@product.Id" Keywords="@($"{product.Name} {ProductCategoryName(product)}")" Selected="@slot.ProductIds.Contains(product.Id)" @onclick="@SelectionClick(() => ToggleComboSlotProduct(slot, product.Id))">@product.Name <span class="ml-auto text-xs text-muted-foreground">@ProductCategoryName(product)</span></ComboboxItem> }</ComboboxList>
                                             </ComboboxContent>
                                         </Combobox>
                                     </Field>
@@ -395,7 +465,7 @@
                     <ComboboxTrigger Target="product-category-list" Class="w-full justify-between bg-background" aria-label="Chọn danh mục món">
                         <ComboboxValue>@ProductCategoryLabel</ComboboxValue>
                     </ComboboxTrigger>
-                    <ComboboxContent Id="product-category-list" Class="w-[var(--radix-popover-trigger-width)]">
+                    <ComboboxContent Id="product-category-list">
                         <ComboboxList>
                             @foreach (var category in ActiveCategories)
                             {
@@ -409,12 +479,14 @@
                 <FieldLabel Class="text-xs">Nhóm tùy chọn của món</FieldLabel>
                 <div class="space-y-2 rounded-lg border border-border bg-background p-2">
                     <div class="grid gap-2 sm:grid-cols-[minmax(10rem,1fr)_auto]">
-                        <Combobox @key="AssignableOptionGroupsKey" Target="product-option-group-list" Class="w-full">
+                        <Combobox Target="product-option-group-list" Class="w-full">
                             <input type="hidden" name="product-option-group" value="@_selectedAssignmentGroupId" data-combobox-value />
-                            <ComboboxTrigger Target="product-option-group-list" Class="w-full justify-between" aria-label="Chọn nhóm tùy chọn để gán">
+                            <ComboboxTrigger Target="product-option-group-list" Class="w-full justify-between"
+                                             disabled="@(AssignableOptionGroups.Count == 0)"
+                                             aria-label="Chọn nhóm tùy chọn để gán">
                                 <ComboboxValue>@SelectedAssignmentGroupLabel</ComboboxValue>
                             </ComboboxTrigger>
-                            <ComboboxContent Id="product-option-group-list" Class="w-[var(--radix-popover-trigger-width)]">
+                            <ComboboxContent Id="product-option-group-list">
                                 <ComboboxList>
                                     @if (AssignableOptionGroups.Count == 0)
                                     {
@@ -564,8 +636,9 @@
     private string ProductCategoryLabel => ActiveCategories.FirstOrDefault(category => category.Id == _categoryId)?.Name ?? "Chọn danh mục";
     private IReadOnlyList<MenuOptionGroup> VisibleOptionGroups => _optionGroups.Where(group => !group.IsArchived).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
     private IReadOnlyList<MenuOptionGroup> AssignableOptionGroups => _optionGroups.Where(group => group.IsAvailable && !group.IsArchived && _assignmentEditors.All(assignment => assignment.OptionGroupId != group.Id)).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
-    private string AssignableOptionGroupsKey => string.Join('|', AssignableOptionGroups.Select(group => group.Id));
-    private string SelectedAssignmentGroupLabel => AssignableOptionGroups.FirstOrDefault(group => group.Id == _selectedAssignmentGroupId)?.Label ?? "Chọn nhóm để thêm";
+    private string SelectedAssignmentGroupLabel => AssignableOptionGroups.Count == 0
+        ? "Không còn nhóm có thể gán"
+        : AssignableOptionGroups.FirstOrDefault(group => group.Id == _selectedAssignmentGroupId)?.Label ?? "Chọn nhóm để thêm";
     private IReadOnlyList<ProductOptionAssignmentEditor> OrderedAssignmentEditors => _assignmentEditors.OrderBy(assignment => assignment.SortOrder).ToList();
     private IReadOnlyList<ComboProduct> VisibleCombos => _combos.Where(combo => !combo.IsArchived).OrderBy(combo => combo.SortOrder).ThenBy(combo => combo.Name).ToList();
     private IReadOnlyList<Product> SellableProducts => _products.Where(product => product.IsAvailable && !product.IsArchived).OrderBy(product => product.Name).ToList();
@@ -809,6 +882,9 @@
         _optionValues = [.. group.Values.OrderBy(value => value.SortOrder).Select(value => new OptionValueEditor(value.Id, value.Label, value.PriceAdjustment.ToString("0.##"), value.SortOrder.ToString(), value.IsAvailable, value.IsArchived))];
     }
 
+    private string OptionModeClass(string mode) =>
+        $"flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 transition-colors {(string.Equals(_optionGroupMode, mode, StringComparison.Ordinal) ? "border-primary bg-primary/5 text-foreground" : "border-border bg-background text-muted-foreground hover:border-primary/40")}";
+
     private void SetOptionGroupMode(string mode, bool selected)
     {
         if (!selected) return;
@@ -1006,8 +1082,12 @@
 
     private static ComboSlotEditor NewComboSlotEditor(int order) => new(Guid.NewGuid().ToString("N"), "", "1", true, false, "0", false, order);
 
+    private readonly NonRenderingEventReceiver _selectionEvents = new();
+
     private static string ComboCategoryListId(ComboSlotEditor slot) => $"combo-category-list-{slot.Id}";
     private static string ComboProductListId(ComboSlotEditor slot) => $"combo-product-list-{slot.Id}";
+    private EventCallback<MouseEventArgs> SelectionClick(Action update) =>
+        EventCallback.Factory.Create<MouseEventArgs>(_selectionEvents, _ => update());
     private static string ComboCategorySummary(ComboSlotEditor slot) => slot.CategoryIds.Count == 0 ? "Chọn danh mục…" : $"{slot.CategoryIds.Count} danh mục đã chọn";
     private static string ComboProductSummary(ComboSlotEditor slot) => slot.ProductIds.Count == 0 ? "Chọn món…" : $"{slot.ProductIds.Count} món đã chọn";
 
@@ -1045,6 +1125,11 @@
         public string OptionGroupId { get; } = optionGroupId;
         public int SortOrder { get; set; } = sortOrder;
         public bool IsRequired { get; set; } = isRequired;
+    }
+
+    private sealed class NonRenderingEventReceiver : IHandleEvent
+    {
+        public Task HandleEventAsync(EventCallbackWorkItem item, object? argument) => item.InvokeAsync(argument);
     }
 
     private sealed class ComboSlotEditor(

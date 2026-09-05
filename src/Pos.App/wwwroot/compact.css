@@ -146,6 +146,21 @@ html[data-density="compact"] [data-slot="field"][data-orientation="horizontal"] 
     flex: 1 1 auto;
 }
 
+/* Switch fields in editors must match the compact input height exactly. Explicit
+   sizing avoids Field's line-height/padding making these rows taller or off-centre. */
+html[data-density="compact"] [data-slot="field"][data-purpose="switch-field"] {
+    box-sizing: border-box;
+    height: var(--control-h) !important;
+    min-height: var(--control-h);
+    padding-block: 0 !important;
+}
+
+html[data-density="compact"] [data-slot="field"][data-purpose="switch-field"] > [data-slot="field-label"] {
+    align-items: center;
+    margin: 0;
+    line-height: 1;
+}
+
 /* Tailwind có thể sắp rule [&>*]:w-full của Field sau rule size-4 của control
    khi build app. Khóa kích thước intrinsic để Checkbox/Radio không bị kéo thành thanh dài. */
 html[data-density="compact"] [data-slot="checkbox"],

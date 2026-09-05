@@ -49,7 +49,9 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
-		builder.Services.AddSingleton<IUserStore>(_ => new SqliteUserStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteUserStore(databasePath));
+		builder.Services.AddSingleton<IUserStore>(sp => sp.GetRequiredService<SqliteUserStore>());
+		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
 		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
@@ -57,6 +59,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
 		builder.Services.AddSingleton<UserAdministration>();
+		builder.Services.AddSingleton<RoleAdministration>();
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),

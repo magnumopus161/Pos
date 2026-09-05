@@ -63,6 +63,13 @@ else
             return;
         }
 
+        await Auth.RefreshAsync();
+        if (!Auth.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
         if (!Auth.HasOpenShift)
         {
             if (isOpenShift) _allowed = true;
@@ -78,7 +85,10 @@ else
 
         var requirements = page.GetCustomAttributes(typeof(RequirePermissionAttribute), true)
             .Cast<RequirePermissionAttribute>();
-        if (!requirements.All(x => Auth.HasPermission(x.Permission)))
+        var anyRequirements = page.GetCustomAttributes(typeof(RequireAnyPermissionAttribute), true)
+            .Cast<RequireAnyPermissionAttribute>();
+        if (!requirements.All(x => Auth.HasPermission(x.Permission)) ||
+            !anyRequirements.All(group => group.Permissions.Any(Auth.HasPermission)))
         {
             if (isDenied) _allowed = true;
             else Navigation.NavigateTo("/access-denied", true);

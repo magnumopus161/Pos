@@ -24,7 +24,7 @@
             <SidebarGroupLabel>Điều hướng</SidebarGroupLabel>
             <SidebarGroupContent>
                 <SidebarMenu>
-                    @foreach (var item in Items.Where(x => Auth.HasPermission(x.Permission)))
+                    @foreach (var item in Items.Where(CanSee))
                     {
                         <SidebarMenuItem>
                             <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@IsActive(item.Route, item.Exact)">
@@ -70,11 +70,14 @@
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
+    private bool CanSee(NavItem item) => Auth.HasPermission(item.Permission) ||
+        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage));
+
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
 
     private string AccountDescription => Auth.User is null ? "" :
-        $"{AccessPolicy.RoleLabel(Auth.User.Role)} · {(Auth.WorkSession is null ? "Chưa mở ca" : AccessPolicy.ShiftLabel(Auth.WorkSession.Shift))}";
+        $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : AccessPolicy.ShiftLabel(Auth.WorkSession.Shift))}";
 
     protected override void OnInitialized()
     {

@@ -61,7 +61,9 @@ public sealed record Order(
     string Note = "",
     string? CashierId = null,
     string CashierName = "",
-    string? WorkSessionId = null)
+    string? WorkSessionId = null,
+    string? RoleId = null,
+    string RoleName = "")
 {
     public int ItemCount => Items.Sum(i => i.Quantity);
 
@@ -97,7 +99,9 @@ public sealed record Order(
             cart.Subtotal, cart.VatRate, cart.Tax, cart.Total,
             method, tendered, Payment.ChangeDue(tendered, cart.Total),
             OrderStatus.Paid, customer, note,
-            cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id);
+            cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
+            workSession?.RoleId ?? cashier?.RoleId,
+            workSession?.RoleName ?? cashier?.RoleName ?? "");
     }
 
     private static OrderItemOption ToOrderOption(CartSelectedOption option) => new(

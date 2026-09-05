@@ -161,7 +161,7 @@ public sealed class AuthorizedWorkSessionReportStore(IWorkSessionReportStore inn
 {
     public Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate)
     {
-        if (!auth.HasPermission(PosPermission.ReportsOrders) && !auth.HasPermission(PosPermission.ReportsHistory))
+        if (!auth.HasPermission(PosPermission.ReportsHistory))
             throw new UnauthorizedAccessException();
         return inner.ByBusinessDateAsync(businessDate);
     }

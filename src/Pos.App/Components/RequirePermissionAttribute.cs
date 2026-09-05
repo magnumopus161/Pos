@@ -7,3 +7,9 @@ public sealed class RequirePermissionAttribute(PosPermission permission) : Attri
 {
     public PosPermission Permission { get; } = permission;
 }
+
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class RequireAnyPermissionAttribute(params PosPermission[] permissions) : Attribute
+{
+    public IReadOnlyList<PosPermission> Permissions { get; } = permissions;
+}

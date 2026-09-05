@@ -33,6 +33,8 @@ internal sealed class OrderRow
     [Indexed] public string? CashierId { get; set; }
     public string CashierName { get; set; } = "";
     [Indexed] public string? WorkSessionId { get; set; }
+    public string? RoleId { get; set; }
+    public string RoleName { get; set; } = "";
 }
 
 public sealed class SqliteOrderStore : IOrderStore
@@ -119,6 +121,8 @@ public sealed class SqliteOrderStore : IOrderStore
         CashierId = o.CashierId,
         CashierName = o.CashierName,
         WorkSessionId = o.WorkSessionId,
+        RoleId = o.RoleId,
+        RoleName = o.RoleName,
     };
 
     private static Order FromRow(OrderRow r) => new(
@@ -128,7 +132,7 @@ public sealed class SqliteOrderStore : IOrderStore
         r.Subtotal, StoredVatRate(r), r.Tax, r.Total,
         (PaymentMethod)r.Method, r.Tendered, r.Change,
         (OrderStatus)r.Status, r.Customer, r.Note,
-        r.CashierId, r.CashierName, r.WorkSessionId);
+        r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName);
 
     private static decimal StoredVatRate(OrderRow row) =>
         row.VatRate == 0m && row.Tax > 0m && row.Subtotal > 0m
