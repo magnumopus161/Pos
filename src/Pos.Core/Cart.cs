@@ -1,13 +1,45 @@
 namespace Pos.Core;
 
-public record Product(string Name, decimal Price, string Category, string? Image = null);
+public sealed record CartSelectedOption(
+    string GroupId,
+    string GroupLabel,
+    string ValueId,
+    string ValueLabel,
+    decimal PriceAdjustment);
+
+public sealed record CartComboComponent(
+    string SlotId,
+    string SlotLabel,
+    string ProductId,
+    string ProductName,
+    decimal BasePrice,
+    IReadOnlyList<CartSelectedOption>? SelectedOptions = null,
+    string Note = "",
+    int SlotIndex = 0,
+    decimal PriceAdjustment = 0m)
+{
+    public IReadOnlyList<CartSelectedOption> SelectedOptions { get; init; } = SelectedOptions ?? [];
+}
+
+public sealed record CartValidationResult(bool Success, string? Error = null)
+{
+    public static CartValidationResult Ok { get; } = new(true);
+    public static CartValidationResult Fail(string error) => new(false, error);
+}
 
 public sealed class CartLine
 {
     public required Product Product { get; init; }
     public int Quantity { get; set; }
+    public IReadOnlyList<CartSelectedOption> SelectedOptions { get; init; } = [];
+    public IReadOnlyList<CartComboComponent> ComboComponents { get; init; } = [];
     public string Note { get; set; } = "";
-    public decimal LineTotal => Product.Price * Quantity;
+    public decimal? OverrideUnitPrice { get; init; }
+    public bool IsCombo => ComboComponents.Count > 0;
+    public decimal UnitPrice => OverrideUnitPrice.HasValue
+        ? OverrideUnitPrice.Value + ComboComponents.Sum(component => component.PriceAdjustment)
+        : Product.Price + SelectedOptions.Sum(option => option.PriceAdjustment);
+    public decimal LineTotal => UnitPrice * Quantity;
 }
 
 /// <summary>
@@ -17,20 +49,78 @@ public sealed class CartLine
 public sealed class Cart
 {
     private readonly List<CartLine> _lines = [];
+    private decimal _vatRate = Vat.DefaultRate;
 
     public IReadOnlyList<CartLine> Lines => _lines;
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
+    public decimal VatRate => _vatRate;
 
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
-    public decimal Tax => Vat.On(Subtotal);
-    public decimal Total => Vat.Total(Subtotal);
+    public decimal Tax => Vat.On(Subtotal, _vatRate);
+    public decimal Total => Vat.Total(Subtotal, _vatRate);
 
-    public void Add(Product product)
+    public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
+
+    public void Add(Product product) => AddConfigured(product, [], quantity: 1);
+
+    public void AddCombo(ComboProduct combo, IReadOnlyList<CartComboComponent> components, string note = "", int quantity = 1)
     {
-        var line = _lines.FirstOrDefault(l => l.Product == product);
-        if (line is null) _lines.Add(new CartLine { Product = product, Quantity = 1 });
-        else line.Quantity++;
+        if (quantity <= 0) return;
+        var normalizedNote = NormalizeNote(note);
+        var normalizedComponents = components
+            .OrderBy(component => component.SlotId, StringComparer.Ordinal)
+            .ThenBy(component => component.SlotIndex)
+            .ThenBy(component => component.ProductId, StringComparer.Ordinal)
+            .Select(component => component with { Note = NormalizeNote(component.Note), SelectedOptions = NormalizeOptions(component.SelectedOptions) })
+            .ToList();
+        var line = _lines.FirstOrDefault(l => l.Product.Id == combo.Id
+            && string.Equals(l.Note, normalizedNote, StringComparison.Ordinal)
+            && SameComponents(l.ComboComponents, normalizedComponents));
+        if (line is null)
+        {
+            _lines.Add(new CartLine
+            {
+                Product = new Product(combo.Id, combo.Name, combo.Price, "Combo", isAvailable: combo.IsAvailable, isArchived: combo.IsArchived),
+                Quantity = quantity,
+                OverrideUnitPrice = combo.Price,
+                ComboComponents = normalizedComponents,
+                Note = normalizedNote,
+            });
+        }
+        else line.Quantity += quantity;
+    }
+
+    public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1)
+    {
+        if (quantity <= 0) return;
+        var normalizedNote = NormalizeNote(note);
+        var normalizedOptions = NormalizeOptions(selectedOptions);
+        var line = _lines.FirstOrDefault(l => l.Product.Id == product.Id
+            && string.Equals(l.Note, normalizedNote, StringComparison.Ordinal)
+            && SameOptions(l.SelectedOptions, normalizedOptions));
+        if (line is null) _lines.Add(new CartLine { Product = product, Quantity = quantity, SelectedOptions = normalizedOptions, Note = normalizedNote });
+        else line.Quantity += quantity;
+    }
+
+    public void SetNote(CartLine line, string note)
+    {
+        if (!_lines.Contains(line)) return;
+        var normalizedNote = NormalizeNote(note);
+        var mergeTarget = _lines.FirstOrDefault(candidate => !ReferenceEquals(candidate, line)
+            && candidate.Product.Id == line.Product.Id
+            && string.Equals(candidate.Note, normalizedNote, StringComparison.Ordinal)
+            && (line.IsCombo
+                ? SameComponents(candidate.ComboComponents, line.ComboComponents)
+                : SameOptions(candidate.SelectedOptions, line.SelectedOptions)));
+        if (mergeTarget is null)
+        {
+            line.Note = normalizedNote;
+            return;
+        }
+
+        mergeTarget.Quantity += line.Quantity;
+        _lines.Remove(line);
     }
 
     /// <summary>Đổi số lượng. Về 0 hoặc âm thì bỏ dòng khỏi giỏ.</summary>
@@ -41,4 +131,139 @@ public sealed class Cart
     }
 
     public void Clear() => _lines.Clear();
+
+    public CartValidationResult ValidateAgainstCatalog(
+        IReadOnlyList<Product> products,
+        IReadOnlyList<MenuOptionGroup> optionGroups,
+        IReadOnlyList<ProductOptionAssignment> assignments,
+        IReadOnlyList<ComboProduct>? combos = null)
+    {
+        foreach (var line in _lines)
+        {
+            if (line.IsCombo)
+            {
+                var combo = combos?.FirstOrDefault(item => item.Id == line.Product.Id && item.IsAvailable && !item.IsArchived);
+                if (combo is null) return CartValidationResult.Fail($"Combo '{line.Product.Name}' hiện không còn bán. Vui lòng bỏ khỏi giỏ.");
+                var comboResult = ValidateComboLine(line, combo, products, optionGroups, assignments);
+                if (!comboResult.Success) return comboResult;
+                continue;
+            }
+
+            var product = products.FirstOrDefault(item => item.Id == line.Product.Id && item.IsAvailable && !item.IsArchived);
+            if (product is null) return CartValidationResult.Fail($"Món '{line.Product.Name}' hiện không còn bán. Vui lòng bỏ khỏi giỏ.");
+
+            var productAssignments = assignments.Where(assignment => assignment.ProductId == line.Product.Id)
+                .OrderBy(assignment => assignment.SortOrder)
+                .ToList();
+            var selectedByGroup = line.SelectedOptions.GroupBy(option => option.GroupId).ToDictionary(group => group.Key, group => group.ToList());
+
+            foreach (var assignment in productAssignments)
+            {
+                var group = optionGroups.FirstOrDefault(item => item.Id == assignment.OptionGroupId && item.IsAvailable && !item.IsArchived);
+                if (group is null) return CartValidationResult.Fail($"Nhóm tùy chọn của '{line.Product.Name}' đã ngừng dùng. Vui lòng cấu hình lại món.");
+
+                selectedByGroup.TryGetValue(group.Id, out var selected);
+                var count = selected?.Count ?? 0;
+                var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
+                if (count < minimum)
+                    return CartValidationResult.Fail($"Món '{line.Product.Name}' thiếu lựa chọn cho {group.Label}. Vui lòng cấu hình lại món.");
+                if (count > group.MaxSelections)
+                    return CartValidationResult.Fail($"Món '{line.Product.Name}' vượt quá số lựa chọn cho {group.Label}. Vui lòng cấu hình lại món.");
+
+                foreach (var option in selected ?? [])
+                {
+                    var value = group.Values.FirstOrDefault(item => item.Id == option.ValueId && item.IsAvailable && !item.IsArchived);
+                    if (value is null)
+                        return CartValidationResult.Fail($"Tùy chọn '{option.ValueLabel}' của '{line.Product.Name}' đã ngừng dùng. Vui lòng cấu hình lại món.");
+                }
+            }
+
+            var assignedIds = productAssignments.Select(assignment => assignment.OptionGroupId).ToHashSet(StringComparer.Ordinal);
+            var orphan = line.SelectedOptions.FirstOrDefault(option => !assignedIds.Contains(option.GroupId));
+            if (orphan is not null)
+                return CartValidationResult.Fail($"Tùy chọn '{orphan.ValueLabel}' không còn áp dụng cho '{line.Product.Name}'. Vui lòng cấu hình lại món.");
+        }
+
+        return CartValidationResult.Ok;
+    }
+
+    private static string NormalizeNote(string note) =>
+        string.Join(' ', (note ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static IReadOnlyList<CartSelectedOption> NormalizeOptions(IReadOnlyList<CartSelectedOption> selectedOptions) =>
+        selectedOptions
+            .OrderBy(option => option.GroupId, StringComparer.Ordinal)
+            .ThenBy(option => option.ValueId, StringComparer.Ordinal)
+            .ToList();
+
+    private static bool SameOptions(IReadOnlyList<CartSelectedOption> left, IReadOnlyList<CartSelectedOption> right) =>
+        left.Count == right.Count
+        && left.OrderBy(option => option.GroupId, StringComparer.Ordinal).ThenBy(option => option.ValueId, StringComparer.Ordinal)
+            .Zip(right.OrderBy(option => option.GroupId, StringComparer.Ordinal).ThenBy(option => option.ValueId, StringComparer.Ordinal))
+            .All(pair => pair.First.GroupId == pair.Second.GroupId && pair.First.ValueId == pair.Second.ValueId);
+
+    private static CartValidationResult ValidateComboLine(
+        CartLine line,
+        ComboProduct combo,
+        IReadOnlyList<Product> products,
+        IReadOnlyList<MenuOptionGroup> optionGroups,
+        IReadOnlyList<ProductOptionAssignment> assignments)
+    {
+        foreach (var slot in combo.Slots)
+        {
+            var components = line.ComboComponents.Where(component => component.SlotId == slot.Id).ToList();
+            if (components.Count != slot.RequiredQuantity
+                || components.Select(component => component.SlotIndex).Distinct().Order().SequenceEqual(Enumerable.Range(0, slot.RequiredQuantity)) is false)
+                return CartValidationResult.Fail($"Combo '{line.Product.Name}' cần {slot.RequiredQuantity} món cho {slot.Label}. Vui lòng cấu hình lại combo.");
+
+            foreach (var component in components)
+            {
+                var componentProduct = products.FirstOrDefault(item => item.Id == component.ProductId && item.IsAvailable && !item.IsArchived);
+                if (componentProduct is null) return CartValidationResult.Fail($"Món '{component.ProductName}' trong combo '{line.Product.Name}' hiện không còn bán. Vui lòng bỏ khỏi giỏ.");
+                var eligible = slot.EligibleProductIds.Contains(component.ProductId)
+                    || (componentProduct.CategoryId is not null && slot.EligibleCategoryIds.Contains(componentProduct.CategoryId));
+                if (!eligible) return CartValidationResult.Fail($"Món '{component.ProductName}' không còn hợp lệ cho {slot.Label}. Vui lòng cấu hình lại combo.");
+
+                if (!slot.AllowProductOptions && component.SelectedOptions.Count > 0)
+                    return CartValidationResult.Fail($"Slot '{slot.Label}' không còn cho phép tùy chọn. Vui lòng cấu hình lại combo.");
+                if (!slot.AllowProductOptions) continue;
+
+                var productAssignments = assignments.Where(assignment => assignment.ProductId == component.ProductId).OrderBy(assignment => assignment.SortOrder).ToList();
+                var selectedByGroup = component.SelectedOptions.GroupBy(option => option.GroupId).ToDictionary(group => group.Key, group => group.ToList());
+                foreach (var assignment in productAssignments)
+                {
+                    var group = optionGroups.FirstOrDefault(item => item.Id == assignment.OptionGroupId && item.IsAvailable && !item.IsArchived);
+                    if (group is null) return CartValidationResult.Fail($"Nhóm tùy chọn của '{component.ProductName}' đã ngừng dùng. Vui lòng cấu hình lại combo.");
+                    selectedByGroup.TryGetValue(group.Id, out var selected);
+                    var count = selected?.Count ?? 0;
+                    var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
+                    if (count < minimum) return CartValidationResult.Fail($"Món '{component.ProductName}' trong combo thiếu lựa chọn cho {group.Label}.");
+                    if (count > group.MaxSelections) return CartValidationResult.Fail($"Món '{component.ProductName}' trong combo vượt quá số lựa chọn cho {group.Label}.");
+                    foreach (var option in selected ?? [])
+                    {
+                        var value = group.Values.FirstOrDefault(item => item.Id == option.ValueId && item.IsAvailable && !item.IsArchived);
+                        if (value is null) return CartValidationResult.Fail($"Tùy chọn '{option.ValueLabel}' của '{component.ProductName}' đã ngừng dùng. Vui lòng cấu hình lại combo.");
+                    }
+                }
+                var assignedIds = productAssignments.Select(assignment => assignment.OptionGroupId).ToHashSet(StringComparer.Ordinal);
+                var orphan = component.SelectedOptions.FirstOrDefault(option => !assignedIds.Contains(option.GroupId));
+                if (orphan is not null) return CartValidationResult.Fail($"Tùy chọn '{orphan.ValueLabel}' không còn áp dụng cho '{component.ProductName}'. Vui lòng cấu hình lại combo.");
+            }
+        }
+
+        var orphanComponent = line.ComboComponents.FirstOrDefault(component => combo.Slots.All(slot => slot.Id != component.SlotId));
+        return orphanComponent is null
+            ? CartValidationResult.Ok
+            : CartValidationResult.Fail($"Slot '{orphanComponent.SlotLabel}' không còn tồn tại trong combo '{line.Product.Name}'. Vui lòng cấu hình lại combo.");
+    }
+
+    private static bool SameComponents(IReadOnlyList<CartComboComponent> left, IReadOnlyList<CartComboComponent> right) =>
+        left.Count == right.Count
+        && left.Zip(right).All(pair =>
+            pair.First.SlotId == pair.Second.SlotId &&
+            pair.First.SlotIndex == pair.Second.SlotIndex &&
+            pair.First.ProductId == pair.Second.ProductId &&
+            pair.First.PriceAdjustment == pair.Second.PriceAdjustment &&
+            string.Equals(pair.First.Note, pair.Second.Note, StringComparison.Ordinal) &&
+            SameOptions(pair.First.SelectedOptions, pair.Second.SelectedOptions));
 }

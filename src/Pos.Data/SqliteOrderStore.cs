@@ -19,6 +19,7 @@ internal sealed class OrderRow
     public string ItemsJson { get; set; } = "[]";
 
     public decimal Subtotal { get; set; }
+    public decimal VatRate { get; set; } = Vat.DefaultRate;
     public decimal Tax { get; set; }
     public decimal Total { get; set; }
 
@@ -29,6 +30,11 @@ internal sealed class OrderRow
 
     public string Customer { get; set; } = "";
     public string Note { get; set; } = "";
+    [Indexed] public string? CashierId { get; set; }
+    public string CashierName { get; set; } = "";
+    [Indexed] public string? WorkSessionId { get; set; }
+    public string? RoleId { get; set; }
+    public string RoleName { get; set; } = "";
 }
 
 public sealed class SqliteOrderStore : IOrderStore
@@ -103,6 +109,7 @@ public sealed class SqliteOrderStore : IOrderStore
         PlacedDate = o.PlacedAt.ToString("yyyy-MM-dd"),
         ItemsJson = JsonSerializer.Serialize(o.Items),
         Subtotal = o.Subtotal,
+        VatRate = o.VatRate,
         Tax = o.Tax,
         Total = o.Total,
         Method = (int)o.Method,
@@ -111,13 +118,24 @@ public sealed class SqliteOrderStore : IOrderStore
         Status = (int)o.Status,
         Customer = o.Customer,
         Note = o.Note,
+        CashierId = o.CashierId,
+        CashierName = o.CashierName,
+        WorkSessionId = o.WorkSessionId,
+        RoleId = o.RoleId,
+        RoleName = o.RoleName,
     };
 
     private static Order FromRow(OrderRow r) => new(
         r.Code,
         DateTimeOffset.Parse(r.PlacedAt),
         JsonSerializer.Deserialize<List<OrderItem>>(r.ItemsJson) ?? [],
-        r.Subtotal, r.Tax, r.Total,
+        r.Subtotal, StoredVatRate(r), r.Tax, r.Total,
         (PaymentMethod)r.Method, r.Tendered, r.Change,
-        (OrderStatus)r.Status, r.Customer, r.Note);
+        (OrderStatus)r.Status, r.Customer, r.Note,
+        r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName);
+
+    private static decimal StoredVatRate(OrderRow row) =>
+        row.VatRate == 0m && row.Tax > 0m && row.Subtotal > 0m
+            ? row.Tax / row.Subtotal
+            : row.VatRate;
 }

@@ -1,0 +1,125 @@
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Pos.App.Components;
+using Pos.App.Components.Pages;
+using Pos.Core;
+
+namespace Pos.App.Tests;
+
+public sealed class ShiftOpeningGateTests : BunitContext
+{
+    [Fact]
+    public async Task Authenticated_user_without_work_session_is_redirected_to_open_shift_for_protected_route()
+    {
+        var auth = await SignedInSession();
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("/history");
+
+        Render<AppRouteView>(parameters => parameters.Add(
+            component => component.RouteData,
+            new RouteData(typeof(TransactionHistory), new Dictionary<string, object?>())));
+
+        Assert.EndsWith("/open-shift", nav.Uri);
+        Assert.True(auth.IsAuthenticated);
+        Assert.False(auth.HasOpenShift);
+    }
+
+    [Fact]
+    public async Task Open_shift_route_does_not_redirect_back_to_itself_before_shift_selection()
+    {
+        var auth = await SignedInSession();
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("/open-shift");
+
+        Render<AppRouteView>(parameters => parameters.Add(
+            component => component.RouteData,
+            new RouteData(typeof(OpenShift), new Dictionary<string, object?>())));
+
+        Assert.EndsWith("/open-shift", nav.Uri);
+        Assert.True(auth.IsAuthenticated);
+        Assert.False(auth.HasOpenShift);
+    }
+
+    [Fact]
+    public async Task Open_shift_requires_exactly_one_shift_selection_with_accessible_vietnamese_validation()
+    {
+        var shifts = new ShiftWorkSessionStore();
+        var auth = await SignedInSession(shifts);
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+
+        var cut = Render<OpenShift>();
+        var shiftButtons = cut.FindAll("[role='radio']");
+        Assert.Equal(3, shiftButtons.Count);
+        Assert.Contains(shiftButtons, button => button.TextContent.Contains("Ca sáng"));
+        Assert.Contains(shiftButtons, button => button.TextContent.Contains("Ca chiều"));
+        Assert.Contains(shiftButtons, button => button.TextContent.Contains("Ca tối"));
+        Assert.All(shiftButtons, button => Assert.Equal("false", button.GetAttribute("aria-checked")));
+
+        cut.Find("form").Submit();
+
+        var alert = cut.Find("[role='alert']");
+        Assert.Contains("Vui lòng chọn ca làm việc.", alert.TextContent);
+        Assert.Equal("assertive", alert.GetAttribute("aria-live"));
+        Assert.False(auth.HasOpenShift);
+        Assert.Empty(shifts.Saved);
+    }
+
+    private static async Task<AuthSession> SignedInSession(ShiftWorkSessionStore? shifts = null)
+    {
+        var auth = new AuthSession(new ShiftUserStore(OneAdministrator()), shifts ?? new ShiftWorkSessionStore(), new ShiftPasswordHasher());
+        Assert.True((await auth.LoginAsync("admin", "admin-password")).Success);
+        return auth;
+    }
+
+    private static UserAccount OneAdministrator()
+    {
+        var now = DateTimeOffset.Now;
+        return new UserAccount(
+            "admin", "admin", "ADMIN", "Quản trị", UserRole.Administrator,
+            new ShiftPasswordHasher().Hash("admin-password"), AccessPolicy.Defaults(UserRole.Administrator), true, now, now);
+    }
+
+    private sealed class ShiftPasswordHasher : IPasswordHasher
+    {
+        public string Hash(string password) => $"hash:{password}";
+        public bool Verify(string password, string encodedHash) => encodedHash == Hash(password);
+        public bool NeedsRehash(string encodedHash) => false;
+    }
+
+    private sealed class ShiftWorkSessionStore : IWorkSessionStore
+    {
+        public List<WorkSession> Saved { get; } = [];
+        public Task SaveAsync(WorkSession session)
+        {
+            Saved.Add(session);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ShiftUserStore(params UserAccount[] users) : IUserStore
+    {
+        private readonly List<UserAccount> _values = [.. users];
+        public Task<int> CountAsync() => Task.FromResult(_values.Count);
+        public Task<IReadOnlyList<UserAccount>> AllAsync() => Task.FromResult<IReadOnlyList<UserAccount>>(_values);
+        public Task<UserAccount?> FindByUsernameAsync(string normalizedUsername) =>
+            Task.FromResult(_values.FirstOrDefault(user => user.NormalizedUsername == normalizedUsername));
+        public Task<bool> TryCreateFirstAsync(UserAccount user)
+        {
+            if (_values.Count != 0) return Task.FromResult(false);
+            _values.Add(user);
+            return Task.FromResult(true);
+        }
+        public Task SaveAsync(UserAccount user)
+        {
+            _values.RemoveAll(value => value.Id == user.Id);
+            _values.Add(user);
+            return Task.CompletedTask;
+        }
+    }
+}

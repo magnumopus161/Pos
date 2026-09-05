@@ -1,18 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi" data-density="compact">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>POS</title>
     <base href="/" />
-    <link rel="stylesheet" href="Pos.App.styles.css" />
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <!-- brand.css overrides the library's :root palette with Beans & Bills' espresso/cream.
-         ui.css is imported by app.css (via the Tailwind pipeline), not linked here, so the
-         token @theme indirection compiles into app.css. -->
-    <link rel="stylesheet" href="brand.css" />
+    <link rel="stylesheet" href="fonts.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="_content/Unpoly.Blazor.Shadcn/toastify/toastify.css" />
+    <!-- brand.css SAU app.css: cả hai đều định nghĩa :root không-layer,
+         nên file sau thắng khi trùng tên biến. brand.css là nơi duy nhất
+         được phép có mã màu, vì vậy nó phải đứng sau để token thương hiệu
+         luôn thắng giá trị mặc định của thư viện. -->
+    <link rel="stylesheet" href="brand.css" />
+    <!-- Density được tách khỏi màu thương hiệu và tải cuối để phủ cả utility mặc định
+         lẫn utility riêng trên từng instance component. -->
+    <link rel="stylesheet" href="compact.css" />
     <!-- Quầy thu ngân đứng dưới đèn -> khoá light mode. The WebView renders interactive so the
          theme is set on <html> and stays; no OS-preference script, the app is always light. -->
     <script>
@@ -51,7 +55,21 @@
             }).observe(document.body, { childList: true, subtree: true })
         })
     </script>
+    <script src="_content/Unpoly.Blazor.Shadcn/toastify/toastify.js" defer></script>
     <script src="_content/Unpoly.Blazor.Shadcn/ui.js" defer></script>
+    <script>
+        window.pos = window.pos || {};
+        window.pos.downloadText = (fileName, content, mimeType) => {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            link.click();
+            URL.revokeObjectURL(url);
+        };
+        window.pos.closeDialog = (id) => document.getElementById(id)?.close();
+    </script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 
 </body>

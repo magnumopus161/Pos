@@ -1,0 +1,100 @@
+@inject AuthSession Auth
+@inject NavigationManager Navigation
+
+@if (_allowed)
+{
+    <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
+    <FocusOnNavigate RouteData="RouteData" Selector="h1" />
+}
+else
+{
+    <div class="flex h-full items-center justify-center bg-background">
+        <Spinner AriaLabel="Đang kiểm tra quyền truy cập" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    private bool _allowed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _allowed = false;
+        var page = RouteData.PageType;
+        var isSetup = page == typeof(Pages.Setup);
+        var isLogin = page == typeof(Pages.Login);
+        var isOpenShift = page == typeof(Pages.OpenShift);
+        var isLogout = page == typeof(Pages.Logout);
+        var isDenied = page == typeof(Pages.AccessDenied);
+        var needsSetup = await Auth.NeedsSetupAsync();
+
+        if (needsSetup)
+        {
+            if (!isSetup) Navigation.NavigateTo("/setup", true);
+            else _allowed = true;
+            return;
+        }
+
+        if (isSetup)
+        {
+            Navigation.NavigateTo(Auth.IsAuthenticated ? "/open-shift" : "/login", true);
+            return;
+        }
+
+        if (!Auth.IsAuthenticated)
+        {
+            if (isLogin) _allowed = true;
+            else if (isLogout) Navigation.NavigateTo("/login", true);
+            else
+            {
+                var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+                var requestedPath = '/' + relative;
+                Auth.RememberRequestedPath(requestedPath);
+                var returnUrl = Uri.EscapeDataString(requestedPath);
+                Navigation.NavigateTo($"/login?returnUrl={returnUrl}", true);
+            }
+            return;
+        }
+
+        if (isLogout)
+        {
+            _allowed = true;
+            return;
+        }
+
+        await Auth.RefreshAsync();
+        if (!Auth.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        if (!Auth.HasOpenShift)
+        {
+            if (isOpenShift) _allowed = true;
+            else Navigation.NavigateTo("/open-shift", true);
+            return;
+        }
+
+        if (isLogin || isOpenShift)
+        {
+            Navigation.NavigateTo(Auth.HomePath, true);
+            return;
+        }
+
+        var requirements = page.GetCustomAttributes(typeof(RequirePermissionAttribute), true)
+            .Cast<RequirePermissionAttribute>();
+        var anyRequirements = page.GetCustomAttributes(typeof(RequireAnyPermissionAttribute), true)
+            .Cast<RequireAnyPermissionAttribute>();
+        if (!requirements.All(x => Auth.HasPermission(x.Permission)) ||
+            !anyRequirements.All(group => group.Permissions.Any(Auth.HasPermission)))
+        {
+            if (isDenied) _allowed = true;
+            else Navigation.NavigateTo("/access-denied", true);
+            return;
+        }
+
+        _allowed = true;
+    }
+}

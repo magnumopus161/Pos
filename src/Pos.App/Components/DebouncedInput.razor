@@ -1,0 +1,52 @@
+@implements IDisposable
+
+<Input Type="@Type" Class="@Class" Value="@_text" ValueChanged="HandleInput"
+       Immediate="true" @attributes="AdditionalAttributes" />
+
+@code {
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public int Delay { get; set; } = 300;
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? _text;
+    private string? _externalValue;
+    private CancellationTokenSource? _debounce;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(Value, _externalValue, StringComparison.Ordinal))
+        {
+            _externalValue = Value;
+            _text = Value;
+        }
+    }
+
+    private async Task HandleInput(string? value)
+    {
+        _text = value;
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _debounce = new CancellationTokenSource();
+
+        try
+        {
+            await Task.Delay(Math.Max(0, Delay), _debounce.Token);
+            await InvokeAsync(() => ValueChanged.InvokeAsync(value));
+        }
+        catch (OperationCanceledException)
+        {
+            // Một phím mới đã được nhập trước khi hết thời gian debounce.
+        }
+    }
+
+    public void Dispose()
+    {
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+    }
+}

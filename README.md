@@ -27,7 +27,7 @@ dotnet test  tests/Pos.Core.Tests/Pos.Core.Tests.csproj
 
 ## Thiết kế
 
-- Component: [Lumeo](https://github.com/Brain2k-0005/Lumeo) (Blazor, shadcn-style).
+- Component: `Unpoly.Blazor.Shadcn` (shadcn-style). **Không dùng HTML native khi thư viện đã có component tương ứng**: dùng `Card/CardHeader/CardContent` cho khối dạng thẻ thay vì `div`, `Button` thay vì `button`, `Input` thay vì `input`, `Field/FieldLabel` thay vì `label` trần, `Table*` thay vì `table/tr/td`, `Empty*` cho trạng thái rỗng, `Separator` thay vì `div` kẻ đường, `Item*` cho row/list item.
 - Token thương hiệu: `src/Pos.App/wwwroot/brand.css` — **nơi duy nhất được có mã màu**.
   Mọi chỗ khác dùng token (`bg-card`, `text-muted-foreground`, …).
 - Chữ: Playfair Display (thương hiệu + tổng tiền) và Be Vietnam Pro (UI), tự host

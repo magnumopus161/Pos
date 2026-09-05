@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.LifecycleEvents;
 using Pos.Data;
 using Pos.Core;
+#if WINDOWS
+using Microsoft.UI.Windowing;
+#endif
 
 namespace Pos.App;
 
@@ -13,6 +17,16 @@ public static class MauiProgram
 		var builder = MauiApp.CreateBuilder();
 		builder
 			.UseMauiApp<App>()
+			.ConfigureLifecycleEvents(events =>
+			{
+#if WINDOWS
+				events.AddWindows(windows => windows.OnWindowCreated(window =>
+				{
+					if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+						presenter.Maximize();
+				}));
+#endif
+			})
 			.ConfigureFonts(fonts =>
 			{
 				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -26,9 +40,45 @@ public static class MauiProgram
 
 		// Dữ liệu nằm trong thư mục app của từng máy — quầy chạy offline,
 		// không có server nào ở giữa.
-		var dataDir = FileSystem.AppDataDirectory;
-		builder.Services.AddSingleton<IOrderStore>(
-			_ => new SqliteOrderStore(Path.Combine(dataDir, "pos.db3")));
+		var dataDir = ResolveDataDirectory();
+		var databasePath = Path.Combine(dataDir, "pos.db3");
+		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteProductStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCategoryStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteUserStore(databasePath));
+		builder.Services.AddSingleton<IUserStore>(sp => sp.GetRequiredService<SqliteUserStore>());
+		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
+		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
+		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
+		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
+			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+		builder.Services.AddSingleton<AuthSession>();
+		builder.Services.AddSingleton<UserAdministration>();
+		builder.Services.AddSingleton<RoleAdministration>();
+		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
+			sp.GetRequiredService<ICategoryStore>(),
+			sp.GetRequiredService<IOptionGroupStore>(),
+			sp.GetRequiredService<IProductOptionAssignmentStore>(),
+			sp.GetRequiredService<IComboStore>()));
+		builder.Services.AddSingleton<IOrderStore>(sp =>
+			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ISettingsStore>(sp =>
+			new AuthorizedSettingsStore(sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IProductStore>(sp =>
+			new AuthorizedProductStore(sp.GetRequiredService<SqliteProductStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICategoryStore>(sp =>
+			new AuthorizedCategoryStore(sp.GetRequiredService<SqliteCategoryStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IOptionGroupStore>(sp =>
+			new AuthorizedOptionGroupStore(sp.GetRequiredService<SqliteOptionGroupStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IProductOptionAssignmentStore>(sp =>
+			new AuthorizedProductOptionAssignmentStore(sp.GetRequiredService<SqliteProductOptionAssignmentStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IComboStore>(sp =>
+			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 
@@ -38,5 +88,21 @@ public static class MauiProgram
 #endif
 
 		return builder.Build();
+	}
+
+	private static string ResolveDataDirectory()
+	{
+#if DEBUG
+		const string argumentPrefix = "--e2e-data=";
+		var requested = Environment.GetCommandLineArgs()
+			.FirstOrDefault(argument => argument.StartsWith(argumentPrefix, StringComparison.OrdinalIgnoreCase));
+		if (requested is not null)
+		{
+			var path = Path.GetFullPath(requested[argumentPrefix.Length..].Trim('"'));
+			Directory.CreateDirectory(path);
+			return path;
+		}
+#endif
+		return FileSystem.AppDataDirectory;
 	}
 }

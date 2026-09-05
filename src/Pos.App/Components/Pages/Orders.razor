@@ -1,58 +1,249 @@
 @page "/orders"
+@attribute [RequirePermission(PosPermission.ReportsOrders)]
 @inject IOrderStore Store
 
-<div class="flex flex-col h-full bg-secondary text-foreground">
-    <header class="px-6 pt-7 pb-4 bg-secondary">
-        <h1 class="text-2xl font-semibold tracking-tight">Đơn hàng</h1>
-        <p class="mt-1 text-sm text-muted-foreground">Các đơn đã tạo trong hôm nay</p>
-    </header>
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto flex max-w-7xl flex-col gap-5">
+            <section class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                <div>
+                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đơn hàng</h1>
+                    <p class="mt-1 text-sm text-muted-foreground">Các đơn đã tạo trong hôm nay</p>
+                </div>
 
-    <div class="flex-1 overflow-y-auto px-6 pb-6">
-        @if (_loading)
-        {
-            <p class="py-12 text-center text-sm text-muted-foreground">Đang tải…</p>
-        }
-        else if (_orders.Count == 0)
-        {
-            <div class="py-16 flex flex-col items-center gap-3 text-center">
-                <span class="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">
-                    <Icon Name="receipt" />
-                </span>
-                <p class="text-sm text-muted-foreground">Chưa có đơn hàng hôm nay.</p>
-            </div>
-        }
-        else
-        {
-            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                @foreach (var order in _orders)
-                {
-                    <Card Class="p-4 shadow-e1">
-                        <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <ButtonGroup Class="rounded-md border border-border bg-card p-0.5">
+                        <Button Type="button" Size="sm" Variant="@FilterVariant(OrderFilter.All)"
+                                OnClick="@(_ => SetFilter(OrderFilter.All))">
+                            Tất cả (@_orders.Count)
+                        </Button>
+                        <Button Type="button" Size="sm" Variant="@FilterVariant(OrderFilter.Paid)"
+                                OnClick="@(_ => SetFilter(OrderFilter.Paid))">
+                            Đã thanh toán (@PaidCount)
+                        </Button>
+                        <Button Type="button" Size="sm" Variant="@FilterVariant(OrderFilter.Other)"
+                                OnClick="@(_ => SetFilter(OrderFilter.Other))">
+                            Khác (@OtherCount)
+                        </Button>
+                    </ButtonGroup>
+
+                    <div class="relative w-48">
+                        <Icon Name="search" Class="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <DebouncedInput Class="ps-8" data-icon-start @bind-Value="Query" Delay="250"
+                                        placeholder="Tìm mã đơn, tên..." aria-label="Tìm đơn hàng" />
+                    </div>
+
+                    <Button Type="button" Variant="outline" Size="icon" OnClick="ReloadAsync"
+                            disabled="@_loading" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
+                        <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" />
+                    </Button>
+                </div>
+            </section>
+
+            @if (_loading)
+            {
+                <section class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Đang tải đơn hàng">
+                    @for (var index = 0; index < 6; index++)
+                    {
+                        <Card Size="sm" Class="gap-3 shadow-none">
+                            <CardHeader>
+                                <Skeleton Class="h-4 w-36" />
+                                <Skeleton Class="h-3 w-48" />
+                            </CardHeader>
+                            <CardContent Class="space-y-3">
+                                <Skeleton Class="h-5 w-16" />
+                                <Separator />
+                                <Skeleton Class="ms-auto h-5 w-28" />
+                            </CardContent>
+                        </Card>
+                    }
+                </section>
+            }
+            else if (_orders.Count == 0)
+            {
+                <Empty Class="border border-dashed py-16">
+                    <EmptyHeader>
+                        <EmptyIcon><Icon Name="receipt" /></EmptyIcon>
+                        <EmptyTitle>Chưa có đơn hàng</EmptyTitle>
+                        <EmptyDescription>Hôm nay chưa phát sinh đơn hàng nào.</EmptyDescription>
+                    </EmptyHeader>
+                    <Button Href="/" Size="sm"><Icon Name="plus" /> Tạo đơn hàng mới</Button>
+                </Empty>
+            }
+            else if (FilteredOrders.Count == 0)
+            {
+                <Empty Class="border border-dashed py-16">
+                    <EmptyHeader>
+                        <EmptyIcon><Icon Name="search-x" /></EmptyIcon>
+                        <EmptyTitle>Không tìm thấy đơn hàng</EmptyTitle>
+                        <EmptyDescription>Thử đổi bộ lọc hoặc nội dung tìm kiếm.</EmptyDescription>
+                    </EmptyHeader>
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                </Empty>
+            }
+            else
+            {
+                <section class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Danh sách đơn hàng">
+                    @foreach (var order in PagedOrders)
+                    {
+                        var dialogId = $"order-{order.Code}";
+                        <Card Size="sm" Class="gap-3 shadow-none transition-colors hover:border-primary/40">
+                            <CardHeader Class="gap-1">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <CardTitle Class="truncate text-base tabular-nums">@order.Code</CardTitle>
+                                        <CardDescription Class="mt-1 flex items-center gap-1.5">
+                                            <span class="font-medium tabular-nums text-foreground/80">@order.PlacedAt.ToString("HH:mm")</span>
+                                            <span>·</span>
+                                            <span class="truncate @(string.IsNullOrWhiteSpace(order.CashierName) ? "italic" : null)">
+                                                @(string.IsNullOrWhiteSpace(order.CashierName) ? "Dữ liệu cũ" : order.CashierName)
+                                            </span>
+                                        </CardDescription>
+                                    </div>
+                                    <Badge Variant="outline" Class="@StatusBadgeClass(order.Status)">
+                                        <span class="size-1.5 rounded-full bg-current"></span>
+                                        @StatusLabel(order.Status)
+                                    </Badge>
+                                </div>
+                            </CardHeader>
+
+                            <CardContent Class="space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <Badge Variant="secondary">@order.ItemCount món</Badge>
+                                    <DialogTrigger Target="@dialogId" Variant="ghost" Size="sm" Class="px-2 text-xs text-muted-foreground">
+                                        Xem chi tiết <Icon Name="chevron-right" />
+                                    </DialogTrigger>
+                                </div>
+                                <Separator />
+                                <div class="flex items-baseline justify-between gap-3">
+                                    <span class="text-xs font-medium text-muted-foreground">Tổng cộng</span>
+                                    <span class="text-lg font-bold tabular-nums @(order.Total >= 1_000_000 ? "text-primary" : null)">@Money.Format(order.Total)</span>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <OrderDetailDialog Id="@dialogId" Order="@order" />
+                    }
+
+                    <Card Size="sm" Class="min-h-40 justify-center border-dashed bg-card/40 shadow-none">
+                        <CardContent Class="flex flex-col items-center gap-2 text-center">
+                            <Button Href="/" Variant="secondary" Size="icon" Class="rounded-full"><Icon Name="plus" /></Button>
                             <div>
-                                <p class="font-semibold tabular-nums">@order.Code</p>
-                                <p class="mt-1 text-xs text-muted-foreground tabular-nums">@order.PlacedAt.ToString("HH:mm")</p>
+                                <p class="text-sm font-semibold">Tạo đơn hàng mới</p>
+                                <p class="mt-0.5 text-xs text-muted-foreground">Chuyển sang màn hình Bán hàng</p>
                             </div>
-                            <Badge Class="bg-positive-light text-positive-text border-positive/20">Đã thanh toán</Badge>
-                        </div>
-                        <p class="mt-4 text-sm text-muted-foreground">@order.ItemCount món</p>
-                        <div class="mt-3 flex items-center justify-between border-t border-border/70 pt-3">
-                            <span class="text-xs text-muted-foreground">Tổng cộng</span>
-                            <span class="font-bold tabular-nums">@Money.Format(order.Total)</span>
-                        </div>
+                        </CardContent>
                     </Card>
-                }
-            </div>
-        }
+                </section>
+
+                <footer class="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row">
+                    <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredOrders.Count</span> đơn hàng</p>
+                    <ButtonGroup>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                        <Button Type="button" Size="sm" disabled>@_page / @TotalPages</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                    </ButtonGroup>
+                </footer>
+            }
+        </div>
     </div>
 </div>
 
 @code {
+    private const int PageSize = 8;
     private IReadOnlyList<Order> _orders = [];
     private bool _loading = true;
+    private string _query = string.Empty;
+    private OrderFilter _filter;
+    private int _page = 1;
 
-    protected override async Task OnInitializedAsync()
+    private string Query
     {
-        _orders = await Store.ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
-        _loading = false;
+        get => _query;
+        set { _query = value ?? string.Empty; _page = 1; }
     }
+
+    private int PaidCount => _orders.Count(order => order.Status == OrderStatus.Paid);
+    private int OtherCount => _orders.Count - PaidCount;
+
+    private IReadOnlyList<Order> FilteredOrders => _orders
+        .Where(MatchesFilter)
+        .Where(MatchesSearch)
+        .ToList();
+
+    private IReadOnlyList<Order> PagedOrders => FilteredOrders
+        .Skip((_page - 1) * PageSize)
+        .Take(PageSize)
+        .ToList();
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredOrders.Count / (double)PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _orders = await Store.ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
+            _page = Math.Min(_page, TotalPages);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task ReloadAsync(MouseEventArgs _) => LoadAsync();
+
+    private bool MatchesFilter(Order order) => _filter switch
+    {
+        OrderFilter.Paid => order.Status == OrderStatus.Paid,
+        OrderFilter.Other => order.Status != OrderStatus.Paid,
+        _ => true
+    };
+
+    private bool MatchesSearch(Order order)
+    {
+        var query = _query.Trim();
+        return query.Length == 0
+            || order.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.CashierName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.Customer.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || order.Items.Any(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SetFilter(OrderFilter filter)
+    {
+        _filter = filter;
+        _page = 1;
+    }
+
+    private void ClearFilters(MouseEventArgs _)
+    {
+        _filter = OrderFilter.All;
+        _query = string.Empty;
+        _page = 1;
+    }
+
+    private void PreviousPage(MouseEventArgs _) => _page = Math.Max(1, _page - 1);
+    private void NextPage(MouseEventArgs _) => _page = Math.Min(TotalPages, _page + 1);
+
+    private string FilterVariant(OrderFilter filter) => _filter == filter ? "default" : "ghost";
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Cancelled => "Đã hủy",
+        OrderStatus.Refunded => "Đã hoàn tiền",
+        _ => "Đã thanh toán"
+    };
+
+    private static string StatusBadgeClass(OrderStatus status) => status switch
+    {
+        OrderStatus.Cancelled => "border-destructive/30 bg-destructive/10 text-destructive",
+        OrderStatus.Refunded => "border-warning/30 bg-warning-light text-warning-text",
+        _ => "border-positive/30 bg-positive-light text-positive-text"
+    };
+
+    private enum OrderFilter { All, Paid, Other }
 }

@@ -34,13 +34,33 @@ public static class Receipt
                 $"  {item.Quantity} x {Money.Amount(item.UnitPrice)}",
                 Money.Amount(item.LineTotal), width));
 
+            foreach (var option in item.Options)
+            {
+                var price = option.PriceAdjustment == 0m ? "" : $" {SignedAmount(option.PriceAdjustment)}";
+                sb.AppendLine(Truncate($"  - {option.GroupLabel}: {option.ValueLabel}{price}", width));
+            }
+
+            foreach (var component in item.ComboComponents)
+            {
+                var slotNumber = item.ComboComponents.Count(other => other.SlotId == component.SlotId) > 1 ? $" #{component.SlotIndex + 1}" : "";
+                var surcharge = component.PriceAdjustment == 0m ? "" : $" {SignedAmount(component.PriceAdjustment)}";
+                sb.AppendLine(Truncate($"  * {component.SlotLabel}{slotNumber}: {component.ProductName}{surcharge}", width));
+                foreach (var option in component.Options)
+                {
+                    var price = option.PriceAdjustment == 0m ? "" : $" {SignedAmount(option.PriceAdjustment)}";
+                    sb.AppendLine(Truncate($"    - {option.GroupLabel}: {option.ValueLabel}{price}", width));
+                }
+                if (!string.IsNullOrWhiteSpace(component.Note))
+                    sb.AppendLine(Truncate($"    ({component.Note})", width));
+            }
+
             if (!string.IsNullOrWhiteSpace(item.Note))
                 sb.AppendLine(Truncate($"  ({item.Note})", width));
         }
 
         sb.AppendLine(new string('-', width));
         sb.AppendLine(Pair("Tam tinh", Money.Amount(order.Subtotal), width));
-        sb.AppendLine(Pair($"Thue VAT {Vat.Rate:P0}", Money.Amount(order.Tax), width));
+        sb.AppendLine(Pair($"Thue VAT {Vat.ToPercentage(order.VatRate):0.##}%", Money.Amount(order.Tax), width));
         sb.AppendLine(Pair("TONG CONG", Money.Amount(order.Total), width));
 
         if (order.Method == PaymentMethod.Cash)
@@ -64,6 +84,8 @@ public static class Receipt
 
         return sb.ToString();
     }
+
+    private static string SignedAmount(decimal amount) => amount > 0m ? $"+{Money.Amount(amount)}" : Money.Amount(amount);
 
     private static string MethodLabel(PaymentMethod m) => m switch
     {

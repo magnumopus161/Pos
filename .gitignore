@@ -27,8 +27,6 @@ msbuild.log
 *.appxbundle
 *.msix
 *.msixbundle
-# KHONG dung "*.app": tren Windows git so khop khong phan biet hoa thuong,
-# nen no nuot luon thu muc du an src/Pos.App.
 
 # Test / coverage
 TestResults/
@@ -37,13 +35,9 @@ coverage*.xml
 *.coverage
 
 # Agent tooling — cài lại bằng `npx skills add`, xem skills-lock.json.
-# 26 MB skill đã vendor không thuộc về repo POS.
 .agents/
 .claude/skills/
 .claude/settings.local.json
-
-# Kết quả chạy công cụ, không phải mã nguồn
-_bmad-output/
 
 # OS
 Thumbs.db

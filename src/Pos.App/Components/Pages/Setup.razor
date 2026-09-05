@@ -1,0 +1,83 @@
+@page "/setup"
+@layout CheckoutLayout
+@inject AuthSession Auth
+@inject NavigationManager Navigation
+
+<section class="flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4">
+    <Card Size="sm" Class="w-full max-w-md shadow-e2">
+        <CardHeader>
+            <span class="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground [&_svg]:size-5">
+                <Icon Name="badge-check" />
+            </span>
+            <CardTitle Class="font-display text-xl">Thiết lập quản trị viên</CardTitle>
+            <CardDescription>Đây là tài khoản đầu tiên và có toàn quyền quản lý hệ thống.</CardDescription>
+        </CardHeader>
+        <EditForm Model="_model" OnSubmit="Submit">
+            <CardContent Class="space-y-3">
+                <Field>
+                    <FieldLabel For="display-name">Tên hiển thị</FieldLabel>
+                    <Input id="display-name" autofocus @bind-Value="_model.DisplayName" Placeholder="Ví dụ: Nguyễn Tuấn Anh" />
+                </Field>
+                <Field>
+                    <FieldLabel For="username">Tên đăng nhập</FieldLabel>
+                    <Input id="username" autocomplete="username" @bind-Value="_model.Username" />
+                    <FieldDescription>Ít nhất 3 ký tự và không trùng tài khoản khác.</FieldDescription>
+                </Field>
+                <Field>
+                    <FieldLabel For="password">Mật khẩu</FieldLabel>
+                    <Input id="password" Type="password" autocomplete="new-password" @bind-Value="_model.Password" />
+                    <FieldDescription>Ít nhất 8 ký tự, không dùng mật khẩu quá phổ biến hoặc dễ đoán.</FieldDescription>
+                </Field>
+                <Field>
+                    <FieldLabel For="confirm-password">Nhập lại mật khẩu</FieldLabel>
+                    <Input id="confirm-password" Type="password" autocomplete="new-password" @bind-Value="_model.ConfirmPassword" />
+                </Field>
+                @if (_error is not null)
+                {
+                    <Alert Variant="destructive" role="alert" aria-live="assertive"><AlertDescription>@_error</AlertDescription></Alert>
+                }
+            </CardContent>
+            <CardFooter Class="mt-3">
+                <Button Type="submit" Class="w-full" Disabled="@_busy">
+                    @(_busy ? "Đang khởi tạo..." : "Tạo tài khoản quản trị")
+                </Button>
+            </CardFooter>
+        </EditForm>
+    </Card>
+</section>
+
+@code {
+    private readonly SetupModel _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task Submit()
+    {
+        if (_busy) return;
+        _error = null;
+        if (_model.Password != _model.ConfirmPassword)
+        {
+            _model.Password = _model.ConfirmPassword = "";
+            _error = "Mật khẩu nhập lại không khớp.";
+            return;
+        }
+        _busy = true;
+        var result = await Auth.SetupAdministratorAsync(_model.DisplayName, _model.Username, _model.Password);
+        _model.Password = _model.ConfirmPassword = "";
+        _busy = false;
+        if (!result.Success)
+        {
+            _error = result.Error;
+            return;
+        }
+        Navigation.NavigateTo("/login", true);
+    }
+
+    private sealed class SetupModel
+    {
+        public string DisplayName { get; set; } = "";
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+    }
+}
