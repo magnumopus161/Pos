@@ -6,6 +6,7 @@
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject ICategoryStore Categories
+@inject IComboStore Combos
 @inject NavigationManager Nav
 
 <div class="flex h-full min-h-0">
@@ -41,6 +42,19 @@
         @* Lưới sản phẩm: thẻ trắng, ảnh món, tên + giá terracotta. *@
         <div class="flex-1 min-h-0 overflow-y-auto p-6">
             <div class="grid grid-cols-3 gap-4">
+                @foreach (var combo in VisibleCombos)
+                {
+                    var comboProduct = combo;
+                    <DialogTrigger Target="combo-configurator" Type="button" Variant="ghost" @onclick="@(() => BeginConfigureCombo(comboProduct))"
+                                   Class="group h-auto p-3 bg-accent/40 hover:bg-accent border border-primary/20 rounded-xl shadow-none text-foreground text-center flex flex-col items-center cursor-pointer transition-all">
+                        <div class="w-full h-36 rounded-lg bg-primary/10 mb-3 flex items-center justify-center text-primary [&_svg]:size-8">
+                            <Icon Name="package-plus" />
+                        </div>
+                        <h3 class="text-sm font-semibold leading-snug line-clamp-1 mb-1 group-hover:text-primary transition-colors">@comboProduct.Name</h3>
+                        <p class="text-xs text-muted-foreground">Combo · @comboProduct.Slots.Count slot</p>
+                        <p class="text-sm font-bold text-primary tabular-nums mt-auto">@Money.Format(comboProduct.Price)</p>
+                    </DialogTrigger>
+                }
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
@@ -243,6 +257,97 @@
     </DialogFooter>
 </Dialog>
 
+<Dialog Id="combo-configurator" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden p-0 shadow-none sm:max-w-2xl" CloseLabel="Đóng cấu hình combo">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Cấu hình combo</DialogDescription>
+        <DialogTitle Class="mt-1 text-xl">@(_configCombo?.Name ?? "Chọn combo")</DialogTitle>
+        <p class="text-sm text-muted-foreground tabular-nums">Giá hiện tại: <span class="font-semibold text-primary">@Money.Format(ComboUnitPrice)</span> · Thành tiền <span class="font-semibold text-primary">@Money.Format(ComboLineTotal)</span></p>
+    </DialogHeader>
+    <div class="max-h-[60vh] overflow-y-auto px-5 py-4 space-y-4">
+        @if (_configCombo is not null)
+        {
+            @foreach (var slot in _configCombo.Slots.OrderBy(slot => slot.SortOrder))
+            {
+                <Card Size="sm" Class="border-border shadow-none">
+                    <CardHeader>
+                        <CardTitle Class="text-sm">@slot.Label</CardTitle>
+                        <CardDescription>Chọn @slot.RequiredQuantity món phù hợp cho slot này.</CardDescription>
+                    </CardHeader>
+                    <CardContent Class="space-y-3">
+                        @foreach (var slotIndex in Enumerable.Range(0, slot.RequiredQuantity))
+                        {
+                            var slotKey = SlotKey(slot, slotIndex);
+                            <div class="space-y-3 rounded-md border border-border bg-background p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">@slot.Label #@(slotIndex + 1)</p>
+                                <div class="flex flex-wrap gap-2">
+                                    @foreach (var product in EligibleProducts(slot))
+                                    {
+                                        var selected = ComboSlotProduct(slotKey)?.Id == product.Id;
+                                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => SelectComboProduct(slotKey, product))" aria-pressed="@selected" data-combo-slot="@slotKey" data-product-id="@product.Id">
+                                            @product.Name
+                                            @if (slot.AllowProductSurcharge && slot.ProductSurcharge != 0)
+                                            {
+                                                <span class="tabular-nums">+@Money.Format(slot.ProductSurcharge)</span>
+                                            }
+                                        </Button>
+                                    }
+                                </div>
+                                @if (slot.AllowProductOptions && ComboSlotProduct(slotKey) is not null)
+                                {
+                                    @foreach (var group in ComboGroupsFor(ComboSlotProduct(slotKey)!))
+                                    {
+                                        <Field>
+                                            <FieldLabel>@group.Label</FieldLabel>
+                                            <FieldDescription>@ConstraintText(group, ComboSlotProduct(slotKey)!.Id)</FieldDescription>
+                                            <div class="flex flex-wrap gap-2">
+                                                @foreach (var value in group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder))
+                                                {
+                                                    var selected = IsComboValueSelected(slotKey, group.Id, value.Id);
+                                                    <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => ToggleComboValue(slotKey, group, value))" aria-pressed="@selected" data-combo-slot="@slotKey" data-option-value-id="@value.Id">
+                                                        @value.Label
+                                                        @if (slot.AllowOptionSurcharges && value.PriceAdjustment != 0)
+                                                        {
+                                                            <span class="tabular-nums">@(value.PriceAdjustment > 0 ? "+" : "")@Money.Format(value.PriceAdjustment)</span>
+                                                        }
+                                                    </Button>
+                                                }
+                                            </div>
+                                        </Field>
+                                    }
+                                }
+                                <Field>
+                                    <FieldLabel>Ghi chú slot</FieldLabel>
+                                    <Input Value="@ComboSlotNote(slotKey)" ValueChanged="@((string note) => SetComboSlotNote(slotKey, note))" Placeholder="Không bắt buộc" />
+                                </Field>
+                            </div>
+                        }
+                    </CardContent>
+                </Card>
+            }
+        }
+        <Field>
+            <FieldLabel>Số lượng combo</FieldLabel>
+            <ButtonGroup Class="w-fit rounded-md border border-border bg-secondary p-0.5">
+                <Button Type="button" Variant="ghost" Size="icon-sm" OnClick="DecreaseComboQuantity" Disabled="@(_comboQuantity <= 1)" aria-label="Giảm số lượng combo"><Icon Name="minus" /></Button>
+                <span class="inline-flex h-8 min-w-8 items-center justify-center text-sm font-semibold tabular-nums leading-none">@_comboQuantity</span>
+                <Button Type="button" Variant="ghost" Size="icon-sm" OnClick="IncreaseComboQuantity" aria-label="Tăng số lượng combo"><Icon Name="plus" /></Button>
+            </ButtonGroup>
+        </Field>
+        <Field>
+            <FieldLabel For="combo-note">Ghi chú combo</FieldLabel>
+            <Textarea id="combo-note" @bind-Value="_comboNote" Placeholder="Ghi chú chung cho combo..." />
+        </Field>
+        @if (!string.IsNullOrWhiteSpace(_comboError))
+        {
+            <Alert Variant="destructive"><AlertDescription>@_comboError</AlertDescription></Alert>
+        }
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <DialogClose Variant="secondary" @onclick="CancelComboConfigure">Hủy</DialogClose>
+        <DialogClose Disabled="@(!CanConfirmCombo)" @onclick="ConfirmComboConfiguration">Thêm combo</DialogClose>
+    </DialogFooter>
+</Dialog>
+
 <Dialog Id="line-note-editor" Class="gap-0 overflow-hidden p-0 shadow-none sm:max-w-md" CloseLabel="Đóng ghi chú món">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
         <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Ghi chú món</DialogDescription>
@@ -293,12 +398,19 @@
     private int _orderNumber = 1042;
 
     private IReadOnlyList<Product> _products = [];
+    private IReadOnlyList<ComboProduct> _combos = [];
     private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
     private IReadOnlyList<ProductOptionAssignment> _assignments = [];
     private Product? _configProduct;
     private readonly Dictionary<string, HashSet<string>> _configSelections = [];
     private string _configNote = "";
     private int _configQuantity = 1;
+    private ComboProduct? _configCombo;
+    private readonly Dictionary<string, Product> _comboProducts = [];
+    private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _comboSelections = [];
+    private readonly Dictionary<string, string> _comboSlotNotes = [];
+    private string _comboNote = "";
+    private string? _comboError;
     private CartLine? _editingNoteLine;
     private string _lineNoteText = "";
     private string? _configError;
@@ -307,6 +419,7 @@
     {
         Order.SetVatRate(await Settings.GetVatRateAsync());
         _products = await Products.SellableAsync();
+        _combos = await Combos.SellableAsync();
         _optionGroups = await OptionGroups.AllAsync();
         _assignments = await ProductOptionAssignments.AllAsync();
         var activeCategories = (await Categories.AllAsync())
@@ -322,6 +435,11 @@
         _products.Where(p => _activeCategoryId == AllCategories || p.CategoryId == _activeCategoryId)
                  .Where(p => string.IsNullOrWhiteSpace(_search)
                              || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
+
+    private IEnumerable<ComboProduct> VisibleCombos =>
+        _activeCategoryId == AllCategories
+            ? _combos.Where(combo => string.IsNullOrWhiteSpace(_search) || combo.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase))
+            : [];
 
     private IReadOnlyList<MenuOptionGroup> ConfigGroups => _configProduct is null
         ? []
@@ -396,6 +514,163 @@
     private void DecreaseConfigQuantity(MouseEventArgs _) => _configQuantity = Math.Max(1, _configQuantity - 1);
     private void IncreaseConfigQuantity(MouseEventArgs _) => _configQuantity = Math.Min(99, _configQuantity + 1);
 
+    private int _comboQuantity = 1;
+
+    private decimal ComboUnitPrice => _configCombo is null ? 0m : _configCombo.Price + CurrentComboComponents().Sum(component => component.PriceAdjustment);
+    private decimal ComboLineTotal => ComboUnitPrice * _comboQuantity;
+
+    private bool CanConfirmCombo => _configCombo is not null && _comboQuantity > 0 && ValidateCombo(setError: false);
+
+    private void BeginConfigureCombo(ComboProduct combo)
+    {
+        _configCombo = combo;
+        _comboProducts.Clear();
+        _comboSelections.Clear();
+        _comboSlotNotes.Clear();
+        _comboNote = "";
+        _comboQuantity = 1;
+        _comboError = null;
+    }
+
+    private void CancelComboConfigure()
+    {
+        _configCombo = null;
+        _comboProducts.Clear();
+        _comboSelections.Clear();
+        _comboSlotNotes.Clear();
+        _comboNote = "";
+        _comboQuantity = 1;
+        _comboError = null;
+    }
+
+    private IEnumerable<Product> EligibleProducts(ComboSlot slot) => _products
+        .Where(product => product.IsAvailable && !product.IsArchived)
+        .Where(product => slot.EligibleProductIds.Contains(product.Id) || (product.CategoryId is not null && slot.EligibleCategoryIds.Contains(product.CategoryId)))
+        .OrderBy(product => product.Name);
+
+    private static string SlotKey(ComboSlot slot, int slotIndex) => $"{slot.Id}:{slotIndex}";
+
+    private Product? ComboSlotProduct(string slotKey) => _comboProducts.TryGetValue(slotKey, out var product) ? product : null;
+
+    private void SelectComboProduct(string slotKey, Product product)
+    {
+        _comboProducts[slotKey] = product;
+        _comboSelections.Remove(slotKey);
+        ValidateCombo(setError: true);
+    }
+
+    private IReadOnlyList<MenuOptionGroup> ComboGroupsFor(Product product) => _assignments.Where(assignment => assignment.ProductId == product.Id)
+        .OrderBy(assignment => assignment.SortOrder)
+        .Select(assignment => _optionGroups.FirstOrDefault(group => group.Id == assignment.OptionGroupId && group.IsAvailable && !group.IsArchived))
+        .OfType<MenuOptionGroup>()
+        .ToList();
+
+    private bool IsComboValueSelected(string slotId, string groupId, string valueId) =>
+        _comboSelections.TryGetValue(slotId, out var groups) &&
+        groups.TryGetValue(groupId, out var values) &&
+        values.Contains(valueId);
+
+    private void ToggleComboValue(string slotKey, MenuOptionGroup group, MenuOptionValue value)
+    {
+        if (!_comboSelections.TryGetValue(slotKey, out var groups))
+        {
+            groups = [];
+            _comboSelections[slotKey] = groups;
+        }
+        if (!groups.TryGetValue(group.Id, out var selected))
+        {
+            selected = [];
+            groups[group.Id] = selected;
+        }
+        if (group.Mode == OptionSelectionMode.Single)
+        {
+            selected.Clear();
+            selected.Add(value.Id);
+        }
+        else if (!selected.Add(value.Id)) selected.Remove(value.Id);
+        if (selected.Count > group.MaxSelections) selected.Remove(selected.First(id => id != value.Id));
+        ValidateCombo(setError: true);
+    }
+
+    private string ComboSlotNote(string slotId) => _comboSlotNotes.TryGetValue(slotId, out var note) ? note : "";
+    private void SetComboSlotNote(string slotId, string note) => _comboSlotNotes[slotId] = note;
+
+    private IReadOnlyList<CartSelectedOption> SelectedComboOptions(string slotKey, Product product) => ComboGroupsFor(product)
+        .SelectMany(group => group.Values
+            .Where(value => value.IsAvailable && !value.IsArchived && IsComboValueSelected(slotKey, group.Id, value.Id))
+            .OrderBy(value => value.SortOrder)
+            .Select(value => new CartSelectedOption(group.Id, group.Label, value.Id, value.Label, value.PriceAdjustment)))
+        .ToList();
+
+    private bool ValidateCombo(bool setError)
+    {
+        if (_configCombo is null) return false;
+        foreach (var slot in _configCombo.Slots.OrderBy(slot => slot.SortOrder))
+        {
+            foreach (var slotIndex in Enumerable.Range(0, slot.RequiredQuantity))
+            {
+                var slotKey = SlotKey(slot, slotIndex);
+                var product = ComboSlotProduct(slotKey);
+                if (product is null)
+                {
+                    if (setError) _comboError = $"Chọn món cho {slot.Label} #{slotIndex + 1}.";
+                    return false;
+                }
+                if (!slot.AllowProductOptions) continue;
+
+                foreach (var group in ComboGroupsFor(product))
+                {
+                    var count = _comboSelections.TryGetValue(slotKey, out var groups) && groups.TryGetValue(group.Id, out var values) ? values.Count : 0;
+                    var minimum = RequiredMinimum(product.Id, group);
+                    if (count < minimum)
+                    {
+                        if (setError) _comboError = $"Chọn ít nhất {minimum} lựa chọn cho {slot.Label} #{slotIndex + 1} · {group.Label}.";
+                        return false;
+                    }
+                    if (count > group.MaxSelections)
+                    {
+                        if (setError) _comboError = $"Chỉ được chọn tối đa {group.MaxSelections} lựa chọn cho {slot.Label} #{slotIndex + 1} · {group.Label}.";
+                        return false;
+                    }
+                }
+            }
+        }
+        if (setError) _comboError = null;
+        return true;
+    }
+
+    private IReadOnlyList<CartComboComponent> CurrentComboComponents()
+    {
+        if (_configCombo is null) return [];
+        return [.. _configCombo.Slots.OrderBy(slot => slot.SortOrder)
+            .SelectMany(slot => Enumerable.Range(0, slot.RequiredQuantity).Select(slotIndex =>
+            {
+                var slotKey = SlotKey(slot, slotIndex);
+                var product = ComboSlotProduct(slotKey);
+                var selectedOptions = product is not null && slot.AllowProductOptions ? SelectedComboOptions(slotKey, product) : [];
+                var options = slot.AllowOptionSurcharges
+                    ? selectedOptions
+                    : selectedOptions.Select(option => option with { PriceAdjustment = 0m }).ToList();
+                var adjustment = (slot.AllowProductSurcharge ? slot.ProductSurcharge : 0m)
+                    + options.Sum(option => option.PriceAdjustment);
+                return product is null
+                    ? null
+                    : new CartComboComponent(slot.Id, slot.Label, product.Id, product.Name, product.Price,
+                        options, ComboSlotNote(slotKey), slotIndex, adjustment);
+            }))
+            .OfType<CartComboComponent>()];
+    }
+
+    private void ConfirmComboConfiguration()
+    {
+        if (_configCombo is null || _comboQuantity <= 0 || !ValidateCombo(setError: true)) return;
+        Order.AddCombo(_configCombo, CurrentComboComponents(), _comboNote, _comboQuantity);
+        CancelComboConfigure();
+    }
+
+    private void DecreaseComboQuantity(MouseEventArgs _) => _comboQuantity = Math.Max(1, _comboQuantity - 1);
+    private void IncreaseComboQuantity(MouseEventArgs _) => _comboQuantity = Math.Min(99, _comboQuantity + 1);
+
     private void BeginEditLineNote(CartLine line)
     {
         _editingNoteLine = line;
@@ -427,9 +702,10 @@
         foreach (var group in ConfigGroups)
         {
             var count = _configSelections.TryGetValue(group.Id, out var selected) ? selected.Count : 0;
-            if (count < group.MinSelections)
+            var minimum = _configProduct is null ? group.MinSelections : RequiredMinimum(_configProduct.Id, group);
+            if (count < minimum)
             {
-                if (setError) _configError = $"Chọn ít nhất {group.MinSelections} lựa chọn cho {group.Label}.";
+                if (setError) _configError = $"Chọn ít nhất {minimum} lựa chọn cho {group.Label}.";
                 return false;
             }
             if (count > group.MaxSelections)
@@ -442,9 +718,21 @@
         return true;
     }
 
-    private static string ConstraintText(MenuOptionGroup group) => group.Mode == OptionSelectionMode.Single
-        ? group.MinSelections > 0 ? "Bắt buộc chọn 1 lựa chọn." : "Chọn tối đa 1 lựa chọn."
-        : $"Chọn từ {group.MinSelections} đến {group.MaxSelections} lựa chọn.";
+    private int RequiredMinimum(string productId, MenuOptionGroup group) =>
+        _assignments.Any(assignment => assignment.ProductId == productId && assignment.OptionGroupId == group.Id && assignment.IsRequired)
+            ? Math.Max(1, group.MinSelections)
+            : group.MinSelections;
+
+    private string ConstraintText(MenuOptionGroup group) =>
+        ConstraintText(group, _configProduct?.Id);
+
+    private string ConstraintText(MenuOptionGroup group, string? productId)
+    {
+        var minimum = productId is null ? group.MinSelections : RequiredMinimum(productId, group);
+        return group.Mode == OptionSelectionMode.Single
+            ? minimum > 0 ? "Bắt buộc chọn 1 lựa chọn." : "Chọn tối đa 1 lựa chọn."
+            : $"Chọn từ {minimum} đến {group.MaxSelections} lựa chọn.";
+    }
 
     private static string LineNote(CartLine line) =>
         string.IsNullOrEmpty(LineDetails(line))
@@ -453,10 +741,21 @@
 
     private static string LineDetails(CartLine line)
     {
-        var options = line.SelectedOptions.Count == 0
+        if (line.IsCombo)
+        {
+            var components = string.Join("; ", line.ComboComponents.Select(component =>
+            {
+                var options = component.SelectedOptions.Count == 0 ? "" : $" ({string.Join(", ", component.SelectedOptions.Select(option => option.ValueLabel))})";
+                var note = string.IsNullOrWhiteSpace(component.Note) ? "" : $" · {component.Note}";
+                return $"{component.SlotLabel}: {component.ProductName}{options}{note}";
+            }));
+            return string.IsNullOrWhiteSpace(line.Note) ? components : $"{components} · {line.Note}";
+        }
+
+        var itemOptions = line.SelectedOptions.Count == 0
             ? ""
             : string.Join(", ", line.SelectedOptions.Select(option => option.ValueLabel));
-        if (string.IsNullOrWhiteSpace(line.Note)) return options;
-        return string.IsNullOrWhiteSpace(options) ? line.Note : $"{options} · {line.Note}";
+        if (string.IsNullOrWhiteSpace(line.Note)) return itemOptions;
+        return string.IsNullOrWhiteSpace(itemOptions) ? line.Note : $"{itemOptions} · {line.Note}";
     }
 }

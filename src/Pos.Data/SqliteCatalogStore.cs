@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pos.Core;
 using SQLite;
 
@@ -59,6 +60,18 @@ internal sealed class OptionValueRow
     [Indexed] public int SortOrder { get; set; }
     [Indexed] public bool IsAvailable { get; set; } = true;
     [Indexed] public bool IsArchived { get; set; }
+}
+
+[Table("combos")]
+internal sealed class ComboRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public decimal Price { get; set; }
+    [Indexed] public int SortOrder { get; set; }
+    [Indexed] public bool IsAvailable { get; set; } = true;
+    [Indexed] public bool IsArchived { get; set; }
+    public string SlotsJson { get; set; } = "[]";
 }
 
 [Table("product_option_assignments")]
@@ -256,6 +269,73 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         SortOrder = value.SortOrder,
         IsAvailable = value.IsAvailable,
         IsArchived = value.IsArchived,
+    };
+}
+
+public sealed class SqliteComboStore(string databasePath) : IComboStore
+{
+    private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
+    private bool _ready;
+
+    public async Task<IReadOnlyList<ComboProduct>> AllAsync()
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<ComboRow>().OrderBy(row => row.SortOrder).ThenBy(row => row.Name).ToListAsync();
+        return [.. rows.Select(ToCombo)];
+    }
+
+    public async Task<IReadOnlyList<ComboProduct>> SellableAsync()
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<ComboRow>()
+            .Where(row => row.IsAvailable && !row.IsArchived)
+            .OrderBy(row => row.SortOrder)
+            .ThenBy(row => row.Name)
+            .ToListAsync();
+        return [.. rows.Select(ToCombo)];
+    }
+
+    public async Task SaveAsync(ComboProduct combo)
+    {
+        await ReadyAsync();
+        await _db.InsertOrReplaceAsync(ToRow(combo));
+    }
+
+    public async Task ArchiveAsync(string id)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<ComboRow>(id);
+        if (row is null) return;
+        row.IsArchived = true;
+        row.IsAvailable = false;
+        await _db.UpdateAsync(row);
+    }
+
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<ComboRow>();
+        _ready = true;
+    }
+
+    private static ComboProduct ToCombo(ComboRow row) => new(
+        row.Id,
+        row.Name,
+        row.Price,
+        row.SortOrder,
+        row.IsAvailable,
+        row.IsArchived,
+        JsonSerializer.Deserialize<List<ComboSlot>>(row.SlotsJson) ?? []);
+
+    private static ComboRow ToRow(ComboProduct combo) => new()
+    {
+        Id = combo.Id,
+        Name = combo.Name,
+        Price = combo.Price,
+        SortOrder = combo.SortOrder,
+        IsAvailable = combo.IsAvailable,
+        IsArchived = combo.IsArchived,
+        SlotsJson = JsonSerializer.Serialize(combo.Slots),
     };
 }
 

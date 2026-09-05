@@ -9,6 +9,20 @@ public sealed record OrderItemOption(
     string ValueLabel,
     decimal PriceAdjustment);
 
+public sealed record OrderItemComboComponent(
+    string SlotId,
+    string SlotLabel,
+    string ProductId,
+    string ProductName,
+    decimal BasePrice,
+    IReadOnlyList<OrderItemOption>? Options = null,
+    string Note = "",
+    int SlotIndex = 0,
+    decimal PriceAdjustment = 0m)
+{
+    public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
+}
+
 public sealed record OrderItem(
     string Name,
     decimal UnitPrice,
@@ -16,9 +30,12 @@ public sealed record OrderItem(
     string Note = "",
     string ProductId = "",
     decimal BasePrice = 0m,
-    IReadOnlyList<OrderItemOption>? Options = null)
+    IReadOnlyList<OrderItemOption>? Options = null,
+    IReadOnlyList<OrderItemComboComponent>? ComboComponents = null)
 {
     public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
+    public IReadOnlyList<OrderItemComboComponent> ComboComponents { get; init; } = ComboComponents ?? [];
+    public bool IsCombo => ComboComponents.Count > 0;
     public decimal SnapshotBasePrice => BasePrice == 0m ? UnitPrice - Options.Sum(option => option.PriceAdjustment) : BasePrice;
     public decimal LineTotal => UnitPrice * Quantity;
 }
@@ -62,12 +79,17 @@ public sealed record Order(
                 l.Note,
                 l.Product.Id,
                 l.Product.Price,
-                l.SelectedOptions.Select(option => new OrderItemOption(
-                    option.GroupId,
-                    option.GroupLabel,
-                    option.ValueId,
-                    option.ValueLabel,
-                    option.PriceAdjustment)).ToList()))
+                l.SelectedOptions.Select(ToOrderOption).ToList(),
+                l.ComboComponents.Select(component => new OrderItemComboComponent(
+                    component.SlotId,
+                    component.SlotLabel,
+                    component.ProductId,
+                    component.ProductName,
+                    component.BasePrice,
+                    component.SelectedOptions.Select(ToOrderOption).ToList(),
+                    component.Note,
+                    component.SlotIndex,
+                    component.PriceAdjustment)).ToList()))
             .ToList();
 
         return new Order(
@@ -77,6 +99,13 @@ public sealed record Order(
             OrderStatus.Paid, customer, note,
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id);
     }
+
+    private static OrderItemOption ToOrderOption(CartSelectedOption option) => new(
+        option.GroupId,
+        option.GroupLabel,
+        option.ValueId,
+        option.ValueLabel,
+        option.PriceAdjustment);
 }
 
 public interface IOrderStore

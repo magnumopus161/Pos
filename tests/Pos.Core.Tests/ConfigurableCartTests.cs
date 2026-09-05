@@ -3,6 +3,102 @@ namespace Pos.Core.Tests;
 public sealed class ConfigurableCartTests
 {
     [Fact]
+    public void Combo_lines_merge_by_identical_components_options_and_notes()
+    {
+        var combo = new ComboProduct("combo-tea", "Combo trà chiều", 80_000m, 0, Slots:
+        [
+            new ComboSlot("drink", "Đồ uống", 1, 0, ["tea"]),
+            new ComboSlot("cake", "Bánh", 1, 1, ["cake"])
+        ]);
+        var components = new[]
+        {
+            new CartComboComponent("drink", "Đồ uống", "tea", "Trà sữa", 50_000m,
+                [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], "ít đá"),
+            new CartComboComponent("cake", "Bánh", "cake", "Tiramisu", 45_000m)
+        };
+        var cart = new Cart();
+
+        cart.AddCombo(combo, components, "mang đi");
+        cart.AddCombo(combo, components, " mang  đi ");
+
+        var line = Assert.Single(cart.Lines);
+        Assert.True(line.IsCombo);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal(160_000m, line.LineTotal);
+        Assert.Contains(line.ComboComponents, component => component.SlotLabel == "Đồ uống" && component.ProductName == "Trà sữa");
+
+        var order = Order.From(cart, "ORD-COMBO", DateTimeOffset.Now, PaymentMethod.Cash, 200_000m);
+        var item = Assert.Single(order.Items);
+        Assert.True(item.IsCombo);
+        Assert.Equal("Combo trà chiều", item.Name);
+        Assert.Contains(item.ComboComponents, component => component.SlotLabel == "Đồ uống" && component.Options.Single().ValueLabel == "L" && component.Note == "ít đá");
+    }
+
+    [Fact]
+    public void Combo_supports_repeated_slot_components_quantity_and_permitted_surcharges()
+    {
+        var combo = new ComboProduct("family", "Combo gia đình", 100_000m, 0, Slots:
+        [
+            new ComboSlot("drink", "Đồ uống", 2, 0, EligibleCategoryIds: ["drink-cat"],
+                AllowProductOptions: true, AllowProductSurcharge: true, ProductSurcharge: 5_000m, AllowOptionSurcharges: true)
+        ]);
+        var components = new[]
+        {
+            new CartComboComponent("drink", "Đồ uống", "tea", "Trà", 30_000m,
+                [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], SlotIndex: 0, PriceAdjustment: 15_000m),
+            new CartComboComponent("drink", "Đồ uống", "coffee", "Cà phê", 35_000m,
+                SlotIndex: 1, PriceAdjustment: 5_000m)
+        };
+        var cart = new Cart();
+
+        cart.AddCombo(combo, components, quantity: 2);
+
+        var line = Assert.Single(cart.Lines);
+        Assert.Equal(120_000m, line.UnitPrice);
+        Assert.Equal(240_000m, line.LineTotal);
+        Assert.Equal([0, 1], line.ComboComponents.Select(component => component.SlotIndex).ToArray());
+
+        var order = Order.From(cart, "ORD-FAMILY", DateTimeOffset.Now, PaymentMethod.Cash, 300_000m);
+        Assert.Equal(120_000m, order.Items.Single().UnitPrice);
+        Assert.Equal(20_000m, order.Items.Single().ComboComponents.Sum(component => component.PriceAdjustment));
+    }
+
+    [Fact]
+    public void Combo_validation_rejects_changed_slots_ineligible_products_and_disabled_options()
+    {
+        var tea = new Product("tea", "Trà", 30_000m, "Đồ uống", categoryId: "drink-cat");
+        var combo = new ComboProduct("family", "Combo gia đình", 100_000m, 0, Slots:
+        [
+            new ComboSlot("drink", "Đồ uống", 2, 0, EligibleCategoryIds: ["drink-cat"], AllowProductOptions: true)
+        ]);
+        var option = new CartSelectedOption("size", "Size", "l", "L", 10_000m);
+        var cart = new Cart();
+        cart.AddCombo(combo,
+        [
+            new CartComboComponent("drink", "Đồ uống", "tea", "Trà", 30_000m, [option], SlotIndex: 0),
+            new CartComboComponent("drink", "Đồ uống", "tea", "Trà", 30_000m, [option], SlotIndex: 1)
+        ]);
+        var disabledGroups = new[]
+        {
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false,
+                [new MenuOptionValue("l", "L", 10_000m, 0, IsAvailable: false)])
+        };
+
+        var result = cart.ValidateAgainstCatalog([tea], disabledGroups,
+            [new ProductOptionAssignment("tea", "size", 0, true)], [combo]);
+
+        Assert.False(result.Success);
+        Assert.Contains("đã ngừng dùng", result.Error);
+
+        var changedCombo = combo with { Slots = [combo.Slots[0] with { RequiredQuantity = 1 }] };
+        result = cart.ValidateAgainstCatalog([tea],
+            [disabledGroups[0] with { Values = [disabledGroups[0].Values[0] with { IsAvailable = true }] }],
+            [new ProductOptionAssignment("tea", "size", 0, true)], [changedCombo]);
+        Assert.False(result.Success);
+        Assert.Contains("cần 1 món", result.Error);
+    }
+
+    [Fact]
     public void Cart_validation_rejects_disabled_selected_options_before_checkout()
     {
         var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");

@@ -8,6 +8,7 @@
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
+@inject IComboStore Combos
 @inject NavigationManager Nav
 
 <section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
@@ -159,6 +160,10 @@
                 <ItemContent>
                     <ItemTitle Class="text-sm font-medium truncate">@line.Product.Name</ItemTitle>
                     <ItemDescription Class="tabular-nums">@Money.Format(line.UnitPrice)</ItemDescription>
+                    @if (!string.IsNullOrWhiteSpace(CheckoutLineDetails(line)))
+                    {
+                        <ItemDescription Class="whitespace-normal break-words text-xs">@CheckoutLineDetails(line)</ItemDescription>
+                    }
                 </ItemContent>
                 <ItemActions Class="text-sm font-semibold tabular-nums shrink-0">
                     @Money.Format(line.LineTotal)
@@ -337,8 +342,29 @@
         var result = Order.ValidateAgainstCatalog(
             await Products.SellableAsync(),
             await OptionGroups.AllAsync(),
-            await ProductOptionAssignments.AllAsync());
+            await ProductOptionAssignments.AllAsync(),
+            await Combos.SellableAsync());
         _cartValidationError = result.Success ? null : result.Error;
+    }
+
+    private static string CheckoutLineDetails(CartLine line)
+    {
+        if (line.IsCombo)
+        {
+            var components = string.Join("; ", line.ComboComponents.OrderBy(component => component.SlotId).ThenBy(component => component.SlotIndex).Select(component =>
+            {
+                var repeated = line.ComboComponents.Count(other => other.SlotId == component.SlotId) > 1;
+                var slot = repeated ? $"{component.SlotLabel} #{component.SlotIndex + 1}" : component.SlotLabel;
+                var options = component.SelectedOptions.Count == 0 ? "" : $" ({string.Join(", ", component.SelectedOptions.Select(option => option.ValueLabel))})";
+                var note = string.IsNullOrWhiteSpace(component.Note) ? "" : $" · {component.Note}";
+                return $"{slot}: {component.ProductName}{options}{note}";
+            }));
+            return string.IsNullOrWhiteSpace(line.Note) ? components : $"{components} · Ghi chú: {line.Note}";
+        }
+
+        var options = line.SelectedOptions.Count == 0 ? "" : string.Join(", ", line.SelectedOptions.Select(option => option.ValueLabel));
+        if (string.IsNullOrWhiteSpace(line.Note)) return options;
+        return string.IsNullOrWhiteSpace(options) ? $"Ghi chú: {line.Note}" : $"{options} · Ghi chú: {line.Note}";
     }
 
     private static string MethodIcon(PaymentMethod m) =>

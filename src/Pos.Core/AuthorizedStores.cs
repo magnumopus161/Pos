@@ -77,6 +77,38 @@ public sealed class AuthorizedProductOptionAssignmentStore(IProductOptionAssignm
     }
 }
 
+public sealed class AuthorizedComboStore(IComboStore inner, AuthSession auth) : IComboStore
+{
+    public Task<IReadOnlyList<ComboProduct>> AllAsync()
+    {
+        Require(PosPermission.CatalogManage);
+        return inner.AllAsync();
+    }
+
+    public Task<IReadOnlyList<ComboProduct>> SellableAsync()
+    {
+        Require(PosPermission.SalesAccess);
+        return inner.SellableAsync();
+    }
+
+    public Task SaveAsync(ComboProduct combo)
+    {
+        Require(PosPermission.CatalogManage);
+        return inner.SaveAsync(combo);
+    }
+
+    public Task ArchiveAsync(string id)
+    {
+        Require(PosPermission.CatalogManage);
+        return inner.ArchiveAsync(id);
+    }
+
+    private void Require(PosPermission permission)
+    {
+        if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
+    }
+}
+
 public sealed class AuthorizedProductStore(IProductStore inner, AuthSession auth) : IProductStore
 {
     public Task<IReadOnlyList<Product>> AllAsync()

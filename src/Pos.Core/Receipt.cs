@@ -40,6 +40,20 @@ public static class Receipt
                 sb.AppendLine(Truncate($"  - {option.GroupLabel}: {option.ValueLabel}{price}", width));
             }
 
+            foreach (var component in item.ComboComponents)
+            {
+                var slotNumber = item.ComboComponents.Count(other => other.SlotId == component.SlotId) > 1 ? $" #{component.SlotIndex + 1}" : "";
+                var surcharge = component.PriceAdjustment == 0m ? "" : $" {SignedAmount(component.PriceAdjustment)}";
+                sb.AppendLine(Truncate($"  * {component.SlotLabel}{slotNumber}: {component.ProductName}{surcharge}", width));
+                foreach (var option in component.Options)
+                {
+                    var price = option.PriceAdjustment == 0m ? "" : $" {SignedAmount(option.PriceAdjustment)}";
+                    sb.AppendLine(Truncate($"    - {option.GroupLabel}: {option.ValueLabel}{price}", width));
+                }
+                if (!string.IsNullOrWhiteSpace(component.Note))
+                    sb.AppendLine(Truncate($"    ({component.Note})", width));
+            }
+
             if (!string.IsNullOrWhiteSpace(item.Note))
                 sb.AppendLine(Truncate($"  ({item.Note})", width));
         }

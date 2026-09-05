@@ -70,11 +70,13 @@ public sealed class MenuManagementTests : BunitContext
         var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê", 0));
         var optionStore = new OptionGroupStoreFake();
         var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
         Services.AddSingleton<IProductStore>(productStore);
         Services.AddSingleton<ICategoryStore>(categoryStore);
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore));
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
         var cut = Render<MenuManagement>();
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
@@ -102,11 +104,13 @@ public sealed class MenuManagementTests : BunitContext
             new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]),
             new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 0, 3, 1, true, false, [new MenuOptionValue("pearl", "Trân châu", 5_000, 0)]));
         var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
         Services.AddSingleton<IProductStore>(productStore);
         Services.AddSingleton<ICategoryStore>(categoryStore);
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore));
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
         var cut = Render<MenuManagement>();
 
         cut.Find("button[aria-label='Sửa món Trà sữa']").Click();
@@ -160,11 +164,13 @@ public sealed class MenuManagementTests : BunitContext
         var categoryStore = new CategoryStoreFake(categories);
         var optionStore = new OptionGroupStoreFake();
         var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
         Services.AddSingleton<IProductStore>(productStore);
         Services.AddSingleton<ICategoryStore>(categoryStore);
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore));
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
     }
 }
 
@@ -186,6 +192,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
             ])));
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake(
             new ProductOptionAssignment("tea", "size", 0, true)));
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
 
         var cut = Render<OrderScreen>();
         cut.FindAll("button").Single(button => button.TextContent.Contains("Trà sữa") && button.TextContent.Contains("50.000")).Click();
@@ -205,6 +212,46 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     }
 
     [Fact]
+    public void Combo_configurator_completes_repeated_slots_applies_surcharges_and_quantity()
+    {
+        var cart = new Cart();
+        var tea = new Product("tea", "Trà", 30_000m, "Đồ uống", categoryId: "drink-cat");
+        var combo = new ComboProduct("family", "Combo gia đình", 100_000m, 0, Slots:
+        [
+            new ComboSlot("drink", "Đồ uống", 2, 0, EligibleCategoryIds: ["drink-cat"],
+                AllowProductOptions: true, AllowProductSurcharge: true, ProductSurcharge: 5_000m, AllowOptionSurcharges: true)
+        ]);
+        Services.AddSingleton(cart);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake(tea));
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake(new Category("drink-cat", "Đồ uống", 0)));
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false,
+                [new MenuOptionValue("l", "L", 10_000m, 0)])));
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake(
+            new ProductOptionAssignment("tea", "size", 0, true)));
+        Services.AddSingleton<IComboStore>(new ComboStoreFake(combo));
+
+        var cut = Render<OrderScreen>();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Combo gia đình")).Click();
+        Assert.Contains("Đồ uống #1", cut.Markup);
+        Assert.Contains("Đồ uống #2", cut.Markup);
+
+        cut.Find("button[data-combo-slot='drink:0'][data-product-id='tea']").Click();
+        cut.Find("button[data-combo-slot='drink:1'][data-product-id='tea']").Click();
+        cut.Find("button[data-combo-slot='drink:0'][data-option-value-id='l']").Click();
+        cut.Find("button[data-combo-slot='drink:1'][data-option-value-id='l']").Click();
+        cut.Find("button[aria-label='Tăng số lượng combo']").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm combo")).Click();
+
+        var line = Assert.Single(cart.Lines);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal(2, line.ComboComponents.Count);
+        Assert.Equal(130_000m, line.UnitPrice);
+        Assert.Equal(260_000m, line.LineTotal);
+    }
+
+    [Fact]
     public void Cart_line_note_can_be_edited_without_affecting_other_lines()
     {
         var cart = new Cart();
@@ -217,6 +264,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton<ICategoryStore>(new CategoryStoreFake(new Category("tea-cat", "Trà sữa", 0)));
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
 
         var cut = Render<OrderScreen>();
         cut.FindAll("button[aria-label='Sửa ghi chú Trà sữa']").First().Click();
@@ -230,6 +278,20 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
 
 public sealed class CheckoutTests : BunitContext
 {
+    [Fact]
+    public void Summary_displays_configured_options_and_per_item_note()
+    {
+        var cart = new Cart();
+        var tea = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        cart.AddConfigured(tea, [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], "ít đá");
+        RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
+
+        var cut = Render<Checkout>();
+
+        Assert.Contains("L", cut.Markup);
+        Assert.Contains("Ghi chú: ít đá", cut.Markup);
+    }
+
     [Fact]
     public void Cash_checkout_blocks_underpayment_and_shows_change_for_overpayment()
     {
@@ -281,6 +343,7 @@ public sealed class CheckoutTests : BunitContext
         Services.AddSingleton<IProductStore>(new ProductStoreFake(cart.Lines.Select(line => line.Product).ToArray()));
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
         Services.AddSingleton<IReceiptPrinter>(printer);
         Services.AddSingleton(new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake()));
     }
@@ -413,6 +476,26 @@ internal sealed class SettingsStoreFake : ISettingsStore
     public Task SetVatRateAsync(decimal rate)
     {
         Rate = rate;
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class ComboStoreFake(params ComboProduct[] combos) : IComboStore
+{
+    public List<ComboProduct> Combos { get; } = [.. combos];
+    public Task<IReadOnlyList<ComboProduct>> AllAsync() => Task.FromResult<IReadOnlyList<ComboProduct>>(Combos.OrderBy(combo => combo.SortOrder).ToList());
+    public Task<IReadOnlyList<ComboProduct>> SellableAsync() => Task.FromResult<IReadOnlyList<ComboProduct>>(Combos.Where(combo => combo.IsAvailable && !combo.IsArchived).OrderBy(combo => combo.SortOrder).ToList());
+    public Task SaveAsync(ComboProduct combo)
+    {
+        var saved = string.IsNullOrWhiteSpace(combo.Id) ? combo with { Id = Guid.NewGuid().ToString("N") } : combo;
+        Combos.RemoveAll(existing => existing.Id == saved.Id);
+        Combos.Add(saved);
+        return Task.CompletedTask;
+    }
+    public Task ArchiveAsync(string id)
+    {
+        var index = Combos.FindIndex(combo => combo.Id == id);
+        if (index >= 0) Combos[index] = Combos[index] with { IsArchived = true, IsAvailable = false };
         return Task.CompletedTask;
     }
 }

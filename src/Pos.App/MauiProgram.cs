@@ -48,6 +48,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteCategoryStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
 		builder.Services.AddSingleton<IUserStore>(_ => new SqliteUserStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
@@ -59,7 +60,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),
-			sp.GetRequiredService<IProductOptionAssignmentStore>()));
+			sp.GetRequiredService<IProductOptionAssignmentStore>(),
+			sp.GetRequiredService<IComboStore>()));
 		builder.Services.AddSingleton<IOrderStore>(sp =>
 			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ISettingsStore>(sp =>
@@ -72,6 +74,8 @@ public static class MauiProgram
 			new AuthorizedOptionGroupStore(sp.GetRequiredService<SqliteOptionGroupStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IProductOptionAssignmentStore>(sp =>
 			new AuthorizedProductOptionAssignmentStore(sp.GetRequiredService<SqliteProductOptionAssignmentStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IComboStore>(sp =>
+			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 

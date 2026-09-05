@@ -41,6 +41,30 @@
                                     }
                                 </div>
                             }
+                            @if (item.ComboComponents.Count > 0)
+                            {
+                                <div class="mt-2 space-y-1 rounded-md border border-border bg-secondary/40 p-2">
+                                    @foreach (var component in item.ComboComponents)
+                                    {
+                                        <div class="text-xs">
+                                            <p class="font-semibold">@ComboComponentLabel(item, component): @component.ProductName @SignedAdjustment(component.PriceAdjustment)</p>
+                                            @if (component.Options.Count > 0)
+                                            {
+                                                <div class="mt-1 flex flex-wrap gap-1">
+                                                    @foreach (var option in component.Options)
+                                                    {
+                                                        <Badge Variant="secondary" Class="text-[10px]">@option.GroupLabel: @option.ValueLabel @SignedAdjustment(option.PriceAdjustment)</Badge>
+                                                    }
+                                                </div>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(component.Note))
+                                            {
+                                                <p class="mt-1 italic text-muted-foreground">Ghi chú slot: @component.Note</p>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
                             @if (!string.IsNullOrWhiteSpace(item.Note))
                             {
                                 <p class="mt-1 break-words text-xs italic text-muted-foreground">Ghi chú: @item.Note</p>
@@ -91,6 +115,11 @@
 @code {
     [Parameter, EditorRequired] public string Id { get; set; } = default!;
     [Parameter, EditorRequired] public Order Order { get; set; } = default!;
+
+    private static string ComboComponentLabel(OrderItem item, OrderItemComboComponent component) =>
+        item.ComboComponents.Count(other => other.SlotId == component.SlotId) > 1
+            ? $"{component.SlotLabel} #{component.SlotIndex + 1}"
+            : component.SlotLabel;
 
     private bool _printing;
     private bool _printFailed;

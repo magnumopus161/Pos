@@ -51,6 +51,35 @@ public sealed record ProductOptionAssignment(
     int SortOrder,
     bool IsRequired = false);
 
+public sealed record ComboSlot(
+    string Id,
+    string Label,
+    int RequiredQuantity,
+    int SortOrder,
+    IReadOnlyList<string>? EligibleProductIds = null,
+    IReadOnlyList<string>? EligibleCategoryIds = null,
+    bool AllowProductOptions = true,
+    bool AllowProductSurcharge = false,
+    decimal ProductSurcharge = 0m,
+    bool AllowOptionSurcharges = false)
+{
+    public IReadOnlyList<string> EligibleProductIds { get; init; } = EligibleProductIds ?? [];
+    public IReadOnlyList<string> EligibleCategoryIds { get; init; } = EligibleCategoryIds ?? [];
+}
+
+public sealed record ComboProduct(
+    string Id,
+    string Name,
+    decimal Price,
+    int SortOrder,
+    bool IsAvailable = true,
+    bool IsArchived = false,
+    IReadOnlyList<ComboSlot>? Slots = null)
+{
+    public IReadOnlyList<ComboSlot> Slots { get; init; } = Slots ?? [];
+    public string NormalizedName => Category.NormalizeName(Name);
+}
+
 public sealed record Product
 {
     public Product(string name, decimal price, string category, string? image = null)
@@ -113,10 +142,19 @@ public interface IProductOptionAssignmentStore
     Task SaveForProductAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments);
 }
 
+public interface IComboStore
+{
+    Task<IReadOnlyList<ComboProduct>> AllAsync();
+    Task<IReadOnlyList<ComboProduct>> SellableAsync();
+    Task SaveAsync(ComboProduct combo);
+    Task ArchiveAsync(string id);
+}
+
 public sealed class CatalogAdministration(
     ICategoryStore categories,
     IOptionGroupStore? optionGroups = null,
-    IProductOptionAssignmentStore? productOptionAssignments = null)
+    IProductOptionAssignmentStore? productOptionAssignments = null,
+    IComboStore? combos = null)
 {
     public async Task<CatalogResult> SaveCategoryAsync(string? id, string name, int sortOrder, bool isActive)
     {
@@ -177,8 +215,15 @@ public sealed class CatalogAdministration(
             cleanedValues.Add(value with { Id = string.IsNullOrWhiteSpace(value.Id) ? Guid.NewGuid().ToString("N") : value.Id, Label = label });
         }
 
-        if (group.IsAvailable && !group.IsArchived && group.MinSelections > cleanedValues.Count(value => value.IsAvailable && !value.IsArchived))
+        var activeValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived);
+        if (group.IsAvailable && !group.IsArchived && group.MinSelections > activeValueCount)
             return CatalogResult.Fail("Không đủ giá trị đang dùng cho số lựa chọn tối thiểu.");
+        if (group.IsAvailable && !group.IsArchived && productOptionAssignments is not null && !string.IsNullOrWhiteSpace(group.Id))
+        {
+            var assignments = await productOptionAssignments.AllAsync();
+            if (assignments.Any(assignment => assignment.OptionGroupId == group.Id && assignment.IsRequired) && activeValueCount < Math.Max(1, group.MinSelections))
+                return CatalogResult.Fail("Nhóm đang được gán bắt buộc và cần ít nhất một giá trị đang dùng.");
+        }
 
         await optionGroups.SaveAsync(group with
         {
@@ -206,6 +251,49 @@ public sealed class CatalogAdministration(
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
         return optionGroups.ArchiveAsync(id);
+    }
+
+    public async Task<CatalogResult> SaveComboAsync(ComboProduct combo)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        var name = CleanLabel(combo.Name);
+        if (string.IsNullOrWhiteSpace(name)) return CatalogResult.Fail("Nhập tên combo.");
+        if (combo.Price < 0) return CatalogResult.Fail("Giá combo không được âm.");
+        var slots = new List<ComboSlot>();
+        foreach (var slot in combo.Slots.Where(slot => !string.IsNullOrWhiteSpace(slot.Label)).OrderBy(slot => slot.SortOrder))
+        {
+            if (slot.RequiredQuantity <= 0) return CatalogResult.Fail("Số lượng bắt buộc của slot phải lớn hơn 0.");
+            if (slot.ProductSurcharge < 0) return CatalogResult.Fail($"Phụ thu món của slot '{slot.Label}' không được âm.");
+            if (slot.EligibleProductIds.Count == 0 && slot.EligibleCategoryIds.Count == 0)
+                return CatalogResult.Fail($"Slot '{slot.Label}' phải có món hoặc danh mục hợp lệ.");
+            slots.Add(slot with
+            {
+                Id = string.IsNullOrWhiteSpace(slot.Id) ? Guid.NewGuid().ToString("N") : slot.Id,
+                Label = CleanLabel(slot.Label),
+                SortOrder = slots.Count,
+                EligibleProductIds = slot.EligibleProductIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList(),
+                EligibleCategoryIds = slot.EligibleCategoryIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList(),
+            });
+        }
+        if (slots.Count == 0) return CatalogResult.Fail("Combo cần ít nhất một slot.");
+
+        var all = await combos.AllAsync();
+        if (all.Any(existing => !existing.IsArchived && existing.Id != combo.Id && existing.NormalizedName == Category.NormalizeName(name)))
+            return CatalogResult.Fail("Combo đã tồn tại.");
+
+        await combos.SaveAsync(combo with
+        {
+            Id = string.IsNullOrWhiteSpace(combo.Id) ? Guid.NewGuid().ToString("N") : combo.Id,
+            Name = name,
+            Slots = slots,
+        });
+        return CatalogResult.Ok;
+    }
+
+    public Task ArchiveComboAsync(string id)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        return combos.ArchiveAsync(id);
     }
 
     public async Task<CatalogResult> SaveProductOptionAssignmentsAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments)

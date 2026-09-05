@@ -6,6 +6,37 @@ namespace Pos.Core.Tests;
 public sealed class CatalogCategoryTests
 {
     [Fact]
+    public async Task Sqlite_combo_store_persists_slots_and_filters_sellable_combos()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pos-combos-" + Guid.NewGuid().ToString("N") + ".db3");
+        var store = new SqliteComboStore(path);
+        await store.SaveAsync(new ComboProduct("combo", "Combo trà chiều", 80_000m, 0, true, false,
+        [
+            new ComboSlot("drink", "Đồ uống", 2, 0, ["tea", "coffee"], ["tea-cat", "coffee-cat"], true, true, 5_000m, true),
+            new ComboSlot("cake", "Bánh", 1, 1, ["cake"], [], false)
+        ]));
+        await store.SaveAsync(new ComboProduct("old", "Combo cũ", 60_000m, 1, false, true,
+        [
+            new ComboSlot("old-slot", "Món", 1, 0, ["old"])
+        ]));
+
+        var all = await store.AllAsync();
+        var sellable = await store.SellableAsync();
+
+        Assert.Equal(2, all.Count);
+        var combo = Assert.Single(sellable);
+        Assert.Equal("Combo trà chiều", combo.Name);
+        Assert.Equal(2, combo.Slots.Count);
+        Assert.Equal(2, combo.Slots[0].RequiredQuantity);
+        Assert.Equal(["tea-cat", "coffee-cat"], combo.Slots[0].EligibleCategoryIds);
+        Assert.Equal(["tea", "coffee"], combo.Slots[0].EligibleProductIds);
+        Assert.True(combo.Slots[0].AllowProductSurcharge);
+        Assert.Equal(5_000m, combo.Slots[0].ProductSurcharge);
+        Assert.True(combo.Slots[0].AllowOptionSurcharges);
+        Assert.False(combo.Slots[1].AllowProductOptions);
+    }
+
+    [Fact]
     public async Task Option_group_administration_saves_generic_group_values_and_rejects_invalid_rules()
     {
         var categoryStore = new MemoryCategoryStore();
@@ -91,6 +122,14 @@ public sealed class CatalogCategoryTests
         Assert.Equal("ok", saved.OptionGroupId);
         Assert.Equal(0, saved.SortOrder);
         Assert.True(saved.IsRequired);
+
+        var disablingLastValue = await admin.SaveOptionGroupAsync((await optionStore.AllAsync()).Single(group => group.Id == "ok") with
+        {
+            MinSelections = 0,
+            Values = [new MenuOptionValue("m", "M", 0, 0, IsAvailable: false)]
+        });
+        Assert.False(disablingLastValue.Success);
+        Assert.Contains("gán bắt buộc", disablingLastValue.Error);
     }
 
     [Fact]
