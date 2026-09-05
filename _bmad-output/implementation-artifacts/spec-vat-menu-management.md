@@ -2,8 +2,8 @@
 title: 'Configurable VAT and menu management'
 type: 'feature'
 created: '2026-09-04'
-status: 'review'
-review_loop_iteration: 0
+status: 'done'
+review_loop_iteration: 1
 context:
   - '_bmad-output/specs/spec-vat-menu-management/SPEC.md'
 ---
@@ -75,6 +75,22 @@ context:
 - Change VAT in Settings, create a sale, and verify totals and receipt rate.
 - Create/edit/unavailable/archive a product and verify sales/management visibility.
 
+## Review Result
+
+**Decision:** Approved / Done.
+
+**Reviewed evidence:**
+- Core VAT validation and rounding implemented in `src/Pos.Core/Vat.cs`.
+- Cart/order surfaces snapshot and display configured VAT via `Cart.SetVatRate`, order creation, receipt rendering, checkout, and order screen.
+- SQLite settings/catalog persistence implemented in `src/Pos.Data/SqliteCatalogStore.cs`, including non-destructive archive semantics and one-time seed behavior.
+- Owner/admin menu management is isolated in `src/Pos.App/Components/Pages/MenuManagement.razor` and guarded by `PosPermission.CatalogManage`.
+- Settings VAT editing is wired through `ISettingsStore`.
+
+**Verification run:**
+- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore --logger "console;verbosity=minimal"` — passed: 109/109.
+- `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj --no-restore --logger "console;verbosity=minimal"` — passed: 33/33.
+- `dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0 --no-restore` — passed with NU1900 vulnerability-feed timeout warnings only.
+
 ## Dev Agent Record
 
 ### Implementation Plan
@@ -126,3 +142,4 @@ context:
 - 2026-09-05: Implemented configurable VAT and offline menu catalog persistence with immutable order snapshots.
 - 2026-09-05: Connected application management and sales surfaces and added component regression coverage.
 - 2026-09-05: Matched compact product-dialog action heights and advanced the completed story to review.
+- 2026-09-05: Reviewed VAT/menu acceptance evidence and advanced status to done.

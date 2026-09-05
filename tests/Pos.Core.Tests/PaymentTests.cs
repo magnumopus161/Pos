@@ -41,6 +41,106 @@ public class PaymentTests
     [Fact]
     public void SuggestTendered_returns_nothing_for_an_empty_bill() =>
         Assert.Empty(Payment.SuggestTendered(0m));
+
+    [Fact]
+    public void Cash_payment_snapshots_amount_tendered_and_change()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var paid = PaymentSession.Create("ORD-1", 145_000m, "cashier", "Thu ngân", "shift", at)
+            .AddSucceededCash(145_000m, 200_000m, at);
+
+        var line = Assert.Single(paid.Lines);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
+        Assert.Equal(145_000m, line.Amount);
+        Assert.Equal(200_000m, line.Tendered);
+        Assert.Equal(55_000m, line.Change);
+    }
+
+    [Fact]
+    public void Split_cash_and_qr_only_completes_at_the_exact_total()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var partial = PaymentSession.Create("ORD-2", 145_000m, "cashier", "Thu ngân", "shift", at)
+            .AddSucceededCash(45_000m, 50_000m, at);
+        Assert.Equal(PaymentSessionStatus.PartiallyPaid, partial.Status);
+        Assert.Equal(100_000m, partial.Remaining);
+
+        var paid = partial.AddSucceededManual(PaymentMethod.QrTransfer, 100_000m, "BANK-123", at);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
+        Assert.Equal(145_000m, paid.PaidAmount);
+        Assert.Equal(5_000m, paid.Lines.Single(line => line.IsCash).Change);
+        Assert.Equal(PaymentConfirmationSource.Manual, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).ConfirmationSource);
+    }
+
+    [Fact]
+    public void Allocation_rejects_fractional_vnd_and_overpayment()
+    {
+        var session = PaymentSession.Create("ORD-3", 100_000m, "cashier", "Thu ngân", "shift");
+        Assert.Throws<ArgumentOutOfRangeException>(() => session.AddSucceededCash(10_000.5m, 20_000m, DateTimeOffset.Now));
+        Assert.Throws<InvalidOperationException>(() => session.AddSucceededCash(100_001m, 100_001m, DateTimeOffset.Now));
+    }
+
+    [Fact]
+    public void Provider_success_is_idempotent_and_terminal_state_cannot_regress()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var pending = PaymentSession.Create("ORD-QR", 100_000m, "cashier", "Thu ngân", "shift", at)
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "stable-key", at, at.AddMinutes(5));
+        var attempt = Assert.Single(Assert.Single(pending.Lines).Attempts);
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
+
+        var result = new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "BANK-TXN-1");
+        var paid = pending.ApplyProviderResult(attempt.Id, result, at.AddSeconds(10));
+        var repeated = paid.ApplyProviderResult(attempt.Id, result, at.AddSeconds(20));
+
+        Assert.Same(paid, repeated);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
+        Assert.Equal(PaymentConfirmationSource.Provider, paid.Lines[0].ConfirmationSource);
+        Assert.Throws<InvalidOperationException>(() => paid.ApplyProviderResult(attempt.Id,
+            new PaymentProviderResult(PaymentAttemptStatus.Pending, "QR-REF", "BANK-TXN-1"), at.AddSeconds(30)));
+    }
+
+    [Fact]
+    public void Unknown_provider_attempt_can_be_resolved_using_the_same_reference()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var pending = PaymentSession.Create("ORD-UNKNOWN", 100_000m, "cashier", "Thu ngân", "shift", at)
+            .AddPendingProvider(PaymentMethod.Card, 100_000m, "EDC", "EDC-REF", "edc-key", at);
+        var attemptId = pending.Lines[0].Attempts[0].Id;
+        var unknown = pending.ApplyProviderResult(attemptId,
+            new PaymentProviderResult(PaymentAttemptStatus.Unknown, "EDC-REF"), at.AddSeconds(10));
+        var paid = unknown.ApplyProviderResult(attemptId,
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "EDC-TXN"), at.AddSeconds(20));
+
+        Assert.Equal(PaymentLineStatus.Unknown, unknown.Lines[0].Status);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
+    }
+
+    [Fact]
+    public void Provider_amount_mismatch_never_completes_payment()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var pending = PaymentSession.Create("ORD-MISMATCH", 100_000m, "cashier", "Thu ngân", "shift", at)
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "key", at);
+        var attemptId = pending.Lines[0].Attempts[0].Id;
+
+        Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "TXN", Amount: 99_000m), at.AddSeconds(5)));
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
+    }
+
+    [Fact]
+    public void Checkout_snapshot_changes_when_cart_configuration_changes()
+    {
+        var cart = new Cart();
+        cart.AddConfigured(new Product("tea", "Trà sữa", 50_000m, "Trà"),
+            [new CartSelectedOption("size", "Size", "m", "M", 0m)], "ít đá");
+        var before = cart.PaymentSnapshotKey();
+
+        cart.SetNote(cart.Lines[0], "không đá");
+
+        Assert.NotEqual(before, cart.PaymentSnapshotKey());
+    }
 }
 
 public class CartTests

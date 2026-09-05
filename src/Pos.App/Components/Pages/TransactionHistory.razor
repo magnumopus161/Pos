@@ -2,6 +2,7 @@
 @attribute [RequirePermission(PosPermission.ReportsHistory)]
 @inject IOrderStore Store
 @inject IWorkSessionReportStore WorkSessions
+@inject IServiceProvider Services
 @inject IJSRuntime JS
 
 <div class="flex h-full flex-col bg-background text-foreground">
@@ -161,6 +162,85 @@
             }
             else
             {
+                @if (_shiftReports.Count > 0)
+                {
+                    <Card Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader Class="px-4 py-3">
+                            <CardTitle class="font-display text-xl">Báo cáo doanh thu theo ca</CardTitle>
+                            <CardDescription>Bản chốt ca đã lưu bất biến để đối soát sau này.</CardDescription>
+                        </CardHeader>
+                        <Table>
+                            <TableHeader>
+                                <TableRow Class="bg-muted/40 uppercase tracking-wider hover:bg-muted/40">
+                                    <TableHead>Ca / Thu ngân</TableHead>
+                                    <TableHead>Đóng ca</TableHead>
+                                    <TableHead Class="text-right">Doanh thu</TableHead>
+                                    <TableHead Class="text-right">Tiền hệ thống</TableHead>
+                                    <TableHead Class="text-right">Tiền thực tế</TableHead>
+                                    <TableHead Class="text-center">Chênh lệch</TableHead>
+                                    <TableHead Class="text-right">Thao tác</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                @foreach (var report in VisibleShiftReports)
+                                {
+                                    var reportDialogId = $"shift-report-{report.Id}";
+                                    <TableRow>
+                                        <TableCell>
+                                            <div class="flex flex-col gap-0.5">
+                                                <span class="font-semibold">@AccessPolicy.ShiftLabel(report.Shift)</span>
+                                                <span class="text-[11px] text-muted-foreground">@report.CashierName</span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell Class="text-xs tabular-nums">@report.ClosedAt.ToString("dd/MM/yyyy HH:mm")</TableCell>
+                                        <TableCell Class="text-right font-bold tabular-nums">@Money.Format(report.NetRevenue)</TableCell>
+                                        <TableCell Class="text-right tabular-nums">@Money.Format(report.SystemCash)</TableCell>
+                                        <TableCell Class="text-right tabular-nums">@Money.Format(report.ActualCash)</TableCell>
+                                        <TableCell Class="text-center">
+                                            <Badge Variant="outline" Class="@ShiftDifferenceClass(report.CashDifference)">@ShiftDifferenceLabel(report.CashDifference)</Badge>
+                                        </TableCell>
+                                        <TableCell Class="text-right">
+                                            <DialogTrigger Target="@reportDialogId" Variant="ghost" Size="sm" Class="text-primary">Chi tiết <Icon Name="chevron-right" /></DialogTrigger>
+                                        </TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody>
+                        </Table>
+                    </Card>
+
+                    @foreach (var report in VisibleShiftReports)
+                    {
+                        var reportDialogId = $"shift-report-{report.Id}";
+                        <Dialog Id="@reportDialogId" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-3xl" data-density="compact">
+                                <DialogHeader Class="border-b px-5 py-4">
+                                    <DialogTitle class="font-display text-2xl">Báo cáo @AccessPolicy.ShiftLabel(report.Shift)</DialogTitle>
+                                    <DialogDescription>@report.CashierName · @report.BusinessDate.ToString("dd/MM/yyyy") · đóng lúc @report.ClosedAt.ToString("HH:mm")</DialogDescription>
+                                </DialogHeader>
+                                <ScrollArea Class="max-h-[68vh] px-5 py-4">
+                                    <div class="grid gap-3 sm:grid-cols-3">
+                                        <Metric Label="Doanh thu" Value="@Money.Format(report.NetRevenue)" Icon="badge-dollar-sign" />
+                                        <Metric Label="Tiền hệ thống" Value="@Money.Format(report.SystemCash)" Icon="calculator" />
+                                        <Metric Label="Chênh lệch" Value="@Money.Format(report.CashDifference)" Icon="scale" />
+                                    </div>
+                                    <div class="mt-4 grid gap-3 sm:grid-cols-4">
+                                        <Metric Label="Tiền mặt" Value="@Money.Format(report.PaymentTotals.Cash)" Icon="banknote" />
+                                        <Metric Label="QR" Value="@Money.Format(report.PaymentTotals.QrTransfer)" Icon="qr-code" />
+                                        <Metric Label="Thẻ" Value="@Money.Format(report.PaymentTotals.Card)" Icon="credit-card" />
+                                        <Metric Label="Ví/khác" Value="@Money.Format(report.PaymentTotals.EWallet + report.PaymentTotals.Other)" Icon="wallet" />
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(report.Note))
+                                    {
+                                        <Alert Class="mt-4 border-warning/30 bg-warning-light text-warning-text"><AlertDescription>@report.Note</AlertDescription></Alert>
+                                    }
+                                </ScrollArea>
+                                <DialogFooter Class="border-t px-5 py-3">
+                                    <Button Variant="outline" OnClick="@(() => ExportShiftReportAsync(report))"><Icon Name="download" /> Xuất báo cáo</Button>
+                                    <DialogClose>Đóng</DialogClose>
+                                </DialogFooter>
+                        </Dialog>
+                    }
+                }
+
                 <Card Class="overflow-hidden p-0 shadow-none">
                     <Table>
                         <TableHeader>
@@ -202,7 +282,14 @@
                                     </TableCell>
                                     <TableCell Class="@TotalClass(order, dimmed)">@Money.Format(order.Total)</TableCell>
                                     <TableCell Class="text-center">
-                                        <Badge Variant="outline" Class="@StatusClass(order.Status)">@StatusLabel(order.Status)</Badge>
+                                        <div class="flex flex-col items-center gap-1">
+                                            <Badge Variant="outline" Class="@StatusClass(order.Status)">@StatusLabel(order.Status)</Badge>
+                                            @if (CompletionStatus(order) is { } completion)
+                                            {
+                                                <span class="text-[10px] text-muted-foreground">@completion.PrintStatus</span>
+                                                <span class="text-[10px] text-muted-foreground">@completion.InvoiceStatus</span>
+                                            }
+                                        </div>
                                     </TableCell>
                                     <TableCell Class="text-right">
                                         <DialogTrigger Target="@dialogId" Variant="ghost" Size="sm" Class="text-primary">
@@ -268,6 +355,8 @@
     private int _page = 1;
     private IReadOnlyList<Order> _orders = [];
     private IReadOnlyList<WorkSessionReport> _workSessions = [];
+    private IReadOnlyList<CloseShiftReport> _shiftReports = [];
+    private Dictionary<string, OrderCompletionResult> _completionStatuses = [];
 
     private string Search
     {
@@ -357,6 +446,7 @@
         .ToList();
 
     private IReadOnlyList<WorkSessionReport> VisibleSessions => _workSessions.Where(MatchesSessionFilters).ToList();
+    private IReadOnlyList<CloseShiftReport> VisibleShiftReports => _shiftReports.Where(MatchesShiftReportFilters).ToList();
     private long VisibleOpeningCash => VisibleSessions.Sum(session => session.OpeningCash);
 
     private IReadOnlyList<Order> Visible => _orders.Where(MatchesStatus).Where(MatchesShift).Where(MatchesCashier).Where(MatchesSearch).ToList();
@@ -378,6 +468,8 @@
         {
             _orders = await Store.ByDateAsync(_date);
             _workSessions = await WorkSessions.ByBusinessDateAsync(_date);
+            await LoadShiftReportsAsync();
+            await LoadCompletionStatusesAsync();
             if (_cashierFilter != "all" && _workSessions.All(session => session.UserId != _cashierFilter))
                 _cashierFilter = "all";
             _page = Math.Min(_page, TotalPages);
@@ -386,6 +478,23 @@
         {
             _loading = false;
         }
+    }
+
+    private async Task LoadShiftReportsAsync()
+    {
+        _shiftReports = [];
+        var closeShifts = (ICloseShiftService?)Services.GetService(typeof(ICloseShiftService));
+        if (closeShifts is null) return;
+        _shiftReports = await closeShifts.ReportsByDateAsync(_date);
+    }
+
+    private async Task LoadCompletionStatusesAsync()
+    {
+        _completionStatuses = [];
+        var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
+        if (completion is null) return;
+        foreach (var order in _orders)
+            _completionStatuses[order.Code] = await completion.StatusAsync(order);
     }
 
     private Task ReloadAsync(MouseEventArgs _) => LoadAsync();
@@ -460,6 +569,10 @@
         (_shiftFilter == "all" || ShiftValue(session.Shift) == _shiftFilter) &&
         (_cashierFilter == "all" || session.UserId == _cashierFilter);
 
+    private bool MatchesShiftReportFilters(CloseShiftReport report) =>
+        (_shiftFilter == "all" || ShiftValue(report.Shift) == _shiftFilter) &&
+        (_cashierFilter == "all" || report.CashierId == _cashierFilter);
+
     private WorkSessionReport? SessionFor(Order order) => string.IsNullOrWhiteSpace(order.WorkSessionId)
         ? null
         : _workSessions.FirstOrDefault(session => session.Id == order.WorkSessionId);
@@ -499,6 +612,30 @@
     private void PreviousPage(MouseEventArgs _) => _page = Math.Max(1, _page - 1);
     private void NextPage(MouseEventArgs _) => _page = Math.Min(TotalPages, _page + 1);
 
+    private async Task ExportShiftReportAsync(CloseShiftReport report)
+    {
+        var rows = new List<string>
+        {
+            "BÁO CÁO KẾT CA",
+            $"Thu ngân,{Csv(report.CashierName)}",
+            $"Ngày,{report.BusinessDate:dd/MM/yyyy}",
+            $"Ca,{AccessPolicy.ShiftLabel(report.Shift)}",
+            $"Mở ca,{report.OpenedAt:dd/MM/yyyy HH:mm}",
+            $"Đóng ca,{report.ClosedAt:dd/MM/yyyy HH:mm}",
+            $"Người đóng,{Csv(report.ClosedByName)}",
+            $"Doanh thu,{report.NetRevenue}",
+            $"Tiền đầu ca,{report.OpeningCash}",
+            $"Tiền mặt hệ thống,{report.SystemCash}",
+            $"Tiền mặt thực tế,{report.ActualCash}",
+            $"Chênh lệch,{report.CashDifference}",
+            $"Ghi chú,{Csv(report.Note)}",
+            "",
+            "Mã đơn,Thời gian,Tổng tiền,Tham chiếu"
+        };
+        rows.AddRange(report.Lines.Select(line => string.Join(",", Csv(line.OrderCode), Csv(line.PaidAt.ToString("dd/MM/yyyy HH:mm")), line.Total.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Csv(line.SafeReference))));
+        await JS.InvokeVoidAsync("pos.downloadText", $"bao-cao-ca-{report.BusinessDate:yyyy-MM-dd}-{report.Id}.csv", "\uFEFF" + string.Join("\r\n", rows), "text/csv;charset=utf-8");
+    }
+
     private async Task ExportAsync(MouseEventArgs _)
     {
         var rows = new List<string> { "Mã đơn,Thời gian,Thu ngân,Ca,Tiền đầu ca,Số lượng,Tổng tiền,Trạng thái" };
@@ -521,11 +658,22 @@
     }
 
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+    private OrderCompletionResult? CompletionStatus(Order order) =>
+        _completionStatuses.TryGetValue(order.Code, out var completion) ? completion : null;
+
     private static string Summary(Order order) => string.Join(", ", order.Items.Select(item => item.Name));
     private static string OrderCodeClass(bool dimmed) =>
         $"font-bold tabular-nums {(dimmed ? "text-muted-foreground line-through" : string.Empty)}";
     private static string TotalClass(Order order, bool dimmed) =>
         $"whitespace-nowrap text-right font-bold tabular-nums {(order.Total >= 1_000_000 && !dimmed ? "text-primary" : string.Empty)}";
+
+    private static string ShiftDifferenceLabel(long difference) => difference == 0
+        ? "Khớp"
+        : difference < 0 ? $"Thiếu {Money.Format(Math.Abs(difference))}" : $"Thừa {Money.Format(difference)}";
+
+    private static string ShiftDifferenceClass(long difference) => difference == 0
+        ? "border-positive/30 bg-positive-light text-positive-text"
+        : "border-warning/30 bg-warning-light text-warning-text";
 
     private static string StatusLabel(OrderStatus status) => status switch
     {

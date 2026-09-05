@@ -1,5 +1,6 @@
 using Pos.Core;
 using Pos.Data;
+using SQLite;
 
 namespace Pos.Core.Tests;
 
@@ -27,6 +28,32 @@ public sealed class RoleAuthorizationTests
         Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Sales.Access");
         Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Reports.Orders");
         Assert.Equal(role.Id, context.Auth.Principal.FindFirst("role_id")?.Value);
+    }
+
+    [Fact]
+    public async Task Permission_migration_grants_new_claim_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(PosPermission.CashDrawerOpen));
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260905-add-cash-drawer-open");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.CashDrawerOpen, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
     }
 
     [Fact]

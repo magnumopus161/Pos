@@ -27,6 +27,7 @@ internal sealed class OrderRow
     public decimal Tendered { get; set; }
     public decimal Change { get; set; }
     public int Status { get; set; }
+    public string PaymentsJson { get; set; } = "[]";
 
     public string Customer { get; set; } = "";
     public string Note { get; set; } = "";
@@ -35,6 +36,25 @@ internal sealed class OrderRow
     [Indexed] public string? WorkSessionId { get; set; }
     public string? RoleId { get; set; }
     public string RoleName { get; set; } = "";
+}
+
+[Table("payment_sessions")]
+internal sealed class PaymentSessionRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed(Unique = true)] public string OrderCode { get; set; } = "";
+    [Indexed] public int Status { get; set; }
+    public string SessionJson { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+}
+
+[Table("payment_attempt_index")]
+internal sealed class PaymentAttemptIndexRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed(Unique = true)] public string IdempotencyKey { get; set; } = "";
+    [Indexed(Unique = true)] public string? ProviderTransactionId { get; set; }
+    [Indexed] public string SessionId { get; set; } = "";
 }
 
 public sealed class SqliteOrderStore : IOrderStore
@@ -54,6 +74,8 @@ public sealed class SqliteOrderStore : IOrderStore
     {
         if (_ready) return;
         await _db.CreateTableAsync<OrderRow>();
+        await _db.CreateTableAsync<PaymentSessionRow>();
+        await _db.CreateTableAsync<PaymentAttemptIndexRow>();
         _ready = true;
     }
 
@@ -69,8 +91,15 @@ public sealed class SqliteOrderStore : IOrderStore
         {
             var today = DateOnly.FromDateTime(DateTime.Now);
             var key = today.ToString("yyMMdd");
-            var count = await CountByDateAsync(today);
-            return $"ORD-{key}-{count + 1:D3}";
+            var prefix = $"ORD-{key}-";
+            var placedDate = today.ToString("yyyy-MM-dd");
+            var orderCodes = (await _db.Table<OrderRow>().Where(row => row.PlacedDate == placedDate).ToListAsync()).Select(row => row.Code);
+            var sessionCodes = (await _db.Table<PaymentSessionRow>().ToListAsync()).Select(row => row.OrderCode);
+            var last = orderCodes.Concat(sessionCodes)
+                .Where(code => code.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(code => int.TryParse(code[prefix.Length..], out var sequence) ? sequence : 0)
+                .DefaultIfEmpty(0).Max();
+            return $"{prefix}{last + 1:D3}";
         }
         finally
         {
@@ -82,6 +111,42 @@ public sealed class SqliteOrderStore : IOrderStore
     {
         await ReadyAsync();
         await _db.InsertAsync(ToRow(order));
+    }
+
+    public async Task SavePaymentSessionAsync(PaymentSession session)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection => SaveSession(connection, session));
+    }
+
+    public async Task<PaymentSession?> FindPaymentSessionAsync(string orderCode)
+    {
+        await ReadyAsync();
+        var row = await _db.Table<PaymentSessionRow>().Where(item => item.OrderCode == orderCode).FirstOrDefaultAsync();
+        return row is null ? null : JsonSerializer.Deserialize<PaymentSession>(row.SessionJson);
+    }
+
+    public async Task<PaymentSession?> FindOpenPaymentSessionAsync(string cashierId, string workSessionId)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<PaymentSessionRow>()
+            .Where(row => row.Status != (int)PaymentSessionStatus.Paid)
+            .OrderByDescending(row => row.UpdatedAt)
+            .ToListAsync();
+        return rows.Select(row => JsonSerializer.Deserialize<PaymentSession>(row.SessionJson))
+            .FirstOrDefault(session => session is not null && session.CashierId == cashierId && session.WorkSessionId == workSessionId);
+    }
+
+    public async Task SavePaidAsync(Order order, PaymentSession session)
+    {
+        await ReadyAsync();
+        if (session.Status != PaymentSessionStatus.Paid || session.OrderCode != order.Code || session.Total != order.Total)
+            throw new InvalidOperationException("Phiên thanh toán chưa hoàn tất hoặc không khớp đơn hàng.");
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Insert(ToRow(order));
+            SaveSession(connection, session);
+        });
     }
 
     public async Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date)
@@ -116,6 +181,7 @@ public sealed class SqliteOrderStore : IOrderStore
         Tendered = o.Tendered,
         Change = o.Change,
         Status = (int)o.Status,
+        PaymentsJson = JsonSerializer.Serialize(o.Payments),
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -132,7 +198,59 @@ public sealed class SqliteOrderStore : IOrderStore
         r.Subtotal, StoredVatRate(r), r.Tax, r.Total,
         (PaymentMethod)r.Method, r.Tendered, r.Change,
         (OrderStatus)r.Status, r.Customer, r.Note,
-        r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName);
+        r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName,
+        StoredPayments(r));
+
+    private static IReadOnlyList<PaymentLine> StoredPayments(OrderRow row)
+    {
+        var stored = JsonSerializer.Deserialize<List<PaymentLine>>(row.PaymentsJson ?? "[]") ?? [];
+        if (stored.Count > 0) return stored;
+        return [new PaymentLine($"legacy-{row.Code}", (PaymentMethod)row.Method, row.Total,
+            row.Tendered, row.Change, PaymentLineStatus.Succeeded,
+            (PaymentMethod)row.Method == PaymentMethod.Cash ? PaymentConfirmationSource.Cash : PaymentConfirmationSource.Manual,
+            DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
+    }
+
+    private static void SaveSession(SQLiteConnection connection, PaymentSession session)
+    {
+        var json = JsonSerializer.Serialize(session);
+        var existingRow = connection.Table<PaymentSessionRow>().FirstOrDefault(row => row.Id == session.Id);
+        if (existingRow is not null)
+        {
+            var existing = JsonSerializer.Deserialize<PaymentSession>(existingRow.SessionJson)
+                ?? throw new InvalidOperationException("Không đọc được phiên thanh toán đã lưu.");
+            if (existingRow.SessionJson == json) return;
+            if (session.Version <= existing.Version)
+                throw new InvalidOperationException("Phiên thanh toán đã được cập nhật bởi một thao tác khác.");
+            if (existing.Status == PaymentSessionStatus.Paid)
+                throw new InvalidOperationException("Phiên thanh toán đã hoàn tất và không thể thay đổi.");
+        }
+
+        foreach (var attempt in session.Lines.SelectMany(line => line.Attempts))
+        {
+            var transactionId = string.IsNullOrWhiteSpace(attempt.ProviderTransactionId) ? null : attempt.ProviderTransactionId;
+            var duplicateKey = connection.Table<PaymentAttemptIndexRow>().FirstOrDefault(row => row.IdempotencyKey == attempt.IdempotencyKey && row.Id != attempt.Id);
+            var duplicateTransaction = transactionId is null ? null : connection.Table<PaymentAttemptIndexRow>().FirstOrDefault(row => row.ProviderTransactionId == transactionId && row.Id != attempt.Id);
+            if (duplicateKey is not null || duplicateTransaction is not null)
+                throw new InvalidOperationException("Phát hiện payment attempt trùng idempotency key hoặc mã giao dịch provider.");
+
+            connection.InsertOrReplace(new PaymentAttemptIndexRow
+            {
+                Id = attempt.Id,
+                IdempotencyKey = attempt.IdempotencyKey,
+                ProviderTransactionId = transactionId,
+                SessionId = session.Id
+            });
+        }
+        connection.InsertOrReplace(new PaymentSessionRow
+        {
+            Id = session.Id,
+            OrderCode = session.OrderCode,
+            Status = (int)session.Status,
+            SessionJson = json,
+            UpdatedAt = session.UpdatedAt.ToString("O")
+        });
+    }
 
     private static decimal StoredVatRate(OrderRow row) =>
         row.VatRate == 0m && row.Tax > 0m && row.Subtotal > 0m

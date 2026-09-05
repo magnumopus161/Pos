@@ -15,6 +15,11 @@ public enum PosPermission
     SettingsManage,
     UsersManage,
     RolesManage,
+    CashDrawerOpen,
+    ShiftsClose,
+    ReceiptsReprint,
+    InvoicesIssue,
+    InvoicesManage,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -66,7 +71,10 @@ public sealed record WorkSession(
     DateOnly BusinessDate,
     WorkShift Shift,
     long OpeningCash,
-    DateTimeOffset OpenedAt)
+    DateTimeOffset OpenedAt,
+    WorkSessionStatus Status = WorkSessionStatus.Open,
+    DateTimeOffset? ClosedAt = null,
+    string ClosedByUserId = "")
 {
     public WorkSession(string id, string userId, string displayName, UserRole role, DateOnly businessDate,
         WorkShift shift, long openingCash, DateTimeOffset openedAt)
@@ -84,7 +92,10 @@ public sealed record WorkSessionReport(
     DateOnly BusinessDate,
     WorkShift Shift,
     long OpeningCash,
-    DateTimeOffset OpenedAt)
+    DateTimeOffset OpenedAt,
+    WorkSessionStatus Status = WorkSessionStatus.Open,
+    DateTimeOffset? ClosedAt = null,
+    string ClosedByUserId = "")
 {
     public WorkSessionReport(string id, string userId, string displayName, UserRole role, DateOnly businessDate,
         WorkShift shift, long openingCash, DateTimeOffset openedAt)
@@ -123,7 +134,12 @@ public interface IRoleStore
     Task<int> AssignedAccountCountAsync(string roleId);
 }
 
-public interface IWorkSessionStore { Task SaveAsync(WorkSession session); }
+public interface IWorkSessionStore
+{
+    Task SaveAsync(WorkSession session);
+    Task<WorkSession?> FindAsync(string id) => Task.FromResult<WorkSession?>(null);
+    Task MarkClosedAsync(string id, DateTimeOffset closedAt, string closedByUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
 public interface IWorkSessionReportStore { Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate); }
 
 public interface IPasswordHasher
@@ -189,6 +205,11 @@ public static class PermissionClaimCatalog
         new(PosPermission.SettingsManage, "Settings.Manage", "Quản trị", "Quản lý cài đặt", "Thay đổi cấu hình cửa hàng và hệ thống."),
         new(PosPermission.UsersManage, "Users.Manage", "Quản trị", "Quản lý tài khoản", "Tạo, khóa, gán vai trò và đặt lại mật khẩu."),
         new(PosPermission.RolesManage, "Roles.Manage", "Quản trị", "Quản lý vai trò", "Tạo vai trò và phân quyền cho vai trò."),
+        new(PosPermission.CashDrawerOpen, "CashDrawer.Open", "Bán hàng", "Mở két thủ công", "Mở két ngoài luồng hoàn tất thanh toán và lưu dấu vết thao tác."),
+        new(PosPermission.ShiftsClose, "Shifts.Close", "Bán hàng", "Kết ca", "Đối soát tiền mặt, chốt báo cáo ca và khóa phiên bán hàng hiện tại."),
+        new(PosPermission.ReceiptsReprint, "Receipts.Reprint", "Bán hàng", "In lại hóa đơn", "In lại bill đã thanh toán từ lịch sử."),
+        new(PosPermission.InvoicesIssue, "Invoices.Issue", "Hóa đơn điện tử", "Phát hành HĐĐT", "Nhập thông tin người mua, phát hành, kiểm tra và gửi lại HĐĐT."),
+        new(PosPermission.InvoicesManage, "Invoices.Manage", "Hóa đơn điện tử", "Quản lý HĐĐT", "Cấu hình provider, xem lỗi kỹ thuật và xử lý nghiệp vụ HĐĐT."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();
@@ -206,7 +227,7 @@ public static class AccessPolicy
 {
     public const string CashierRoleId = "role-cashier";
     public const string AdministratorRoleId = "role-administrator";
-    public static IReadOnlySet<PosPermission> CashierDefaults { get; } = new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout };
+    public static IReadOnlySet<PosPermission> CashierDefaults { get; } = new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.ShiftsClose };
     public static IReadOnlySet<PosPermission> Defaults(UserRole role) => role == UserRole.Administrator ? PermissionClaimCatalog.EveryPermission : CashierDefaults;
     public static string RoleLabel(UserRole role) => role == UserRole.Administrator ? "Quản trị viên" : "Thu ngân";
     public static string ShiftLabel(WorkShift shift) => shift switch { WorkShift.Morning => "Ca sáng", WorkShift.Afternoon => "Ca chiều", _ => "Ca tối" };
@@ -227,7 +248,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public ClaimsPrincipal Principal { get; private set; } = new(new ClaimsIdentity());
     public string? RequestedPath { get; private set; }
     public bool IsAuthenticated => User is not null;
-    public bool HasOpenShift => WorkSession is not null;
+    public bool HasOpenShift => WorkSession?.Status == WorkSessionStatus.Open;
     public event Action? Changed;
 
     public async Task<bool> NeedsSetupAsync() => await users.CountAsync() == 0;
@@ -290,6 +311,13 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public string HomePath => HasPermission(PosPermission.SalesAccess) ? "/" : HasPermission(PosPermission.ReportsOrders) ? "/orders" :
         HasPermission(PosPermission.ReportsHistory) ? "/history" : HasPermission(PosPermission.CatalogManage) ? "/menu-management" :
         HasPermission(PosPermission.SettingsManage) ? "/settings" : HasPermission(PosPermission.UsersManage) || HasPermission(PosPermission.RolesManage) ? "/users" : "/access-denied";
+
+    public void ClearWorkSessionIf(string workSessionId)
+    {
+        if (WorkSession?.Id != workSessionId) return;
+        WorkSession = null;
+        Changed?.Invoke();
+    }
 
     public void Logout()
     {

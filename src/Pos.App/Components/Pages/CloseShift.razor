@@ -1,0 +1,230 @@
+@page "/close-shift"
+@attribute [RequirePermission(PosPermission.ShiftsClose)]
+@inject ICloseShiftService CloseShifts
+@inject AuthSession Auth
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto flex max-w-6xl flex-col gap-5">
+            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                    <Badge Variant="outline" Class="mb-2 w-fit border-warning/30 bg-warning-light text-warning-text shadow-none">
+                        <Icon Name="lock-keyhole" /> Chốt ca hiện tại
+                    </Badge>
+                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Kết ca</h1>
+                    <p class="mt-1 text-xs text-muted-foreground">Đối soát doanh thu, tiền mặt hệ thống và tiền thực tế trước khi bàn giao.</p>
+                </div>
+                <div class="flex gap-2">
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadClickedAsync" Disabled="@_loading">
+                        <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
+                    </Button>
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ExportDraftAsync" Disabled="@(_draft is null)">
+                        <Icon Name="download" /> Xuất nháp
+                    </Button>
+                </div>
+            </section>
+
+            @if (_loading)
+            {
+                <Card Class="p-4 shadow-none"><Skeleton Class="h-40 w-full" /></Card>
+            }
+            else if (_error is not null)
+            {
+                <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert>
+            }
+            else if (_draft is not null)
+            {
+                var draft = _draft;
+                <Card Size="sm" Class="shadow-none">
+                    <CardContent Class="grid gap-3 md:grid-cols-4">
+                        <Metric Label="Thu ngân" Value="@draft.Session.DisplayName" Icon="user" />
+                        <Metric Label="Ngày kinh doanh" Value="@draft.Session.BusinessDate.ToString("dd/MM/yyyy")" Icon="calendar-days" />
+                        <Metric Label="Ca" Value="@AccessPolicy.ShiftLabel(draft.Session.Shift)" Icon="clock" />
+                        <Metric Label="Tiền đầu ca" Value="@Money.Format(draft.Session.OpeningCash)" Icon="banknote" />
+                    </CardContent>
+                </Card>
+
+                <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <Metric Label="Đơn đã thanh toán" Value="@draft.PaidOrderCount.ToString()" Icon="receipt" />
+                    <Metric Label="Doanh thu" Value="@Money.Format(draft.NetRevenue)" Icon="badge-dollar-sign" />
+                    <Metric Label="Tiền mặt trong ca" Value="@Money.Format(draft.PaymentTotals.Cash)" Icon="banknote" />
+                    <Metric Label="Tiền mặt hệ thống" Value="@Money.Format(draft.SystemCash)" Icon="calculator" />
+                    <Metric Label="Chuyển khoản / QR" Value="@Money.Format(draft.PaymentTotals.QrTransfer)" Icon="qr-code" />
+                    <Metric Label="Thẻ" Value="@Money.Format(draft.PaymentTotals.Card)" Icon="credit-card" />
+                    <Metric Label="Ví điện tử" Value="@Money.Format(draft.PaymentTotals.EWallet)" Icon="wallet" />
+                    <Metric Label="Khác" Value="@Money.Format(draft.PaymentTotals.Other)" Icon="circle-dollar-sign" />
+                </div>
+
+                <div class="grid gap-5 lg:grid-cols-[4fr_8fr]">
+                    <Card Size="sm" Class="h-fit shadow-none">
+                        <CardHeader>
+                            <CardTitle class="font-display text-xl">Đối soát tiền mặt</CardTitle>
+                            <CardDescription>Tiền mặt hệ thống = tiền đầu ca + tiền mặt thực thu trong ca.</CardDescription>
+                        </CardHeader>
+                        <CardContent Class="space-y-4">
+                            <Field>
+                                <FieldLabel>Tiền mặt thực tế <span class="text-primary">*</span></FieldLabel>
+                                <Input Type="number" min="0" max="999999999999" step="1000" inputmode="numeric" @bind-Value="_actualCash" />
+                            </Field>
+                            <Alert Class="@DifferenceAlertClass">
+                                <AlertDescription>
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span>@DifferenceLabel</span>
+                                        <strong class="font-mono text-lg tabular-nums">@Money.Format(Math.Abs(Difference))</strong>
+                                    </div>
+                                </AlertDescription>
+                            </Alert>
+                            @if (Difference != 0)
+                            {
+                                <Field>
+                                    <FieldLabel>Ghi chú lý do chênh lệch <span class="text-primary">*</span></FieldLabel>
+                                    <Textarea @bind-Value="_note" Placeholder="Ví dụ: thiếu 50.000đ do nhập nhầm phương thức thanh toán ORD-..." />
+                                    <FieldDescription>Kiểm tra lại danh sách giao dịch trước khi xác nhận kết ca.</FieldDescription>
+                                </Field>
+                            }
+                            @if (_closeError is not null)
+                            {
+                                <Alert Variant="destructive"><AlertDescription>@_closeError</AlertDescription></Alert>
+                            }
+                        </CardContent>
+                        <CardFooter Class="justify-end gap-2 border-t pt-3">
+                            <Button Type="button" Variant="outline" OnClick="ReloadClickedAsync">Kiểm tra lại</Button>
+                            <Button Type="button" OnClick="CloseAsync" Disabled="@CannotClose">
+                                @if (_closing) { <Spinner /> <span>Đang kết ca...</span> } else { <Icon Name="check" /> <span>Kết ca</span> }
+                            </Button>
+                        </CardFooter>
+                    </Card>
+
+                    <Card Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader Class="px-4 py-3">
+                            <CardTitle class="font-display text-xl">Giao dịch trong ca</CardTitle>
+                            <CardDescription>@draft.PaidOrderCount đơn thanh toán · @draft.CancelledOrderCount đơn hủy · @draft.RefundedOrderCount hoàn tiền</CardDescription>
+                        </CardHeader>
+                        <Table>
+                            <TableHeader>
+                                <TableRow Class="bg-muted/40 uppercase tracking-wider hover:bg-muted/40">
+                                    <TableHead>Mã đơn</TableHead>
+                                    <TableHead>Giờ</TableHead>
+                                    <TableHead>Phương thức</TableHead>
+                                    <TableHead Class="text-right">Tổng tiền</TableHead>
+                                    <TableHead>Tham chiếu</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                @foreach (var line in draft.Lines)
+                                {
+                                    <TableRow>
+                                        <TableCell Class="font-bold tabular-nums">@line.OrderCode</TableCell>
+                                        <TableCell>@line.PaidAt.ToString("HH:mm")</TableCell>
+                                        <TableCell>@PaymentLabel(line.Method)</TableCell>
+                                        <TableCell Class="text-right font-bold tabular-nums">@Money.Format(line.Total)</TableCell>
+                                        <TableCell Class="max-w-40 truncate text-xs text-muted-foreground">@(string.IsNullOrWhiteSpace(line.SafeReference) ? "—" : line.SafeReference)</TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody>
+                        </Table>
+                    </Card>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private CloseShiftDraft? _draft;
+    private bool _loading = true;
+    private bool _closing;
+    private string _actualCash = "0";
+    private string _note = "";
+    private string? _error;
+    private string? _closeError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _closeError = null;
+        try
+        {
+            _draft = await CloseShifts.DraftCurrentAsync();
+            _actualCash = _draft.SystemCash.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task ReloadClickedAsync() => LoadAsync();
+
+    private long ActualCash => long.TryParse(_actualCash, out var value) ? value : -1;
+    private long Difference => _draft is null || ActualCash < 0 ? 0 : ActualCash - _draft.SystemCash;
+    private bool NeedsNote => Difference != 0;
+    private bool CannotClose => _closing || _draft is null || ActualCash < 0 || ActualCash > CloseShiftService.MaxActualCash || (NeedsNote && string.IsNullOrWhiteSpace(_note));
+    private string DifferenceLabel => Difference == 0 ? "Khớp tiền" : Difference < 0 ? "Thiếu" : "Thừa";
+    private string DifferenceAlertClass => Difference == 0
+        ? "border-positive/30 bg-positive-light text-positive-text"
+        : "border-warning/30 bg-warning-light text-warning-text";
+
+    private async Task CloseAsync()
+    {
+        if (_draft is null || CannotClose) return;
+        _closing = true;
+        _closeError = null;
+        try
+        {
+            var result = await CloseShifts.CloseCurrentAsync(ActualCash, _note, _draft.CalculatedAt);
+            if (result.Success) Navigation.NavigateTo("/open-shift", true);
+            else _closeError = result.Error;
+        }
+        catch (Exception ex)
+        {
+            _closeError = ex.Message;
+        }
+        finally
+        {
+            _closing = false;
+        }
+    }
+
+    private async Task ExportDraftAsync()
+    {
+        if (_draft is null) return;
+        var rows = new List<string>
+        {
+            "BÁO CÁO KẾT CA (NHÁP)",
+            $"Thu ngân,{Csv(_draft.Session.DisplayName)}",
+            $"Ngày,{_draft.Session.BusinessDate:dd/MM/yyyy}",
+            $"Ca,{AccessPolicy.ShiftLabel(_draft.Session.Shift)}",
+            $"Mở ca,{_draft.Session.OpenedAt:dd/MM/yyyy HH:mm}",
+            $"Tiền đầu ca,{_draft.Session.OpeningCash}",
+            $"Tiền mặt hệ thống,{_draft.SystemCash}",
+            $"Tiền mặt thực tế,{ActualCash}",
+            $"Chênh lệch,{Difference}",
+            $"Ghi chú,{Csv(_note)}",
+            "",
+            "Mã đơn,Thời gian,Phương thức,Tổng tiền,Tham chiếu"
+        };
+        rows.AddRange(_draft.Lines.Select(line => string.Join(",", Csv(line.OrderCode), Csv(line.PaidAt.ToString("dd/MM/yyyy HH:mm")), Csv(PaymentLabel(line.Method)), line.Total.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Csv(line.SafeReference))));
+        await JS.InvokeVoidAsync("pos.downloadText", $"ket-ca-{_draft.Session.BusinessDate:yyyy-MM-dd}-{_draft.Session.Id}.csv", "\uFEFF" + string.Join("\r\n", rows), "text/csv;charset=utf-8");
+    }
+
+    private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+    private static string PaymentLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => "Tiền mặt",
+        PaymentMethod.Card => "Thẻ",
+        PaymentMethod.QrTransfer => "Chuyển khoản/QR",
+        PaymentMethod.EWallet => "Ví điện tử",
+        PaymentMethod.Combined => "Kết hợp",
+        _ => "Khác"
+    };
+}

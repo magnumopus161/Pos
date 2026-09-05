@@ -107,6 +107,41 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Payment_session_survives_restart_state_and_rejects_stale_updates()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var draft = PaymentSession.Create("PAY-RECOVERY", 145_000m, "cashier", "Thu ngân", "shift", at);
+        await _store.SavePaymentSessionAsync(draft);
+
+        var recovered = await _store.FindPaymentSessionAsync("PAY-RECOVERY");
+        Assert.NotNull(recovered);
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, recovered.Status);
+        Assert.Equal(145_000m, recovered.Remaining);
+
+        var first = draft.AddSucceededCash(145_000m, 200_000m, at.AddMinutes(1));
+        var staleAlternative = draft.AddSucceededCash(145_000m, 150_000m, at.AddMinutes(1));
+        await _store.SavePaymentSessionAsync(first);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.SavePaymentSessionAsync(staleAlternative));
+    }
+
+    [Fact]
+    public async Task Payment_attempt_idempotency_key_is_unique()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        static PaymentSession Session(string code, string id, string lineId, DateTimeOffset at) => new(
+            id, code, 100_000m, PaymentSessionStatus.PartiallyPaid,
+            [new PaymentLine(lineId, PaymentMethod.QrTransfer, 50_000m, 0m, 0m, PaymentLineStatus.Pending,
+                PaymentConfirmationSource.Provider, at, "cashier", Attempts:
+                [new PaymentAttempt($"attempt-{id}", lineId, "same-key", PaymentAttemptStatus.Pending)])],
+            at, at, "cashier", "Thu ngân", "shift");
+
+        await _store.SavePaymentSessionAsync(Session("PAY-A", "session-a", "line-a", at));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _store.SavePaymentSessionAsync(Session("PAY-B", "session-b", "line-b", at)));
+    }
+
+    [Fact]
     public async Task Only_the_requested_day_comes_back_newest_first()
     {
         var today = DateTimeOffset.Now.Date;
@@ -155,8 +190,9 @@ public sealed class FilePreviewReceiptPrinterTests : IDisposable
 
         var bytes = await File.ReadAllBytesAsync(bin);
         Assert.Equal(EscPos.Init, bytes.Take(2));
-        // Tiền mặt -> phải có lệnh mở ngăn kéo ở cuối.
-        Assert.Equal(EscPos.OpenDrawer, bytes.TakeLast(EscPos.OpenDrawer.Length));
+        // In hóa đơn và mở két là hai adapter riêng; preview không được tự ý mở két.
+        Assert.Equal(EscPos.PartialCut, bytes.TakeLast(EscPos.PartialCut.Length));
+        Assert.False(bytes.TakeLast(EscPos.OpenDrawer.Length).SequenceEqual(EscPos.OpenDrawer));
 
         // Bill in ra máy thật từng ra "Cà Phê S?a Đá". Đọc lại đúng bảng mã
         // của file phải thấy nguyên chữ, không còn dấu hỏi nào.

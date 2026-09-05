@@ -30,9 +30,14 @@ public static class EscPos
     /// Truyền encoding vào để tầng này không phải đoán.
     /// </summary>
     public static byte[] Build(Order order, string shopName, Encoding encoding,
-                               int width = Receipt.Width58, bool openDrawer = false)
+                               int width = Receipt.Width58, bool openDrawer = false) =>
+        Build(ReceiptSnapshot.FromOrder(order, ReceiptInvoiceSettings.Default with { Seller = new SellerSnapshot(shopName), Printer = new PrinterProfile(PaperWidth: width) }),
+            encoding,
+            openDrawer && (order.Method == PaymentMethod.Cash || order.Payments.Any(line => line.IsCash && line.Status == PaymentLineStatus.Succeeded)));
+
+    public static byte[] Build(ReceiptSnapshot snapshot, Encoding encoding, bool openDrawer = false, bool isReprint = false, int reprintCount = 0)
     {
-        var body = Normalize(Receipt.Render(order, shopName, width), encoding);
+        var body = Normalize(Receipt.Render(snapshot, isReprint, reprintCount), encoding);
 
         var bytes = new List<byte>();
         bytes.AddRange(Init);
@@ -41,8 +46,8 @@ public static class EscPos
         bytes.AddRange(Feed3);
         bytes.AddRange(PartialCut);
 
-        // Chỉ mở ngăn kéo khi thu tiền mặt. Đơn thẻ mà ngăn kéo bật ra là lỗ hổng kiểm kê.
-        if (openDrawer && order.Method == PaymentMethod.Cash)
+        // Chỉ mở ngăn kéo khi tầng gọi đã xác nhận giao dịch có thành phần tiền mặt.
+        if (openDrawer)
             bytes.AddRange(OpenDrawer);
 
         return [.. bytes];
@@ -93,4 +98,13 @@ public interface IReceiptPrinter
 {
     /// <summary>In hoá đơn. Ném lỗi nếu không tới được máy in — gọi bên ngoài phải bắt.</summary>
     Task PrintAsync(Order order);
+
+    async Task<PrinterSendResult> SendAsync(PrintJob job, ReceiptSnapshot snapshot, PrinterProfile profile, CancellationToken cancellationToken = default)
+    {
+        var firstPayment = snapshot.Payments.Count > 0 ? snapshot.Payments[0] : null;
+        await PrintAsync(new Order(snapshot.OrderCode, snapshot.PaidAt, snapshot.Items, snapshot.Subtotal, snapshot.VatRate, snapshot.Tax, snapshot.Total,
+            PaymentMethod.Cash, firstPayment?.Tendered ?? snapshot.Total, firstPayment?.Change ?? 0m,
+            OrderStatus.Paid, snapshot.Customer, snapshot.Note, CashierName: snapshot.CashierName, WorkSessionId: snapshot.WorkSessionId));
+        return PrinterSendResult.Printed();
+    }
 }

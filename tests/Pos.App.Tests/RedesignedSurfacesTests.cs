@@ -448,12 +448,18 @@ public sealed class CheckoutTests : BunitContext
         var cut = Render<Checkout>();
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Thẻ").Click();
+        Assert.True(ConfirmButton(cut).HasAttribute("disabled"));
+        cut.Find("#payment-reference").Change("EDC-123");
+        cut.Find("#payment-reference-confirmed").Change(true);
         Assert.False(ConfirmButton(cut).HasAttribute("disabled"));
         ConfirmButton(cut).Click();
 
         var saved = Assert.Single(orders.Saved);
         Assert.Equal(PaymentMethod.Card, saved.Method);
         Assert.Equal(0m, saved.Tendered);
+        var payment = Assert.Single(saved.Payments);
+        Assert.Equal(PaymentConfirmationSource.Manual, payment.ConfirmationSource);
+        Assert.Equal("EDC-123", payment.Reference);
     }
 
     private static Cart CartWithCoffee()
@@ -472,6 +478,8 @@ public sealed class CheckoutTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
         Services.AddSingleton<IComboStore>(new ComboStoreFake());
         Services.AddSingleton<IReceiptPrinter>(printer);
+        Services.AddSingleton<ICashDrawer>(new DisabledCashDrawer());
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
         Services.AddSingleton(new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake()));
     }
 

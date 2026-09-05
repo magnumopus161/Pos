@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Pos.Core;
 using SQLite;
 
@@ -40,6 +41,13 @@ internal sealed class RoleClaimRow
     [Indexed("IX_role_claim", 2, Unique = true)] public string ClaimKey { get; set; } = "";
 }
 
+[Table("authentication_migrations")]
+internal sealed class AuthenticationMigrationRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    public string AppliedAt { get; set; } = "";
+}
+
 [Table("work_sessions")]
 internal sealed class WorkSessionRow
 {
@@ -53,6 +61,40 @@ internal sealed class WorkSessionRow
     [Indexed] public int Shift { get; set; }
     public long OpeningCash { get; set; }
     public string OpenedAt { get; set; } = "";
+    public int Status { get; set; }
+    public string? ClosedAt { get; set; }
+    public string ClosedByUserId { get; set; } = "";
+}
+
+[Table("close_shift_reports")]
+internal sealed class CloseShiftReportRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed(Unique = true)] public string WorkSessionId { get; set; } = "";
+    [Indexed] public string BusinessDate { get; set; } = "";
+    public int Shift { get; set; }
+    public string CashierId { get; set; } = "";
+    public string CashierName { get; set; } = "";
+    public string RoleId { get; set; } = "";
+    public string RoleName { get; set; } = "";
+    public string OpenedAt { get; set; } = "";
+    public string ClosedAt { get; set; } = "";
+    public string ClosedByUserId { get; set; } = "";
+    public string ClosedByName { get; set; } = "";
+    public long OpeningCash { get; set; }
+    public long SystemCash { get; set; }
+    public long ActualCash { get; set; }
+    public long CashDifference { get; set; }
+    public int PaidOrderCount { get; set; }
+    public int CancelledOrderCount { get; set; }
+    public int RefundedOrderCount { get; set; }
+    public decimal GrossRevenue { get; set; }
+    public decimal NetRevenue { get; set; }
+    public string PaymentTotalsJson { get; set; } = "";
+    public string LinesJson { get; set; } = "[]";
+    public string Note { get; set; } = "";
+    public string CreatedAt { get; set; } = "";
+    public int CalculationVersion { get; set; }
 }
 
 public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStore
@@ -72,6 +114,7 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             await _db.CreateTableAsync<UserRow>();
             await _db.CreateTableAsync<RoleRow>();
             await _db.CreateTableAsync<RoleClaimRow>();
+            await _db.CreateTableAsync<AuthenticationMigrationRow>();
             await MigrateLegacyAsync();
             await _db.ExecuteAsync("DROP TABLE IF EXISTS user_claim_overrides");
             _ready = true;
@@ -84,7 +127,11 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
         await _db.RunInTransactionAsync(connection =>
         {
             var users = connection.Table<UserRow>().ToList();
-            if (users.Count == 0) return;
+            if (users.Count == 0)
+            {
+                ApplyPermissionMigrations(connection, users);
+                return;
+            }
             EnsureSeedRoles(connection);
             foreach (var user in users.Where(x => string.IsNullOrWhiteSpace(x.RoleId)))
             {
@@ -92,6 +139,7 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
                 user.RoleId = administrator ? AccessPolicy.AdministratorRoleId : AccessPolicy.CashierRoleId;
                 connection.Update(user);
             }
+            ApplyPermissionMigrations(connection, users);
             if (users.Count > 0 && !HasFullAdministrator(connection))
                 throw new InvalidOperationException("Di chuyển quyền thất bại: hệ thống không còn quản trị viên đầy đủ.");
         });
@@ -254,6 +302,39 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
         return ParseClaims(rows.Select(x => x.ClaimKey));
     }
 
+    private static void ApplyPermissionMigrations(SQLiteConnection connection, IReadOnlyList<UserRow> users)
+    {
+        GrantIntroducedPermission(connection, users, "20260905-add-cash-drawer-open", PosPermission.CashDrawerOpen, new HashSet<PosPermission>());
+        GrantIntroducedPermission(connection, users, "20260905-add-shift-close", PosPermission.ShiftsClose,
+            new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout });
+    }
+
+    private static void GrantIntroducedPermission(SQLiteConnection connection, IReadOnlyList<UserRow> users, string migrationId,
+        PosPermission introduced, IReadOnlySet<PosPermission> roleEligibility)
+    {
+        if (connection.Find<AuthenticationMigrationRow>(migrationId) is not null) return;
+        var previousFullSet = PermissionClaimCatalog.EveryPermission.Where(permission => permission != introduced).ToHashSet();
+        var eligibleRoleIds = users.Where(user => user.IsActive)
+            .Select(user => user.RoleId)
+            .Where(roleId => !string.IsNullOrWhiteSpace(roleId))
+            .Distinct(StringComparer.Ordinal)
+            .Where(roleId => connection.Find<RoleRow>(roleId)?.IsActive == true)
+            .Where(roleId =>
+            {
+                var claims = ClaimsFor(connection, roleId);
+                return claims.IsSupersetOf(previousFullSet) || (roleEligibility.Count > 0 && roleEligibility.IsSubsetOf(claims));
+            })
+            .ToList();
+
+        foreach (var roleId in eligibleRoleIds)
+        {
+            var key = PermissionClaimCatalog.Key(introduced);
+            if (!connection.Table<RoleClaimRow>().Any(row => row.RoleId == roleId && row.ClaimKey == key))
+                connection.Insert(new RoleClaimRow { RoleId = roleId, ClaimKey = key });
+        }
+        connection.Insert(new AuthenticationMigrationRow { Id = migrationId, AppliedAt = DateTimeOffset.Now.ToString("O") });
+    }
+
     private static void EnsureSeedRoles(SQLiteConnection connection)
     {
         var now = DateTimeOffset.Now.ToString("O");
@@ -297,18 +378,42 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
     private sealed class RollbackMutationException : Exception;
 }
 
-public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionStore, IWorkSessionReportStore
+public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionStore, IWorkSessionReportStore, ICloseShiftStore
 {
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
     private bool _ready;
-    private async Task ReadyAsync() { if (_ready) return; await _db.CreateTableAsync<WorkSessionRow>(); _ready = true; }
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<WorkSessionRow>();
+        await _db.CreateTableAsync<CloseShiftReportRow>();
+        _ready = true;
+    }
+
     public async Task SaveAsync(WorkSession session)
     {
         await ReadyAsync();
-        await _db.InsertAsync(new WorkSessionRow { Id = session.Id, UserId = session.UserId, DisplayName = session.DisplayName,
-            RoleId = session.RoleId, RoleName = session.RoleName, BusinessDate = session.BusinessDate.ToString("yyyy-MM-dd"), Shift = (int)session.Shift,
-            OpeningCash = session.OpeningCash, OpenedAt = session.OpenedAt.ToString("O") });
+        await _db.InsertAsync(ToRow(session));
     }
+
+    public async Task<WorkSession?> FindAsync(string id)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<WorkSessionRow>(id);
+        return row is null ? null : ToSession(row);
+    }
+
+    public async Task MarkClosedAsync(string id, DateTimeOffset closedAt, string closedByUserId, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<WorkSessionRow>(id) ?? throw new InvalidOperationException("Ca làm việc không tồn tại.");
+        if ((WorkSessionStatus)row.Status == WorkSessionStatus.Closed) return;
+        row.Status = (int)WorkSessionStatus.Closed;
+        row.ClosedAt = closedAt.ToString("O");
+        row.ClosedByUserId = closedByUserId;
+        await _db.UpdateAsync(row);
+    }
+
     public async Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate)
     {
         await ReadyAsync();
@@ -317,8 +422,110 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         return [.. rows.Select(x => new WorkSessionReport(x.Id, x.UserId, x.DisplayName, x.RoleId,
             string.IsNullOrWhiteSpace(x.RoleName) ? "Dữ liệu cũ" : x.RoleName,
             DateOnly.ParseExact(x.BusinessDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            Enum.IsDefined(typeof(WorkShift), x.Shift) ? (WorkShift)x.Shift : WorkShift.Morning, x.OpeningCash, DateTimeOffset.Parse(x.OpenedAt)))];
+            Enum.IsDefined(typeof(WorkShift), x.Shift) ? (WorkShift)x.Shift : WorkShift.Morning, x.OpeningCash, DateTimeOffset.Parse(x.OpenedAt),
+            Enum.IsDefined(typeof(WorkSessionStatus), x.Status) ? (WorkSessionStatus)x.Status : WorkSessionStatus.Open,
+            DateTimeOffset.TryParse(x.ClosedAt, out var closedAt) ? closedAt : null,
+            x.ClosedByUserId))];
     }
+
+    public async Task<CloseShiftReport?> FindBySessionAsync(string workSessionId, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.Table<CloseShiftReportRow>().Where(x => x.WorkSessionId == workSessionId).FirstOrDefaultAsync();
+        return row is null ? null : ToReport(row);
+    }
+
+    public async Task<IReadOnlyList<CloseShiftReport>> ByBusinessDateAsync(DateOnly businessDate, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var key = businessDate.ToString("yyyy-MM-dd");
+        var rows = await _db.Table<CloseShiftReportRow>().Where(x => x.BusinessDate == key).OrderByDescending(x => x.ClosedAt).ToListAsync();
+        return [.. rows.Select(ToReport)];
+    }
+
+    public async Task<CloseShiftReport> SaveClosedAsync(CloseShiftReport report, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var session = connection.Find<WorkSessionRow>(report.WorkSessionId) ?? throw new InvalidOperationException("Ca làm việc không tồn tại.");
+            if ((WorkSessionStatus)session.Status == WorkSessionStatus.Closed)
+            {
+                if (connection.Table<CloseShiftReportRow>().Any(x => x.WorkSessionId == report.WorkSessionId)) return;
+                throw new InvalidOperationException("Ca đã được kết bởi thao tác khác.");
+            }
+            if (connection.Table<CloseShiftReportRow>().Any(x => x.WorkSessionId == report.WorkSessionId)) return;
+            connection.Insert(ToRow(report));
+            session.Status = (int)WorkSessionStatus.Closed;
+            session.ClosedAt = report.ClosedAt.ToString("O");
+            session.ClosedByUserId = report.ClosedByUserId;
+            connection.Update(session);
+        });
+        return await FindBySessionAsync(report.WorkSessionId, cancellationToken) ?? report;
+    }
+
+    private static WorkSessionRow ToRow(WorkSession session) => new()
+    {
+        Id = session.Id,
+        UserId = session.UserId,
+        DisplayName = session.DisplayName,
+        RoleId = session.RoleId,
+        RoleName = session.RoleName,
+        BusinessDate = session.BusinessDate.ToString("yyyy-MM-dd"),
+        Shift = (int)session.Shift,
+        OpeningCash = session.OpeningCash,
+        OpenedAt = session.OpenedAt.ToString("O"),
+        Status = (int)session.Status,
+        ClosedAt = session.ClosedAt?.ToString("O"),
+        ClosedByUserId = session.ClosedByUserId
+    };
+
+    private static WorkSession ToSession(WorkSessionRow x) => new(x.Id, x.UserId, x.DisplayName, x.RoleId,
+        string.IsNullOrWhiteSpace(x.RoleName) ? "Dữ liệu cũ" : x.RoleName,
+        DateOnly.ParseExact(x.BusinessDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        Enum.IsDefined(typeof(WorkShift), x.Shift) ? (WorkShift)x.Shift : WorkShift.Morning, x.OpeningCash, DateTimeOffset.Parse(x.OpenedAt),
+        Enum.IsDefined(typeof(WorkSessionStatus), x.Status) ? (WorkSessionStatus)x.Status : WorkSessionStatus.Open,
+        DateTimeOffset.TryParse(x.ClosedAt, out var closedAt) ? closedAt : null,
+        x.ClosedByUserId);
+
+    private static CloseShiftReportRow ToRow(CloseShiftReport report) => new()
+    {
+        Id = report.Id,
+        WorkSessionId = report.WorkSessionId,
+        BusinessDate = report.BusinessDate.ToString("yyyy-MM-dd"),
+        Shift = (int)report.Shift,
+        CashierId = report.CashierId,
+        CashierName = report.CashierName,
+        RoleId = report.RoleId,
+        RoleName = report.RoleName,
+        OpenedAt = report.OpenedAt.ToString("O"),
+        ClosedAt = report.ClosedAt.ToString("O"),
+        ClosedByUserId = report.ClosedByUserId,
+        ClosedByName = report.ClosedByName,
+        OpeningCash = report.OpeningCash,
+        SystemCash = report.SystemCash,
+        ActualCash = report.ActualCash,
+        CashDifference = report.CashDifference,
+        PaidOrderCount = report.PaidOrderCount,
+        CancelledOrderCount = report.CancelledOrderCount,
+        RefundedOrderCount = report.RefundedOrderCount,
+        GrossRevenue = report.GrossRevenue,
+        NetRevenue = report.NetRevenue,
+        PaymentTotalsJson = JsonSerializer.Serialize(report.PaymentTotals),
+        LinesJson = JsonSerializer.Serialize(report.Lines),
+        Note = report.Note,
+        CreatedAt = report.CreatedAt.ToString("O"),
+        CalculationVersion = report.CalculationVersion
+    };
+
+    private static CloseShiftReport ToReport(CloseShiftReportRow row) => new(row.Id, row.WorkSessionId,
+        DateOnly.ParseExact(row.BusinessDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        Enum.IsDefined(typeof(WorkShift), row.Shift) ? (WorkShift)row.Shift : WorkShift.Morning,
+        row.CashierId, row.CashierName, row.RoleId, row.RoleName, DateTimeOffset.Parse(row.OpenedAt), DateTimeOffset.Parse(row.ClosedAt),
+        row.ClosedByUserId, row.ClosedByName, row.OpeningCash, row.SystemCash, row.ActualCash, row.CashDifference,
+        row.PaidOrderCount, row.CancelledOrderCount, row.RefundedOrderCount, row.GrossRevenue, row.NetRevenue,
+        JsonSerializer.Deserialize<ShiftPaymentTotals>(row.PaymentTotalsJson) ?? new ShiftPaymentTotals(0, 0, 0, 0, 0),
+        JsonSerializer.Deserialize<List<CloseShiftOrderLine>>(row.LinesJson) ?? [], row.Note, DateTimeOffset.Parse(row.CreatedAt), row.CalculationVersion);
 }
 
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher

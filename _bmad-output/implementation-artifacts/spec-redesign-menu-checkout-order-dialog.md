@@ -2,8 +2,8 @@
 title: 'Redesign menu management, checkout, and order details'
 type: 'feature'
 created: '2026-09-05'
-status: 'in-progress'
-review_loop_iteration: 0
+status: 'done'
+review_loop_iteration: 1
 baseline_commit: 'f97b261e793e1fe9e0409c575278499afa50f883'
 context: []
 ---
@@ -51,10 +51,10 @@ context: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/Pos.App/Components/Pages/MenuManagement.razor` — implement the responsive reference-style toolbar/table, dynamic filters, status presentation, paging, empty states, and add/edit dialog flow.
-- [ ] `src/Pos.App/Components/Pages/Checkout.razor` — reshape the focused two-column payment desk and summary rail while preserving all interaction and persistence behavior.
-- [ ] `src/Pos.App/Components/OrderDetailDialog.razor` — add a shared compact invoice dialog with status/payment metadata, scrollable items, financial snapshots, guarded reprint, and close controls.
-- [ ] `src/Pos.App/Components/Pages/Orders.razor` and `src/Pos.App/Components/Pages/TransactionHistory.razor` — replace duplicated dialog bodies with the shared component.
+- [x] `src/Pos.App/Components/Pages/MenuManagement.razor` — implement the responsive reference-style toolbar/table, dynamic filters, status presentation, paging, empty states, and add/edit dialog flow.
+- [x] `src/Pos.App/Components/Pages/Checkout.razor` — reshape the focused two-column payment desk and summary rail while preserving all interaction and persistence behavior.
+- [x] `src/Pos.App/Components/OrderDetailDialog.razor` — add a shared compact invoice dialog with status/payment metadata, scrollable items, financial snapshots, guarded reprint, and close controls.
+- [x] `src/Pos.App/Components/Pages/Orders.razor` and `src/Pos.App/Components/Pages/TransactionHistory.razor` — replace duplicated dialog bodies with the shared component.
 
 **Acceptance Criteria:**
 - Given real catalog/cart/order data, when each redesigned surface opens, then it follows the supplied hierarchy and Sahara styling without embedding mock values or duplicating application chrome.
@@ -72,9 +72,15 @@ Treat the HTML files as visual direction, not standalone markup: translate raw c
 ## Verification
 
 **Commands:**
-- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore` — expected: all existing domain and persistence tests pass.
-- `dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0 --no-restore -p:OutputPath=<isolated-output>` — expected: Razor/C# compile with zero errors despite the running app locking normal output.
-- `git diff --check` — expected: no whitespace errors and generated `wwwroot/app.css` remains unchanged.
+- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore` — passed: 109/109.
+- `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj --no-restore` — passed: 33/33.
+- `dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0 --no-restore` — passed with NU1900 vulnerability-feed timeout warnings only.
+- `git diff --check` — passed: no whitespace errors; generated `wwwroot/app.css` unchanged.
+
+**Completion evidence:**
+- Menu management now has a responsive toolbar, search/category/status filters, paged reference-style table, empty states, status badges, availability switch, and dialog-based add/edit/archive flows.
+- Checkout now uses the focused payment desk plus summary rail while preserving multi-method payment sessions, VAT snapshots, save-before-print completion, cash drawer behavior, and recovery messages.
+- `OrderDetailDialog` is the shared compact invoice/detail dialog used by both Orders and Transaction History, including persisted metadata, item/payment snapshots, totals, guarded reprint, and optional HĐĐT issue flow.
 
 **Manual checks (if no CLI):**
 - Exercise every matrix row on menu management, checkout, Orders, and Transaction History; inspect 1024×768 and 1440×900 layouts, keyboard focus/Escape, long names/notes/item lists, and print success/failure.

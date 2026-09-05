@@ -63,9 +63,12 @@ public sealed record Order(
     string CashierName = "",
     string? WorkSessionId = null,
     string? RoleId = null,
-    string RoleName = "")
+    string RoleName = "",
+    IReadOnlyList<PaymentLine>? Payments = null)
 {
+    public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public int ItemCount => Items.Sum(i => i.Quantity);
+    public string PaymentSummary => Payment.Summary(Payments, Method);
 
     public static Order From(
         Cart cart, string code, DateTimeOffset placedAt,
@@ -94,14 +97,48 @@ public sealed record Order(
                     component.PriceAdjustment)).ToList()))
             .ToList();
 
+        var change = Payment.ChangeDue(tendered, cart.Total);
+        var now = placedAt;
+        var paymentLine = new PaymentLine(Guid.NewGuid().ToString("N"), method, cart.Total,
+            method == PaymentMethod.Cash ? tendered : 0m, method == PaymentMethod.Cash ? change : 0m,
+            PaymentLineStatus.Succeeded,
+            method == PaymentMethod.Cash ? PaymentConfirmationSource.Cash : PaymentConfirmationSource.Manual,
+            now, cashier?.Id ?? "legacy");
+
         return new Order(
             code, placedAt, items,
             cart.Subtotal, cart.VatRate, cart.Tax, cart.Total,
-            method, tendered, Payment.ChangeDue(tendered, cart.Total),
+            method, tendered, change,
             OrderStatus.Paid, customer, note,
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
-            workSession?.RoleName ?? cashier?.RoleName ?? "");
+            workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine]);
+    }
+
+    public static Order FromPaymentSession(
+        Cart cart, string code, DateTimeOffset placedAt, PaymentSession payment,
+        string customer = "", string note = "", UserAccount? cashier = null, WorkSession? workSession = null)
+    {
+        if (payment.Status != PaymentSessionStatus.Paid || payment.PaidAmount != payment.Total)
+            throw new InvalidOperationException("Phiên thanh toán chưa hoàn tất.");
+        if (!string.Equals(payment.OrderCode, code, StringComparison.Ordinal) || payment.Total != cart.Total
+            || (!string.IsNullOrWhiteSpace(payment.SnapshotKey) && payment.SnapshotKey != cart.PaymentSnapshotKey()))
+            throw new InvalidOperationException("Phiên thanh toán không khớp snapshot đơn hàng.");
+
+        var aggregateMethod = payment.Lines.Count > 1 ? PaymentMethod.Combined : payment.Lines[0].Method;
+        var cashLines = payment.Lines.Where(line => line.Method == PaymentMethod.Cash).ToList();
+        var order = From(cart, code, placedAt, aggregateMethod,
+            cashLines.Sum(line => line.Tendered), customer, note, cashier, workSession) with
+        {
+            CashierId = payment.CashierId,
+            CashierName = payment.CashierName,
+            WorkSessionId = payment.WorkSessionId
+        };
+        return order with
+        {
+            Change = cashLines.Sum(line => line.Change),
+            Payments = payment.Lines.ToList()
+        };
     }
 
     private static OrderItemOption ToOrderOption(CartSelectedOption option) => new(
@@ -118,6 +155,11 @@ public interface IOrderStore
     Task<string> NextCodeAsync();
 
     Task SaveAsync(Order order);
+
+    Task SavePaymentSessionAsync(PaymentSession session) => Task.CompletedTask;
+    Task<PaymentSession?> FindPaymentSessionAsync(string orderCode) => Task.FromResult<PaymentSession?>(null);
+    Task<PaymentSession?> FindOpenPaymentSessionAsync(string cashierId, string workSessionId) => Task.FromResult<PaymentSession?>(null);
+    Task SavePaidAsync(Order order, PaymentSession session) => SaveAsync(order);
 
     /// <summary>Đơn của một ngày, mới nhất trước.</summary>
     Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date);

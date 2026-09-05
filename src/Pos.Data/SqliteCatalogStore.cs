@@ -9,6 +9,8 @@ internal sealed class SettingRow
 {
     [PrimaryKey] public string Key { get; set; } = "";
     public decimal DecimalValue { get; set; }
+    public string TextValue { get; set; } = "";
+    public string StringValue { get; set; } = "";
 }
 
 [Table("products")]
@@ -87,6 +89,8 @@ internal sealed class ProductOptionAssignmentRow
 public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 {
     private const string VatKey = "vat-rate";
+    private const string PaymentKey = "payment-settings";
+    private const string ReceiptInvoiceKey = "receipt-invoice-settings";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
     public async Task<decimal> GetVatRateAsync()
@@ -100,6 +104,48 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     {
         await _db.CreateTableAsync<SettingRow>();
         await _db.InsertOrReplaceAsync(new SettingRow { Key = VatKey, DecimalValue = Vat.ValidateRate(rate) });
+    }
+
+    public async Task<PaymentSettings> GetPaymentSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(PaymentKey);
+        return string.IsNullOrWhiteSpace(row?.TextValue)
+            ? new PaymentSettings()
+            : JsonSerializer.Deserialize<PaymentSettings>(row.TextValue) ?? new PaymentSettings();
+    }
+
+    public async Task SetPaymentSettingsAsync(PaymentSettings settings)
+    {
+        if (!settings.CashEnabled && !settings.QrEnabled && !settings.CardEnabled && !settings.EWalletEnabled)
+            throw new InvalidOperationException("Phải bật ít nhất một phương thức thanh toán.");
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow { Key = PaymentKey, TextValue = JsonSerializer.Serialize(settings) });
+    }
+
+    public async Task<ReceiptInvoiceSettings> GetReceiptInvoiceSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(ReceiptInvoiceKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return ReceiptInvoiceSettings.Default;
+        try
+        {
+            return JsonSerializer.Deserialize<ReceiptInvoiceSettings>(row.StringValue) ?? ReceiptInvoiceSettings.Default;
+        }
+        catch (JsonException)
+        {
+            return ReceiptInvoiceSettings.Default;
+        }
+    }
+
+    public async Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = ReceiptInvoiceKey,
+            StringValue = JsonSerializer.Serialize(settings),
+        });
     }
 
     internal static SQLiteAsyncConnection CreateConnection(string databasePath) =>

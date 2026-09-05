@@ -43,6 +43,8 @@ public static class MauiProgram
 		var dataDir = ResolveDataDirectory();
 		var databasePath = Path.Combine(dataDir, "pos.db3");
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteReceiptInvoiceStore(databasePath));
+		builder.Services.AddSingleton<IReceiptCompletionStore>(sp => sp.GetRequiredService<SqliteReceiptInvoiceStore>());
 		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCategoryStore(databasePath));
@@ -56,6 +58,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
 		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
 			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICloseShiftStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
+		builder.Services.AddSingleton<ICloseShiftService, CloseShiftService>();
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
 		builder.Services.AddSingleton<UserAdministration>();
@@ -81,6 +85,11 @@ public static class MauiProgram
 			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
+		builder.Services.AddSingleton<DisabledCashDrawer>();
+		builder.Services.AddSingleton<ICashDrawer>(sp => new AuthorizedCashDrawer(
+			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IEInvoiceProvider, SandboxEInvoiceProvider>();
+		builder.Services.AddSingleton<IReceiptCompletionService, ReceiptCompletionService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

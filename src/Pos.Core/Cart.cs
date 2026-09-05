@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
 namespace Pos.Core;
 
 public sealed record CartSelectedOption(
@@ -59,6 +63,30 @@ public sealed class Cart
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
     public decimal Tax => Vat.On(Subtotal, _vatRate);
     public decimal Total => Vat.Total(Subtotal, _vatRate);
+
+    public string PaymentSnapshotKey()
+    {
+        var snapshot = new
+        {
+            VatRate,
+            Lines = _lines.Select(line => new
+            {
+                line.Product.Id,
+                line.Product.Name,
+                line.Quantity,
+                line.UnitPrice,
+                line.Note,
+                Options = line.SelectedOptions.Select(option => new { option.GroupId, option.ValueId, option.PriceAdjustment }),
+                Components = line.ComboComponents.Select(component => new
+                {
+                    component.SlotId, component.SlotIndex, component.ProductId, component.BasePrice,
+                    component.PriceAdjustment, component.Note,
+                    Options = component.SelectedOptions.Select(option => new { option.GroupId, option.ValueId, option.PriceAdjustment })
+                })
+            })
+        };
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snapshot))));
+    }
 
     public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
 
