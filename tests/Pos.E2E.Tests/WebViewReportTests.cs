@@ -104,10 +104,22 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         await PayCash();
+        await Navigate("/menu-management");
+        await Button("Sửa món " + Product).ClickAsync();
+        await Page.Locator("#product-name").FillAsync("Tên catalog đã đổi E2E");
+        await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();
+        await Expect(Dialog("menu-product-editor")).ToBeHiddenAsync();
         await App.RestartAsync();
         await Login();
         await OpenShift();
         await Navigate("/reports/daily");
+        await Page.SetViewportSizeAsync(390, 844);
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Báo cáo doanh thu cuối ngày", Exact = true })).ToBeVisibleAsync();
+        Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"), Is.True,
+            "Báo cáo phải giữ nội dung trong viewport hẹp; bảng tự quản lý vùng cuộn của nó.");
+        var product = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = Product });
+        await Expect(product).ToHaveCountAsync(1);
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Tên catalog đã đổi E2E" })).ToHaveCountAsync(0);
         var option = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Topping báo cáo: Trân châu" });
         await Expect(option.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("1");
         await Expect(option.GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("5.000 ₫");
@@ -128,6 +140,35 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await Button("Áp dụng bộ lọc").ClickAsync();
         await Expect(Page.GetByText("Khoảng báo cáo không hợp lệ", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Button("Xuất CSV")).ToBeDisabledAsync();
+    }
+
+    [Test]
+    public async Task Manual_discount_snapshot_appears_in_metrics_report_and_csv()
+    {
+        await Start();
+        await CreateProduct();
+        await Navigate("/");
+        await AddToCart();
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.Locator("#discount-reason").FillAsync("Khuyến mãi E2E");
+        await Button(Dialog("discounts-promotions"), "Giảm 10%").ClickAsync();
+        await Button(Dialog("discounts-promotions"), "Đóng").ClickAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await PayCash();
+
+        await Navigate("/reports/daily");
+        await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("1");
+        await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("48.600 ₫");
+        await Expect(Metric("Trung bình / đơn")).ToHaveTextAsync("48.600 ₫");
+        var discount = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Giảm thủ công" });
+        await Expect(discount.GetByRole(AriaRole.Cell).Nth(1)).ToHaveTextAsync("1");
+        await Expect(discount.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("5.000 ₫");
+
+        await Page.EvaluateAsync("() => { window.pos.downloadText = (name, text) => { window.__discountCsv = text; }; }");
+        await Button("Xuất CSV").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.__discountCsv?.includes('Giảm thủ công')");
+        var csv = await Page.EvaluateAsync<string>("() => window.__discountCsv");
+        Assert.That(csv, Does.Contain("\"Nguồn giảm giá\"").And.Contain("\"Giảm thủ công\",1,5000"));
     }
 
     [TestCase(false)][TestCase(true)]

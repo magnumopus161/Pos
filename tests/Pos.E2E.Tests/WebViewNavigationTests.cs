@@ -53,7 +53,8 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         var nav = Page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính", Exact = true });
         await Expect(nav).ToBeVisibleAsync();
         var links = nav.Locator("[data-slot='sidebar-content'] a");
-        Assert.That(await links.CountAsync(), Is.EqualTo(10));
+        Assert.That(await links.EvaluateAllAsync<string[]>("links => links.map(link => link.getAttribute('href'))"),
+            Is.EquivalentTo(new[] { "/", "/bills", "/kitchen", "/orders", "/history", "/close-shift", "/reports/daily", "/promotions", "/menu-management", "/settings", "/users" }));
         await Expect(links.Filter(new() { HasText = "Bar / bếp" })).ToHaveAttributeAsync("href", "/kitchen");
         foreach (var link in await links.AllAsync())
         {

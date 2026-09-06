@@ -62,6 +62,23 @@ public sealed class Cart
     public CustomerSnapshot? CustomerSnapshot { get; private set; }
     public DiningTableSnapshot? DiningTable { get; private set; }
     public string? OrderCode { get; private set; }
+    public string? OpenBillId { get; private set; }
+    public int OpenBillRevision { get; private set; }
+    public bool IsPaymentLocked { get; private set; }
+
+    public void LoadBill(OpenBill bill)
+    {
+        var restored = bill.RestoreCart();
+        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable), bill.OrderCode);
+        TrackBill(bill);
+    }
+
+    public void TrackBill(OpenBill bill)
+    {
+        OpenBillId = bill.Id;
+        OpenBillRevision = bill.Revision;
+        IsPaymentLocked = bill.State != OpenBillState.Open;
+    }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
     public decimal VatRate => _vatRate;
@@ -256,6 +273,9 @@ public sealed class Cart
         CustomerSnapshot = null;
         DiningTable = null;
         OrderCode = null;
+        OpenBillId = null;
+        OpenBillRevision = 0;
+        IsPaymentLocked = false;
     }
 
     public CartValidationResult ValidateAgainstCatalog(

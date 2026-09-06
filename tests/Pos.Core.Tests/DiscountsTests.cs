@@ -320,6 +320,7 @@ public class DiscountsTests
 
         var byName = Assert.Single(await store.SearchAsync("Nguyễn"));
         Assert.Equal("an@example.test", byName.Email);
+        Assert.Equal("a***@example.test", CustomerPrivacy.MaskEmail(byName.Email));
         Assert.Equal(birthday, byName.Birthday);
         Assert.Equal("Ít đường", byName.Note);
 

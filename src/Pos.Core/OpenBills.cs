@@ -42,4 +42,8 @@ public interface IOpenBillStore
     Task<OpenBill> SaveAsync(OpenBill bill, string actorId, string? workSessionId = null);
     Task<OpenBill> TransitionAsync(string id, int expectedRevision, OpenBillState state, string actorId, string? workSessionId = null);
     Task<IReadOnlyList<OpenBillAudit>> AuditAsync(string id);
+    Task<OpenBill> MergeAsync(BillRevision target, IReadOnlyList<BillRevision> sources, string actorId, string? workSessionId = null);
+    Task<BillSplitResult> SplitAsync(BillRevision source, IReadOnlyDictionary<int, int> quantities, string actorId, string? workSessionId = null);
+    Task<OpenBill> TransferAsync(BillRevision source, string targetTableId, string actorId, string? workSessionId = null);
+    Task<OpenBill> ReleasePaymentAsync(BillRevision bill, string actorId, string? workSessionId = null);
 }

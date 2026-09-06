@@ -56,6 +56,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         if (_ready) return;
         await _db.CreateTableAsync<KitchenStationRow>();
         await _db.CreateTableAsync<KitchenTicketRow>();
+        await _db.CreateTableAsync<KitchenBillBaselineRow>();
         await _db.CreateTableAsync<KitchenLineProgressRow>();
         if (await _db.Table<KitchenStationRow>().Where(row => !row.IsArchived).CountAsync() == 0)
         {
@@ -120,7 +121,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         await _db.RunInTransactionAsync(connection =>
         {
             var ticket = connection.Find<KitchenTicketRow>(ticketId) ?? throw new InvalidOperationException("Không tìm thấy phiếu.");
-            if ((KitchenTicketKind)ticket.Kind is KitchenTicketKind.Cancel or KitchenTicketKind.Reprint)
+            if ((KitchenTicketKind)ticket.Kind is KitchenTicketKind.Cancel or KitchenTicketKind.Reprint or KitchenTicketKind.Routing)
                 throw new InvalidOperationException("Phiếu hủy/in lại không tạo lượt chế biến mới.");
             var line = ToTicket(ticket).Lines.SingleOrDefault(value => value.Id == lineId)
                 ?? throw new InvalidOperationException("Không tìm thấy dòng món.");
@@ -148,9 +149,9 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
     public async Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode)
     {
         await ReadyAsync();
-        var normalized = orderCode.Trim();
-        var rows = await _db.Table<KitchenTicketRow>().Where(row => row.OrderCode == normalized).OrderByDescending(row => row.SentAt).ToListAsync();
-        return rows.Select(ToTicket).ToList();
+        IReadOnlyList<KitchenTicket> result = [];
+        await _db.RunInTransactionAsync(connection => result = KitchenBillRouting.Effective(connection, orderCode.Trim()));
+        return result;
     }
 
     public async Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100)
@@ -168,7 +169,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         row.IsDefault,
         row.IsArchived);
 
-    private static KitchenTicket ToTicket(KitchenTicketRow row) => new(
+    internal static KitchenTicket ToTicket(KitchenTicketRow row) => new(
         row.Id,
         row.OrderCode,
         row.TableName,
@@ -192,7 +193,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         IsArchived = station.IsArchived,
     };
 
-    private static KitchenTicketRow ToRow(KitchenTicket ticket) => new()
+    internal static KitchenTicketRow ToRow(KitchenTicket ticket) => new()
     {
         Id = ticket.Id,
         OrderCode = ticket.OrderCode.Trim(),

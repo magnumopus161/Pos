@@ -79,6 +79,38 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Customer_purchase_history_returns_only_paid_snapshot_matches_and_reconciles_summary()
+    {
+        static Order Purchase(string code, string customerId, decimal price, DateTimeOffset at)
+        {
+            var cart = new Cart();
+            cart.Add(new Product("tea", "Trà", price, "Trà"));
+            cart.AttachCustomer(new CustomerSnapshot(customerId, "Khách " + customerId, "***678", "Thành viên"));
+            return Order.From(cart, code, at, PaymentMethod.Cash, price);
+        }
+
+        var now = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.FromHours(7));
+        await _store.SaveAsync(Purchase("ORD-C1-1", "c1", 20_000m, now.AddDays(-1)));
+        await _store.SaveAsync(Purchase("ORD-C1-2", "c1", 30_000m, now));
+        await _store.SaveAsync(Purchase("ORD-C2", "c2", 99_000m, now));
+        await _store.SaveAsync(Purchase("ORD-CANCEL", "c1", 70_000m, now) with { Status = OrderStatus.Cancelled });
+
+        // Simulate the pre-US-6 orders schema: the snapshot exists but the indexed CustomerId column does not.
+        var legacy = new SQLite.SQLiteAsyncConnection(_databasePath,
+            SQLite.SQLiteOpenFlags.ReadWrite | SQLite.SQLiteOpenFlags.Create | SQLite.SQLiteOpenFlags.SharedCache);
+        await legacy.ExecuteAsync("DROP INDEX IF EXISTS IX_orders_CustomerId");
+        await legacy.ExecuteAsync("DROP INDEX IF EXISTS orders_CustomerId");
+        await legacy.ExecuteAsync("ALTER TABLE orders DROP COLUMN CustomerId");
+
+        var history = await new CustomerPurchaseHistoryService(new SqliteOrderStore(_databasePath)).LoadAsync("c1");
+
+        Assert.Equal(["ORD-C1-2", "ORD-C1-1"], history.Orders.Select(order => order.Code));
+        Assert.Equal(2, history.Summary.OrderCount);
+        Assert.Equal(54_000m, history.Summary.TotalSpend);
+        Assert.Equal(now, history.Summary.LastPurchasedAt);
+    }
+
+    [Fact]
     public async Task Money_survives_the_round_trip_without_losing_a_dong()
     {
         // sqlite-net không có kiểu decimal thật — nếu nó hạ xuống double thì

@@ -45,6 +45,18 @@ public sealed record Customer(
 }
 
 public sealed record CustomerPurchaseSummary(string CustomerId, int OrderCount, decimal TotalSpend, DateTimeOffset? LastPurchasedAt);
+public sealed record CustomerPurchaseHistory(CustomerPurchaseSummary Summary, IReadOnlyList<Order> Orders);
+
+public sealed class CustomerPurchaseHistoryService(IOrderStore orders)
+{
+    public async Task<CustomerPurchaseHistory> LoadAsync(string customerId, int limit = 100)
+    {
+        if (string.IsNullOrWhiteSpace(customerId)) throw new InvalidOperationException("Thiếu khách hàng cần xem lịch sử.");
+        var purchases = await orders.ByCustomerAsync(customerId.Trim(), Math.Clamp(limit, 1, 500));
+        return new(new(customerId.Trim(), purchases.Count, purchases.Sum(order => order.Total),
+            purchases.Count == 0 ? null : purchases.Max(order => order.PlacedAt)), purchases);
+    }
+}
 
 public sealed record CustomerLookupResult(CustomerSnapshot Snapshot, int AvailablePoints);
 
@@ -62,6 +74,14 @@ public static class CustomerPrivacy
     {
         var normalized = NormalizePhone(phone);
         return normalized.Length <= 3 ? "***" : $"***{normalized[^3..]}";
+    }
+
+    public static string MaskEmail(string email)
+    {
+        var normalized = (email ?? string.Empty).Trim();
+        var at = normalized.IndexOf('@');
+        if (at <= 0) return string.IsNullOrEmpty(normalized) ? "" : "***";
+        return normalized[0] + "***" + normalized[at..];
     }
 }
 

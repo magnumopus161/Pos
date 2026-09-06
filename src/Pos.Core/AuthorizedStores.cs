@@ -1,5 +1,61 @@
 namespace Pos.Core;
 
+public sealed class AuthorizedCustomerStore(ICustomerStore inner, AuthSession auth) : ICustomerStore
+{
+    public Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.AllAsync(cancellationToken);
+    }
+
+    public Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.FindByIdAsync(id, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<Customer>> SearchAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
+    {
+        RequireAny(PosPermission.CustomersLookup, PosPermission.SettingsManage);
+        return inner.SearchAsync(query, limit, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
+    {
+        RequireAny(PosPermission.CustomersLookup, PosPermission.SettingsManage);
+        return inner.SearchByPhoneAsync(query, limit, cancellationToken);
+    }
+
+    public async Task SaveAsync(Customer customer, CancellationToken cancellationToken = default)
+    {
+        if (auth.HasPermission(PosPermission.SettingsManage))
+        {
+            await inner.SaveAsync(customer, cancellationToken);
+            return;
+        }
+        Require(PosPermission.CustomersLookup);
+        if (await inner.FindByIdAsync(customer.Id, cancellationToken) is not null)
+            throw new UnauthorizedAccessException("Quyền tra cứu chỉ được tạo nhanh khách mới, không được sửa hồ sơ hiện có.");
+        await inner.SaveAsync(customer, cancellationToken);
+    }
+
+    public Task ArchiveAsync(string id, CancellationToken cancellationToken = default)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.ArchiveAsync(id, cancellationToken);
+    }
+
+    private void RequireAny(params PosPermission[] permissions)
+    {
+        if (!permissions.Any(auth.HasPermission)) throw new UnauthorizedAccessException("Tài khoản không có quyền truy cập dữ liệu khách hàng.");
+    }
+
+    private void Require(PosPermission permission)
+    {
+        if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException("Tài khoản không có quyền quản lý dữ liệu khách hàng.");
+    }
+}
+
 public sealed class AuthorizedKitchenTicketStore(IKitchenTicketStore inner, AuthSession auth) : IKitchenTicketStore
 {
     public Task<IReadOnlyList<KitchenStation>> StationsAsync(bool includeArchived = false)
@@ -460,21 +516,20 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
 
     public Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25)
     {
-        RequireCustomerDataAccess();
+        RequireCustomerHistoryAccess();
         return inner.ByCustomerAsync(customerId, limit);
     }
 
     public Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId)
     {
-        RequireCustomerDataAccess();
+        RequireCustomerHistoryAccess();
         return inner.CustomerSummaryAsync(customerId);
     }
 
-    private void RequireCustomerDataAccess()
+    private void RequireCustomerHistoryAccess()
     {
-        if (!auth.HasPermission(PosPermission.CustomersLookup) && !auth.HasPermission(PosPermission.ReportsOrders)
-            && !auth.HasPermission(PosPermission.ReportsHistory) && !auth.HasPermission(PosPermission.SettingsManage))
-            throw new UnauthorizedAccessException();
+        if (!auth.HasPermission(PosPermission.SettingsManage) && !auth.HasPermission(PosPermission.ReportsHistory))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền xem lịch sử mua của khách hàng.");
     }
 
     private void RequireCurrentOrder(Order order)

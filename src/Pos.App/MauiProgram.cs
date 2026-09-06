@@ -57,7 +57,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteInventoryStore(databasePath));
-		builder.Services.AddSingleton<ICustomerStore>(sp => sp.GetRequiredService<SqliteCustomerStore>());
+		builder.Services.AddSingleton<ICustomerStore>(sp =>
+			new AuthorizedCustomerStore(sp.GetRequiredService<SqliteCustomerStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
 		builder.Services.AddSingleton<IPromotionStore>(sp => sp.GetRequiredService<SqlitePromotionStore>());
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
@@ -65,6 +66,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
 		builder.Services.AddSingleton<IInventoryStore>(sp => new AuthorizedInventoryStore(sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CustomerLookupService>();
+		builder.Services.AddSingleton<CustomerPurchaseHistoryService>();
 		builder.Services.AddSingleton<CouponService>();
 		builder.Services.AddSingleton<PromotionEvaluationService>();
 		builder.Services.AddSingleton<ManagerApprovalService>();
@@ -73,12 +75,15 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiningTableStore(databasePath));
+		builder.Services.AddSingleton<IOpenBillStore>(sp => new AuthorizedOpenBillStore(new SqliteOpenBillStore(databasePath), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<OpenBillWorkspace>();
 		builder.Services.AddSingleton(_ => new SqliteKitchenTicketStore(databasePath));
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
 		builder.Services.AddSingleton<IDiningTableStore>(sp =>
 			new AuthorizedDiningTableStore(sp.GetRequiredService<SqliteDiningTableStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IKitchenTicketStore>(sp =>
 			new AuthorizedKitchenTicketStore(sp.GetRequiredService<SqliteKitchenTicketStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<KitchenTicketDispatchService>();
 		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
 			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ICloseShiftStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());

@@ -176,4 +176,5 @@ public interface IOrderStore
     Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId) => Task.FromResult(new CustomerPurchaseSummary(customerId, 0, 0m, null));
 
     Task<int> CountByDateAsync(DateOnly date);
+
 }

@@ -5,6 +5,14 @@ namespace Pos.Core.Tests;
 
 public sealed class OpenBillTests
 {
+    private static async Task SeedTablesAsync(string path)
+    {
+        var tables = new SqliteDiningTableStore(path);
+        await tables.SaveAreaAsync(new("area", "Trệt"));
+        await tables.SaveTableAsync(new("table", "area", "Bàn 1"));
+        await tables.SaveTableAsync(new("table-2", "area", "Bàn 2"));
+    }
+
     private static Cart CreateCart()
     {
         var cart = new Cart();
@@ -42,6 +50,7 @@ public sealed class OpenBillTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"open-bills-{Guid.NewGuid():N}.db");
         var store = new SqliteOpenBillStore(path);
+        await SeedTablesAsync(path);
         var saved = await store.SaveAsync(OpenBill.Capture("bill", CreateCart()), "cashier", "shift");
         var restarted = new SqliteOpenBillStore(path);
         Assert.Equal(saved, await restarted.FindAsync("bill"));
@@ -64,7 +73,9 @@ public sealed class OpenBillTests
     [Fact]
     public async Task Invalid_actor_duplicate_code_and_illegal_state_do_not_write_audit()
     {
-        var store = new SqliteOpenBillStore(Path.Combine(Path.GetTempPath(), $"open-bills-{Guid.NewGuid():N}.db"));
+        var path = Path.Combine(Path.GetTempPath(), $"open-bills-{Guid.NewGuid():N}.db");
+        var store = new SqliteOpenBillStore(path);
+        await SeedTablesAsync(path);
         var draft = OpenBill.Capture("bill", CreateCart());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.SaveAsync(draft, ""));
         Assert.Empty(await store.ActiveAsync());

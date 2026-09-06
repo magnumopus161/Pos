@@ -15,6 +15,7 @@ public sealed class WebViewApp : IAsyncDisposable
     private IBrowser? _browser;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
     public IPage Page { get; private set; } = null!;
+    public string DataDirectory => Path.Combine(_directory, "data");
     public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 

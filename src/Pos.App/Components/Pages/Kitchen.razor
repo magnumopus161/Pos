@@ -33,6 +33,7 @@
                             <CardTitle>@ticket.OrderCode · @(ticket.TableName ?? "Mang đi")</CardTitle>
                             <CardDescription>@ticket.StationName · @ticket.SentAt.ToString("HH:mm dd/MM") · Người gửi: @ticket.ActorId</CardDescription>
                             <Badge Variant="outline">@KindLabel(ticket.Kind)</Badge>
+                            @if (ticket.Kind == KitchenTicketKind.Routing) { <CardDescription>@ticket.SafeError</CardDescription> }
                         </CardHeader>
                         <CardContent>
                             @foreach (var line in ticket.Lines)
@@ -44,7 +45,7 @@
                                         <ItemDescription>@string.Join(" · ", line.Options) @line.Note</ItemDescription>
                                         <Badge Variant="outline">@StatusLabel(status)</Badge>
                                     </ItemContent>
-                                    @if (ticket.Kind is not (KitchenTicketKind.Cancel or KitchenTicketKind.Reprint) && Next(status) is { } next)
+                                    @if (ticket.Kind is not (KitchenTicketKind.Cancel or KitchenTicketKind.Reprint or KitchenTicketKind.Routing) && Next(status) is { } next)
                                     {
                                         <ItemActions><Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => AdvanceAsync(ticket, line, next))">@ActionLabel(next)</Button></ItemActions>
                                     }
@@ -71,7 +72,7 @@
     private bool _busy;
     private string? _error;
     private string? _message;
-    private IEnumerable<KitchenTicket> VisibleTickets => _tickets.Where(ticket => _stationId == "all" || ticket.StationId == _stationId);
+    private IEnumerable<KitchenTicket> VisibleTickets => _tickets.Where(ticket => _stationId == "all" || ticket.StationId == _stationId || ticket.Kind == KitchenTicketKind.Routing);
     protected override Task OnInitializedAsync() => ReloadAsync();
 
     private async Task ReloadAsync()
@@ -132,7 +133,7 @@
     private static string ActionLabel(PreparationLineStatus status) => status switch
     { PreparationLineStatus.InProgress => "Bắt đầu làm", PreparationLineStatus.Ready => "Xong món", _ => "Đã phục vụ" };
     private static string KindLabel(KitchenTicketKind kind) => kind switch
-    { KitchenTicketKind.New => "MỚI", KitchenTicketKind.Add => "BỔ SUNG", KitchenTicketKind.Cancel => "HỦY MÓN", _ => "IN LẠI" };
+    { KitchenTicketKind.New => "MỚI", KitchenTicketKind.Add => "BỔ SUNG", KitchenTicketKind.Cancel => "HỦY MÓN", KitchenTicketKind.Routing => "CHUYỂN / GỘP / TÁCH BILL", _ => "IN LẠI" };
     private static string StatusLabel(PreparationLineStatus status) => status switch
     { PreparationLineStatus.New => "Mới", PreparationLineStatus.Sent => "Đã gửi", PreparationLineStatus.InProgress => "Đang làm", PreparationLineStatus.Ready => "Sẵn sàng", PreparationLineStatus.Served => "Đã phục vụ", _ => "Đã hủy" };
 }

@@ -16,8 +16,9 @@
 
 <main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
-        <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
+        <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
         <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
+        <Button Variant="outline" Size="sm" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở</Button>
     </header>
 
     <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
@@ -221,13 +222,19 @@
     protected override async Task OnInitializedAsync()
     {
         if (Order.IsEmpty) { Nav.NavigateTo("/"); return; }
+        try
+        {
+        var workspace = Services.GetService(typeof(OpenBillWorkspace)) as OpenBillWorkspace;
+        if (workspace is not null) await workspace.SaveCurrentAsync();
         await ValidateCartAsync();
         _settings = await SettingsStore.GetPaymentSettingsAsync();
         _mode = EnabledMethods.FirstOrDefault()?.Value ?? CheckoutMethod.Cash;
         var cashierId = Auth.User?.Id ?? "test-cashier";
         var workSessionId = Auth.WorkSession?.Id ?? "test-shift";
         var snapshotKey = Order.PaymentSnapshotKey();
-        var recoverable = await Store.FindOpenPaymentSessionAsync(cashierId, workSessionId);
+        var recoverable = Order.OrderCode is not null
+            ? await Store.FindPaymentSessionAsync(Order.OrderCode)
+            : await Store.FindOpenPaymentSessionAsync(cashierId, workSessionId);
         if (recoverable is not null && recoverable.Total == Order.Total && recoverable.SnapshotKey == snapshotKey)
         {
             _paymentSession = recoverable;
@@ -242,7 +249,26 @@
         }
         if (Order.DiningTable is not null && DiningTables is not null)
             await DiningTables.SetTableStatusAsync(Order.DiningTable.TableId, DiningTableStatus.AwaitingPayment, _code);
+        if (Order.OpenBillId is not null && Services.GetService(typeof(IOpenBillStore)) is IOpenBillStore bills
+            && await bills.FindAsync(Order.OpenBillId) is { } locked) Order.TrackBill(locked);
         _initialized = true;
+        }
+        catch (Exception ex) { _paymentError = "Không mở được thanh toán: " + ex.Message; }
+    }
+
+    private async Task BackToSalesAsync()
+    {
+        try
+        {
+            if (Order.OpenBillId is not null && Services.GetService(typeof(IOpenBillStore)) is IOpenBillStore bills)
+            {
+                var bill = await bills.FindAsync(Order.OpenBillId);
+                if (bill?.State == OpenBillState.PaymentInProgress)
+                    Order.LoadBill(await bills.ReleasePaymentAsync(new(bill.Id, bill.Revision), "session"));
+            }
+            Nav.NavigateTo("/");
+        }
+        catch (Exception ex) { _paymentError = ex.Message; }
     }
 
     private RenderFragment ManualConfirmationFields(string id, string label) => @<div class="space-y-3">

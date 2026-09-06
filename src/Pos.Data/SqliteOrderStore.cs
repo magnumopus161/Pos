@@ -25,6 +25,7 @@ internal sealed class OrderRow
     public decimal Tax { get; set; }
     public decimal Total { get; set; }
     public string AdjustmentsJson { get; set; } = "[]";
+    [Indexed] public string CustomerId { get; set; } = "";
     public string CustomerSnapshotJson { get; set; } = "";
     public string DiningTableSnapshotJson { get; set; } = "";
 
@@ -82,7 +83,11 @@ public sealed class SqliteOrderStore : IOrderStore
         if (_ready) return;
         await _db.CreateTableAsync<OrderRow>();
         await EnsureColumnAsync("orders", "DiningTableSnapshotJson", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("orders", "CustomerId", "TEXT NOT NULL DEFAULT ''");
+        await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_CustomerId ON orders (CustomerId)");
         await _db.CreateTableAsync<PaymentSessionRow>();
+        await _db.CreateTableAsync<OpenBillRow>();
+        await _db.CreateTableAsync<OpenBillAuditRow>();
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
         await _db.CreateTableAsync<CouponRow>();
         await _db.CreateTableAsync<CouponReservationRow>();
@@ -108,7 +113,8 @@ public sealed class SqliteOrderStore : IOrderStore
             var placedDate = today.ToString("yyyy-MM-dd");
             var orderCodes = (await _db.Table<OrderRow>().Where(row => row.PlacedDate == placedDate).ToListAsync()).Select(row => row.Code);
             var sessionCodes = (await _db.Table<PaymentSessionRow>().ToListAsync()).Select(row => row.OrderCode);
-            var last = orderCodes.Concat(sessionCodes)
+            var billCodes = (await _db.Table<OpenBillRow>().ToListAsync()).Select(row => row.OrderCode);
+            var last = orderCodes.Concat(sessionCodes).Concat(billCodes)
                 .Where(code => code.StartsWith(prefix, StringComparison.Ordinal))
                 .Select(code => int.TryParse(code[prefix.Length..], out var sequence) ? sequence : 0)
                 .DefaultIfEmpty(0).Max();
@@ -191,19 +197,33 @@ public sealed class SqliteOrderStore : IOrderStore
     {
         await ReadyAsync();
         if (string.IsNullOrWhiteSpace(customerId)) return [];
-        var rows = await _db.Table<OrderRow>().OrderByDescending(row => row.PlacedAt).ToListAsync();
-        return rows.Select(FromRow)
-            .Where(order => order.CustomerSnapshot?.Id == customerId)
-            .Take(Math.Clamp(limit, 1, 100))
-            .ToList();
+        var id = customerId.Trim();
+        var take = Math.Clamp(limit, 1, 500);
+        var indexed = await _db.Table<OrderRow>()
+            .Where(row => row.CustomerId == id && row.Status == (int)OrderStatus.Paid)
+            .OrderByDescending(row => row.PlacedAt).Take(take).ToListAsync();
+        if (indexed.Count >= take) return indexed.Select(FromRow).ToArray();
+
+        // Legacy paid rows predate CustomerId; preserve their immutable snapshot and match it in memory.
+        var legacy = (await _db.Table<OrderRow>()
+            .Where(row => row.Status == (int)OrderStatus.Paid)
+            .OrderByDescending(row => row.PlacedAt).ToListAsync())
+            .Where(row => string.IsNullOrWhiteSpace(row.CustomerId));
+        return indexed.Concat(legacy.Where(row => SnapshotCustomerId(row.CustomerSnapshotJson) == id))
+            .OrderByDescending(row => row.PlacedAt).Take(take).Select(FromRow).ToArray();
+    }
+
+    private static string? SnapshotCustomerId(string json)
+    {
+        try { return string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<CustomerSnapshot>(json)?.Id; }
+        catch (JsonException) { return null; }
     }
 
     public async Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId)
     {
-        var orders = await ByCustomerAsync(customerId, 1000);
-        var paid = orders.Where(order => order.Status == OrderStatus.Paid).ToList();
-        return new CustomerPurchaseSummary(customerId, paid.Count, paid.Sum(order => order.Total),
-            paid.OrderByDescending(order => order.PlacedAt).FirstOrDefault()?.PlacedAt);
+        var orders = await ByCustomerAsync(customerId, 500);
+        return new CustomerPurchaseSummary(customerId, orders.Count, orders.Sum(order => order.Total),
+            orders.FirstOrDefault()?.PlacedAt);
     }
 
     private static OrderRow ToRow(Order o) => new()
@@ -224,6 +244,7 @@ public sealed class SqliteOrderStore : IOrderStore
         Status = (int)o.Status,
         PaymentsJson = JsonSerializer.Serialize(o.Payments),
         AdjustmentsJson = JsonSerializer.Serialize(o.Adjustments),
+        CustomerId = o.CustomerSnapshot?.Id ?? "",
         CustomerSnapshotJson = o.CustomerSnapshot is null ? "" : JsonSerializer.Serialize(o.CustomerSnapshot),
         DiningTableSnapshotJson = o.DiningTableSnapshot is null ? "" : JsonSerializer.Serialize(o.DiningTableSnapshot),
         Customer = o.Customer,
@@ -410,6 +431,22 @@ public sealed class SqliteOrderStore : IOrderStore
 
     private static void SaveSession(SQLiteConnection connection, PaymentSession session)
     {
+        var billRow = connection.Table<OpenBillRow>().FirstOrDefault(row => row.OrderCode == session.OrderCode);
+        if (billRow is not null)
+        {
+            var bill = SqliteOpenBillStore.FromRow(billRow);
+            var cart = bill.RestoreCart();
+            if (bill.State is not (OpenBillState.Open or OpenBillState.PaymentInProgress)
+                || cart.PaymentSnapshotKey() != session.SnapshotKey || cart.Total != session.Total)
+                throw new InvalidOperationException("Bill đã thay đổi hoặc đóng. Không thể thanh toán snapshot cũ.");
+            var state = session.Status == PaymentSessionStatus.Paid ? OpenBillState.Paid : OpenBillState.PaymentInProgress;
+            if (state != bill.State)
+            {
+                var locked = bill with { State = state, Revision = bill.Revision + 1 };
+                connection.Update(SqliteOpenBillStore.ToRow(locked));
+                SqliteOpenBillStore.WriteAudit(connection, locked, session.CashierId, session.WorkSessionId);
+            }
+        }
         var json = JsonSerializer.Serialize(session);
         var existingRow = connection.Table<PaymentSessionRow>().FirstOrDefault(row => row.Id == session.Id);
         if (existingRow is not null)

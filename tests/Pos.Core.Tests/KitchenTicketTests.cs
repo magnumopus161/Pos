@@ -96,6 +96,25 @@ public sealed class KitchenTicketTests
     }
 
     [Fact]
+    public async Task Failed_batch_keeps_lines_new_and_retry_sends_once()
+    {
+        var cart = new Cart();
+        cart.Add(new Product("tea", "Trà", 20_000m, "Trà"));
+        var store = new FailOnceKitchenTicketStore();
+        var service = new KitchenTicketDispatchService(store);
+
+        await Assert.ThrowsAsync<IOException>(() => service.SendChangesAsync(cart, "ORD-RETRY", "cashier", "shift-1"));
+        Assert.Equal(PreparationLineStatus.New, cart.Lines[0].PreparationStatus);
+        Assert.Empty(await store.TicketsByOrderAsync("ORD-RETRY"));
+
+        var sent = await service.SendChangesAsync(cart, "ORD-RETRY", "cashier", "shift-1");
+        Assert.Single(sent);
+        Assert.Equal(PreparationLineStatus.Sent, cart.Lines[0].PreparationStatus);
+        Assert.Single(await store.TicketsByOrderAsync("ORD-RETRY"));
+        Assert.Empty(await service.SendChangesAsync(cart, "ORD-RETRY", "cashier", "shift-1"));
+    }
+
+    [Fact]
     public async Task Sqlite_kitchen_ticket_store_persists_stations_and_tickets()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-kitchen-{Guid.NewGuid():N}.db3");
@@ -124,5 +143,31 @@ public sealed class KitchenTicketTests
         Assert.Equal("Bàn 02", stored.TableName);
         Assert.Equal("cashier-1", stored.ActorId);
         Assert.Equal("Đường: ít", Assert.Single(stored.Lines).Options.Single());
+    }
+
+    private sealed class FailOnceKitchenTicketStore : IKitchenTicketStore
+    {
+        private readonly List<KitchenTicket> tickets = [];
+        private bool fail = true;
+
+        public Task<IReadOnlyList<KitchenStation>> StationsAsync(bool includeArchived = false) =>
+            Task.FromResult<IReadOnlyList<KitchenStation>>([new KitchenStation("default", "Mặc định", [], true)]);
+
+        public Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> batch)
+        {
+            if (fail) { fail = false; throw new IOException("Mất kết nối máy in."); }
+            tickets.AddRange(batch);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode) =>
+            Task.FromResult<IReadOnlyList<KitchenTicket>>(tickets.Where(ticket => ticket.OrderCode == orderCode).ToArray());
+
+        public Task SaveTicketAsync(KitchenTicket ticket) => SaveTicketsAsync([ticket]);
+        public Task SaveStationAsync(KitchenStation station) => throw new NotSupportedException();
+        public Task ArchiveStationAsync(string stationId) => throw new NotSupportedException();
+        public Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null) => throw new NotSupportedException();
+        public Task<IReadOnlyList<KitchenLineProgress>> ProgressAsync(string ticketId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100) => throw new NotSupportedException();
     }
 }

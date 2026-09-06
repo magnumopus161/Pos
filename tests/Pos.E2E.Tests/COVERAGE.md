@@ -15,7 +15,8 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 - 13 users/roles cases: credential validation, case-normalized duplicate username, self-disable guard, edit preserving password, inactive login rejection, role create/search/cancel, explicit cashier role assignment and six hidden-navigation/direct-route permission denials.
 - 5 cart cases: identical-line merge, quantity/remove at zero, distinct notes/edit-to-merge, clear, search/category/cancel, 10%/20% discounts requiring reason and VAT recomputation/reset.
 - 9 option, 8 combo and 2 local dynamic-QR cases (details in focused execution evidence below).
-- 7 report cases: cash/split payment reconciliation after restart (revenue, count, average, VAT, product, employee and tender amounts), previous-day/shift/cashier filters, blank/future date rejection and recovery.
+- 9 report cases: cash/split payment reconciliation after restart (revenue, count, average, VAT, product, employee and tender amounts), previous-day/shift/cashier filters, blank/future date rejection and recovery, immutable product/option snapshots after catalog edits, peak-hour/range/CSV coverage, and manual-discount metrics/export.
+- 12 focused FnB US-1–US-4 cases: area/table CRUD and all statuses, table/payment/takeaway lifecycle and restart persistence, transfer plus discounted split/merge totals and payment locking, station routing and immutable ticket details, incremental/cancel/reprint kitchen lifecycle, label feature/profile persistence, complete non-financial preview content, and item reprint without cart duplication.
 - 7 history/orders cases: code/cashier/product search, no-match reset, previous-day empty/export-disabled state, future-navigation guard, cancelled/refunded filters excluding paid sales, receipt snapshot after catalog changes/restart, nine-sale pagination without missing/duplicate orders and last-page filter reset.
 - Wrong password → error → successful retry.
 - Category/product creation → product edit → search miss/hit → archive.
@@ -71,7 +72,7 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 | Payments | Integrated provider failure/success (local adapter only returns pending/unknown), expiration/cancel UI if supported, simultaneous/double-submit idempotency, additional disabled-method combinations, interrupted payment/process recovery |
 | Receipts/devices | Print failure/retry, cash drawer failure, invoice failure/retry; sandbox contract tests separate from physical device checks |
 | Orders | Populated non-paid states. Cancel/void/refund transitions, reason/permission and post-cancel totals cannot currently be driven through UI: status enums/filter labels exist but no cancel/refund UI action was found. Keep these as missing features/coverage, not passing or skipped E2E cases. |
-| History/reports | Calendar month/year/leap-day boundaries, history pagination, multiple cashiers and shifts/day reconciliation, non-paid populated totals, CSV file contents/escaping, shift-report drill-down |
+| History/reports | Calendar month/year/leap-day boundaries, multiple cashiers and shifts/day reconciliation, non-paid populated totals, CSV escaping edge cases, shift-report drill-down |
 | Settings | All payment flags off, every flag's persistence, provider configuration/health, active shift boundaries; fix and rerun failing paper-width persistence before claiming receipt settings coverage |
 | Users/roles | Role delete/in-use protection, permission change/relogin semantics, role deactivation, admin-role protection, password reset/new-password login, custom role combinations |
 | Routes/shell | Access denied, not found, back navigation, sidebar collapse/mobile navigation, native window resize/DPI |

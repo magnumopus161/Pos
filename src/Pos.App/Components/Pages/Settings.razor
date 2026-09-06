@@ -8,6 +8,7 @@
 @inject IKitchenTicketStore KitchenTickets
 @inject ICustomerStore Customers
 @inject IOrderStore Orders
+@inject CustomerPurchaseHistoryService CustomerHistory
 @inject Cart Order
 
 <div class="flex h-full flex-col bg-background text-foreground">
@@ -362,12 +363,13 @@
                             @foreach (var customer in _customerRows)
                             {
                                 var row = customer;
-                                <div class="grid gap-2 rounded-md border border-border px-3 py-3 lg:grid-cols-[1fr_0.9fr_0.8fr_1fr_0.8fr_auto_auto] lg:items-center">
+                                <div class="grid gap-2 rounded-md border border-border px-3 py-3 lg:grid-cols-[1fr_0.9fr_0.8fr_1fr_0.8fr_auto_auto_auto] lg:items-center">
                                     <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" />
                                     <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" />
                                     <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" />
                                     <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" />
                                     <Input aria-label="Sinh nhật khách hàng" Type="date" @bind-Value="row.Birthday" />
+                                    <DialogTrigger Target="customer-history" Type="button" Variant="outline" @onclick="@(() => LoadCustomerHistoryAsync(row))"><Icon Name="history" />Lịch sử</DialogTrigger>
                                     <Button Variant="outline" OnClick="@(() => SaveCustomerAsync(row))"><Icon Name="check" />Lưu</Button>
                                     <Button Variant="ghost" OnClick="@(() => ArchiveCustomerAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
                                 </div>
@@ -386,6 +388,46 @@
                     }
                 </CardContent>
             </Card>
+
+            <Dialog Id="customer-history" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-2xl" CloseLabel="Đóng lịch sử khách hàng">
+                <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+                    <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Lịch sử mua hàng</DialogDescription>
+                    <DialogTitle Class="mt-1 font-display text-xl font-bold tracking-tight">@(_historyCustomer?.DisplayName ?? "Khách hàng")</DialogTitle>
+                    @if (_historyCustomer is not null)
+                    {
+                        <p class="text-xs text-muted-foreground">@CustomerPrivacy.MaskPhone(_historyCustomer.Phone)@(!string.IsNullOrWhiteSpace(_historyCustomer.Email) ? " · " + CustomerPrivacy.MaskEmail(_historyCustomer.Email) : "")</p>
+                    }
+                </DialogHeader>
+                <div class="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
+                    @if (_historyLoading) { <Skeleton Class="h-28 w-full" /> }
+                    else if (_historyError is not null) { <Alert Variant="destructive"><AlertDescription>@_historyError</AlertDescription></Alert> }
+                    else if (_customerHistory is not null)
+                    {
+                        <div class="grid gap-3 sm:grid-cols-3">
+                            <Card Size="sm" Class="shadow-none"><CardHeader><CardDescription>Tổng chi tiêu</CardDescription><CardTitle>@Money.Format(_customerHistory.Summary.TotalSpend)</CardTitle></CardHeader></Card>
+                            <Card Size="sm" Class="shadow-none"><CardHeader><CardDescription>Số đơn</CardDescription><CardTitle>@_customerHistory.Summary.OrderCount</CardTitle></CardHeader></Card>
+                            <Card Size="sm" Class="shadow-none"><CardHeader><CardDescription>Lần mua gần nhất</CardDescription><CardTitle>@(_customerHistory.Summary.LastPurchasedAt?.ToLocalTime().ToString("dd/MM/yyyy") ?? "Chưa có")</CardTitle></CardHeader></Card>
+                        </div>
+                        @if (_customerHistory.Orders.Count == 0)
+                        {
+                            <Empty Class="border border-dashed"><EmptyHeader><EmptyTitle>Chưa có giao dịch</EmptyTitle><EmptyDescription>Chỉ đơn đã thanh toán mới được tính vào lịch sử mua.</EmptyDescription></EmptyHeader></Empty>
+                        }
+                        else
+                        {
+                            <div class="space-y-2">
+                                @foreach (var purchase in _customerHistory.Orders)
+                                {
+                                    <Item Class="rounded-md border border-border px-3 py-2">
+                                        <ItemContent><ItemTitle>@purchase.Code</ItemTitle><ItemDescription>@purchase.PlacedAt.ToLocalTime().ToString("HH:mm dd/MM/yyyy") · @purchase.ItemCount món</ItemDescription></ItemContent>
+                                        <ItemActions><span class="font-semibold tabular-nums">@Money.Format(purchase.Total)</span></ItemActions>
+                                    </Item>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+                <DialogFooter Class="border-t border-border px-5 py-4"><DialogClose><Button Variant="outline">Đóng</Button></DialogClose></DialogFooter>
+            </Dialog>
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
@@ -587,6 +629,10 @@
     private string _loyaltyMaxPoints = "0";
     private string? _loyaltyMessage;
     private bool _loyaltyError;
+    private CustomerRow? _historyCustomer;
+    private CustomerPurchaseHistory? _customerHistory;
+    private bool _historyLoading;
+    private string? _historyError;
     private string? _shiftMessage;
     private bool _shiftError;
     private bool _featureInventory;
@@ -815,6 +861,17 @@
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Where(item => !string.IsNullOrWhiteSpace(item))
         .ToArray();
+
+    private async Task LoadCustomerHistoryAsync(CustomerRow row)
+    {
+        _historyCustomer = row;
+        _customerHistory = null;
+        _historyError = null;
+        _historyLoading = true;
+        try { _customerHistory = await CustomerHistory.LoadAsync(row.Id); }
+        catch (Exception ex) { _historyError = ex is UnauthorizedAccessException ? "Tài khoản không có quyền xem lịch sử mua." : "Không tải được lịch sử mua. Hãy thử lại."; }
+        finally { _historyLoading = false; }
+    }
 
     private async Task AddCustomerAsync()
     {

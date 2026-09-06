@@ -79,6 +79,7 @@
     private static readonly NavItem[] Items =
     [
         new("Bán hàng", "utensils", "/", string.Empty, true, PosPermission.SalesAccess),
+        new("Bill đang mở", "receipt", "/bills", "bills", false, PosPermission.SalesAccess),
         new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.SalesAccess),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),

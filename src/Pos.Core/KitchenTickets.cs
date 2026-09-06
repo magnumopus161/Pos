@@ -2,7 +2,7 @@ namespace Pos.Core;
 
 public enum PreparationLineStatus { New, Sent, InProgress, Ready, Served, Cancelled }
 
-public enum KitchenTicketKind { New, Add, Cancel, Reprint }
+public enum KitchenTicketKind { New, Add, Cancel, Reprint, Routing }
 
 public sealed record KitchenStation(
     string Id,
@@ -95,7 +95,7 @@ public sealed record KitchenTicket(
                 string.IsNullOrWhiteSpace(workSessionId) ? null : workSessionId.Trim()))
             .ToArray();
         if (history is null) return desired;
-        return Changes(desired, history.Where(ticket => ticket.OrderCode == orderCode.Trim()).ToArray(),
+        return Changes(desired, history.Where(ticket => ticket.OrderCode == orderCode.Trim() && ticket.Kind != KitchenTicketKind.Routing).ToArray(),
             orderCode.Trim(), cart.DiningTable?.TableName, RequireActor(actorId), workSessionId);
     }
 
@@ -130,7 +130,7 @@ public sealed record KitchenTicket(
     private static KitchenStation StationFor(string category, IReadOnlyList<KitchenStation> stations, KitchenStation defaultStation) =>
         stations.FirstOrDefault(station => station.CategoryNames.Any(item => string.Equals(item, category, StringComparison.CurrentCultureIgnoreCase))) ?? defaultStation;
 
-    private static KitchenTicketLine ToLine(CartLine line) => new(
+    public static KitchenTicketLine ToLine(CartLine line) => new(
         "line-" + Guid.NewGuid().ToString("N"),
         line.Product.Id,
         line.Product.Name,
@@ -155,6 +155,24 @@ public sealed record KitchenTicket(
     {
         if (string.IsNullOrWhiteSpace(actorId)) throw new InvalidOperationException("Thiếu người gửi ticket.");
         return actorId.Trim();
+    }
+}
+
+public sealed class KitchenTicketDispatchService(IKitchenTicketStore tickets)
+{
+    public async Task<IReadOnlyList<KitchenTicket>> SendChangesAsync(
+        Cart cart,
+        string orderCode,
+        string actorId,
+        string? workSessionId = null)
+    {
+        var stations = await tickets.StationsAsync();
+        var history = await tickets.TicketsByOrderAsync(orderCode);
+        var batch = KitchenTicket.FromCart(cart, stations, orderCode, actorId, workSessionId, history);
+        await tickets.SaveTicketsAsync(batch);
+        // Keep every line retryable until the complete immutable batch is durable.
+        cart.MarkPreparationSent(cart.Lines.Where(line => line.PreparationStatus == PreparationLineStatus.New).ToArray());
+        return batch;
     }
 }
 
