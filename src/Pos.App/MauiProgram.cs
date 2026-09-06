@@ -43,12 +43,28 @@ public static class MauiProgram
 		var dataDir = ResolveDataDirectory();
 		var databasePath = Path.Combine(dataDir, "pos.db3");
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteReceiptInvoiceStore(databasePath));
+		builder.Services.AddSingleton<IReceiptCompletionStore>(sp => sp.GetRequiredService<SqliteReceiptInvoiceStore>());
 		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCategoryStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteOptionGroupStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCustomerStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCouponStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteLoyaltyLedger(databasePath));
+		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
+		builder.Services.AddSingleton<ICustomerStore>(sp => sp.GetRequiredService<SqliteCustomerStore>());
+		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
+		builder.Services.AddSingleton<IPromotionStore>(sp => sp.GetRequiredService<SqlitePromotionStore>());
+		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
+		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
+		builder.Services.AddSingleton<CustomerLookupService>();
+		builder.Services.AddSingleton<CouponService>();
+		builder.Services.AddSingleton<PromotionEvaluationService>();
+		builder.Services.AddSingleton<ManagerApprovalService>();
 		builder.Services.AddSingleton(_ => new SqliteUserStore(databasePath));
 		builder.Services.AddSingleton<IUserStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
@@ -56,10 +72,17 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
 		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
 			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICloseShiftStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
+		builder.Services.AddSingleton<ICloseShiftService, CloseShiftService>();
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
+		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
+		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(
+			sp.GetRequiredService<SqliteOrderStore>(),
+			sp.GetRequiredService<SqliteWorkSessionStore>(),
+			sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),
@@ -81,6 +104,11 @@ public static class MauiProgram
 			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
+		builder.Services.AddSingleton<DisabledCashDrawer>();
+		builder.Services.AddSingleton<ICashDrawer>(sp => new AuthorizedCashDrawer(
+			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IEInvoiceProvider, SandboxEInvoiceProvider>();
+		builder.Services.AddSingleton<IReceiptCompletionService, ReceiptCompletionService>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

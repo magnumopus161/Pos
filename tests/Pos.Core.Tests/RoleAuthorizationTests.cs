@@ -1,5 +1,6 @@
 using Pos.Core;
 using Pos.Data;
+using SQLite;
 
 namespace Pos.Core.Tests;
 
@@ -27,6 +28,124 @@ public sealed class RoleAuthorizationTests
         Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Sales.Access");
         Assert.Contains(context.Auth.Principal.Claims, x => x.Type == "permission" && x.Value == "Reports.Orders");
         Assert.Equal(role.Id, context.Auth.Principal.FindFirst("role_id")?.Value);
+    }
+
+    [Fact]
+    public async Task Permission_migration_grants_new_claim_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(PosPermission.CashDrawerOpen));
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260905-add-cash-drawer-open");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.CashDrawerOpen, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public async Task Permission_migration_grants_receipt_invoice_claims_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-receipt-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            foreach (var permission in new[] { PosPermission.ReceiptsReprint, PosPermission.InvoicesIssue, PosPermission.InvoicesManage })
+            {
+                await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                    AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(permission));
+            }
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260905-add-receipt-invoice-permissions");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.ReceiptsReprint, administrator.Permissions);
+            Assert.Contains(PosPermission.InvoicesIssue, administrator.Permissions);
+            Assert.Contains(PosPermission.InvoicesManage, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public async Task Permission_migration_grants_discount_loyalty_claims_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-discount-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            foreach (var permission in new[] { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem })
+            {
+                await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                    AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(permission));
+            }
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260906-add-discount-loyalty-permissions");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.DiscountApply, administrator.Permissions);
+            Assert.Contains(PosPermission.DiscountOverrideLimit, administrator.Permissions);
+            Assert.Contains(PosPermission.PromotionsManage, administrator.Permissions);
+            Assert.Contains(PosPermission.CustomersLookup, administrator.Permissions);
+            Assert.Contains(PosPermission.LoyaltyRedeem, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public async Task Permission_migration_repairs_seed_administrator_when_marker_already_exists()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-admin-repair-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            foreach (var permission in new[] { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem })
+            {
+                await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                    AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(permission));
+            }
+            await connection.ExecuteAsync("INSERT OR REPLACE INTO authentication_migrations (Id, AppliedAt) VALUES (?, ?)",
+                "20260906-add-discount-loyalty-permissions", DateTimeOffset.Now.ToString("O"));
+
+            var migratedStore = new SqliteUserStore(path);
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
     }
 
     [Fact]

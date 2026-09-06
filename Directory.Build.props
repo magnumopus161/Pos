@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Local/offline POS builds should not fail or stay noisy when NuGet's vulnerability feed is unreachable. -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

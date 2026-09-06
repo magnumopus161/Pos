@@ -7,17 +7,26 @@ namespace Pos.Core.Tests;
 public sealed class SqliteOrderStoreTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pos-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _databasePath;
     private readonly SqliteOrderStore _store;
 
     public SqliteOrderStoreTests()
     {
         Directory.CreateDirectory(_dir);
-        _store = new SqliteOrderStore(Path.Combine(_dir, "test.db3"));
+        _databasePath = Path.Combine(_dir, "test.db3");
+        _store = new SqliteOrderStore(_databasePath);
     }
 
     public void Dispose()
     {
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private static UserAccount Cashier(params PosPermission[] extraPermissions)
+    {
+        var permissions = AccessPolicy.CashierDefaults.Concat(extraPermissions).ToHashSet();
+        return new UserAccount("cashier", "cashier", "CASHIER", "Thu ngân", UserRole.Cashier, "hash",
+            permissions, true, DateTimeOffset.Now, DateTimeOffset.Now);
     }
 
     private static Order Make(string code, DateTimeOffset at, decimal price = 35_000m, int qty = 3)
@@ -107,6 +116,128 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Payment_session_survives_restart_state_and_rejects_stale_updates()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var draft = PaymentSession.Create("PAY-RECOVERY", 145_000m, "cashier", "Thu ngân", "shift", at);
+        await _store.SavePaymentSessionAsync(draft);
+
+        var recovered = await _store.FindPaymentSessionAsync("PAY-RECOVERY");
+        Assert.NotNull(recovered);
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, recovered.Status);
+        Assert.Equal(145_000m, recovered.Remaining);
+
+        var first = draft.AddSucceededCash(145_000m, 200_000m, at.AddMinutes(1));
+        var staleAlternative = draft.AddSucceededCash(145_000m, 150_000m, at.AddMinutes(1));
+        await _store.SavePaymentSessionAsync(first);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.SavePaymentSessionAsync(staleAlternative));
+    }
+
+    [Fact]
+    public async Task Payment_attempt_idempotency_key_is_unique()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        static PaymentSession Session(string code, string id, string lineId, DateTimeOffset at) => new(
+            id, code, 100_000m, PaymentSessionStatus.PartiallyPaid,
+            [new PaymentLine(lineId, PaymentMethod.QrTransfer, 50_000m, 0m, 0m, PaymentLineStatus.Pending,
+                PaymentConfirmationSource.Provider, at, "cashier", Attempts:
+                [new PaymentAttempt($"attempt-{id}", lineId, "same-key", PaymentAttemptStatus.Pending)])],
+            at, at, "cashier", "Thu ngân", "shift");
+
+        await _store.SavePaymentSessionAsync(Session("PAY-A", "session-a", "line-a", at));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _store.SavePaymentSessionAsync(Session("PAY-B", "session-b", "line-b", at)));
+    }
+
+    [Fact]
+    public async Task Save_paid_consumes_reserved_coupon_and_blocks_reuse_atomically()
+    {
+        var at = DateTimeOffset.Now;
+        var couponStore = new SqliteCouponStore(_databasePath);
+        var coupon = new Coupon("cp-save", "SAVE10", "Giảm test", PriceAdjustmentKind.FixedAmount, 10_000m,
+            at.AddHours(-1), at.AddHours(1), UsageLimit: 1);
+        await couponStore.SaveAsync(coupon);
+        var cashier = Cashier();
+        var cart = new Cart();
+        cart.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
+        cart.ApplyAdjustment(DiscountCalculator.Coupon(cart, coupon, at));
+        var session = PaymentSession.Create("ORD-COUPON", cart.Total, cashier.Id, cashier.DisplayName, "shift", at, cart.PaymentSnapshotKey())
+            .AddSucceededCash(cart.Total, cart.Total, at);
+        await couponStore.ReserveAsync(coupon, "ORD-COUPON", session.Id, null, cashier.Id, "shift", "reserve-save", at, TimeSpan.FromMinutes(15));
+        var order = Order.FromPaymentSession(cart, "ORD-COUPON", at, session, cashier: cashier);
+
+        await _store.SavePaidAsync(order, session);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => couponStore.ReserveAsync(coupon, "ORD-OTHER", "pay-other", null,
+            cashier.Id, "shift", "reserve-other", at.AddMinutes(1), TimeSpan.FromMinutes(15)));
+        var audit = Assert.Single(await new SqliteDiscountAuditStore(_databasePath).ByOrderAsync("ORD-COUPON"));
+        Assert.Equal("CouponConsume", audit.Action);
+        Assert.Equal(PriceAdjustmentSource.Coupon, audit.Source);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_paid_commits_only_active_loyalty_reservations(bool released)
+    {
+        var at = DateTimeOffset.Now;
+        var ledger = new SqliteLoyaltyLedger(_databasePath);
+        var cashier = Cashier(PosPermission.LoyaltyRedeem);
+        var customer = new CustomerSnapshot("customer-1", "An Nguyễn", "***789", "Bạc");
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("seed", customer.Id, "seed", LoyaltyLedgerEntryType.Adjust,
+            200, 0m, "seed-points", cashier.Id, "shift", "Nạp điểm test", at.AddMinutes(-10)));
+        var cart = new Cart();
+        cart.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
+        cart.AttachCustomer(customer);
+        var reservation = await ledger.ReserveRedemptionAsync(customer.Id, "ORD-LOYALTY", 10, new LoyaltyPolicy(), cashier,
+            "shift", "reserve-points", at);
+        cart.ApplyAdjustment(DiscountCalculator.LoyaltyRedemption(cart, 10, new LoyaltyPolicy(), customer.Id, cashier));
+        var session = PaymentSession.Create("ORD-LOYALTY", cart.Total, cashier.Id, cashier.DisplayName, "shift", at, cart.PaymentSnapshotKey())
+            .AddSucceededCash(cart.Total, cart.Total, at);
+        var order = Order.FromPaymentSession(cart, "ORD-LOYALTY", at, session, cashier: cashier);
+
+        if (released)
+        {
+            await ledger.ReleaseRedemptionAsync(reservation, "release", at);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _store.SavePaidAsync(order, session));
+            Assert.Empty(await _store.ByDateAsync(DateOnly.FromDateTime(at.Date)));
+            Assert.Null(await _store.FindPaymentSessionAsync(order.Code));
+            Assert.Equal(200, await ledger.AvailablePointsAsync(customer.Id));
+            return;
+        }
+
+        await _store.SavePaidAsync(order, session);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ledger.ReleaseRedemptionAsync(reservation, "late-release", at));
+
+        var entries = await ledger.EntriesAsync(customer.Id);
+        Assert.Contains(entries, entry => entry.Type == LoyaltyLedgerEntryType.Reserve && entry.Id == reservation.Id);
+        Assert.Contains(entries, entry => entry.Type == LoyaltyLedgerEntryType.Redeem && entry.IdempotencyKey.StartsWith("loyalty-commit:ORD-LOYALTY:", StringComparison.Ordinal));
+        Assert.Contains(entries, entry => entry.Type == LoyaltyLedgerEntryType.Earn && entry.IdempotencyKey == "loyalty-earn:ORD-LOYALTY:customer-1");
+        Assert.Equal(1090, await ledger.AvailablePointsAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task Save_paid_rolls_back_order_and_payment_when_coupon_reservation_is_missing()
+    {
+        var at = DateTimeOffset.Now;
+        var cashier = Cashier();
+        var cart = new Cart();
+        cart.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
+        var coupon = new Coupon("cp-missing", "MISS", "Thiếu reserve", PriceAdjustmentKind.FixedAmount, 10_000m,
+            at.AddHours(-1), at.AddHours(1), UsageLimit: 1);
+        cart.ApplyAdjustment(DiscountCalculator.Coupon(cart, coupon, at));
+        var session = PaymentSession.Create("ORD-ROLLBACK", cart.Total, cashier.Id, cashier.DisplayName, "shift", at, cart.PaymentSnapshotKey())
+            .AddSucceededCash(cart.Total, cart.Total, at);
+        var order = Order.FromPaymentSession(cart, "ORD-ROLLBACK", at, session, cashier: cashier);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.SavePaidAsync(order, session));
+
+        Assert.Empty(await _store.ByDateAsync(DateOnly.FromDateTime(at.Date)));
+        Assert.Null(await _store.FindPaymentSessionAsync("ORD-ROLLBACK"));
+    }
+
+    [Fact]
     public async Task Only_the_requested_day_comes_back_newest_first()
     {
         var today = DateTimeOffset.Now.Date;
@@ -155,8 +286,9 @@ public sealed class FilePreviewReceiptPrinterTests : IDisposable
 
         var bytes = await File.ReadAllBytesAsync(bin);
         Assert.Equal(EscPos.Init, bytes.Take(2));
-        // Tiền mặt -> phải có lệnh mở ngăn kéo ở cuối.
-        Assert.Equal(EscPos.OpenDrawer, bytes.TakeLast(EscPos.OpenDrawer.Length));
+        // In hóa đơn và mở két là hai adapter riêng; preview không được tự ý mở két.
+        Assert.Equal(EscPos.PartialCut, bytes.TakeLast(EscPos.PartialCut.Length));
+        Assert.False(bytes.TakeLast(EscPos.OpenDrawer.Length).SequenceEqual(EscPos.OpenDrawer));
 
         // Bill in ra máy thật từng ra "Cà Phê S?a Đá". Đọc lại đúng bảng mã
         // của file phải thấy nguyên chữ, không còn dấu hỏi nào.

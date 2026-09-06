@@ -1,5 +1,35 @@
 # Visible Windows MAUI E2E tests
 
+## C# WebView2 feature and UI-quality tests (no Appium required)
+
+Requires an interactive Windows test account, installed WebView2 runtime, .NET/MAUI SDK and a Debug app build. Use a dedicated test account: app Preferences are not fully isolated. The C# harness sets CDP only on its child process and deletes only its own temporary directories.
+
+```powershell
+dotnet build src/Pos.App/Pos.App.csproj -c Debug
+$env:POS_RUN_WEBVIEW_E2E = '1'
+# Optional: $env:POS_E2E_APP_PATH = 'C:\path\to\Pos.App.exe'
+dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebView' --logger 'trx;LogFileName=webview.trx'
+```
+
+Feature flows only: `--filter 'TestCategory=WebView&TestCategory=Functional'`.
+Surface audits only: `--filter 'Name~Surface_'`.
+
+Full functional + keyboard selection: **112 cases, latest complete run 111 passed / 1 failed / 0 skipped** (14m15s). The failure is the existing paper-width persistence defect. Evidence: `TestResults/webview-functional-112-complete.trx`. Allow more than 15 minutes for slower runs; interrupted runs without final counts are not passing evidence.
+
+```powershell
+dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebView&TestCategory=Functional|Name=Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape' --logger 'trx;LogFileName=webview-functional-expanded.trx'
+```
+
+Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, or `WebViewHistoryTests`. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
+
+No Playwright browser installation is needed: tests connect to the app's existing WebView2 runtime. Without `POS_RUN_WEBVIEW_E2E=1` they skip, which must not be reported as a passing E2E run. CI must set this flag, fail on test failures and check executed test counts.
+
+Screenshots, browser console/page-error logs for feature fixtures, axe JSON (including incomplete checks), and computed styles are attached to test results under the test output `webview-artifacts/` directory, separated by run/test. Keep TRX and attachments as build artifacts. Known accessibility findings intentionally fail the audits; production layout has not been changed to hide them.
+
+See [COVERAGE.md](COVERAGE.md) for implemented cases, remaining feature coverage, standards, skills and manual review requirements. **Coverage is expanded but not complete; see the remaining-feature matrix.**
+
+## Native Appium tests
+
 These NUnit/Appium tests launch the real unpackaged `Pos.App.exe`, create an isolated SQLite database, and operate the visible MAUI `BlazorWebView` through Windows UI Automation. They do not replace the fast bUnit tests.
 
 ## One-time setup
@@ -39,5 +69,13 @@ Run one feature:
 .\scripts\run-e2e.ps1 -Filter "FullyQualifiedName~Sales_card"
 .\scripts\run-e2e.ps1 -Filter "FullyQualifiedName~History_date"
 ```
+
+Capture the full design-review screenshot pack for UI/UX fixes. This mode launches the MAUI app per route and captures the native window directly, so it does not need Appium/WinAppDriver UI automation:
+
+```powershell
+.\scripts\run-e2e.ps1 -CaptureScreenshots -StepDelayMs 4000
+```
+
+By default screenshots are written to `artifacts\design-screenshots`. Override with `-ScreenshotDir C:\temp\pos-shots`.
 
 Each test gets a fresh temporary database and removes it afterward. A screenshot is written to the test output `screenshots` directory when a test fails. The app only honors the `--e2e-data` database override in Debug builds.

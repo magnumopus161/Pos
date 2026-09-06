@@ -4,6 +4,9 @@
 @inject Cart Order
 @inject IOrderStore Store
 @inject IReceiptPrinter Printer
+@inject ICashDrawer CashDrawer
+@inject ISettingsStore SettingsStore
+@inject IServiceProvider Services
 @inject AuthSession Auth
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups
@@ -12,376 +15,357 @@
 @inject NavigationManager Nav
 
 <section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-
     <header class="flex shrink-0 items-center gap-4 border-b border-border bg-card px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
-        <Button Variant="ghost" Size="icon"
-                OnClick="@(() => Nav.NavigateTo("/"))">
-            <Icon Name="arrow-left" />
-        </Button>
-        <div>
-            <h1 class="text-2xl font-semibold tracking-tight">Thanh toán</h1>
-            <p class="mt-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                @_code
-            </p>
-        </div>
+        <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
+        <div><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
     </header>
 
-    <div class="flex min-h-0 flex-1 flex-col gap-6 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6">
-
-        @* ---------- Phương thức thanh toán ---------- *@
+    <div class="flex min-h-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6">
         <div>
-            <h2 class="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                Phương thức
-            </h2>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                @foreach (var m in Methods)
+            <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phương thức</h2>
+            <div class="grid grid-cols-2 gap-2 xl:grid-cols-5">
+                @foreach (var option in EnabledMethods)
                 {
-                    var method = m;
-                    var active = method.Value == _method;
-                    <Button Type="button" OnClick="@(() => SelectMethod(method.Value))"
-                            Disabled="@(_savedOrder is not null)" aria-pressed="@active"
-                            Class="@MethodTile(active)">
-                        <Icon Name="@method.Icon" />
-                        <span class="text-sm font-medium">@method.Label</span>
+                    var current = option;
+                    <Button Type="button" OnClick="@(() => SelectMethod(current.Value))" Disabled="@(_savedOrder is not null)"
+                            aria-pressed="@(current.Value == _mode)" Class="@MethodTile(current.Value == _mode)">
+                        <Icon Name="@current.Icon" /><span>@current.Label</span>
                     </Button>
                 }
             </div>
         </div>
 
-        @* ---------- Bàn phím số: chỉ tiền mặt mới cần ---------- *@
-        @if (_method == PaymentMethod.Cash)
+        @if (_mode == CheckoutMethod.Cash)
         {
             <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
-
-                <div class="flex items-end justify-between gap-6">
-                    <div>
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                            Khách đưa
-                        </p>
-                        <p class="mt-1.5 flex items-baseline gap-1.5">
-                            <span class="text-[2rem] font-bold leading-none tabular-nums">@Money.Amount(_tendered)</span>
-                            <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
-                        </p>
-                    </div>
-
-                    @* Tiền thối là con số nhân viên thật sự cần. Thiết kế gốc không có ô này. *@
-                    <div class="text-right">
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                            @(Settled ? "Tiền thối" : "Còn thiếu")
-                        </p>
-                        <p class="mt-1.5 flex items-baseline justify-end gap-1.5">
-                            <span class="text-[2rem] font-bold leading-none tabular-nums @(Settled ? "text-positive-text" : "text-destructive-text")">
-                                @Money.Amount(Settled ? Change : Order.Total - _tendered)
-                            </span>
-                            <span class="text-sm font-medium text-muted-foreground">@Money.Symbol</span>
-                        </p>
-                    </div>
+                <div class="flex items-end justify-between gap-4">
+                    <div><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khách đưa</p><p class="mt-1 text-3xl font-bold tabular-nums">@Money.Format(_tendered)</p></div>
+                    <div class="text-right"><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">@(CashSettled ? "Tiền thối" : "Còn thiếu")</p><p class="mt-1 text-3xl font-bold tabular-nums @(CashSettled ? "text-positive-text" : "text-destructive-text")">@Money.Format(CashSettled ? Payment.ChangeDue(_tendered, Order.Total) : Order.Total - _tendered)</p></div>
                 </div>
-
                 <div class="flex flex-wrap gap-2">
-                    @foreach (var s in Payment.SuggestTendered(Order.Total))
+                    @foreach (var suggestion in Payment.SuggestTendered(Order.Total))
                     {
-                        var amount = s;
-                        <Button Variant="outline" Class="rounded-full tabular-nums"
-                                Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)">
-                            @Money.Format(amount)
-                        </Button>
+                        var amount = suggestion;
+                        <Button Variant="outline" Class="rounded-full tabular-nums" Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)">@Money.Format(amount)</Button>
                     }
                 </div>
-
                 <div class="grid grid-cols-3 gap-2">
                     @foreach (var key in Keys)
                     {
-                        var k = key;
-                        <Button Type="button" OnClick="@(() => Press(k))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@k</Button>
+                        var current = key;
+                        <Button Type="button" OnClick="@(() => Press(current))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@current</Button>
                     }
-                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)"
-                            Class="@($"{NumKey} text-muted-foreground [&_svg]:size-5")">
-                        <Icon Name="delete" />
-                    </Button>
+                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
                 </div>
+            </Card>
+        }
+        else if (_mode == CheckoutMethod.Split)
+        {
+            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
+                <CardHeader Class="p-0"><CardTitle>Tiền mặt + QR</CardTitle><CardDescription>Nhập phần tiền mặt; phần còn lại phải được xác nhận trên ứng dụng ngân hàng.</CardDescription></CardHeader>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <Field Invalid="@(_paymentError is not null)"><FieldLabel For="cash-allocation">Phần tiền mặt</FieldLabel><Input id="cash-allocation" type="number" min="1" step="1000" @bind-Value="_cashAllocationText" disabled="@(_savedOrder is not null)" /><FieldDescription>Phải nhỏ hơn @Money.Format(Order.Total).</FieldDescription></Field>
+                    <Field><FieldLabel For="split-tendered">Tiền khách đưa</FieldLabel><Input id="split-tendered" type="number" min="0" step="1000" @bind-Value="_splitTenderedText" disabled="@(_savedOrder is not null)" /></Field>
+                </div>
+                <div class="rounded-md border border-border bg-secondary/50 p-3 text-sm">
+                    <div class="flex justify-between"><span class="text-muted-foreground">QR còn lại</span><strong class="tabular-nums">@Money.Format(SplitQrAmount)</strong></div>
+                    <div class="mt-1 flex justify-between"><span class="text-muted-foreground">Tiền thối</span><strong class="tabular-nums">@Money.Format(SplitChange)</strong></div>
+                </div>
+                @if (CanUseDynamicQr)
+                {
+                    <div class="space-y-3 rounded-md border border-border bg-secondary/40 p-3 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <div><p class="font-semibold">QR động cho phần còn lại</p><p class="text-xs text-muted-foreground">QR được tạo đúng số tiền còn lại sau phần tiền mặt.</p></div>
+                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || SplitQrAmount <= 0m || ProviderPendingAttempt is not null)" OnClick="CreateDynamicQrAsync"><Icon Name="qr-code" />Tạo QR</Button>
+                        </div>
+                        @if (ProviderPendingAttempt is not null)
+                        {
+                            <div class="space-y-1 rounded-md border border-border bg-card p-3">
+                                <div class="flex justify-between"><span class="text-muted-foreground">Số tiền QR</span><strong class="tabular-nums">@Money.Format(ProviderPendingLine?.Amount ?? 0m)</strong></div>
+                                <div class="flex justify-between"><span class="text-muted-foreground">Tham chiếu</span><strong class="tabular-nums">@(ProviderPendingAttempt.ProviderReference)</strong></div>
+                                <p class="break-all rounded bg-secondary p-2 text-xs">@ProviderQrPayload</p>
+                                <p class="text-xs text-warning-text">Nếu đổi phần tiền mặt, hãy hủy/giải quyết QR hiện tại trước khi tạo mã mới.</p>
+                            </div>
+                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />Kiểm tra lại</Button>
+                        }
+                    </div>
+                }
+                @ManualConfirmationFields("split-reference", ProviderPendingAttempt is null ? "Mã giao dịch QR" : "Mã giao dịch QR sau khi kiểm tra")
             </Card>
         }
         else
         {
-            <Empty Class="gap-3 border border-border bg-card p-8 shadow-none">
-                <EmptyHeader>
-                    <EmptyIcon Class="size-12 rounded-full bg-secondary text-muted-foreground [&_svg]:size-5">
-                        <Icon Name="@MethodIcon(_method)" />
-                    </EmptyIcon>
-                    <EmptyDescription Class="max-w-sm">
-                        @MethodHint(_method)
-                    </EmptyDescription>
-                </EmptyHeader>
-            </Empty>
+            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
+                <CardHeader Class="p-0"><CardTitle>@SelectedLabel</CardTitle><CardDescription>@MethodHint(_mode)</CardDescription></CardHeader>
+                <Alert><AlertDescription>Chế độ thiết bị độc lập: POS không tự xác nhận giao dịch. Chỉ đánh dấu sau khi thiết bị hoặc ứng dụng nhận tiền báo thành công.</AlertDescription></Alert>
+                @if (_mode == CheckoutMethod.Qr && CanUseDynamicQr)
+                {
+                    <div class="space-y-3 rounded-md border border-border bg-secondary/40 p-3 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <div><p class="font-semibold">QR động @_settings.QrProvider</p><p class="text-xs text-muted-foreground">Tạo mã đúng số tiền và tham chiếu đơn; trạng thái tự động chỉ cập nhật khi provider hỗ trợ đối soát.</p></div>
+                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || ProviderPendingAttempt is not null)" OnClick="CreateDynamicQrAsync"><Icon Name="qr-code" />Tạo QR</Button>
+                        </div>
+                        @if (ProviderPendingAttempt is not null)
+                        {
+                            <div class="space-y-1 rounded-md border border-border bg-card p-3">
+                                <div class="flex justify-between"><span class="text-muted-foreground">Số tiền</span><strong class="tabular-nums">@Money.Format(ProviderPendingLine?.Amount ?? Order.Total)</strong></div>
+                                <div class="flex justify-between"><span class="text-muted-foreground">Tham chiếu</span><strong class="tabular-nums">@(ProviderPendingAttempt.ProviderReference)</strong></div>
+                                <p class="break-all rounded bg-secondary p-2 text-xs">@ProviderQrPayload</p>
+                                <p class="text-xs text-warning-text">Không tạo lại giao dịch khi trạng thái chưa rõ. Hãy kiểm tra ngân hàng/provider trước khi xác nhận thủ công.</p>
+                            </div>
+                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />Kiểm tra lại</Button>
+                        }
+                    </div>
+                }
+                @ManualConfirmationFields("payment-reference", ProviderPendingAttempt is null ? "Mã tham chiếu / mã duyệt" : "Mã giao dịch sau khi đã kiểm tra")
+            </Card>
         }
 
-        @* ---------- Khách hàng & ghi chú ---------- *@
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field>
-                <FieldLabel For="customer" Class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    Khách hàng
-                </FieldLabel>
-                <div class="relative">
-                    <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2
-                                 text-muted-foreground [&_svg]:size-4">
-                        <Icon Name="search" />
-                    </span>
-                    <Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" Class="pl-9" data-icon-start disabled="@(_savedOrder is not null)" />
-                </div>
-            </Field>
-            <Field>
-                <FieldLabel For="note" Class="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    Ghi chú đơn
-                </FieldLabel>
-                <Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" disabled="@(_savedOrder is not null)" />
-            </Field>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Field><FieldLabel For="customer">Khách hàng</FieldLabel><Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" data-icon-start disabled="@(_savedOrder is not null)" /></Field>
+            <Field><FieldLabel For="note">Ghi chú đơn</FieldLabel><Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" disabled="@(_savedOrder is not null)" /></Field>
         </div>
     </div>
 </section>
 
-@* ---------- Cột phải: tóm tắt đơn ---------- *@
 <aside class="flex min-h-[28rem] w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0">
-
-    <CardHeader Class="border-b border-border/70 shrink-0 py-3.5">
-        <CardTitle Class="text-lg tracking-tight">Tóm tắt đơn</CardTitle>
-        <CardAction Class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
-            @Order.ItemCount món
-        </CardAction>
-    </CardHeader>
-
+    <CardHeader Class="shrink-0 border-b border-border py-3.5"><CardTitle>Đơn hàng</CardTitle><CardAction class="text-xs text-muted-foreground">@Order.ItemCount món</CardAction></CardHeader>
     <div class="min-h-0 flex-1 overflow-y-auto">
         @foreach (var line in Order.Lines)
         {
-            <Item Class="rounded-none border-b border-border/70 px-4 py-3">
-                <ItemMedia Class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-secondary text-xs font-semibold tabular-nums">
-                    @line.Quantity
-                </ItemMedia>
-                <ItemContent>
-                    <ItemTitle Class="text-sm font-medium truncate">@line.Product.Name</ItemTitle>
-                    <ItemDescription Class="tabular-nums">@Money.Format(line.UnitPrice)</ItemDescription>
-                    @if (!string.IsNullOrWhiteSpace(CheckoutLineDetails(line)))
-                    {
-                        <ItemDescription Class="whitespace-normal break-words text-xs">@CheckoutLineDetails(line)</ItemDescription>
-                    }
-                </ItemContent>
-                <ItemActions Class="text-sm font-semibold tabular-nums shrink-0">
-                    @Money.Format(line.LineTotal)
-                </ItemActions>
-            </Item>
+            <Item Class="rounded-none border-b border-border px-4 py-3"><ItemMedia Class="flex size-7 items-center justify-center rounded-md bg-secondary text-xs font-semibold">@line.Quantity</ItemMedia><ItemContent><ItemTitle>@line.Product.Name</ItemTitle><ItemDescription>@CheckoutLineDetails(line)</ItemDescription></ItemContent><ItemActions class="font-semibold tabular-nums">@Money.Format(line.LineTotal)</ItemActions></Item>
         }
     </div>
-
-    <CardFooter Class="border-t border-border/70 flex-col items-stretch gap-4 shrink-0 py-4">
-        <div class="space-y-1">
-            <div class="flex justify-between items-center text-sm">
-                <span class="text-muted-foreground">Tạm tính</span>
-                <span class="tabular-nums">@Money.Format(Order.Subtotal)</span>
-            </div>
-            <div class="flex justify-between items-center text-sm">
-                <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
-                <span class="tabular-nums">@Money.Format(Order.Tax)</span>
-            </div>
-            <Separator Class="mt-2" />
-            <div class="flex justify-between items-baseline pt-1">
-                <span class="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Tổng</span>
-                <span class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-bold leading-none text-primary tabular-nums">@Money.Amount(Order.Total)</span>
-                    <span class="text-sm font-bold text-primary">@Money.Symbol</span>
-                </span>
-            </div>
+    <CardFooter Class="shrink-0 flex-col items-stretch gap-4 border-t border-border py-4">
+        <div class="space-y-2 text-sm">
+            <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span>@Money.Format(Order.Subtotal)</span></div>
+            @foreach (var adjustment in Order.Adjustments)
+            {
+                <div class="flex justify-between text-positive-text"><span>@adjustment.Label</span><span class="tabular-nums">-@Money.Format(adjustment.Amount)</span></div>
+            }
+            @if (Order.DiscountTotal > 0m)
+            {
+                <div class="flex justify-between"><span class="text-muted-foreground">Sau giảm</span><span>@Money.Format(Order.NetSubtotal)</span></div>
+            }
+            <div class="flex justify-between"><span class="text-muted-foreground">VAT @VatLabel</span><span>@Money.Format(Order.Tax)</span></div>
+            <Separator />
+            <div class="flex items-baseline justify-between font-bold"><span>Tổng</span><span class="text-2xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Đã thanh toán</span><span class="tabular-nums">@Money.Format(_paymentSession?.PaidAmount ?? 0m)</span></div>
+            <div class="flex justify-between font-semibold"><span>Còn lại</span><span class="tabular-nums">@Money.Format(_paymentSession?.Remaining ?? Order.Total)</span></div>
         </div>
-
-        @if (_printWarning is not null)
+        @if (_paymentError is not null) { <Alert Variant="destructive"><AlertDescription>@_paymentError</AlertDescription></Alert> }
+        @if (_paymentStatus is not null || _printWarning is not null || _invoiceStatus is not null)
         {
-            <Alert Class="bg-warning-light px-3 py-2 text-xs text-warning-text">
-                <AlertDescription>@_printWarning</AlertDescription>
-            </Alert>
+            <Alert Class="bg-warning-light px-3 py-2 text-xs text-warning-text"><AlertDescription>
+                @if (_paymentStatus is not null) { <div>@_paymentStatus</div> }
+                @if (_printWarning is not null) { <div>@_printWarning</div> }
+                @if (_invoiceStatus is not null) { <div>@_invoiceStatus</div> }
+            </AlertDescription></Alert>
         }
-
-        @if (_cartValidationError is not null)
-        {
-            <Alert Variant="destructive" Class="px-3 py-2 text-xs">
-                <AlertDescription>@_cartValidationError</AlertDescription>
-            </Alert>
-        }
-
-        <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover"
-                Disabled="@(!CanConfirm)"
-                OnClick="Confirm">
-            <Icon Name="check" />
-            @(_saving ? "Đang xử lý..." : _savedOrder is null ? "Xác nhận thanh toán" : "In lại")
-        </Button>
-
-        @if (_method == PaymentMethod.Cash && !Settled && !Order.IsEmpty)
-        {
-            <p class="-mt-2 text-center text-xs text-muted-foreground">
-                Nhập số tiền khách đưa để xác nhận.
-            </p>
-        }
+        @if (_recoveryMessage is not null) { <Alert><AlertDescription>@_recoveryMessage</AlertDescription></Alert> }
+        @if (_cartValidationError is not null) { <Alert Variant="destructive"><AlertDescription>@_cartValidationError</AlertDescription></Alert> }
+        <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover" Disabled="@(!CanConfirm)" OnClick="Confirm"><Icon Name="check" />@(_saving ? "Đang xử lý..." : _savedOrder is null ? "Xác nhận thanh toán" : "In lại")</Button>
+        @if (!CanConfirm && !_saving && _savedOrder is null && _cartValidationError is null) { <p class="text-center text-xs text-muted-foreground">@ConfirmGuidance</p> }
     </CardFooter>
 </aside>
 
 @code {
-    private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
+    private enum CheckoutMethod { Cash, Qr, Card, EWallet, Split }
+    private sealed record MethodOption(CheckoutMethod Value, string Label, string Icon);
+    private static readonly MethodOption[] AllMethods = [
+        new(CheckoutMethod.Cash, "Tiền mặt", "banknote"), new(CheckoutMethod.Qr, "QR", "qr-code"),
+        new(CheckoutMethod.Card, "Thẻ", "credit-card"), new(CheckoutMethod.EWallet, "Ví điện tử", "wallet"),
+        new(CheckoutMethod.Split, "Kết hợp", "git-merge")];
     private static readonly string[] Keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0"];
+    private const string NumKey = "h-12 bg-secondary text-lg font-medium tabular-nums hover:bg-accent";
 
-    private const string NumKey =
-        "h-14 rounded-[var(--radius)] bg-secondary text-xl font-medium tabular-nums " +
-        "flex items-center justify-center " +
-        "hover:bg-accent active:scale-[0.97] transition-[background-color,transform] duration-150";
-
-    private record MethodOption(PaymentMethod Value, string Label, string Icon);
-
-    private static readonly MethodOption[] Methods =
-    [
-        new(PaymentMethod.Cash, "Tiền mặt", "banknote"),
-        new(PaymentMethod.Card, "Thẻ", "credit-card"),
-        new(PaymentMethod.QrTransfer, "Chuyển khoản", "qr-code"),
-        new(PaymentMethod.EWallet, "Ví điện tử", "wallet"),
-    ];
-
-    private PaymentMethod _method = PaymentMethod.Cash;
+    private CheckoutMethod _mode;
     private decimal _tendered;
+    private string _cashAllocationText = "";
+    private string _splitTenderedText = "";
+    private bool _manualConfirmed;
+    private string _reference = "";
     private string _customer = "";
     private string _note = "";
     private string _code = "";
     private bool _saving;
+    private string? _paymentError;
     private string? _printWarning;
+    private string? _paymentStatus;
+    private string? _invoiceStatus;
     private string? _cartValidationError;
+    private string? _recoveryMessage;
+    private PaymentSession? _paymentSession;
+    private PaymentSettings _settings = new();
     private Pos.Core.Order? _savedOrder;
 
-    private bool Settled => Payment.IsSettled(_tendered, Order.Total);
-    private decimal Change => Payment.ChangeDue(_tendered, Order.Total);
-
-    // Chỉ tiền mặt mới phải nhập số. Các phương thức khác coi như máy POS/app đã xác nhận.
-    private bool CanConfirm =>
-        !Order.IsEmpty && !_saving && _cartValidationError is null && (_method != PaymentMethod.Cash || Settled);
+    private bool CashSettled => Payment.IsSettled(_tendered, Order.Total);
+    private decimal CashAllocation => decimal.TryParse(_cashAllocationText, out var value) ? value : 0m;
+    private decimal SplitTendered => decimal.TryParse(_splitTenderedText, out var value) ? value : 0m;
+    private decimal SplitQrAmount => CashAllocation > 0m && CashAllocation < Order.Total ? Order.Total - CashAllocation : 0m;
+    private decimal SplitChange => SplitTendered > CashAllocation && CashAllocation > 0m ? SplitTendered - CashAllocation : 0m;
+    private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
+    private IEnumerable<MethodOption> EnabledMethods => AllMethods.Where(item => _settings.IsEnabled(ToPaymentMethod(item.Value)));
+    private string SelectedLabel => AllMethods.First(item => item.Value == _mode).Label;
+    private bool ManualReady => _manualConfirmed && !string.IsNullOrWhiteSpace(_reference);
+    private bool SplitReady => CashAllocation > 0m && CashAllocation < Order.Total && SplitTendered >= CashAllocation && ManualReady;
+    private bool CanUseDynamicQr => string.Equals(_settings.QrProvider, "VietQR", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(_settings.QrMerchantAccount);
+    private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line => line.Method == PaymentMethod.QrTransfer && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown);
+    private PaymentAttempt? ProviderPendingAttempt => ProviderPendingLine?.Attempts.LastOrDefault(attempt => attempt.Status is PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown);
+    private string ProviderQrPayload => ProviderPendingAttempt?.SafeMetadata.TryGetValue("qrPayload", out var payload) == true ? payload : "QR chưa khả dụng.";
+    private bool CanConfirm => !Order.IsEmpty && !_saving && _cartValidationError is null && (_savedOrder is not null || _mode switch { CheckoutMethod.Cash => CashSettled, CheckoutMethod.Split => SplitReady, _ => ManualReady });
+    private string ConfirmGuidance => _mode switch { CheckoutMethod.Cash => "Nhập đủ tiền khách đưa.", CheckoutMethod.Split => "Nhập phần tiền mặt, tiền khách đưa, mã QR và xác nhận đã nhận tiền.", _ => "Nhập mã tham chiếu và xác nhận thiết bị đã báo thành công." };
 
     protected override async Task OnInitializedAsync()
     {
-        // Vào thẳng /checkout khi chưa có đơn thì không có gì để trả tiền.
-        if (Order.IsEmpty)
-        {
-            Nav.NavigateTo("/");
-            return;
-        }
-
+        if (Order.IsEmpty) { Nav.NavigateTo("/"); return; }
         await ValidateCartAsync();
-        _code = await Store.NextCodeAsync();
+        _settings = await SettingsStore.GetPaymentSettingsAsync();
+        _mode = EnabledMethods.FirstOrDefault()?.Value ?? CheckoutMethod.Cash;
+        var cashierId = Auth.User?.Id ?? "test-cashier";
+        var workSessionId = Auth.WorkSession?.Id ?? "test-shift";
+        var snapshotKey = Order.PaymentSnapshotKey();
+        var recoverable = await Store.FindOpenPaymentSessionAsync(cashierId, workSessionId);
+        if (recoverable is not null && recoverable.Total == Order.Total && recoverable.SnapshotKey == snapshotKey)
+        {
+            _paymentSession = recoverable;
+            _code = recoverable.OrderCode;
+            _recoveryMessage = "Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.";
+        }
+        else
+        {
+            _code = await Store.NextCodeAsync();
+            _paymentSession = PaymentSession.Create(_code, Order.Total, cashierId, Auth.User?.DisplayName ?? "Thu ngân", workSessionId, snapshotKey: snapshotKey);
+            await Store.SavePaymentSessionAsync(_paymentSession);
+        }
     }
 
-    private void SelectMethod(PaymentMethod m)
+    private RenderFragment ManualConfirmationFields(string id, string label) => @<div class="space-y-3">
+        <Field Invalid="@(_paymentError is not null)"><FieldLabel For="@id">@label</FieldLabel><Input id="@id" @bind-Value="_reference" Placeholder="Bắt buộc" disabled="@(_savedOrder is not null)" /></Field>
+        <Field Orientation="horizontal" Class="items-center gap-2 rounded-md border border-border bg-secondary/50 px-3 py-2"><Checkbox id="@($"{id}-confirmed")" @bind-Checked="_manualConfirmed" disabled="@(_savedOrder is not null)" /><FieldLabel For="@($"{id}-confirmed")">Thiết bị/ứng dụng đã báo giao dịch thành công</FieldLabel></Field>
+    </div>;
+
+    private void SelectMethod(CheckoutMethod method) { _mode = method; _paymentError = null; _manualConfirmed = false; _reference = ""; if (method != CheckoutMethod.Cash) _tendered = 0m; }
+
+    private async Task CreateDynamicQrAsync()
     {
-        _method = m;
-        if (m != PaymentMethod.Cash) _tendered = 0m;
+        if (_paymentSession is null || !CanUseDynamicQr) return;
+        _paymentError = null;
+        try
+        {
+            var now = DateTimeOffset.Now;
+            var amount = _mode == CheckoutMethod.Split ? SplitQrAmount : Order.Total;
+            if (amount <= 0m) throw new InvalidOperationException("Vui lòng nhập phần tiền mặt hợp lệ trước khi tạo QR.");
+            var idempotencyKey = $"{_paymentSession.Id}:qr:{_paymentSession.Version}:{amount}";
+            var provider = new VietQrPaymentProvider(_settings);
+            var result = await provider.CreateAsync(new PaymentProviderRequest(_code, amount, "VND", idempotencyKey));
+            _paymentSession = _paymentSession.AddPendingProvider(PaymentMethod.QrTransfer, amount, provider.Key,
+                result.ProviderReference, idempotencyKey, now, result.ExpiresAt, result.QrPayload, result.SafeMetadata);
+            await Store.SavePaymentSessionAsync(_paymentSession);
+            _paymentStatus = "Đã tạo QR động. Chỉ xác nhận sau khi provider/ngân hàng báo nhận tiền.";
+        }
+        catch (Exception ex) { _paymentError = ex.Message; }
     }
 
-    private void Press(string key)
+    private async Task CheckProviderStatusAsync()
     {
-        // Trần 1 tỷ: chặn nhân viên bấm nhầm thành số dài vô nghĩa.
-        var next = _tendered * (key.Length == 3 ? 1000m : 10m) + decimal.Parse(key);
-        if (next <= 1_000_000_000m) _tendered = next;
+        var attempt = ProviderPendingAttempt;
+        if (_paymentSession is null || attempt is null) return;
+        _paymentError = null;
+        try
+        {
+            var provider = new VietQrPaymentProvider(_settings);
+            var result = await provider.GetStatusAsync(attempt.ProviderReference);
+            _paymentSession = _paymentSession.ApplyProviderResult(attempt.Id, result, DateTimeOffset.Now);
+            await Store.SavePaymentSessionAsync(_paymentSession);
+            _paymentStatus = result.Status == PaymentAttemptStatus.Succeeded ? "Provider đã xác nhận thanh toán." : result.FailureMessage;
+        }
+        catch (Exception ex) { _paymentError = ex.Message; }
     }
-
+    private void Press(string key) { var next = _tendered * (key.Length == 3 ? 1000m : 10m) + decimal.Parse(key); if (next <= 1_000_000_000m) _tendered = next; }
     private void Backspace() => _tendered = decimal.Truncate(_tendered / 10m);
 
     private async Task Confirm()
     {
         await ValidateCartAsync();
         if (!CanConfirm) return;
-
-        _saving = true;
-        _printWarning = null;
-
+        _saving = true; _paymentError = null; _printWarning = null;
         if (_savedOrder is null)
         {
-            _savedOrder = Pos.Core.Order.From(
-                Order, _code, DateTimeOffset.Now, _method, _tendered, _customer.Trim(), _note.Trim(),
-                Auth.User, Auth.WorkSession);
-
-            // Lưu TRƯỚC, in SAU. Khi in lỗi, lần bấm tiếp theo chỉ in lại đúng snapshot
-            // đã lưu, không tạo hoặc ghi đè đơn lần nữa.
             try
             {
-                await Store.SaveAsync(_savedOrder);
+                var now = DateTimeOffset.Now;
+                var session = _paymentSession ?? throw new InvalidOperationException("Không tìm thấy phiên thanh toán.");
+                var pendingAttempt = ProviderPendingAttempt;
+                session = _mode switch
+                {
+                    CheckoutMethod.Cash => session.AddSucceededCash(Order.Total, _tendered, now),
+                    CheckoutMethod.Split when pendingAttempt is not null && ProviderPendingLine?.Amount == SplitQrAmount => session.AddSucceededCash(CashAllocation, SplitTendered, now).ConfirmAttemptManually(pendingAttempt.Id, _reference, now),
+                    CheckoutMethod.Split when pendingAttempt is not null => throw new InvalidOperationException("Số tiền QR hiện tại không khớp phần còn lại. Vui lòng giải quyết QR cũ trước khi thanh toán."),
+                    CheckoutMethod.Split => session.AddSucceededCash(CashAllocation, SplitTendered, now).AddSucceededManual(PaymentMethod.QrTransfer, Order.Total - CashAllocation, _reference, now),
+                    CheckoutMethod.Card => session.AddSucceededManual(PaymentMethod.Card, Order.Total, _reference, now),
+                    CheckoutMethod.EWallet => session.AddSucceededManual(PaymentMethod.EWallet, Order.Total, _reference, now),
+                    _ when pendingAttempt is not null => session.ConfirmAttemptManually(pendingAttempt.Id, _reference, now),
+                    _ => session.AddSucceededManual(PaymentMethod.QrTransfer, Order.Total, _reference, now)
+                };
+                _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, _customer.Trim(), _note.Trim(), Auth.User, Auth.WorkSession);
+                await Store.SavePaidAsync(_savedOrder, session);
+                _paymentStatus = $"Đã thanh toán đơn {_savedOrder.Code}.";
+                _paymentSession = session;
+                if (_settings.AutoOpenCashDrawer && session.Lines.Any(line => line.IsCash))
+                {
+                    var drawer = await CashDrawer.OpenAsync(_savedOrder.Code, session.CashierId, session.WorkSessionId, CashDrawerReason.Payment);
+                    if (!drawer.Success) _printWarning = $"Đã thanh toán nhưng không mở được két: {drawer.Message}";
+                }
+            }
+            catch (Exception ex) { _paymentError = $"Không hoàn tất được thanh toán: {ex.Message}"; _savedOrder = null; _saving = false; return; }
+        }
+
+        var completionService = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
+        if (completionService is null)
+        {
+            try
+            {
+                await Printer.PrintAsync(_savedOrder);
+                _printWarning ??= "Đã gửi máy in";
+                _invoiceStatus = "HĐĐT chưa yêu cầu";
             }
             catch (Exception ex)
             {
-                _printWarning = $"Không lưu được đơn: {ex.Message}";
-                _savedOrder = null;
+                _printWarning = $"Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}";
                 _saving = false;
                 return;
             }
-        }
-
-        try
-        {
-            await Printer.PrintAsync(_savedOrder);
-        }
-        catch (Exception ex)
-        {
-            _printWarning = $"Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}";
+            Order.Clear();
             _saving = false;
+            Nav.NavigateTo("/");
             return;
         }
 
+        var completion = await completionService.CompleteAfterPaymentAsync(_savedOrder);
+        _printWarning = string.IsNullOrWhiteSpace(_printWarning) ? completion.PrintStatus : $"{_printWarning} {completion.PrintStatus}";
+        _invoiceStatus = completion.InvoiceStatus;
         Order.Clear();
         _saving = false;
-        Nav.NavigateTo("/");
+
+        if (completion.PrintJob?.State == PrintJobState.Printed && completion.InvoiceRequest is null)
+            Nav.NavigateTo("/");
     }
 
     private async Task ValidateCartAsync()
     {
-        if (Order.IsEmpty)
-        {
-            _cartValidationError = null;
-            return;
-        }
-
-        var result = Order.ValidateAgainstCatalog(
-            await Products.SellableAsync(),
-            await OptionGroups.AllAsync(),
-            await ProductOptionAssignments.AllAsync(),
-            await Combos.SellableAsync());
+        if (Order.IsEmpty) { _cartValidationError = null; return; }
+        var result = Order.ValidateAgainstCatalog(await Products.SellableAsync(), await OptionGroups.AllAsync(), await ProductOptionAssignments.AllAsync(), await Combos.SellableAsync());
         _cartValidationError = result.Success ? null : result.Error;
     }
 
     private static string CheckoutLineDetails(CartLine line)
     {
-        if (line.IsCombo)
-        {
-            var components = string.Join("; ", line.ComboComponents.OrderBy(component => component.SlotId).ThenBy(component => component.SlotIndex).Select(component =>
-            {
-                var repeated = line.ComboComponents.Count(other => other.SlotId == component.SlotId) > 1;
-                var slot = repeated ? $"{component.SlotLabel} #{component.SlotIndex + 1}" : component.SlotLabel;
-                var options = component.SelectedOptions.Count == 0 ? "" : $" ({string.Join(", ", component.SelectedOptions.Select(option => option.ValueLabel))})";
-                var note = string.IsNullOrWhiteSpace(component.Note) ? "" : $" · {component.Note}";
-                return $"{slot}: {component.ProductName}{options}{note}";
-            }));
-            return string.IsNullOrWhiteSpace(line.Note) ? components : $"{components} · Ghi chú: {line.Note}";
-        }
-
-        var options = line.SelectedOptions.Count == 0 ? "" : string.Join(", ", line.SelectedOptions.Select(option => option.ValueLabel));
-        if (string.IsNullOrWhiteSpace(line.Note)) return options;
-        return string.IsNullOrWhiteSpace(options) ? $"Ghi chú: {line.Note}" : $"{options} · Ghi chú: {line.Note}";
+        if (line.IsCombo) return string.Join("; ", line.ComboComponents.Select(component => $"{component.SlotLabel}: {component.ProductName}"));
+        var options = string.Join(", ", line.SelectedOptions.Select(option => option.ValueLabel));
+        return string.IsNullOrWhiteSpace(line.Note) ? options : string.IsNullOrWhiteSpace(options) ? $"Ghi chú: {line.Note}" : $"{options} · Ghi chú: {line.Note}";
     }
-
-    private static string MethodIcon(PaymentMethod m) =>
-        Methods.First(x => x.Value == m).Icon;
-
-    private static string MethodHint(PaymentMethod m) => m switch
-    {
-        PaymentMethod.Card => "Quẹt hoặc chạm thẻ lên máy POS, rồi bấm xác nhận khi máy báo thành công.",
-        PaymentMethod.QrTransfer => "Đưa mã QR cho khách quét, rồi bấm xác nhận khi nhận được thông báo chuyển khoản.",
-        PaymentMethod.EWallet => "Khách mở ví điện tử và quét mã, rồi bấm xác nhận khi giao dịch báo thành công.",
-        _ => "",
-    };
-
-    private static string MethodTile(bool active) =>
-        "h-28 rounded-[var(--radius)] flex flex-col items-center justify-center gap-2 " +
-        "[&_svg]:size-6 transition-[box-shadow,transform] duration-150 active:scale-[0.985] " +
-        (active
-            ? "border border-primary bg-primary text-primary-foreground"
-            : "border border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-accent");
+    private static PaymentMethod ToPaymentMethod(CheckoutMethod method) => method switch { CheckoutMethod.Qr => PaymentMethod.QrTransfer, CheckoutMethod.Card => PaymentMethod.Card, CheckoutMethod.EWallet => PaymentMethod.EWallet, CheckoutMethod.Split => PaymentMethod.Combined, _ => PaymentMethod.Cash };
+    private static string MethodHint(CheckoutMethod method) => method switch { CheckoutMethod.Card => "Nhập đúng số tiền trên máy EDC độc lập.", CheckoutMethod.EWallet => "Yêu cầu khách thanh toán trên ứng dụng ví.", _ => "Đưa mã QR của cửa hàng cho khách và kiểm tra thông báo nhận tiền." };
+    private static string MethodTile(bool active) => "h-20 flex flex-col gap-1 border shadow-none " + (active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:bg-accent");
 }

@@ -1,0 +1,231 @@
+namespace Pos.Core;
+
+public sealed record DailyRevenueFilter(DateOnly BusinessDate, WorkShift? Shift = null, string? CashierId = null);
+
+public sealed record ProductSalesRow(
+    string ProductId,
+    string Name,
+    int Quantity,
+    decimal Revenue,
+    int OrderCount,
+    decimal RevenuePercentage,
+    int Rank);
+
+public sealed record EmployeeSalesRow(
+    string CashierId,
+    string CashierName,
+    string RoleName,
+    string WorkSessionId,
+    WorkShift? Shift,
+    int OrderCount,
+    decimal Revenue,
+    decimal AverageOrderValue);
+
+public sealed record PaymentMethodRow(
+    PaymentMethod Method,
+    decimal Amount,
+    int PaymentCount,
+    decimal Percentage,
+    bool LegacyDetailLimited);
+
+public sealed record DiscountSourceRow(
+    PriceAdjustmentSource Source,
+    decimal Amount,
+    int AdjustmentCount,
+    decimal Percentage);
+
+public sealed record DailyRevenueReport(
+    DailyRevenueFilter Filter,
+    DateTimeOffset GeneratedAt,
+    decimal GrossRevenue,
+    decimal NetRevenue,
+    int OrderCount,
+    decimal AverageOrderValue,
+    decimal TaxTotal,
+    IReadOnlyList<ProductSalesRow> Products,
+    IReadOnlyList<EmployeeSalesRow> Employees,
+    IReadOnlyList<PaymentMethodRow> PaymentMethods,
+    IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
+    bool InventoryAvailable = false)
+{
+    public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
+
+    public static DailyRevenueReport Empty(DailyRevenueFilter filter, DateTimeOffset generatedAt) =>
+        new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], [], []);
+}
+
+public interface IDailyRevenueReportService
+{
+    Task<DailyRevenueReport> GenerateAsync(DailyRevenueFilter filter);
+}
+
+public sealed class DailyRevenueReportService(
+    IOrderStore orders,
+    IWorkSessionReportStore workSessions,
+    AuthSession auth,
+    Func<DateTimeOffset>? now = null) : IDailyRevenueReportService
+{
+    private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
+
+    public async Task<DailyRevenueReport> GenerateAsync(DailyRevenueFilter filter)
+    {
+        if (!auth.HasPermission(PosPermission.ReportsOrders))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền xem báo cáo doanh thu.");
+
+        var dayOrders = await orders.ByDateAsync(filter.BusinessDate);
+        var sessions = await workSessions.ByBusinessDateAsync(filter.BusinessDate);
+        return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now());
+    }
+}
+
+public static class DailyRevenueReportBuilder
+{
+    public static DailyRevenueReport Build(
+        DailyRevenueFilter filter,
+        IReadOnlyList<Order> orders,
+        IReadOnlyList<WorkSessionReport> sessions,
+        DateTimeOffset generatedAt)
+    {
+        var sessionById = sessions.ToDictionary(session => session.Id, StringComparer.Ordinal);
+        var paidOrders = orders
+            .Where(order => order.Status == OrderStatus.Paid)
+            .Where(order => MatchesCashier(order, filter.CashierId))
+            .Where(order => MatchesShift(order, filter.Shift, sessionById))
+            .ToList();
+
+        if (paidOrders.Count == 0) return DailyRevenueReport.Empty(filter, generatedAt);
+
+        var netRevenue = paidOrders.Sum(order => order.Total);
+        var grossRevenue = paidOrders.Sum(order => order.Items.Sum(item => item.LineTotal));
+        var products = ProductRows(paidOrders, netRevenue);
+        var employees = EmployeeRows(paidOrders, sessionById);
+        var paymentMethods = PaymentRows(paidOrders);
+        var discountSources = DiscountRows(paidOrders);
+
+        return new DailyRevenueReport(
+            filter,
+            generatedAt,
+            grossRevenue,
+            netRevenue,
+            paidOrders.Count,
+            netRevenue / paidOrders.Count,
+            paidOrders.Sum(order => order.Tax),
+            products,
+            employees,
+            paymentMethods,
+            discountSources);
+    }
+
+    private static bool MatchesCashier(Order order, string? cashierId) =>
+        string.IsNullOrWhiteSpace(cashierId) || string.Equals(order.CashierId, cashierId, StringComparison.Ordinal);
+
+    private static bool MatchesShift(Order order, WorkShift? shift, IReadOnlyDictionary<string, WorkSessionReport> sessions)
+    {
+        if (shift is null) return true;
+        return !string.IsNullOrWhiteSpace(order.WorkSessionId)
+            && sessions.TryGetValue(order.WorkSessionId, out var session)
+            && session.Shift == shift;
+    }
+
+    private static IReadOnlyList<ProductSalesRow> ProductRows(IReadOnlyList<Order> orders, decimal netRevenue)
+    {
+        var ranked = orders
+            .SelectMany(order => order.Items.Select(item => new { Order = order, Item = item }))
+            .GroupBy(value => string.IsNullOrWhiteSpace(value.Item.ProductId)
+                ? $"legacy:{value.Item.Name}"
+                : value.Item.ProductId, StringComparer.Ordinal)
+            .Select(group => new
+            {
+                ProductId = group.Key,
+                Name = group.First().Item.Name,
+                Quantity = group.Sum(value => value.Item.Quantity),
+                Revenue = group.Sum(value => value.Item.LineTotal),
+                OrderCount = group.Select(value => value.Order.Code).Distinct(StringComparer.Ordinal).Count()
+            })
+            .OrderByDescending(row => row.Quantity)
+            .ThenByDescending(row => row.Revenue)
+            .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        return [.. ranked.Select((row, index) => new ProductSalesRow(
+            row.ProductId,
+            row.Name,
+            row.Quantity,
+            row.Revenue,
+            row.OrderCount,
+            netRevenue == 0m ? 0m : row.Revenue / netRevenue * 100m,
+            index + 1))];
+    }
+
+    private static IReadOnlyList<EmployeeSalesRow> EmployeeRows(
+        IReadOnlyList<Order> orders,
+        IReadOnlyDictionary<string, WorkSessionReport> sessions) =>
+        [.. orders
+            .GroupBy(order => new
+            {
+                CashierId = order.CashierId ?? string.Empty,
+                WorkSessionId = order.WorkSessionId ?? string.Empty
+            })
+            .Select(group =>
+            {
+                sessions.TryGetValue(group.Key.WorkSessionId, out var session);
+                var revenue = group.Sum(order => order.Total);
+                return new EmployeeSalesRow(
+                    group.Key.CashierId,
+                    group.First().CashierName is { Length: > 0 } name ? name : "Không xác định",
+                    session?.RoleName ?? (group.First().RoleName is { Length: > 0 } role ? role : "Không xác định"),
+                    group.Key.WorkSessionId,
+                    session?.Shift,
+                    group.Count(),
+                    revenue,
+                    revenue / group.Count());
+            })
+            .OrderByDescending(row => row.Revenue)
+            .ThenBy(row => row.CashierName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private static IReadOnlyList<DiscountSourceRow> DiscountRows(IReadOnlyList<Order> orders)
+    {
+        var adjustments = orders.SelectMany(order => order.Adjustments).Where(adjustment => adjustment.Amount > 0m).ToList();
+        var total = adjustments.Sum(adjustment => adjustment.Amount);
+        return [.. adjustments
+            .GroupBy(adjustment => adjustment.Source)
+            .Select(group => new DiscountSourceRow(
+                group.Key,
+                group.Sum(adjustment => adjustment.Amount),
+                group.Count(),
+                total == 0m ? 0m : group.Sum(adjustment => adjustment.Amount) / total * 100m))
+            .OrderByDescending(row => row.Amount)
+            .ThenBy(row => row.Source)];
+    }
+
+    private static IReadOnlyList<PaymentMethodRow> PaymentRows(IReadOnlyList<Order> orders)
+    {
+        var entries = orders.SelectMany(order => SuccessfulPayments(order)).ToList();
+        var total = entries.Sum(entry => entry.Amount);
+        return [.. entries
+            .GroupBy(entry => entry.Method)
+            .Select(group => new PaymentMethodRow(
+                group.Key,
+                group.Sum(entry => entry.Amount),
+                group.Count(),
+                total == 0m ? 0m : group.Sum(entry => entry.Amount) / total * 100m,
+                group.Any(entry => entry.Legacy)))
+            .OrderByDescending(row => row.Amount)
+            .ThenBy(row => row.Method)];
+    }
+
+    private static IEnumerable<PaymentEntry> SuccessfulPayments(Order order)
+    {
+        if (order.Payments.Count > 0)
+        {
+            foreach (var line in order.Payments.Where(line => line.Status == PaymentLineStatus.Succeeded))
+                yield return new PaymentEntry(line.Method, line.Amount,
+                    line.Id.StartsWith("legacy-", StringComparison.Ordinal));
+            yield break;
+        }
+
+        yield return new PaymentEntry(order.Method, order.Total, true);
+    }
+
+    private sealed record PaymentEntry(PaymentMethod Method, decimal Amount, bool Legacy);
+}

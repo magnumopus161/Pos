@@ -340,4 +340,10 @@ public interface ISettingsStore
 {
     Task<decimal> GetVatRateAsync();
     Task SetVatRateAsync(decimal rate);
+    Task<PaymentSettings> GetPaymentSettingsAsync() => Task.FromResult(new PaymentSettings());
+    Task SetPaymentSettingsAsync(PaymentSettings settings) => Task.CompletedTask;
+    Task<ReceiptInvoiceSettings> GetReceiptInvoiceSettingsAsync() => Task.FromResult(ReceiptInvoiceSettings.Default);
+    Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings) => Task.CompletedTask;
+    Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync() => Task.FromResult(WorkShiftTemplate.Defaults);
+    Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates) => Task.CompletedTask;
 }

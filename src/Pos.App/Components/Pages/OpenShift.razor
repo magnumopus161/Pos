@@ -4,6 +4,7 @@
 @inject AuthSession Auth
 @inject Cart Cart
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
     <header class="flex shrink-0 items-center justify-between border-b border-border/70 bg-card/90 px-5 py-2.5">
@@ -29,7 +30,7 @@
         <span class="pointer-events-none absolute left-[8%] top-[14%] size-72 rounded-full bg-primary/10 blur-3xl"></span>
         <span class="pointer-events-none absolute bottom-[8%] right-[8%] size-80 rounded-full bg-accent/70 blur-3xl"></span>
 
-        <Card Class="relative z-10 grid w-full max-w-4xl grid-cols-1 gap-0 overflow-hidden rounded-2xl p-0 shadow-e2 lg:grid-cols-[4fr_8fr]">
+        <Card Class="relative z-10 grid w-full max-w-4xl grid-cols-1 gap-0 overflow-hidden rounded-2xl p-0 shadow-none lg:grid-cols-[4fr_8fr]">
             <section class="relative hidden min-h-[540px] flex-col justify-between overflow-hidden bg-primary p-7 text-primary-foreground lg:flex">
                 <span class="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-white/10 blur-2xl"></span>
                 <span class="pointer-events-none absolute -bottom-20 -left-16 size-64 rounded-full bg-black/10 blur-2xl"></span>
@@ -41,13 +42,13 @@
                     </Badge>
 
                     <div class="flex items-center gap-3">
-                        <Avatar Size="lg" Class="size-11 rounded-xl bg-primary-foreground text-primary shadow-lg">
+                        <Avatar Size="lg" Class="size-11 rounded-xl bg-primary-foreground text-primary shadow-none">
                             <AvatarFallback Class="rounded-xl bg-primary-foreground text-primary">
                                 <Icon Name="coffee" Class="size-5" />
                             </AvatarFallback>
                         </Avatar>
                         <div>
-                            <h1 class="text-xl font-bold tracking-tight">Beans &amp; Bills</h1>
+                            <p class="text-xl font-bold tracking-tight">Beans &amp; Bills</p>
                             <p class="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-foreground/70">
                                 Coffee &amp; Pastry House
                             </p>
@@ -61,7 +62,7 @@
 
                 <div class="relative z-10">
                     <Separator Class="mb-4 bg-primary-foreground/20" />
-                    <p class="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-foreground/65">
+                    <p class="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-foreground">
                         Thu ngân ca làm việc
                     </p>
                     <Item Size="sm" Class="rounded-xl border border-white/15 bg-white/10 text-primary-foreground">
@@ -87,7 +88,7 @@
                             <Icon Name="calendar-days" Class="size-3.5" />
                             Quy trình bắt đầu ca
                         </Badge>
-                        <CardTitle Class="font-display text-2xl sm:text-3xl">Mở ca làm việc</CardTitle>
+                        <CardTitle Class="font-display text-2xl sm:text-3xl"><h1>Mở ca làm việc</h1></CardTitle>
                         <CardDescription>
                             Xin chào <strong class="font-semibold text-foreground">@Auth.User?.DisplayName</strong>.
                             Chọn ca và khai báo tiền mặt hiện có trong ngăn kéo.
@@ -97,14 +98,21 @@
                     <CardContent Class="mt-5 space-y-5 px-0">
                         <Field>
                             <FieldLabel>Ca làm việc <span class="text-primary">*</span></FieldLabel>
+                            @if (_shiftSelectionMessage is not null)
+                            {
+                                <FieldDescription Class="@ShiftSelectionMessageClass">
+                                    <Icon Name="@(_autoSelectionWarning ? "triangle-alert" : "sparkles")" Class="size-3.5" />
+                                    @_shiftSelectionMessage
+                                </FieldDescription>
+                            }
                             <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true">
-                                @foreach (var option in ShiftOptions)
+                                @foreach (var option in _shiftOptions)
                                 {
                                     var item = option;
                                     var selected = _shift == item.Value;
                                     <Button Type="button" Variant="outline" Class="@ShiftButtonClass(item.Value)"
                                             role="radio" aria-checked="@(selected ? "true" : "false")"
-                                            aria-pressed="@(selected ? "true" : "false")" OnClick="@(() => SelectShift(item.Value))">
+                                            OnClick="@(() => SelectShift(item.Value))">
                                         <Avatar Class="size-8">
                                             <AvatarFallback Class="@ShiftIconClass(item.Value)">
                                                 <Icon Name="@item.Icon" Class="size-4" />
@@ -130,7 +138,7 @@
                                 <InputGroupAddon>
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
-                                <Input id="opening-cash" Type="number" min="0" max="@AuthSession.MaxOpeningCash" step="1000" inputmode="numeric"
+                                <Input id="opening-cash" Type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12"
                                        Value="@_openingCash" ValueChanged="OpeningCashChanged"
                                        data-slot="input-group-control"
                                        Class="flex-1 rounded-none border-0 bg-transparent font-mono font-semibold tabular-nums shadow-none focus-visible:ring-0" />
@@ -177,7 +185,7 @@
                 </div>
 
                 <CardFooter Class="mt-5 flex-col gap-2 border-t border-border/60 px-0 pt-4">
-                    <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20" Disabled="@_busy">
+                    <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@_busy">
                         @if (_busy)
                         {
                             <Spinner />
@@ -207,34 +215,23 @@
 </div>
 
 @code {
-    private sealed record ShiftOption(WorkShift Value, string Label, string Hours, string Icon);
+    private sealed record ShiftOption(WorkShift Value, string Label, string Hours, string Icon, DateOnly BusinessDate);
     private sealed class ShiftFormModel { public string Note { get; set; } = ""; }
-
-    private static readonly ShiftOption[] ShiftOptions =
-    [
-        new(WorkShift.Morning, "Ca sáng", "06:30 – 14:30", "arrow-up"),
-        new(WorkShift.Afternoon, "Ca chiều", "14:30 – 22:30", "clock"),
-        new(WorkShift.Evening, "Ca tối", "22:30 – 06:30", "arrow-down"),
-    ];
 
     private static readonly long[] CashPresets = [500_000, 1_000_000, 2_000_000];
     private readonly ShiftFormModel _model = new();
-    private readonly System.Threading.Timer _clock;
+    private System.Threading.Timer? _clock;
     private DateTime _now = DateTime.Now;
+    private IReadOnlyList<ShiftOption> _shiftOptions = [];
     private WorkShift? _shift;
-    private string _openingCash = "1500000";
+    private DateOnly? _selectedBusinessDate;
+    private string? _shiftSelectionMessage;
+    private bool _autoSelectionWarning;
+    private string _openingCash = "0";
     private bool _busy;
     private string? _error;
 
-    public OpenShift()
-    {
-        _clock = new System.Threading.Timer(_ =>
-            _ = InvokeAsync(() =>
-            {
-                _now = DateTime.Now;
-                StateHasChanged();
-            }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-    }
+    public OpenShift() { }
 
     private string UserInitials
     {
@@ -245,6 +242,52 @@
             return string.Concat(words.TakeLast(2).Select(word => char.ToUpperInvariant(word[0])));
         }
     }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _clock = new System.Threading.Timer(_ =>
+            _ = InvokeAsync(() =>
+            {
+                _now = DateTime.Now;
+                StateHasChanged();
+            }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+        var settingsStore = (ISettingsStore?)Services.GetService(typeof(ISettingsStore));
+        var templates = settingsStore is null ? WorkShiftTemplate.Defaults : await settingsStore.GetWorkShiftTemplatesAsync();
+        if (settingsStore is null)
+        {
+            _shiftOptions = templates.Select(x => new ShiftOption(x.Shift, x.Name, $"{x.StartsAt:HH:mm} – {x.EndsAt:HH:mm}", ShiftIcon(x.Shift), DateOnly.FromDateTime(DateTime.Now))).ToList();
+            return;
+        }
+        var selection = WorkShiftScheduler.SelectCurrent(templates, DateTimeOffset.Now);
+        var fallbackDate = DateOnly.FromDateTime(DateTime.Now);
+        _shiftOptions = templates.Where(x => x.IsActive).OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+            .Select(x => new ShiftOption(x.Shift, x.Name, $"{x.StartsAt:HH:mm} – {x.EndsAt:HH:mm}", ShiftIcon(x.Shift), x.BusinessDateFor(DateTime.Now)))
+            .ToList();
+        if (selection.Template is not null)
+        {
+            _shift = selection.Template.Shift;
+            _selectedBusinessDate = selection.BusinessDate;
+            _shiftSelectionMessage = $"Đã tự chọn {selection.Template.Name} theo giờ hiện tại {DateTime.Now:HH:mm}.";
+            if (selection.BusinessDate != fallbackDate)
+                _shiftSelectionMessage += " Ca này qua ngày mới; ngày kinh doanh được tính là ngày bắt đầu ca.";
+        }
+        else
+        {
+            _selectedBusinessDate = fallbackDate;
+            _shiftSelectionMessage = selection.Warning;
+            _autoSelectionWarning = true;
+        }
+    }
+
+    private static string ShiftIcon(WorkShift shift) => shift switch
+    {
+        WorkShift.Morning => "arrow-up",
+        WorkShift.Afternoon => "clock",
+        _ => "arrow-down"
+    };
+
+    private string ShiftSelectionMessageClass => "flex items-center gap-1.5 " + (_autoSelectionWarning ? "text-warning-text" : "text-positive-text");
 
     private string ShiftButtonClass(WorkShift shift) =>
         "group relative h-20 flex-col gap-1 rounded-xl " +
@@ -259,14 +302,15 @@
     private void SelectShift(WorkShift shift)
     {
         _shift = shift;
+        _selectedBusinessDate = _shiftOptions.FirstOrDefault(x => x.Value == shift)?.BusinessDate ?? DateOnly.FromDateTime(DateTime.Now);
+        _shiftSelectionMessage = $"Chọn thủ công {AccessPolicy.ShiftLabel(shift)}.";
+        _autoSelectionWarning = false;
         _error = null;
     }
 
     private void OpeningCashChanged(string? value)
     {
-        _openingCash = long.TryParse(value, out var amount) && amount >= 0
-            ? amount.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : "0";
+        _openingCash = value ?? "";
         _error = null;
     }
 
@@ -285,7 +329,20 @@
     }
 
     private static long ParseCurrency(string value) =>
-        long.TryParse(new string(value.Where(char.IsDigit).ToArray()), out var amount) ? amount : 0;
+        long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount : 0;
+
+    private static (bool Success, long Amount, string? Error) ValidateOpeningCash(string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0) return (false, 0, "Vui lòng nhập tiền mặt đầu ca bằng số nguyên VND.");
+        if (trimmed.StartsWith("-", StringComparison.Ordinal)) return (false, 0, "Tiền mặt đầu ca không được nhỏ hơn 0 ₫.");
+        if (trimmed.Any(character => character is < '0' or > '9')) return (false, 0, "Tiền mặt đầu ca phải là số nguyên VND chỉ gồm chữ số.");
+        if (!long.TryParse(trimmed, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var amount))
+            return (false, 0, "Tiền mặt đầu ca phải là số nguyên VND hợp lệ.");
+        if (amount > AuthSession.MaxOpeningCash)
+            return (false, 0, $"Tiền mặt đầu ca không được vượt quá {Money.Format(AuthSession.MaxOpeningCash)}.");
+        return (true, amount, null);
+    }
 
     private static string FormatCurrency(long amount) => amount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
 
@@ -298,21 +355,17 @@
             return;
         }
 
-        var cash = ParseCurrency(_openingCash);
-        if (cash < 0)
+        var validation = ValidateOpeningCash(_openingCash);
+        if (!validation.Success)
         {
-            _error = "Tiền mặt đầu ca phải là số nguyên không âm.";
-            return;
-        }
-        if (cash > AuthSession.MaxOpeningCash)
-        {
-            _error = $"Tiền mặt đầu ca không được vượt quá {Money.Format(AuthSession.MaxOpeningCash)}.";
+            _error = validation.Error;
             return;
         }
 
+        _openingCash = validation.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _busy = true;
         _error = null;
-        var result = await Auth.OpenShiftAsync(_shift.Value, cash);
+        var result = await Auth.OpenShiftAsync(_shift.Value, validation.Amount, _selectedBusinessDate);
         _busy = false;
         if (!result.Success)
         {
@@ -329,5 +382,5 @@
         Navigation.NavigateTo("/login", true);
     }
 
-    public void Dispose() => _clock.Dispose();
+    public void Dispose() => _clock?.Dispose();
 }

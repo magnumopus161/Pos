@@ -1,0 +1,19 @@
+<Card Size="sm" Class="gap-0 shadow-none">
+    <CardContent Class="flex items-center gap-3 p-3">
+        <Avatar Class="size-9 rounded-lg bg-accent text-accent-foreground">
+            <AvatarFallback Class="rounded-lg bg-accent text-accent-foreground">
+                <Icon Name="@Icon" Class="size-4" />
+            </AvatarFallback>
+        </Avatar>
+        <div class="min-w-0">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">@Label</p>
+            <p class="truncate text-base font-bold tabular-nums text-foreground" title="@Value">@Value</p>
+        </div>
+    </CardContent>
+</Card>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = "circle";
+}

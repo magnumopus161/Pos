@@ -4,8 +4,8 @@
 
 :root {
     /* Dải terracotta: điểm nhấn ấm của quán — nút chính, giá tiền, trạng thái active. */
-    --terracotta-700: #A8531D;
-    --terracotta-600: #C2652A;
+    --terracotta-700: #974817;
+    --terracotta-600: #A8531D;
     --terracotta-400: #E08850;
     --terracotta-200: #F5D9C5;
     --terracotta-100: #FAEDE4;
@@ -19,7 +19,7 @@
     --sand-50:  #FAF5EE;
     --cream:    #FDFBF7;
     --ink:      #3A302A;
-    --ink-soft: #78706A;
+    --ink-soft: #6F665F;
 
     --background: var(--sand-50);
     --foreground: var(--ink);
@@ -31,9 +31,9 @@
     --popover: #FFFFFF;
     --popover-foreground: var(--ink);
 
-    --primary: var(--terracotta-600);
+    --primary: var(--terracotta-700);
     --primary-foreground: #FFFFFF;
-    --primary-hover: var(--terracotta-700);
+    --primary-hover: #8C3F12;
     --primary-container: var(--terracotta-50);
 
     /* secondary = mặt dim: nền panel phụ, tối hơn card một bậc. */
@@ -45,7 +45,7 @@
 
     /* accent = lớp phủ đào nhạt: nav active, hover pill, chữ nhấn. */
     --accent: var(--terracotta-100);
-    --accent-foreground: var(--terracotta-600);
+    --accent-foreground: var(--terracotta-700);
 
     --destructive: #B3261E;
     --destructive-foreground: #FFFFFF;

@@ -38,20 +38,44 @@ public sealed class FilePreviewReceiptPrinter : IReceiptPrinter
         catch (ArgumentException) { return null; }
     }
 
-    public async Task PrintAsync(Order order)
+    public Task PrintAsync(Order order) => SendLegacyAsync(order);
+
+    public async Task<PrinterSendResult> SendAsync(PrintJob job, ReceiptSnapshot snapshot, PrinterProfile profile, CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_folder);
+
+        var name = $"{snapshot.OrderCode.Replace('/', '-')}-{job.Reason.ToString().ToLowerInvariant()}-{job.Attempts}";
+        var encoding = TryGet(profile.CodePage) ?? _encoding;
+        var reprint = job.Reason == PrintJobReason.Reprint;
+
+        await File.WriteAllTextAsync(
+            Path.Combine(_folder, $"{name}.txt"),
+            EscPos.Normalize(Receipt.Render(snapshot, reprint, job.ReprintCount), encoding),
+            encoding,
+            cancellationToken);
+
+        await File.WriteAllBytesAsync(
+            Path.Combine(_folder, $"{name}.bin"),
+            EscPos.Build(snapshot, encoding, profile.OpenCashDrawer, reprint, job.ReprintCount),
+            cancellationToken);
+
+        return PrinterSendResult.Printed();
+    }
+
+    private async Task SendLegacyAsync(Order order)
     {
         Directory.CreateDirectory(_folder);
 
         var name = order.Code.Replace('/', '-');
+        var snapshot = ReceiptSnapshot.FromOrder(order, ReceiptInvoiceSettings.Default with { Seller = new SellerSnapshot(_shopName) });
 
-        // Bản chữ để người đọc, bản .bin đúng byte sẽ gửi ra máy in.
         await File.WriteAllTextAsync(
             Path.Combine(_folder, $"{name}.txt"),
-            EscPos.Normalize(Receipt.Render(order, _shopName), _encoding),
+            EscPos.Normalize(Receipt.Render(snapshot), _encoding),
             _encoding);
 
         await File.WriteAllBytesAsync(
             Path.Combine(_folder, $"{name}.bin"),
-            EscPos.Build(order, _shopName, _encoding, openDrawer: true));
+            EscPos.Build(order, _shopName, _encoding, openDrawer: false));
     }
 }

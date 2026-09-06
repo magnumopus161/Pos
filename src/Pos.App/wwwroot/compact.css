@@ -120,7 +120,7 @@ html[data-density="compact"] [data-slot="input-group"]:focus-within {
     border-width: 1px !important;
     box-shadow: none !important;
     outline: none !important;
-    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-shadow: 0 0 transparent !important;
 }
 
 html[data-density="compact"] [data-slot="input"]:focus-visible,
@@ -130,6 +130,14 @@ html[data-density="compact"] [data-slot="input-group"]:focus-within {
 
 html[data-density="compact"] [data-slot="input"][aria-invalid="true"]:focus-visible {
     border-color: var(--destructive);
+}
+
+/* FocusOnNavigate moves focus to the page title after route changes. Do not show
+   a control-style ring on static headings in screenshot/design-review states. */
+html[data-density="compact"] h1[tabindex="-1"]:focus,
+html[data-density="compact"] h1[tabindex="-1"]:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 html[data-density="compact"] [data-slot="badge"] {
@@ -387,6 +395,15 @@ html[data-density="compact"] [data-slot="avatar"][data-size="default"] {
 }
 
 /* Navigation */
+/* Small secondary labels must retain contrast on tinted surfaces. */
+html[data-density="compact"] [data-slot="tabs-trigger"][data-state="inactive"] {
+    color: var(--muted-foreground);
+}
+
+html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foreground/"] {
+    color: var(--primary-foreground);
+}
+
 html[data-density="compact"] [data-slot="sidebar-header"],
 html[data-density="compact"] [data-slot="sidebar-footer"],
 html[data-density="compact"] [data-slot="sidebar-group"] {

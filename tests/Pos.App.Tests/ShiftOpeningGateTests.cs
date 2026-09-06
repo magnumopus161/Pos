@@ -70,6 +70,57 @@ public sealed class ShiftOpeningGateTests : BunitContext
         Assert.Empty(shifts.Saved);
     }
 
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1000000", 1_000_000)]
+    public async Task Open_shift_accepts_zero_and_positive_integer_opening_cash(string input, long expectedCash)
+    {
+        var shifts = new ShiftWorkSessionStore();
+        var auth = await SignedInSession(shifts);
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+
+        var cut = Render<OpenShift>();
+        await SelectMorningShift(cut);
+        cut.Find("#opening-cash").Change(input);
+        cut.Find("form").Submit();
+
+        Assert.True(auth.HasOpenShift);
+        var saved = Assert.Single(shifts.Saved);
+        Assert.Equal(expectedCash, saved.OpeningCash);
+    }
+
+    [Theory]
+    [InlineData("", "Vui lòng nhập tiền mặt đầu ca")]
+    [InlineData("   ", "Vui lòng nhập tiền mặt đầu ca")]
+    [InlineData("-1", "không được nhỏ hơn 0")]
+    [InlineData("1000.5", "số nguyên VND")]
+    [InlineData("1e6", "số nguyên VND")]
+    [InlineData("abc1000", "số nguyên VND")]
+    [InlineData("1,000đ", "số nguyên VND")]
+    [InlineData("1000000000000", "không được vượt quá")]
+    public async Task Open_shift_rejects_invalid_opening_cash_without_saving_work_session(string input, string expectedMessage)
+    {
+        var shifts = new ShiftWorkSessionStore();
+        var auth = await SignedInSession(shifts);
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+
+        var cut = Render<OpenShift>();
+        await SelectMorningShift(cut);
+        cut.Find("#opening-cash").Change(input);
+        cut.Find("form").Submit();
+
+        var alert = cut.Find("[role='alert']");
+        Assert.Contains(expectedMessage, alert.TextContent);
+        Assert.Equal("assertive", alert.GetAttribute("aria-live"));
+        Assert.False(auth.HasOpenShift);
+        Assert.Empty(shifts.Saved);
+    }
+
+    private static Task SelectMorningShift(IRenderedComponent<OpenShift> cut) =>
+        cut.InvokeAsync(() => cut.FindAll("[role='radio']").Single(button => button.TextContent.Contains("Ca sáng")).Click());
+
     private static async Task<AuthSession> SignedInSession(ShiftWorkSessionStore? shifts = null)
     {
         var auth = new AuthSession(new ShiftUserStore(OneAdministrator()), shifts ?? new ShiftWorkSessionStore(), new ShiftPasswordHasher());

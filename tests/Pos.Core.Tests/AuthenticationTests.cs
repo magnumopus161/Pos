@@ -164,6 +164,21 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
+    public async Task Shift_opening_accepts_documented_maximum_cash_exactly()
+    {
+        var users = new MemoryUsers();
+        var shifts = new MemoryShifts();
+        var auth = Session(users, shifts);
+        await auth.SetupAdministratorAsync("Quản trị", "admin", "admin-password");
+        await auth.LoginAsync("admin", "admin-password");
+
+        Assert.True((await auth.OpenShiftAsync(WorkShift.Morning, AuthSession.MaxOpeningCash)).Success);
+        Assert.Equal(AuthSession.MaxOpeningCash, auth.WorkSession!.OpeningCash);
+        var saved = Assert.Single(shifts.Values);
+        Assert.Equal(AuthSession.MaxOpeningCash, saved.OpeningCash);
+    }
+
+    [Fact]
     public async Task Sqlite_work_session_reports_roundtrip_by_business_date()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-work-sessions-" + Guid.NewGuid().ToString("N") + ".db3");

@@ -1,11 +1,23 @@
 {
   "version": 1,
   "skills": {
+    "accessibility": {
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "computedHash": "88c64dead9bb55925c7b983f5fd95cfecf30bd8c076fd384cdb17019d1becd87"
+    },
     "lumeo": {
       "source": "Brain2k-0005/Lumeo",
       "sourceType": "github",
       "skillPath": "skills/lumeo/SKILL.md",
       "computedHash": "228e560a2c5e0e3f6508ace27d07c582bb4e8da7b217c1d837dbab26e0265062"
+    },
+    "playwright-blazor-testing": {
+      "source": "aaronontheweb/dotnet-skills",
+      "sourceType": "github",
+      "skillPath": "skills/playwright-blazor/SKILL.md",
+      "computedHash": "21a4dcbf28f49493636911148d4ec1e95d2c7881e9233bd6395c4596d532a08f"
     }
   }
 }

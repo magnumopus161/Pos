@@ -1,0 +1,133 @@
+using System.Text.Json;
+using Deque.AxeCore.Playwright;
+using Microsoft.Playwright;
+using NUnit.Framework;
+using static Microsoft.Playwright.Assertions;
+
+namespace Pos.E2E.Tests;
+
+[TestFixture, NonParallelizable, Category("WebView")]
+public sealed class WebViewQualityTests
+{
+    // These are surface audits, NOT feature-flow coverage. Each test launches an isolated app.
+    public static IEnumerable<TestCaseData> Surfaces()
+    {
+        var surfaces = new (string Name, string? Mode, string Route, string Ready)[]
+        {
+            ("setup", null, "/setup", "#display-name"),
+            ("login", "anonymous", "/login", "#password"),
+            ("open-shift", "authenticated", "/open-shift", "#opening-cash"),
+            ("sales", "open-shift", "/", "input[placeholder='Tìm kiếm sản phẩm...']"),
+            ("orders", "open-shift", "/orders", "h1"),
+            ("history", "open-shift", "/history", "h1"),
+            ("report", "open-shift", "/reports/daily", "h1"),
+            ("menu", "open-shift", "/menu-management", "h1"),
+            ("settings", "open-shift", "/settings", "h1"),
+            ("users", "open-shift", "/users", "h1"),
+            ("close-shift", "open-shift", "/close-shift", "h1")
+        };
+        foreach (var surface in surfaces)
+        foreach (var width in new[] { 1440, 1024, 390 })
+            yield return new TestCaseData(surface.Mode, surface.Route, surface.Ready, width)
+                .SetName($"Surface_{surface.Name}_{width}");
+    }
+
+    [TestCaseSource(nameof(Surfaces)), Category("Accessibility"), Category("DesignSystem")]
+    public async Task Surface_audit(string? mode, string route, string ready, int width)
+    {
+        await using var app = await WebViewApp.StartAsync(mode, route);
+        var page = app.Page;
+        await page.SetViewportSizeAsync(width, 900);
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(route) + "$"));
+        try { await page.Locator(ready).First.WaitForAsync(); }
+        catch { await app.CaptureAsync("surface-not-visible"); throw; }
+        await page.EvaluateAsync("async () => { await document.fonts.ready; }");
+        await app.CaptureAsync("surface");
+
+        // WebView2 cannot create browser tabs for axe's isolated aggregation.
+        // Legacy aggregation scans this page; cross-origin frames remain manual coverage.
+#pragma warning disable CS0618 // WebView2 has no NewPage; see the compatibility note above.
+        var axe = await page.RunAxeLegacy();
+#pragma warning restore CS0618
+        var directory = app.ArtifactDirectory;
+        var report = Path.Combine(directory, "axe.json");
+        await File.WriteAllTextAsync(report, JsonSerializer.Serialize(axe, new JsonSerializerOptions { WriteIndented = true }));
+        TestContext.AddTestAttachment(report);
+
+        var styles = await page.EvaluateAsync<JsonElement>("""
+            () => {
+                const visible = e => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+                const elements = [...document.querySelectorAll('h1,h2,h3,label,input,button,[data-slot="card"],[data-slot="dialog-content"]')].filter(visible);
+                const problems = [];
+                const firstFamily = font => font.split(',')[0].trim().replace(/["']/g, '');
+                const loadedFamilies = [...document.fonts].filter(f => f.status === 'loaded').map(f => firstFamily(f.family));
+                const tokenColor = (e, token) => {
+                    const probe = document.createElement('span');
+                    probe.style.color = `var(${token})`;
+                    e.append(probe);
+                    const color = getComputedStyle(probe).color;
+                    probe.remove();
+                    return color;
+                };
+                for (const e of elements) {
+                    const s = getComputedStyle(e);
+                    const family = firstFamily(s.fontFamily);
+                    if (!['monospace','ui-monospace'].includes(family) && !loadedFamilies.includes(family))
+                        problems.push(`Font not loaded: ${family} on ${e.tagName}#${e.id}`);
+                    if (['card','dialog-content'].includes(e.dataset.slot)) {
+                        const expected = tokenColor(e, '--card');
+                        if (s.backgroundColor !== expected) problems.push(`${e.dataset.slot} background ${s.backgroundColor}, expected ${expected}`);
+                    }
+                }
+                return {
+                    problems: [...new Set(problems)],
+                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    fonts: [...document.fonts].map(f => ({family:f.family,status:f.status})),
+                    elements: elements.map(e => {
+                        const s = getComputedStyle(e);
+                        return { tag:e.tagName, slot:e.dataset.slot, text:(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0,100),
+                            font:s.fontFamily, size:s.fontSize, weight:s.fontWeight, lineHeight:s.lineHeight,
+                            color:s.color, background:s.backgroundColor, radius:s.borderRadius, shadow:s.boxShadow };
+                    })
+                };
+            }
+            """);
+        var styleReport = Path.Combine(directory, "computed-styles.json");
+        await File.WriteAllTextAsync(styleReport, JsonSerializer.Serialize(styles, new JsonSerializerOptions { WriteIndented = true }));
+        TestContext.AddTestAttachment(styleReport);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(axe.Violations.Select(v => v.Id), Is.Empty, "See axe.json for affected nodes. Incomplete rules require manual review.");
+            Assert.That(styles.GetProperty("problems").EnumerateArray().Select(p => p.GetString()), Is.Empty, "See computed-styles.json.");
+            Assert.That(styles.GetProperty("overflow").GetBoolean(), Is.False, "Page-level horizontal overflow.");
+            Assert.That(await page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
+            Assert.That(styles.GetProperty("elements").GetArrayLength(), Is.GreaterThan(0));
+        }
+    }
+
+    [Test, Category("Functional")]
+    public async Task First_run_setup_login_and_open_shift_via_real_forms()
+    {
+        await using var app = await WebViewApp.StartAsync();
+        var page = app.Page;
+        try
+        {
+            await page.Locator("#display-name").FillAsync("Quản trị E2E");
+            await page.Locator("#username").FillAsync("admin-e2e");
+            await page.Locator("#password").FillAsync("E2e-secure-123!");
+            await page.Locator("#confirm-password").FillAsync("E2e-secure-123!");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Tạo tài khoản quản trị", Exact = true }).ClickAsync();
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"));
+            await page.Locator("#username").FillAsync("admin-e2e");
+            await page.Locator("#password").FillAsync("E2e-secure-123!");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/open-shift$"));
+            await page.GetByRole(AriaRole.Radio, new() { Name = "Ca sáng" }).ClickAsync();
+            await page.Locator("#opening-cash").FillAsync("1000000");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Bắt đầu ca", Exact = true }).ClickAsync();
+            await Expect(page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+            await Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+        }
+        finally { await app.CaptureAsync("authentication-flow"); }
+    }
+}

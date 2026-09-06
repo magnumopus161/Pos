@@ -1,4 +1,5 @@
 @inject IReceiptPrinter Printer
+@inject IServiceProvider Services
 
 <Dialog Id="@Id" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-2xl" CloseLabel="Đóng">
     <DialogHeader Class="shrink-0 border-b border-border px-5 py-4 pe-12">
@@ -15,7 +16,7 @@
         <dl class="grid grid-cols-1 gap-x-6 gap-y-3 rounded-md border border-border bg-secondary/40 p-3 text-sm sm:grid-cols-2">
             <div><dt class="text-xs text-muted-foreground">Thời gian</dt><dd class="mt-0.5 font-medium tabular-nums">@Order.PlacedAt.ToString("HH:mm · dd/MM/yyyy")</dd></div>
             <div><dt class="text-xs text-muted-foreground">Thu ngân</dt><dd class="mt-0.5 font-medium">@CashierLabel</dd></div>
-            <div><dt class="text-xs text-muted-foreground">Thanh toán</dt><dd class="mt-0.5 font-medium">@PaymentLabel(Order.Method)</dd></div>
+            <div><dt class="text-xs text-muted-foreground">Thanh toán</dt><dd class="mt-0.5 font-medium">@Order.PaymentSummary</dd></div>
             <div><dt class="text-xs text-muted-foreground">Khách hàng</dt><dd class="mt-0.5 break-words font-medium">@(string.IsNullOrWhiteSpace(Order.Customer) ? "Khách lẻ" : Order.Customer)</dd></div>
         </dl>
 
@@ -86,15 +87,50 @@
 
         <section class="mt-4 space-y-2 text-sm" aria-label="Tổng tiền hóa đơn">
             <div class="flex justify-between gap-4 text-muted-foreground"><span>Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
+            @foreach (var adjustment in Order.Adjustments)
+            {
+                <div class="flex justify-between gap-4 text-positive-text"><span>@adjustment.Label</span><span class="tabular-nums">-@Money.Format(adjustment.Amount)</span></div>
+            }
+            @if (Order.DiscountTotal > 0m)
+            {
+                <div class="flex justify-between gap-4 text-muted-foreground"><span>Sau giảm</span><span class="tabular-nums">@Money.Format(Order.NetSalesSubtotal)</span></div>
+            }
             <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <Separator />
             <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Tổng cộng</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
-            @if (Order.Method == PaymentMethod.Cash)
-            {
-                <div class="flex justify-between gap-4 text-muted-foreground"><span>Khách đưa</span><span class="tabular-nums">@Money.Format(Order.Tendered)</span></div>
-                <div class="flex justify-between gap-4 font-medium"><span>Tiền thối</span><span class="tabular-nums">@Money.Format(Order.Change)</span></div>
-            }
         </section>
+
+        <section class="mt-4" aria-label="Chi tiết thanh toán">
+            <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Các khoản thanh toán</h3>
+            <div class="divide-y divide-border rounded-md border border-border">
+                @foreach (var payment in Order.Payments)
+                {
+                    <Item Class="rounded-none px-3 py-2">
+                        <ItemMedia Class="flex size-8 items-center justify-center rounded-md bg-secondary"><Icon Name="@PaymentIcon(payment.Method)" /></ItemMedia>
+                        <ItemContent><ItemTitle>@Payment.Label(payment.Method)</ItemTitle><ItemDescription>@PaymentDescription(payment)</ItemDescription></ItemContent>
+                        <ItemActions Class="font-semibold tabular-nums">@Money.Format(payment.Amount)</ItemActions>
+                    </Item>
+                }
+            </div>
+        </section>
+
+        @if (CanIssueInvoice)
+        {
+            <div class="mt-4 grid gap-3 rounded-md border border-border bg-secondary/40 p-3 sm:grid-cols-2">
+                <Field>
+                    <FieldLabel Class="text-xs text-muted-foreground">Tên/Mã khách HĐĐT</FieldLabel>
+                    <Input @bind-Value="_buyerName" Placeholder="Khách lẻ hoặc tên công ty" />
+                </Field>
+                <Field>
+                    <FieldLabel Class="text-xs text-muted-foreground">MST người mua</FieldLabel>
+                    <Input @bind-Value="_buyerTaxCode" Placeholder="Không bắt buộc" />
+                </Field>
+                <Field Class="sm:col-span-2">
+                    <FieldLabel Class="text-xs text-muted-foreground">Email nhận HĐĐT</FieldLabel>
+                    <Input @bind-Value="_buyerEmail" Placeholder="Không bắt buộc" />
+                </Field>
+            </div>
+        }
 
         @if (_printMessage is not null)
         {
@@ -102,13 +138,29 @@
                 <AlertDescription>@_printMessage</AlertDescription>
             </Alert>
         }
+
+        @if (_invoiceMessage is not null)
+        {
+            <Alert Class="mt-4 bg-secondary text-secondary-foreground" role="status">
+                <AlertDescription>@_invoiceMessage</AlertDescription>
+            </Alert>
+        }
     </div>
 
     <DialogFooter Class="shrink-0 border-t border-border bg-card px-5 py-4">
         <DialogClose>Đóng</DialogClose>
-        <Button OnClick="ReprintAsync" Disabled="@_printing">
-            <Icon Name="printer" />@(_printing ? "Đang in..." : "In lại hóa đơn")
-        </Button>
+        @if (CanIssueInvoice)
+        {
+            <Button Variant="outline" OnClick="IssueInvoiceAsync" Disabled="@_invoicing">
+                <Icon Name="file-text" />@(_invoicing ? "Đang xử lý..." : "Phát hành HĐĐT")
+            </Button>
+        }
+        @if (CanReprint)
+        {
+            <Button OnClick="ReprintAsync" Disabled="@_printing">
+                <Icon Name="printer" />@(_printing ? "Đang in..." : "In lại hóa đơn")
+            </Button>
+        }
     </DialogFooter>
 </Dialog>
 
@@ -123,12 +175,29 @@
 
     private bool _printing;
     private bool _printFailed;
+    private bool _invoicing;
     private string? _printMessage;
+    private string? _invoiceMessage;
+    private string _buyerName = "";
+    private string _buyerTaxCode = "";
+    private string _buyerEmail = "";
     private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
     private string CashierLabel => string.IsNullOrWhiteSpace(Order.CashierName) ? "Dữ liệu cũ" : Order.CashierName;
     private string PrintAlertClass => _printFailed
         ? "mt-4 bg-destructive-light text-destructive-text"
         : "mt-4 bg-positive-light text-positive-text";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _buyerName = string.IsNullOrWhiteSpace(Order.Customer) ? _buyerName : Order.Customer;
+        var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
+        if (completion is null) return;
+
+        var status = await completion.StatusAsync(Order);
+        _printFailed = status.PrintJob?.State is PrintJobState.Failed or PrintJobState.Unknown;
+        _printMessage = status.PrintJob is null ? null : status.PrintStatus;
+        _invoiceMessage = status.InvoiceRequest is null ? null : status.InvoiceStatus;
+    }
 
     private async Task ReprintAsync()
     {
@@ -137,9 +206,19 @@
         _printMessage = null;
         try
         {
-            await Printer.PrintAsync(Order);
-            _printFailed = false;
-            _printMessage = $"Đã in lại hóa đơn {Order.Code}.";
+            var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
+            if (completion is null)
+            {
+                await Printer.PrintAsync(Order);
+                _printFailed = false;
+                _printMessage = $"Đã in lại hóa đơn {Order.Code}.";
+            }
+            else
+            {
+                var result = await completion.ReprintAsync(Order, CurrentAuth?.User?.Id ?? "", CurrentAuth?.WorkSession?.Id ?? "");
+                _printFailed = result.PrintJob?.State is PrintJobState.Failed or PrintJobState.Unknown;
+                _printMessage = result.PrintStatus;
+            }
         }
         catch (Exception ex)
         {
@@ -152,12 +231,72 @@
         }
     }
 
-    private static string PaymentLabel(PaymentMethod method) => method switch
+    private async Task IssueInvoiceAsync()
     {
-        PaymentMethod.Card => "Thẻ",
-        PaymentMethod.QrTransfer => "Chuyển khoản",
-        PaymentMethod.EWallet => "Ví điện tử",
-        _ => "Tiền mặt"
+        if (_invoicing) return;
+        _invoicing = true;
+        _invoiceMessage = null;
+        try
+        {
+            var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
+            if (completion is null)
+            {
+                _invoiceMessage = "Chưa cấu hình dịch vụ HĐĐT.";
+                return;
+            }
+            var buyer = string.IsNullOrWhiteSpace(_buyerName + _buyerTaxCode + _buyerEmail)
+                ? new BuyerInfo(Declined: true)
+                : new BuyerInfo(_buyerName.Trim(), _buyerTaxCode.Trim(), Email: _buyerEmail.Trim());
+            var result = await completion.IssueInvoiceAsync(Order, buyer);
+            _invoiceMessage = result.InvoiceStatus;
+        }
+        catch (Exception ex)
+        {
+            _invoiceMessage = $"Không xử lý được HĐĐT: {ex.Message}";
+        }
+        finally
+        {
+            _invoicing = false;
+        }
+    }
+
+    private AuthSession? CurrentAuth => (AuthSession?)Services.GetService(typeof(AuthSession));
+    private bool CanReprint => CurrentAuth?.HasPermission(PosPermission.ReceiptsReprint) ?? true;
+    private bool CanIssueInvoice => CurrentAuth?.HasPermission(PosPermission.InvoicesIssue) ?? false;
+
+    private static string PaymentIcon(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Card => "credit-card",
+        PaymentMethod.QrTransfer => "qr-code",
+        PaymentMethod.EWallet => "wallet",
+        _ => "banknote"
+    };
+
+    private static string PaymentDescription(PaymentLine payment)
+    {
+        if (payment.IsCash) return $"Khách đưa {Money.Format(payment.Tendered)} · Thối {Money.Format(payment.Change)}";
+        var source = payment.ConfirmationSource == PaymentConfirmationSource.Manual ? "Xác nhận thủ công" : "Provider xác nhận";
+        var details = new List<string> { source };
+        if (!string.IsNullOrWhiteSpace(payment.Provider)) details.Add(payment.Provider);
+        if (!string.IsNullOrWhiteSpace(payment.Reference)) details.Add($"Mã {payment.Reference}");
+        var attempt = payment.Attempts.LastOrDefault();
+        if (attempt is not null)
+        {
+            details.Add(AttemptStatusLabel(attempt.Status));
+            if (!string.IsNullOrWhiteSpace(attempt.ProviderTransactionId)) details.Add($"GD {attempt.ProviderTransactionId}");
+        }
+        return string.Join(" · ", details);
+    }
+
+    private static string AttemptStatusLabel(PaymentAttemptStatus status) => status switch
+    {
+        PaymentAttemptStatus.Pending => "Đang chờ",
+        PaymentAttemptStatus.Succeeded => "Thành công",
+        PaymentAttemptStatus.Failed => "Thất bại",
+        PaymentAttemptStatus.Cancelled => "Đã hủy",
+        PaymentAttemptStatus.Expired => "Hết hạn",
+        PaymentAttemptStatus.Unknown => "Chưa rõ",
+        _ => "Đã tạo"
     };
 
     private static string SignedAdjustment(decimal amount) => amount == 0m ? "" : amount > 0m ? $"+{Money.Format(amount)}" : Money.Format(amount);

@@ -155,6 +155,45 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetVatRateAsync(rate);
     }
+
+    public Task<PaymentSettings> GetPaymentSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesCheckout) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetPaymentSettingsAsync();
+    }
+
+    public Task SetPaymentSettingsAsync(PaymentSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetPaymentSettingsAsync(settings);
+    }
+
+    public Task<ReceiptInvoiceSettings> GetReceiptInvoiceSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetReceiptInvoiceSettingsAsync();
+    }
+
+    public Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetReceiptInvoiceSettingsAsync(settings);
+    }
+
+    public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetWorkShiftTemplatesAsync();
+    }
+
+    public Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetWorkShiftTemplatesAsync(templates);
+    }
 }
 
 public sealed class AuthorizedWorkSessionReportStore(IWorkSessionReportStore inner, AuthSession auth) : IWorkSessionReportStore
@@ -177,10 +216,36 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
 
     public Task SaveAsync(Order order)
     {
-        Require(PosPermission.SalesCheckout);
-        if (auth.User is null || auth.WorkSession is null || order.CashierId != auth.User.Id || order.WorkSessionId != auth.WorkSession.Id)
-            throw new UnauthorizedAccessException("Đơn hàng không thuộc phiên làm việc hiện tại.");
+        RequireCurrentOrder(order);
         return inner.SaveAsync(order);
+    }
+
+    public Task SavePaymentSessionAsync(PaymentSession session)
+    {
+        RequireCurrentSession(session);
+        return inner.SavePaymentSessionAsync(session);
+    }
+
+    public Task<PaymentSession?> FindPaymentSessionAsync(string orderCode)
+    {
+        Require(PosPermission.SalesCheckout);
+        return inner.FindPaymentSessionAsync(orderCode);
+    }
+
+    public Task<PaymentSession?> FindOpenPaymentSessionAsync(string cashierId, string workSessionId)
+    {
+        Require(PosPermission.SalesCheckout);
+        if (auth.User?.Id != cashierId || auth.WorkSession?.Id != workSessionId)
+            throw new UnauthorizedAccessException("Không được truy cập phiên thanh toán của ca khác.");
+        return inner.FindOpenPaymentSessionAsync(cashierId, workSessionId);
+    }
+
+    public Task SavePaidAsync(Order order, PaymentSession session)
+    {
+        RequireCurrentOrder(order);
+        RequireCurrentSession(session);
+        session.EnsurePayableBy(auth.User, auth.WorkSession);
+        return inner.SavePaidAsync(order, session);
     }
 
     public Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date)
@@ -194,6 +259,20 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
     {
         Require(PosPermission.ReportsOrders);
         return inner.CountByDateAsync(date);
+    }
+
+    private void RequireCurrentOrder(Order order)
+    {
+        Require(PosPermission.SalesCheckout);
+        if (auth.User is null || auth.WorkSession is null || order.CashierId != auth.User.Id || order.WorkSessionId != auth.WorkSession.Id)
+            throw new UnauthorizedAccessException("Đơn hàng không thuộc phiên làm việc hiện tại.");
+    }
+
+    private void RequireCurrentSession(PaymentSession session)
+    {
+        Require(PosPermission.SalesCheckout);
+        if (auth.User is null || auth.WorkSession is null || session.CashierId != auth.User.Id || session.WorkSessionId != auth.WorkSession.Id)
+            throw new UnauthorizedAccessException("Phiên thanh toán không thuộc ca làm việc hiện tại.");
     }
 
     private void Require(PosPermission permission)

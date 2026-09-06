@@ -1,0 +1,81 @@
+using Microsoft.Playwright;
+using NUnit.Framework;
+using static Microsoft.Playwright.Assertions;
+
+namespace Pos.E2E.Tests;
+
+// Exercises the application's local VietQR adapter, NOT a live banking settlement integration.
+[TestFixture]
+public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
+{
+    private async Task ArrangeQr()
+    {
+        await Start();
+        await CreateProduct();
+        await Navigate("/settings");
+        await Page.Locator("#qr-provider").FillAsync("VietQR");
+        await Page.Locator("#qr-account").FillAsync("123456789");
+        await Button("Lưu thanh toán").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
+        await Navigate("/");
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+    }
+
+    [Test]
+    public async Task Pending_qr_has_exact_amount_unknown_poll_does_not_mark_paid_and_manual_confirmation_recovers()
+    {
+        await ArrangeQr();
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button("QR").ClickAsync();
+        await Button("Tạo QR").ClickAsync();
+        var payload = Page.Locator("p").Filter(new() { HasText = "VIETQR|ACC=" });
+        await Expect(payload).ToContainTextAsync("ACC=123456789|AMT=54000|CCY=VND|REF=" + code);
+        var originalPayload = await payload.InnerTextAsync();
+        await Expect(Button("Tạo QR")).ToBeDisabledAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Button("Kiểm tra lại").ClickAsync();
+        await Expect(Page.GetByText("VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công.")).ToBeVisibleAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Button("Quay lại bán hàng").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
+        await Button("QR").ClickAsync();
+        await Expect(payload).ToHaveTextAsync(originalPayload);
+        await Expect(Button("Tạo QR")).ToBeDisabledAsync();
+        await Page.Locator("#payment-reference").FillAsync("BANK-CONFIRMED-E2E");
+        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/history");
+        var row = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code });
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(row).ToContainTextAsync("Đã thanh toán");
+        await Expect(row).ToContainTextAsync("54.000 ₫");
+    }
+
+    [Test]
+    public async Task Changing_split_amount_after_qr_creation_cannot_settle_stale_qr()
+    {
+        await ArrangeQr();
+        await Button("Kết hợp").ClickAsync();
+        await Page.Locator("#cash-allocation").FillAsync("20000");
+        await Page.Locator("#split-tendered").FillAsync("50000");
+        await Button("Tạo QR").ClickAsync();
+        var payload = Page.Locator("p").Filter(new() { HasText = "VIETQR|ACC=" });
+        await Expect(payload).ToContainTextAsync("|AMT=34000|");
+        await Page.Locator("#cash-allocation").FillAsync("30000");
+        await Page.Locator("#split-reference").FillAsync("STALE-QR-E2E");
+        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
+        await Expect(Button("Tạo QR")).ToBeDisabledAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Số tiền QR hiện tại không khớp phần còn lại" })).ToBeVisibleAsync();
+        await Expect(payload).ToContainTextAsync("|AMT=34000|");
+        await Button("Quay lại bán hàng").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/orders");
+        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+    }
+}

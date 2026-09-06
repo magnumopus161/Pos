@@ -8,6 +8,36 @@ using Pos.Core;
 
 namespace Pos.App.Tests;
 
+public sealed class PromotionManagementTests : BunitContext
+{
+    public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
+
+    [Fact]
+    public void Promotion_page_creates_and_toggles_rules()
+    {
+        var store = new PromotionStoreFake();
+        Services.AddSingleton<IPromotionStore>(store);
+        var cut = Render<PromotionManagement>();
+
+        Assert.Contains("Chưa có promotion nào", cut.Markup);
+        cut.Find("#promotion-label").Change("Happy hour sáng");
+        cut.Find("#promotion-value").Change("15");
+        cut.Find("#promotion-minimum").Change("50000");
+        cut.Find("#promotion-priority").Change("5");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu promotion")).Click();
+
+        var rule = Assert.Single(store.Rules);
+        Assert.Equal("Happy hour sáng", rule.Label);
+        Assert.Equal(PriceAdjustmentKind.Percentage, rule.Kind);
+        Assert.Equal(50_000m, rule.MinimumSpend);
+        Assert.Contains("Đã lưu promotion Happy hour sáng", cut.Markup);
+
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Tắt").Click();
+        Assert.False(store.Rules.Single().IsActive);
+        Assert.Equal(2, store.Rules.Single().Version);
+    }
+}
+
 public sealed class MenuManagementTests : BunitContext
 {
     public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
@@ -345,6 +375,77 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     }
 
     [Fact]
+    public async Task Customer_lookup_dialog_attaches_masked_member_to_cart()
+    {
+        var cart = new Cart();
+        Services.AddSingleton(cart);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake());
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
+        Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore([
+            new Customer("c1", CustomerPrivacy.NormalizePhone("0912345678"), "An Nguyễn", "Gold")
+        ]));
+        Services.AddSingleton<ILoyaltyBalanceReader>(new LoyaltyLedger([
+            new LoyaltyLedgerEntry("e1", "c1", "OLD", LoyaltyLedgerEntryType.Earn, 42, 0m, "earn", "system", "shift", "test", DateTimeOffset.Now)
+        ]));
+        Services.AddSingleton<CustomerLookupService>();
+        var users = new CustomerLookupUserStore();
+        var auth = new AuthSession(users, new WorkSessionStoreFake(), new PasswordHasherFake());
+        await auth.SetupAdministratorAsync("Quản lý", "admin", "StrongPass!1");
+        await auth.LoginAsync("admin", "StrongPass!1");
+        Services.AddSingleton(auth);
+
+        var cut = Render<OrderScreen>();
+        cut.Find("#customer-phone-search").Change("5678");
+        await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Tìm").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("***678", cut.Markup));
+        Assert.Contains("42 điểm", cut.Markup);
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Gắn").Click();
+
+        Assert.NotNull(cart.CustomerSnapshot);
+        Assert.Equal("An Nguyễn", cart.CustomerSnapshot!.DisplayName);
+    }
+
+    [Fact]
+    public async Task Discount_dialog_accepts_manager_approval_for_cashier_without_discount_claim()
+    {
+        var cart = new Cart();
+        var product = new Product("coffee", "Cà phê", 100_000m, "Đồ uống");
+        Services.AddSingleton(cart);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
+        var users = new ApprovalUserStore([
+            TestUserFactory.Create("cashier", "Thu ngân", new HashSet<PosPermission> { PosPermission.SalesAccess }),
+            TestUserFactory.Create("manager", "Quản lý", new HashSet<PosPermission> { PosPermission.DiscountOverrideLimit })
+        ]);
+        var auth = new AuthSession(users, new WorkSessionStoreFake(), new PasswordHasherFake());
+        Assert.True((await auth.LoginAsync("cashier", "StrongPass!1")).Success);
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new ManagerApprovalService(users, new PasswordHasherFake()));
+
+        var cut = Render<OrderScreen>();
+        await cut.InvokeAsync(() => cart.Add(product));
+        cut.Find("#discount-amount").Change("10000");
+        cut.Find("#discount-reason").Change("Khách VIP");
+        cut.Find("#approval-username").Change("manager");
+        cut.Find("#approval-password").Change("StrongPass!1");
+        await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Áp dụng").ClickAsync(new());
+        Assert.True(cart.Adjustments.Count > 0, cut.Find("[id='discounts-promotions']").TextContent);
+
+        var adjustment = Assert.Single(cart.Adjustments);
+        Assert.Equal(10_000m, cart.DiscountTotal);
+        Assert.Equal("cashier", adjustment.ActorId);
+        Assert.Equal("manager", adjustment.ApproverId);
+    }
+
+    [Fact]
     public void Cart_line_note_can_be_edited_without_affecting_other_lines()
     {
         var cart = new Cart();
@@ -448,12 +549,18 @@ public sealed class CheckoutTests : BunitContext
         var cut = Render<Checkout>();
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Thẻ").Click();
+        Assert.True(ConfirmButton(cut).HasAttribute("disabled"));
+        cut.Find("#payment-reference").Change("EDC-123");
+        cut.Find("#payment-reference-confirmed").Change(true);
         Assert.False(ConfirmButton(cut).HasAttribute("disabled"));
         ConfirmButton(cut).Click();
 
         var saved = Assert.Single(orders.Saved);
         Assert.Equal(PaymentMethod.Card, saved.Method);
         Assert.Equal(0m, saved.Tendered);
+        var payment = Assert.Single(saved.Payments);
+        Assert.Equal(PaymentConfirmationSource.Manual, payment.ConfirmationSource);
+        Assert.Equal("EDC-123", payment.Reference);
     }
 
     private static Cart CartWithCoffee()
@@ -472,6 +579,8 @@ public sealed class CheckoutTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
         Services.AddSingleton<IComboStore>(new ComboStoreFake());
         Services.AddSingleton<IReceiptPrinter>(printer);
+        Services.AddSingleton<ICashDrawer>(new DisabledCashDrawer());
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
         Services.AddSingleton(new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake()));
     }
 
@@ -596,6 +705,25 @@ internal sealed class OptionGroupStoreFake(params MenuOptionGroup[] groups) : IO
     }
 }
 
+internal sealed class PromotionStoreFake : IPromotionStore
+{
+    public List<PromotionRule> Rules { get; } = [];
+
+    public Task<IReadOnlyList<PromotionRule>> ActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PromotionRule>>(Rules.Where(rule => rule.IsActive && now >= rule.StartsAt && now <= rule.EndsAt).ToList());
+
+    public Task<IReadOnlyList<PromotionRule>> AllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PromotionRule>>(Rules.OrderByDescending(rule => rule.IsActive).ThenByDescending(rule => rule.Priority).ThenBy(rule => rule.Label).ToList());
+
+    public Task SaveAsync(PromotionRule rule, CancellationToken cancellationToken = default)
+    {
+        var index = Rules.FindIndex(item => item.Id == rule.Id);
+        if (index >= 0) Rules[index] = rule;
+        else Rules.Add(rule);
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class SettingsStoreFake : ISettingsStore
 {
     public decimal Rate { get; set; } = Vat.DefaultRate;
@@ -678,6 +806,47 @@ internal sealed class UserStoreFake : IUserStore
     public Task<UserAccount?> FindByUsernameAsync(string normalizedUsername) => Task.FromResult<UserAccount?>(null);
     public Task<bool> TryCreateFirstAsync(UserAccount user) => Task.FromResult(true);
     public Task SaveAsync(UserAccount user) => Task.CompletedTask;
+}
+
+internal static class TestUserFactory
+{
+    public static UserAccount Create(string id, string displayName, IReadOnlySet<PosPermission> permissions)
+    {
+        var now = DateTimeOffset.Now;
+        return new UserAccount(id, id, id.ToUpperInvariant(), displayName, id == "manager" ? "manager" : "cashier",
+            id == "manager" ? "Quản lý" : "Thu ngân", true, new PasswordHasherFake().Hash("StrongPass!1"),
+            permissions, true, now, now);
+    }
+}
+
+internal sealed class ApprovalUserStore(IEnumerable<UserAccount> users) : IUserStore
+{
+    private readonly List<UserAccount> _users = users.ToList();
+    public Task<int> CountAsync() => Task.FromResult(_users.Count);
+    public Task<IReadOnlyList<UserAccount>> AllAsync() => Task.FromResult<IReadOnlyList<UserAccount>>(_users);
+    public Task<UserAccount?> FindByUsernameAsync(string normalizedUsername) =>
+        Task.FromResult(_users.FirstOrDefault(user => user.NormalizedUsername == normalizedUsername));
+    public Task<bool> TryCreateFirstAsync(UserAccount user) => Task.FromResult(false);
+    public Task SaveAsync(UserAccount user) => Task.CompletedTask;
+}
+
+internal sealed class CustomerLookupUserStore : IUserStore
+{
+    private UserAccount? _user;
+    public Task<int> CountAsync() => Task.FromResult(_user is null ? 0 : 1);
+    public Task<IReadOnlyList<UserAccount>> AllAsync() => Task.FromResult<IReadOnlyList<UserAccount>>(_user is null ? [] : [_user]);
+    public Task<UserAccount?> FindByUsernameAsync(string normalizedUsername) => Task.FromResult(_user?.NormalizedUsername == normalizedUsername ? _user : null);
+    public Task<bool> TryCreateFirstAsync(UserAccount user)
+    {
+        if (_user is not null) return Task.FromResult(false);
+        _user = user;
+        return Task.FromResult(true);
+    }
+    public Task SaveAsync(UserAccount user)
+    {
+        _user = user;
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class WorkSessionStoreFake : IWorkSessionStore

@@ -2,7 +2,7 @@
 <html lang="vi" data-density="compact">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>POS</title>
     <base href="/" />
     <link rel="icon" href="data:,">
@@ -68,7 +68,11 @@
             link.click();
             URL.revokeObjectURL(url);
         };
-        window.pos.closeDialog = (id) => document.getElementById(id)?.close();
+        window.pos.openDialog = (id) => {
+const dialog = document.getElementById(id);
+if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+};
+window.pos.closeDialog = (id) => document.getElementById(id)?.close();
     </script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 

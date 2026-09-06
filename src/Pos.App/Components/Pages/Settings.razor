@@ -1,17 +1,22 @@
 @page "/settings"
 @attribute [RequirePermission(PosPermission.SettingsManage)]
 @inject ISettingsStore SettingsStore
+@inject ICashDrawer CashDrawer
+@inject AuthSession Auth
+@inject IReceiptPrinter Printer
 @inject Cart Order
 
-<div class="flex flex-col h-full bg-background text-foreground">
-    <div class="flex-1 min-h-0 overflow-y-auto px-8 py-8">
-        <div class="max-w-4xl mx-auto flex flex-col gap-7">
-            <header>
-                <h1 class="text-2xl font-bold tracking-tight">Cài đặt</h1>
-                <p class="mt-1 text-sm text-muted-foreground">Thiết lập cấu hình và thông số quầy bán hàng</p>
-            </header>
+<div class="flex h-full flex-col bg-background text-foreground">
+    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
+        <div class="mx-auto max-w-7xl">
+            <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Cài đặt</h1>
+            <p class="mt-1 text-sm text-muted-foreground">Thiết lập cấu hình và thông số quầy bán hàng</p>
+        </div>
+    </header>
 
-            <Card Class="shadow-e1">
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto flex max-w-7xl flex-col gap-3">
+            <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <div>
                         <CardTitle>Thông tin cửa hàng</CardTitle>
@@ -36,7 +41,7 @@
                 </CardContent>
             </Card>
 
-            <Card Class="shadow-e1">
+            <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <CardTitle>Thuế giá trị gia tăng (VAT)</CardTitle>
                     <CardDescription>Áp dụng một mức thuế chung được tính trực tiếp vào hóa đơn cho toàn cửa hàng.</CardDescription>
@@ -47,16 +52,15 @@
                             Mức VAT (%)
                         </FieldLabel>
                         <div class="flex flex-col sm:flex-row sm:items-center gap-3 max-w-lg">
-                        <div class="relative flex-1">
-                            <Input id="vat-rate" type="number" min="0" max="100" step="0.01"
-                                   @bind-Value="_vatPercent" Class="pr-9 font-semibold" />
-                            <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2
-                                         text-sm font-semibold text-muted-foreground">%</span>
-                        </div>
-                        <Button OnClick="SaveVat">
-                            <Icon Name="check" />
-                            Lưu VAT
-                        </Button>
+                            <div class="relative flex-1">
+                                <Input id="vat-rate" type="number" min="0" max="100" step="0.01"
+                                       @bind-Value="_vatPercent" Class="pr-9 font-semibold" />
+                                <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">%</span>
+                            </div>
+                            <Button OnClick="SaveVat">
+                                <Icon Name="check" />
+                                Lưu VAT
+                            </Button>
                         </div>
                         @if (_vatMessage is not null)
                         {
@@ -70,55 +74,406 @@
                 </CardContent>
             </Card>
 
-            <Card Class="shadow-e1 py-0 gap-0">
-                <CardHeader Class="border-b border-border py-6">
+            <Card Size="sm" Class="border-border shadow-none">
+                <CardHeader Class="border-b border-border">
                     <div>
-                        <CardTitle>Phương thức thanh toán</CardTitle>
-                        <CardDescription>Các hình thức thu ngân đang bật tại quầy</CardDescription>
+                        <CardTitle>Máy in &amp; hóa đơn</CardTitle>
+                        <CardDescription>Cấu hình seller snapshot, file preview máy in và chế độ HĐĐT sandbox.</CardDescription>
                     </div>
                     <CardAction>
-                        <Badge Variant="outline">4 phương thức</Badge>
+                        <Badge Variant="outline">File preview: dev/test</Badge>
                     </CardAction>
                 </CardHeader>
-                @foreach (var m in PaymentRows)
-                {
-                    <Item Class="rounded-none border-b border-border/60 last:border-b-0">
-                        <ItemMedia Class="size-10 shrink-0 rounded-xl bg-secondary text-secondary-foreground flex items-center justify-center [&_svg]:size-5">
-                            <Icon Name="@m.Icon" />
-                        </ItemMedia>
-                        <ItemContent>
-                            <ItemTitle>@m.Name</ItemTitle>
-                            <ItemDescription>@m.Hint</ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                            <Badge>Đang dùng</Badge>
-                        </ItemActions>
-                    </Item>
-                }
+                <CardContent Class="grid gap-5 sm:grid-cols-2">
+                    <Field>
+                        <FieldLabel For="seller-name" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tên cửa hàng</FieldLabel>
+                        <Input id="seller-name" @bind-Value="_sellerName" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="seller-tax" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">MST</FieldLabel>
+                        <Input id="seller-tax" @bind-Value="_sellerTaxCode" Placeholder="Không bắt buộc" />
+                    </Field>
+                    <Field Class="sm:col-span-2">
+                        <FieldLabel For="seller-address" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Địa chỉ</FieldLabel>
+                        <Input id="seller-address" @bind-Value="_sellerAddress" Placeholder="Địa chỉ in trên bill" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="paper-width" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khổ giấy</FieldLabel>
+                        <Select id="paper-width" @bind-Value="_paperWidth">
+                            <SelectItem Value="58">58 mm</SelectItem>
+                            <SelectItem Value="80">80 mm</SelectItem>
+                        </Select>
+                    </Field>
+                    <Field>
+                        <FieldLabel For="invoice-mode" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Chế độ HĐĐT</FieldLabel>
+                        <Select id="invoice-mode" @bind-Value="_invoiceMode">
+                            <SelectItem Value="Disabled">Tắt</SelectItem>
+                            <SelectItem Value="Optional">Tùy chọn</SelectItem>
+                            <SelectItem Value="Mandatory">Bắt buộc</SelectItem>
+                        </Select>
+                    </Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Tự in sau thanh toán</span><Switch Size="sm" @bind-Checked="_autoPrint" /></label>
+                    </Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Sandbox provider healthy</span><Switch Size="sm" @bind-Checked="_sandboxHealthy" /></label>
+                    </Field>
+                    <Alert Class="sm:col-span-2 bg-warning-light text-warning-text">
+                        <AlertDescription>File preview chỉ dùng development/test. Chưa có health check production cho máy in thật hoặc provider thật.</AlertDescription>
+                    </Alert>
+                </CardContent>
+                <CardFooter Class="border-t border-border justify-between">
+                    @if (_receiptMessage is not null)
+                    {
+                        <p class="text-sm @(_receiptError ? "text-destructive-text" : "text-positive-text")">@_receiptMessage</p>
+                    }
+                    <div class="flex gap-2">
+                        <Button Variant="outline" OnClick="TestPrintAsync" Disabled="@_testingPrint">
+                            <Icon Name="printer" />
+                            @(_testingPrint ? "Đang in thử..." : "In thử")
+                        </Button>
+                        <Button OnClick="SaveReceiptInvoiceSettings">
+                            <Icon Name="check" />
+                            Lưu máy in &amp; HĐĐT
+                        </Button>
+                    </div>
+                </CardFooter>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Ca làm việc</CardTitle>
+                    <CardDescription>Cấu hình khung giờ để màn hình mở ca tự chọn theo giờ hiện tại của máy POS.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    @foreach (var row in _shiftRows)
+                    {
+                        <div class="grid gap-2 rounded-md border border-border px-3 py-3 sm:grid-cols-[1.3fr_0.8fr_0.8fr_auto] sm:items-end">
+                            <Field><FieldLabel For="@($"shift-name-{row.Code}")">Tên ca</FieldLabel><Input id="@($"shift-name-{row.Code}")" @bind-Value="row.Name" /></Field>
+                            <Field><FieldLabel For="@($"shift-start-{row.Code}")">Bắt đầu</FieldLabel><Input id="@($"shift-start-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.Start" /></Field>
+                            <Field><FieldLabel For="@($"shift-end-{row.Code}")">Kết thúc</FieldLabel><Input id="@($"shift-end-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.End" /></Field>
+                            <Field Orientation="horizontal" Class="items-center gap-2 pb-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="row.Active" />Hoạt động</label></Field>
+                        </div>
+                    }
+                    <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 sẽ dùng ngày kinh doanh là ngày bắt đầu ca.</AlertDescription></Alert>
+                    @if (_shiftMessage is not null)
+                    {
+                        <FieldDescription Class="@(_shiftError ? "text-destructive-text" : "text-positive-text")">@_shiftMessage</FieldDescription>
+                    }
+                </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Mặc định</Button>
+                    <Button OnClick="SaveShifts"><Icon Name="check" />Lưu ca làm việc</Button>
+                </CardFooter>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Phương thức thanh toán</CardTitle>
+                    <CardDescription>Chỉ phương thức đang bật mới xuất hiện tại checkout. QR và EDC hiện dùng chế độ thiết bị độc lập, xác nhận thủ công có audit.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    @foreach (var row in PaymentRows)
+                    {
+                        var item = row;
+                        <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                            <div class="flex min-w-0 items-center gap-3">
+                                <Icon Name="@item.Icon" />
+                                <div>
+                                    <FieldLabel For="@($"payment-{item.Method}")">@item.Name</FieldLabel>
+                                    <FieldDescription>@item.Hint</FieldDescription>
+                                </div>
+                            </div>
+                            <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" Checked="@PaymentEnabled(item.Method)" CheckedChanged="@(value => SetPaymentEnabled(item.Method, value))" />Bật</label>
+                        </Field>
+                    }
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                        <div>
+                            <FieldLabel For="split-enabled">Tiền mặt + QR</FieldLabel>
+                            <FieldDescription>Cho phép chia một đơn thành tối đa hai khoản.</FieldDescription>
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_splitEnabled" />Bật</label>
+                    </Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                        <div>
+                            <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
+                            <FieldDescription>Chỉ gọi adapter sau khi order và payment đã lưu thành công.</FieldDescription>
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</label>
+                    </Field>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <Field><FieldLabel For="qr-provider">Nhãn provider QR</FieldLabel><Input id="qr-provider" @bind-Value="_qrProvider" Placeholder="Ví dụ: VietQR thủ công" /></Field>
+                        <Field><FieldLabel For="qr-account">Tài khoản nhận tiền</FieldLabel><Input id="qr-account" @bind-Value="_qrAccount" Placeholder="Không lưu secret tại đây" /></Field>
+                    </div>
+                    <Alert><AlertDescription>Chưa cấu hình adapter provider/EDC tích hợp. POS không tự tuyên bố giao dịch thành công; thu ngân phải kiểm tra thiết bị và nhập mã tham chiếu.</AlertDescription></Alert>
+                    @if (_paymentMessage is not null)
+                    {
+                        <FieldDescription Class="@(_paymentError ? "text-destructive-text" : "text-positive-text")">@_paymentMessage</FieldDescription>
+                    }
+                </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
+                        <Icon Name="archive-restore" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
+                    </Button>
+                    <Button OnClick="SavePayments"><Icon Name="check" />Lưu thanh toán</Button>
+                </CardFooter>
             </Card>
         </div>
     </div>
 </div>
 
 @code {
-    private record PayRow(string Name, string Hint, string Icon);
+    private record PayRow(PaymentMethod Method, string Name, string Hint, string Icon);
+    private sealed class ShiftRow
+    {
+        public string Id { get; set; } = "";
+        public WorkShift Shift { get; set; }
+        public string Code { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Start { get; set; } = "";
+        public string End { get; set; } = "";
+        public bool Active { get; set; }
+        public int SortOrder { get; set; }
+    }
 
     private static readonly PayRow[] PaymentRows =
     [
-        new("Tiền mặt", "Thu trực tiếp tại ngăn kéo quầy thu ngân", "banknote"),
-        new("Chuyển khoản", "Mã QR động, xác nhận khi nhận được tiền", "qr-code"),
-        new("Thẻ", "Quẹt hoặc chạm thẻ lên máy POS", "credit-card"),
-        new("Ví điện tử", "Khách quét mã bằng ví điện tử", "wallet"),
+        new(PaymentMethod.Cash, "Tiền mặt", "Thu trực tiếp tại quầy", "banknote"),
+        new(PaymentMethod.QrTransfer, "Chuyển khoản QR", "Thiết bị độc lập, yêu cầu mã tham chiếu", "qr-code"),
+        new(PaymentMethod.Card, "Thẻ", "Máy EDC độc lập, xác nhận thủ công", "credit-card"),
+        new(PaymentMethod.EWallet, "Ví điện tử", "Ứng dụng ví độc lập, xác nhận thủ công", "wallet"),
     ];
+
+    private bool _cashEnabled = true;
+    private bool _qrEnabled = true;
+    private bool _cardEnabled = true;
+    private bool _walletEnabled = true;
+    private bool _splitEnabled = true;
+    private bool _autoOpenCashDrawer;
+    private string _qrProvider = "Thủ công";
+    private string _qrAccount = "";
+    private string? _paymentMessage;
+    private bool _paymentError;
+    private bool _testingDrawer;
 
     private string _vatPercent = "8";
     private string? _vatMessage;
     private bool _vatError;
+    private string _sellerName = "Beans & Bills";
+    private string _sellerTaxCode = "";
+    private string _sellerAddress = "";
+    private string _paperWidth = "58";
+    private string _invoiceMode = "Disabled";
+    private bool _autoPrint = true;
+    private bool _sandboxHealthy;
+    private string? _receiptMessage;
+    private bool _receiptError;
+    private bool _testingPrint;
+    private List<ShiftRow> _shiftRows = [];
+    private string? _shiftMessage;
+    private bool _shiftError;
 
     protected override async Task OnInitializedAsync()
     {
         var rate = await SettingsStore.GetVatRateAsync();
         _vatPercent = Vat.ToPercentage(rate).ToString("0.##");
+
+        var payments = await SettingsStore.GetPaymentSettingsAsync();
+        _cashEnabled = payments.CashEnabled;
+        _qrEnabled = payments.QrEnabled;
+        _cardEnabled = payments.CardEnabled;
+        _walletEnabled = payments.EWalletEnabled;
+        _splitEnabled = payments.SplitCashQrEnabled;
+        _autoOpenCashDrawer = payments.AutoOpenCashDrawer;
+        _qrProvider = payments.QrProvider;
+        _qrAccount = payments.QrMerchantAccount;
+
+        var settings = await SettingsStore.GetReceiptInvoiceSettingsAsync();
+        _sellerName = settings.Seller.DisplayName;
+        _sellerTaxCode = settings.Seller.TaxCode;
+        _sellerAddress = settings.Seller.Address;
+        // Printer profiles store character columns (32/48); the selector displays millimeters (58/80).
+        _paperWidth = settings.Printer.PaperWidth <= Receipt.Width58 ? "58" : "80";
+        _invoiceMode = settings.Invoice.Mode.ToString();
+        _autoPrint = settings.Printer.AutoPrint;
+        _sandboxHealthy = settings.Invoice.SandboxHealthy;
+
+        LoadShiftRows(await SettingsStore.GetWorkShiftTemplatesAsync());
+    }
+
+    private void LoadShiftRows(IEnumerable<WorkShiftTemplate> templates) => _shiftRows = templates
+        .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+        .Select(x => new ShiftRow
+        {
+            Id = x.Id,
+            Shift = x.Shift,
+            Code = x.Code,
+            Name = x.Name,
+            Start = x.StartsAt.ToString("HH:mm"),
+            End = x.EndsAt.ToString("HH:mm"),
+            Active = x.IsActive,
+            SortOrder = x.SortOrder,
+        }).ToList();
+
+    private async Task SaveShifts()
+    {
+        _shiftMessage = null;
+        try
+        {
+            var templates = _shiftRows.Select(row => new WorkShiftTemplate(
+                string.IsNullOrWhiteSpace(row.Id) ? Guid.NewGuid().ToString("N") : row.Id,
+                row.Shift,
+                row.Code,
+                row.Name.Trim(),
+                ParseShiftTime(row.Start),
+                ParseShiftTime(row.End),
+                row.Active,
+                row.SortOrder)).ToList();
+            await SettingsStore.SetWorkShiftTemplatesAsync(templates);
+            LoadShiftRows(templates);
+            _shiftError = false;
+            _shiftMessage = "Đã lưu cấu hình ca làm việc.";
+        }
+        catch (Exception ex)
+        {
+            _shiftError = true;
+            _shiftMessage = ex.Message;
+        }
+    }
+
+    private async Task ResetShiftDefaults()
+    {
+        LoadShiftRows(WorkShiftTemplate.Defaults);
+        await SaveShifts();
+    }
+
+    private static TimeOnly ParseShiftTime(string value)
+    {
+        if (!TimeOnly.TryParseExact(value.Trim(), "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
+            throw new InvalidOperationException("Giờ ca phải có định dạng HH:mm.");
+        return time;
+    }
+
+    private bool PaymentEnabled(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => _cashEnabled,
+        PaymentMethod.QrTransfer => _qrEnabled,
+        PaymentMethod.Card => _cardEnabled,
+        _ => _walletEnabled
+    };
+
+    private void SetPaymentEnabled(PaymentMethod method, bool enabled)
+    {
+        switch (method)
+        {
+            case PaymentMethod.Cash: _cashEnabled = enabled; break;
+            case PaymentMethod.QrTransfer: _qrEnabled = enabled; break;
+            case PaymentMethod.Card: _cardEnabled = enabled; break;
+            default: _walletEnabled = enabled; break;
+        }
+    }
+
+    private async Task SavePayments()
+    {
+        _paymentMessage = null;
+        try
+        {
+            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(_cashEnabled, _qrEnabled, _cardEnabled, _walletEnabled, _splitEnabled, EdcMode.Independent, _qrProvider.Trim(), _qrAccount.Trim(), _autoOpenCashDrawer));
+            _paymentError = false;
+            _paymentMessage = "Đã lưu cấu hình thanh toán.";
+        }
+        catch (Exception ex)
+        {
+            _paymentError = true;
+            _paymentMessage = ex.Message;
+        }
+    }
+
+    private async Task TestDrawer()
+    {
+        if (Auth.User is null || Auth.WorkSession is null) return;
+        _testingDrawer = true;
+        try
+        {
+            var result = await CashDrawer.OpenAsync("", Auth.User.Id, Auth.WorkSession.Id, CashDrawerReason.Test);
+            _paymentError = !result.Success;
+            _paymentMessage = result.Success ? "Két đã nhận lệnh mở thử." : $"Không mở được két: {result.Message}";
+        }
+        catch (Exception ex)
+        {
+            _paymentError = true;
+            _paymentMessage = ex.Message;
+        }
+        finally
+        {
+            _testingDrawer = false;
+        }
+    }
+
+    private async Task SaveReceiptInvoiceSettings()
+    {
+        if (string.IsNullOrWhiteSpace(_sellerName))
+        {
+            _receiptError = true;
+            _receiptMessage = "Tên cửa hàng là bắt buộc để snapshot hóa đơn.";
+            return;
+        }
+
+        await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
+        _receiptError = false;
+        _receiptMessage = "Đã lưu cấu hình máy in & HĐĐT.";
+    }
+
+    private async Task TestPrintAsync()
+    {
+        if (_testingPrint) return;
+        _testingPrint = true;
+        _receiptMessage = null;
+        try
+        {
+            var settings = CurrentReceiptInvoiceSettings();
+            var snapshot = new ReceiptSnapshot(
+                "TEST-PRINT",
+                DateTimeOffset.Now,
+                settings.Seller,
+                "Test",
+                "",
+                [],
+                0m,
+                0m,
+                0m,
+                0m,
+                [],
+                0m,
+                [new ReceiptPaymentLine("In thử", 0m)],
+                settings.Footer,
+                settings.Printer.PaperWidth,
+                Note: "Bản in thử cấu hình máy in file-preview.");
+            var job = new PrintJob("print-test-" + Guid.NewGuid().ToString("N"), snapshot.OrderCode, "test:" + Guid.NewGuid().ToString("N"), PrintJobReason.Test, PrintJobState.Queued, 1, DateTimeOffset.Now, DateTimeOffset.Now);
+            var result = await Printer.SendAsync(job, snapshot, settings.Printer);
+            _receiptError = result.State != PrintJobState.Printed;
+            _receiptMessage = result.State == PrintJobState.Printed ? "Đã tạo bản in thử file preview." : $"In thử chưa thành công: {result.SafeMessage}";
+        }
+        catch (Exception ex)
+        {
+            _receiptError = true;
+            _receiptMessage = $"Không in thử được: {ex.Message}";
+        }
+        finally
+        {
+            _testingPrint = false;
+        }
+    }
+
+    private ReceiptInvoiceSettings CurrentReceiptInvoiceSettings()
+    {
+        var paperWidth = _paperWidth == "80" ? Receipt.Width80 : Receipt.Width58;
+        var mode = Enum.TryParse<EInvoiceMode>(_invoiceMode, out var parsed) ? parsed : EInvoiceMode.Disabled;
+        return new ReceiptInvoiceSettings(
+            new SellerSnapshot(_sellerName.Trim(), _sellerAddress.Trim(), _sellerTaxCode.Trim()),
+            new ReceiptFooterSettings(),
+            new PrinterProfile(PaperWidth: paperWidth, AutoPrint: _autoPrint),
+            new EInvoiceConfiguration(Mode: mode, SellerTaxCode: _sellerTaxCode.Trim(), SandboxHealthy: _sandboxHealthy));
     }
 
     private async Task SaveVat()
