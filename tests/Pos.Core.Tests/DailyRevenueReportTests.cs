@@ -44,6 +44,30 @@ public sealed class DailyRevenueReportTests
     }
 
     [Fact]
+    public void Top_options_are_ranked_from_immutable_order_snapshots()
+    {
+        var sizeL = new OrderItemOption("size", "Size", "l", "L", 5_000m);
+        var pearl = new OrderItemOption("topping", "Topping", "pearl", "Trân châu", 8_000m);
+        var orders = new[]
+        {
+            Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+                [new OrderItem("Trà sữa", 63_000m, 2, ProductId: "tea", BasePrice: 50_000m, Options: [sizeL, pearl])], 126_000m, 0m),
+            Order("#2", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+                [new OrderItem("Trà đào", 45_000m, 1, ProductId: "peach", BasePrice: 40_000m, Options: [sizeL])], 45_000m, 0m)
+        };
+
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), orders, Sessions(), Now);
+
+        Assert.Equal("Size", report.Options[0].GroupLabel);
+        Assert.Equal("L", report.Options[0].ValueLabel);
+        Assert.Equal(3, report.Options[0].Quantity);
+        Assert.Equal(15_000m, report.Options[0].Revenue);
+        var topping = Assert.Single(report.Options, row => row.ValueId == "pearl");
+        Assert.Equal(2, topping.Quantity);
+        Assert.Equal(16_000m, topping.Revenue);
+    }
+
+    [Fact]
     public void Split_payments_are_allocated_by_successful_line_and_percentages_sum_to_one_hundred()
     {
         var payments = new[]

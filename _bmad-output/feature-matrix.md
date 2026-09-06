@@ -1,6 +1,6 @@
 # Feature Matrix — Planned vs Implemented
 
-_Last updated: 2026-09-05_
+_Last updated: 2026-09-06_
 
 ## Status legend
 
@@ -33,6 +33,11 @@ _Last updated: 2026-09-05_
 | Discounts, coupons, promotions, and loyalty | `_bmad-output/specs/spec-discounts-coupons-promotions/SPEC.md`; `stories.md` | `_bmad-output/implementation-artifacts/spec-discounts-coupons-promotions.md`; `src/Pos.Core/Discounts.cs`; `src/Pos.Core/Cart.cs`; `src/Pos.Core/Order.cs`; `src/Pos.Data/SqliteDiscountStore.cs`; `src/Pos.App/Components/Pages/OrderScreen.razor`; `src/Pos.App/Components/Pages/Checkout.razor`; `tests/Pos.Core.Tests/DiscountsTests.cs` | In progress | Local foundation continued: manual percentage/fixed discounts, permission claims, deterministic allocation, net-before-VAT totals, payment snapshot invalidation, paid-order/SQLite/receipt/order-detail snapshots, compact discount dialog, coupon validate/reserve/release/consume lifecycle primitives, permission-gated member lookup with phone masking, immutable/idempotent loyalty ledger reserve/commit/release primitives, durable SQLite customer/coupon/loyalty/promotion/audit stores, cashier-facing member lookup attach/detach UI with points display, deterministic automatic promotion evaluation, atomic paid-order coupon consumption/loyalty commit/earn rollback semantics, and protected promotion configuration UI. Credential-based manager approval and source-specific daily reporting are implemented. Remaining: cashier coupon/redemption checkout wiring, automatic promotion application to the live cart, complete lifecycle/approval audit emission, and non-skipped E2E acceptance. Local review hardened SQLite loyalty reservation completion against double release and post-release paid-save. |
 | Close shift and shift revenue report | `_bmad-output/specs/spec-close-shift-revenue-report/SPEC.md`; `stories.md` | `_bmad-output/implementation-artifacts/spec-close-shift-revenue-report.md` | Done | Current-shift close flow, system/actual cash comparison, immutable shift report history/export, and tests are implemented. |
 | End-of-day revenue report | `_bmad-output/specs/spec-end-of-day-revenue-report/SPEC.md`; `stories.md` | `_bmad-output/implementation-artifacts/spec-end-of-day-revenue-report.md` | Done | Protected local dashboard with daily totals, product/employee/shift/payment breakdowns, filters, refresh, CSV export, explicit local-only status, and truthful inventory-unavailable state. |
+| Dining table and area management | `_bmad-output/specs/spec-fnb-market-gap-roadmap/stories.md` US-1 | Commit `3e81a3f`; `src/Pos.Core/DiningTables.cs`; `src/Pos.Data/SqliteDiningTableStore.cs`; `src/Pos.App/Components/Pages/Settings.razor`; `src/Pos.App/Components/Pages/OrderScreen.razor`; `src/Pos.App/Components/Pages/Checkout.razor`; `tests/Pos.Core.Tests/DiningTableTests.cs`; `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs` | Done | Area/table CRUD, persisted statuses, table selection on sales screen, table snapshot on checkout/paid order, and NeedsCleaning after payment. |
+| Table transfer / merge / split bill | `_bmad-output/specs/spec-fnb-market-gap-roadmap/stories.md` US-2 | Commit `b7f44bf`; `src/Pos.Core/DiningTables.cs`; `src/Pos.Data/SqliteDiningTableStore.cs`; `src/Pos.App/Components/Pages/OrderScreen.razor`; `tests/Pos.Core.Tests/DiningTableTests.cs`; `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs` | Partial | Transfer of an unpaid table order to an available target table is implemented with actor/work-session audit. Merge and split bill remain outstanding. |
+| Bar/kitchen preparation tickets | `_bmad-output/specs/spec-fnb-market-gap-roadmap/stories.md` US-3 | Commit `4fa185b`; `src/Pos.Core/KitchenTickets.cs`; `src/Pos.Data/SqliteKitchenTicketStore.cs`; `src/Pos.App/Components/Pages/Settings.razor`; `src/Pos.App/Components/Pages/OrderScreen.razor`; `tests/Pos.Core.Tests/KitchenTicketTests.cs`; `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs` | Partial | Configurable stations, ticket snapshots, per-line New/Sent states, persisted ticket history, and send-from-cart flow are implemented. In-progress/ready/served station screen, cancel tickets, print retry, and explicit reprint labels remain outstanding. |
+| Cup label printing | `_bmad-output/specs/spec-fnb-market-gap-roadmap/stories.md` US-4 | Commit `e9edb9c`; `src/Pos.Core/CupLabels.cs`; `src/Pos.Data/FilePreviewCupLabelPrinter.cs`; `src/Pos.App/Components/Pages/Settings.razor`; `src/Pos.App/Components/Pages/OrderScreen.razor`; `tests/Pos.Core.Tests/CupLabelTests.cs`; `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs` | In progress | Local file-preview label printer, settings toggle/copies, and print-current-cart labels are implemented. Dedicated physical label profiles and per-line reprint controls remain outstanding. |
+| Best-selling item, option and shift performance reporting | `_bmad-output/specs/spec-fnb-market-gap-roadmap/stories.md` US-5 | `src/Pos.Core/RevenueReporting.cs`; `src/Pos.App/Components/Pages/DailyRevenueReport.razor`; `tests/Pos.Core.Tests/DailyRevenueReportTests.cs` | In progress | Existing daily revenue report already covers date/shift/cashier filters, top products, AOV, payment mix, discounts and CSV. Current slice adds top option/topping rows from immutable order snapshots to UI and CSV. Peak-hour view remains outstanding. |
 
 ## Implementation artifact summary
 
@@ -56,6 +61,11 @@ _Last updated: 2026-09-05_
 | `_bmad-output/implementation-artifacts/spec-discounts-coupons-promotions.md` | In progress | Discounts, coupons lifecycle, promotions, loyalty, customer lookup and ledger foundation |
 | `_bmad-output/implementation-artifacts/spec-close-shift-revenue-report.md` | Done | Close shift and shift revenue report |
 | `_bmad-output/implementation-artifacts/spec-end-of-day-revenue-report.md` | Done | Protected daily revenue dashboard, breakdowns, filters and CSV export |
+| Commit `3e81a3f` | Done | FnB roadmap US-1: dining table and area management |
+| Commit `b7f44bf` | Partial | FnB roadmap US-2: table transfer slice; merge/split remaining |
+| Commit `4fa185b` | Partial | FnB roadmap US-3: bar/kitchen ticket workflow foundation |
+| Commit `e9edb9c` | In progress | FnB roadmap US-4: file-preview cup label printing foundation plus focused FnB E2E coverage |
+| Current US-5 working tree | In progress | FnB roadmap US-5: top option/topping reporting slice |
 
 ## Spec inventory
 
@@ -70,3 +80,4 @@ _Last updated: 2026-09-05_
 | `_bmad-output/specs/spec-discounts-coupons-promotions/SPEC.md` | Percentage/fixed discounts, coupons, promotions, member lookup and loyalty points | In progress |
 | `_bmad-output/specs/spec-close-shift-revenue-report/SPEC.md` | Close shift and shift revenue report | Done |
 | `_bmad-output/specs/spec-end-of-day-revenue-report/SPEC.md` | End-of-day revenue report | Done |
+| `_bmad-output/specs/spec-fnb-market-gap-roadmap/SPEC.md` | FnB market-gap roadmap: dining tables, table operations, kitchen tickets, cup labels, best-seller reports, customer/loyalty/inventory/cloud features | In progress |

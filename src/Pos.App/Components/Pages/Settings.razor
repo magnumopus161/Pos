@@ -4,6 +4,8 @@
 @inject ICashDrawer CashDrawer
 @inject AuthSession Auth
 @inject IReceiptPrinter Printer
+@inject IDiningTableStore DiningTables
+@inject IKitchenTicketStore KitchenTickets
 @inject Cart Order
 
 <div class="flex h-full flex-col bg-background text-foreground">
@@ -118,6 +120,13 @@
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
                         <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Sandbox provider healthy</span><Switch Size="sm" @bind-Checked="_sandboxHealthy" /></label>
                     </Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật in tem ly</span><Switch Size="sm" @bind-Checked="_labelEnabled" /></label>
+                    </Field>
+                    <Field>
+                        <FieldLabel For="label-copies" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Số bản tem</FieldLabel>
+                        <Input id="label-copies" type="number" min="1" max="10" @bind-Value="_labelCopies" />
+                    </Field>
                     <Alert Class="sm:col-span-2 bg-warning-light text-warning-text">
                         <AlertDescription>File preview chỉ dùng development/test. Chưa có health check production cho máy in thật hoặc provider thật.</AlertDescription>
                     </Alert>
@@ -126,6 +135,10 @@
                     @if (_receiptMessage is not null)
                     {
                         <p class="text-sm @(_receiptError ? "text-destructive-text" : "text-positive-text")">@_receiptMessage</p>
+                    }
+                    @if (_labelMessage is not null)
+                    {
+                        <p class="text-sm @(_labelError ? "text-destructive-text" : "text-positive-text")">@_labelMessage</p>
                     }
                     <div class="flex gap-2">
                         <Button Variant="outline" OnClick="TestPrintAsync" Disabled="@_testingPrint">
@@ -165,6 +178,122 @@
                     <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Mặc định</Button>
                     <Button OnClick="SaveShifts"><Icon Name="check" />Lưu ca làm việc</Button>
                 </CardFooter>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Bàn &amp; khu vực</CardTitle>
+                    <CardDescription>Thiết lập sơ đồ phục vụ tại chỗ. Bán mang đi vẫn dùng flow hiện tại.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field>
+                            <FieldLabel For="new-area-name">Khu vực mới</FieldLabel>
+                            <Input id="new-area-name" @bind-Value="_newAreaName" Placeholder="Ví dụ: Tầng trệt" />
+                        </Field>
+                        <Button OnClick="AddAreaAsync"><Icon Name="plus" />Thêm khu vực</Button>
+                    </div>
+                    @if (_areaRows.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khu vực. Tạo khu vực trước khi thêm bàn.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else
+                    {
+                        <div class="space-y-2">
+                            @foreach (var area in _areaRows)
+                            {
+                                var row = area;
+                                <div class="grid gap-2 rounded-md border border-border px-3 py-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                                    <Input aria-label="Tên khu vực" @bind-Value="row.Name" />
+                                    <Button Variant="outline" OnClick="@(() => SaveAreaAsync(row))"><Icon Name="check" />Lưu</Button>
+                                    <Button Variant="ghost" OnClick="@(() => ArchiveAreaAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <Separator />
+                    <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <Field>
+                            <FieldLabel For="new-table-area">Khu vực</FieldLabel>
+                            <Select id="new-table-area" @bind-Value="_newTableAreaId">
+                                @foreach (var area in _areaRows)
+                                {
+                                    <SelectItem Value="@area.Id">@area.Name</SelectItem>
+                                }
+                            </Select>
+                        </Field>
+                        <Field>
+                            <FieldLabel For="new-table-name">Bàn mới</FieldLabel>
+                            <Input id="new-table-name" @bind-Value="_newTableName" Placeholder="Ví dụ: Bàn 01" />
+                        </Field>
+                        <Button OnClick="AddTableAsync" Disabled="@(_areaRows.Count == 0)"><Icon Name="plus" />Thêm bàn</Button>
+                    </div>
+                    @if (_tableRows.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có bàn phục vụ tại chỗ.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else
+                    {
+                        <div class="space-y-2">
+                            @foreach (var table in _tableRows)
+                            {
+                                var row = table;
+                                <div class="grid gap-2 rounded-md border border-border px-3 py-3 md:grid-cols-[1fr_1fr_0.7fr_1fr_auto_auto] md:items-center">
+                                    <Input aria-label="Tên bàn" @bind-Value="row.Name" />
+                                    <Select aria-label="Khu vực bàn" @bind-Value="row.AreaId">
+                                        @foreach (var area in _areaRows)
+                                        {
+                                            <SelectItem Value="@area.Id">@area.Name</SelectItem>
+                                        }
+                                    </Select>
+                                    <Input aria-label="Số ghế" type="number" min="0" max="100" @bind-Value="row.Seats" />
+                                    <Select aria-label="Trạng thái bàn" @bind-Value="row.Status">
+                                        <SelectItem Value="Available">Trống</SelectItem>
+                                        <SelectItem Value="Occupied">Đang phục vụ</SelectItem>
+                                        <SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem>
+                                        <SelectItem Value="NeedsCleaning">Cần dọn</SelectItem>
+                                        <SelectItem Value="Disabled">Ngưng dùng</SelectItem>
+                                    </Select>
+                                    <Button Variant="outline" OnClick="@(() => SaveTableAsync(row))"><Icon Name="check" />Lưu</Button>
+                                    <Button Variant="ghost" OnClick="@(() => ArchiveTableAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (_tableMessage is not null)
+                    {
+                        <FieldDescription Class="@(_tableError ? "text-destructive-text" : "text-positive-text")">@_tableMessage</FieldDescription>
+                    }
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Quầy bar/bếp</CardTitle>
+                    <CardDescription>Cấu hình station nhận ticket theo nhóm món. Nếu không khớp nhóm, ticket đi về quầy mặc định.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_1.2fr_auto] sm:items-end">
+                        <Field><FieldLabel For="new-station-name">Tên quầy</FieldLabel><Input id="new-station-name" @bind-Value="_newStationName" Placeholder="Ví dụ: Bar" /></Field>
+                        <Field><FieldLabel For="new-station-categories">Nhóm món</FieldLabel><Input id="new-station-categories" @bind-Value="_newStationCategories" Placeholder="Đồ uống, Cà phê" /></Field>
+                        <Button OnClick="AddStationAsync"><Icon Name="plus" />Thêm quầy</Button>
+                    </div>
+                    @foreach (var station in _stationRows)
+                    {
+                        var row = station;
+                        <div class="grid gap-2 rounded-md border border-border px-3 py-3 md:grid-cols-[1fr_1.5fr_auto_auto_auto] md:items-center">
+                            <Input aria-label="Tên quầy" @bind-Value="row.Name" />
+                            <Input aria-label="Nhóm món" @bind-Value="row.CategoryNames" Placeholder="Cách nhau bằng dấu phẩy" />
+                            <Field Orientation="horizontal" Class="items-center gap-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="row.IsDefault" />Mặc định</label></Field>
+                            <Button Variant="outline" OnClick="@(() => SaveStationAsync(row))"><Icon Name="check" />Lưu</Button>
+                            <Button Variant="ghost" OnClick="@(() => ArchiveStationAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
+                        </div>
+                    }
+                    @if (_stationMessage is not null)
+                    {
+                        <FieldDescription Class="@(_stationError ? "text-destructive-text" : "text-positive-text")">@_stationMessage</FieldDescription>
+                    }
+                </CardContent>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -236,6 +365,31 @@
         public int SortOrder { get; set; }
     }
 
+    private sealed class AreaRow
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public int SortOrder { get; set; }
+    }
+
+    private sealed class TableRow
+    {
+        public string Id { get; set; } = "";
+        public string AreaId { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Status { get; set; } = nameof(DiningTableStatus.Available);
+        public string Seats { get; set; } = "0";
+        public int SortOrder { get; set; }
+    }
+
+    private sealed class StationRow
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string CategoryNames { get; set; } = "";
+        public bool IsDefault { get; set; }
+    }
+
     private static readonly PayRow[] PaymentRows =
     [
         new(PaymentMethod.Cash, "Tiền mặt", "Thu trực tiếp tại quầy", "banknote"),
@@ -266,10 +420,26 @@
     private string _invoiceMode = "Disabled";
     private bool _autoPrint = true;
     private bool _sandboxHealthy;
+    private bool _labelEnabled;
+    private string _labelCopies = "1";
     private string? _receiptMessage;
     private bool _receiptError;
+    private string? _labelMessage;
+    private bool _labelError;
     private bool _testingPrint;
     private List<ShiftRow> _shiftRows = [];
+    private List<AreaRow> _areaRows = [];
+    private List<TableRow> _tableRows = [];
+    private List<StationRow> _stationRows = [];
+    private string _newAreaName = "";
+    private string _newTableAreaId = "";
+    private string _newTableName = "";
+    private string? _tableMessage;
+    private bool _tableError;
+    private string _newStationName = "";
+    private string _newStationCategories = "";
+    private string? _stationMessage;
+    private bool _stationError;
     private string? _shiftMessage;
     private bool _shiftError;
 
@@ -297,8 +467,179 @@
         _invoiceMode = settings.Invoice.Mode.ToString();
         _autoPrint = settings.Printer.AutoPrint;
         _sandboxHealthy = settings.Invoice.SandboxHealthy;
+        var labelSettings = await SettingsStore.GetLabelPrinterSettingsAsync();
+        _labelEnabled = labelSettings.Enabled;
+        _labelCopies = labelSettings.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         LoadShiftRows(await SettingsStore.GetWorkShiftTemplatesAsync());
+        await LoadDiningTablesAsync();
+        await LoadKitchenStationsAsync();
+    }
+
+    private async Task LoadKitchenStationsAsync()
+    {
+        _stationRows = (await KitchenTickets.StationsAsync()).Select(station => new StationRow
+        {
+            Id = station.Id,
+            Name = station.Name,
+            CategoryNames = string.Join(", ", station.CategoryNames),
+            IsDefault = station.IsDefault,
+        }).ToList();
+    }
+
+    private async Task LoadDiningTablesAsync()
+    {
+        _areaRows = (await DiningTables.AreasAsync()).Select(area => new AreaRow { Id = area.Id, Name = area.Name, SortOrder = area.SortOrder }).ToList();
+        _tableRows = (await DiningTables.TablesAsync()).Select(table => new TableRow
+        {
+            Id = table.Id,
+            AreaId = table.AreaId,
+            Name = table.Name,
+            Status = table.Status.ToString(),
+            Seats = table.Seats.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            SortOrder = table.SortOrder,
+        }).ToList();
+        if (string.IsNullOrWhiteSpace(_newTableAreaId) || _areaRows.All(area => area.Id != _newTableAreaId))
+            _newTableAreaId = _areaRows.FirstOrDefault()?.Id ?? "";
+    }
+
+    private async Task AddAreaAsync()
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            await DiningTables.SaveAreaAsync(DiningArea.Create(_newAreaName, _areaRows.Count * 10 + 10));
+            _newAreaName = "";
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã thêm khu vực.";
+        });
+    }
+
+    private async Task SaveAreaAsync(AreaRow row)
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            await DiningTables.SaveAreaAsync(new DiningArea(row.Id, row.Name, row.SortOrder));
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã lưu khu vực.";
+        });
+    }
+
+    private async Task ArchiveAreaAsync(string areaId)
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            await DiningTables.ArchiveAreaAsync(areaId);
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã lưu trữ khu vực.";
+        });
+    }
+
+    private async Task AddTableAsync()
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            await DiningTables.SaveTableAsync(DiningTable.Create(_newTableAreaId, _newTableName, sortOrder: _tableRows.Count * 10 + 10));
+            _newTableName = "";
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã thêm bàn.";
+        });
+    }
+
+    private async Task SaveTableAsync(TableRow row)
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            var status = Enum.TryParse<DiningTableStatus>(row.Status, out var parsed) ? parsed : DiningTableStatus.Available;
+            var seats = int.TryParse(row.Seats, out var parsedSeats) ? parsedSeats : 0;
+            await DiningTables.SaveTableAsync(new DiningTable(row.Id, row.AreaId, row.Name, status, seats, row.SortOrder, UpdatedAt: DateTimeOffset.Now));
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã lưu bàn.";
+        });
+    }
+
+    private async Task ArchiveTableAsync(string tableId)
+    {
+        await TryDiningTableChangeAsync(async () =>
+        {
+            await DiningTables.ArchiveTableAsync(tableId);
+            await LoadDiningTablesAsync();
+            _tableMessage = "Đã lưu trữ bàn.";
+        });
+    }
+
+    private async Task AddStationAsync()
+    {
+        await TryStationChangeAsync(async () =>
+        {
+            await KitchenTickets.SaveStationAsync(KitchenStation.Create(_newStationName, ParseCategories(_newStationCategories), _stationRows.Count == 0));
+            _newStationName = "";
+            _newStationCategories = "";
+            await LoadKitchenStationsAsync();
+            _stationMessage = "Đã thêm quầy nhận món.";
+        });
+    }
+
+    private async Task SaveStationAsync(StationRow row)
+    {
+        await TryStationChangeAsync(async () =>
+        {
+            await KitchenTickets.SaveStationAsync(new KitchenStation(row.Id, row.Name, ParseCategories(row.CategoryNames), row.IsDefault));
+            if (row.IsDefault)
+            {
+                foreach (var other in _stationRows.Where(item => item.Id != row.Id && item.IsDefault).ToArray())
+                {
+                    other.IsDefault = false;
+                    await KitchenTickets.SaveStationAsync(new KitchenStation(other.Id, other.Name, ParseCategories(other.CategoryNames), false));
+                }
+            }
+            await LoadKitchenStationsAsync();
+            _stationMessage = "Đã lưu cấu hình quầy.";
+        });
+    }
+
+    private async Task ArchiveStationAsync(string stationId)
+    {
+        await TryStationChangeAsync(async () =>
+        {
+            await KitchenTickets.ArchiveStationAsync(stationId);
+            await LoadKitchenStationsAsync();
+            _stationMessage = "Đã lưu trữ quầy.";
+        });
+    }
+
+    private async Task TryStationChangeAsync(Func<Task> action)
+    {
+        _stationError = false;
+        _stationMessage = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _stationError = true;
+            _stationMessage = ex.Message;
+        }
+    }
+
+    private static IReadOnlyList<string> ParseCategories(string value) => value
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(item => !string.IsNullOrWhiteSpace(item))
+        .ToArray();
+
+    private async Task TryDiningTableChangeAsync(Func<Task> action)
+    {
+        _tableError = false;
+        _tableMessage = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _tableError = true;
+            _tableMessage = ex.Message;
+        }
     }
 
     private void LoadShiftRows(IEnumerable<WorkShiftTemplate> templates) => _shiftRows = templates
@@ -420,6 +761,18 @@
         }
 
         await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
+        try
+        {
+            await SettingsStore.SetLabelPrinterSettingsAsync(CurrentLabelPrinterSettings());
+            _labelError = false;
+            _labelMessage = "Đã lưu cấu hình in tem ly.";
+        }
+        catch (Exception ex)
+        {
+            _labelError = true;
+            _labelMessage = ex.Message;
+            return;
+        }
         _receiptError = false;
         _receiptMessage = "Đã lưu cấu hình máy in & HĐĐT.";
     }
@@ -474,6 +827,12 @@
             new ReceiptFooterSettings(),
             new PrinterProfile(PaperWidth: paperWidth, AutoPrint: _autoPrint),
             new EInvoiceConfiguration(Mode: mode, SellerTaxCode: _sellerTaxCode.Trim(), SandboxHealthy: _sandboxHealthy));
+    }
+
+    private LabelPrinterSettings CurrentLabelPrinterSettings()
+    {
+        var copies = int.TryParse(_labelCopies, out var parsed) ? parsed : 0;
+        return new LabelPrinterSettings(_labelEnabled, Copies: copies).Validate();
     }
 
     private async Task SaveVat()

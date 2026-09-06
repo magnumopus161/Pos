@@ -69,7 +69,13 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IUserStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteDiningTableStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteKitchenTicketStore(databasePath));
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
+		builder.Services.AddSingleton<IDiningTableStore>(sp =>
+			new AuthorizedDiningTableStore(sp.GetRequiredService<SqliteDiningTableStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IKitchenTicketStore>(sp =>
+			new AuthorizedKitchenTicketStore(sp.GetRequiredService<SqliteKitchenTicketStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IWorkSessionReportStore>(sp =>
 			new AuthorizedWorkSessionReportStore(sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ICloseShiftStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
@@ -104,6 +110,8 @@ public static class MauiProgram
 			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
+		builder.Services.AddSingleton<ICupLabelPrinter>(
+			_ => new FilePreviewCupLabelPrinter(Path.Combine(dataDir, "labels")));
 		builder.Services.AddSingleton<DisabledCashDrawer>();
 		builder.Services.AddSingleton<ICashDrawer>(sp => new AuthorizedCashDrawer(
 			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));

@@ -1,5 +1,121 @@
 namespace Pos.Core;
 
+public sealed class AuthorizedKitchenTicketStore(IKitchenTicketStore inner, AuthSession auth) : IKitchenTicketStore
+{
+    public Task<IReadOnlyList<KitchenStation>> StationsAsync(bool includeArchived = false)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.StationsAsync(includeArchived);
+    }
+
+    public Task SaveStationAsync(KitchenStation station)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.SaveStationAsync(station);
+    }
+
+    public Task ArchiveStationAsync(string stationId)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.ArchiveStationAsync(stationId);
+    }
+
+    public Task SaveTicketAsync(KitchenTicket ticket)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.SaveTicketAsync(ticket);
+    }
+
+    public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.TicketsByOrderAsync(orderCode);
+    }
+
+    public Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.RecentTicketsAsync(limit);
+    }
+
+    private void RequireAny(params PosPermission[] permissions)
+    {
+        if (!permissions.Any(auth.HasPermission)) throw new UnauthorizedAccessException();
+    }
+
+    private void Require(PosPermission permission)
+    {
+        if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
+    }
+}
+
+public sealed class AuthorizedDiningTableStore(IDiningTableStore inner, AuthSession auth) : IDiningTableStore
+{
+    public Task<IReadOnlyList<DiningArea>> AreasAsync(bool includeArchived = false)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.AreasAsync(includeArchived);
+    }
+
+    public Task<IReadOnlyList<DiningTable>> TablesAsync(bool includeArchived = false)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.TablesAsync(includeArchived);
+    }
+
+    public Task SaveAreaAsync(DiningArea area)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.SaveAreaAsync(area);
+    }
+
+    public Task ArchiveAreaAsync(string areaId)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.ArchiveAreaAsync(areaId);
+    }
+
+    public Task SaveTableAsync(DiningTable table)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.SaveTableAsync(table);
+    }
+
+    public Task ArchiveTableAsync(string tableId)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.ArchiveTableAsync(tableId);
+    }
+
+    public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.SettingsManage);
+        return inner.SetTableStatusAsync(tableId, status, currentOrderCode);
+    }
+
+    public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.TransferTableAsync(sourceTableId, targetTableId, currentOrderCode, actorId, workSessionId);
+    }
+
+    public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100)
+    {
+        Require(PosPermission.SettingsManage);
+        return inner.AuditEventsAsync(limit);
+    }
+
+    private void RequireAny(params PosPermission[] permissions)
+    {
+        if (!permissions.Any(auth.HasPermission)) throw new UnauthorizedAccessException();
+    }
+
+    private void Require(PosPermission permission)
+    {
+        if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
+    }
+}
+
 public sealed class AuthorizedCategoryStore(ICategoryStore inner, AuthSession auth) : ICategoryStore
 {
     public Task<IReadOnlyList<Category>> AllAsync()
@@ -180,6 +296,19 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
     {
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetReceiptInvoiceSettingsAsync(settings);
+    }
+
+    public Task<LabelPrinterSettings> GetLabelPrinterSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetLabelPrinterSettingsAsync();
+    }
+
+    public Task SetLabelPrinterSettingsAsync(LabelPrinterSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetLabelPrinterSettingsAsync(settings);
     }
 
     public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()

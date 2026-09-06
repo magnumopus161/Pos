@@ -11,6 +11,16 @@ public sealed record ProductSalesRow(
     decimal RevenuePercentage,
     int Rank);
 
+public sealed record OptionSalesRow(
+    string GroupId,
+    string GroupLabel,
+    string ValueId,
+    string ValueLabel,
+    int Quantity,
+    decimal Revenue,
+    int OrderCount,
+    int Rank);
+
 public sealed record EmployeeSalesRow(
     string CashierId,
     string CashierName,
@@ -43,6 +53,7 @@ public sealed record DailyRevenueReport(
     decimal AverageOrderValue,
     decimal TaxTotal,
     IReadOnlyList<ProductSalesRow> Products,
+    IReadOnlyList<OptionSalesRow> Options,
     IReadOnlyList<EmployeeSalesRow> Employees,
     IReadOnlyList<PaymentMethodRow> PaymentMethods,
     IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
@@ -51,7 +62,7 @@ public sealed record DailyRevenueReport(
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
 
     public static DailyRevenueReport Empty(DailyRevenueFilter filter, DateTimeOffset generatedAt) =>
-        new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], [], []);
+        new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], [], [], []);
 }
 
 public interface IDailyRevenueReportService
@@ -98,6 +109,7 @@ public static class DailyRevenueReportBuilder
         var netRevenue = paidOrders.Sum(order => order.Total);
         var grossRevenue = paidOrders.Sum(order => order.Items.Sum(item => item.LineTotal));
         var products = ProductRows(paidOrders, netRevenue);
+        var options = OptionRows(paidOrders);
         var employees = EmployeeRows(paidOrders, sessionById);
         var paymentMethods = PaymentRows(paidOrders);
         var discountSources = DiscountRows(paidOrders);
@@ -111,6 +123,7 @@ public static class DailyRevenueReportBuilder
             netRevenue / paidOrders.Count,
             paidOrders.Sum(order => order.Tax),
             products,
+            options,
             employees,
             paymentMethods,
             discountSources);
@@ -156,6 +169,42 @@ public static class DailyRevenueReportBuilder
             netRevenue == 0m ? 0m : row.Revenue / netRevenue * 100m,
             index + 1))];
     }
+
+    private static IReadOnlyList<OptionSalesRow> OptionRows(IReadOnlyList<Order> orders)
+    {
+        var ranked = orders
+            .SelectMany(order => order.Items.SelectMany(item => ItemOptions(item).Select(option => new { Order = order, Item = item, Option = option })))
+            .GroupBy(value => new { value.Option.GroupId, value.Option.ValueId })
+            .Select(group => new
+            {
+                group.First().Option.GroupId,
+                group.First().Option.GroupLabel,
+                group.First().Option.ValueId,
+                group.First().Option.ValueLabel,
+                Quantity = group.Sum(value => value.Item.Quantity),
+                Revenue = group.Sum(value => value.Option.PriceAdjustment * value.Item.Quantity),
+                OrderCount = group.Select(value => value.Order.Code).Distinct(StringComparer.Ordinal).Count()
+            })
+            .OrderByDescending(row => row.Quantity)
+            .ThenByDescending(row => row.Revenue)
+            .ThenBy(row => row.GroupLabel, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(row => row.ValueLabel, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        return [.. ranked.Select((row, index) => new OptionSalesRow(
+            row.GroupId,
+            row.GroupLabel,
+            row.ValueId,
+            row.ValueLabel,
+            row.Quantity,
+            row.Revenue,
+            row.OrderCount,
+            index + 1))];
+    }
+
+    private static IEnumerable<OrderItemOption> ItemOptions(OrderItem item) => item.IsCombo
+        ? item.ComboComponents.SelectMany(component => component.Options)
+        : item.Options;
 
     private static IReadOnlyList<EmployeeSalesRow> EmployeeRows(
         IReadOnlyList<Order> orders,

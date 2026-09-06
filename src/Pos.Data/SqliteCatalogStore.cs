@@ -91,6 +91,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string VatKey = "vat-rate";
     private const string PaymentKey = "payment-settings";
     private const string ReceiptInvoiceKey = "receipt-invoice-settings";
+    private const string LabelPrinterKey = "label-printer-settings";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
@@ -146,6 +147,31 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         {
             Key = ReceiptInvoiceKey,
             StringValue = JsonSerializer.Serialize(settings),
+        });
+    }
+
+    public async Task<LabelPrinterSettings> GetLabelPrinterSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(LabelPrinterKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new LabelPrinterSettings();
+        try
+        {
+            return (JsonSerializer.Deserialize<LabelPrinterSettings>(row.StringValue) ?? new LabelPrinterSettings()).Validate();
+        }
+        catch (Exception)
+        {
+            return new LabelPrinterSettings();
+        }
+    }
+
+    public async Task SetLabelPrinterSettingsAsync(LabelPrinterSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = LabelPrinterKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
         });
     }
 

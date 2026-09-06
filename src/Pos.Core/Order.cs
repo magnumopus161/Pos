@@ -68,7 +68,8 @@ public sealed record Order(
     decimal DiscountTotal = 0m,
     decimal NetSubtotal = 0m,
     IReadOnlyList<PriceAdjustment>? Adjustments = null,
-    CustomerSnapshot? CustomerSnapshot = null)
+    CustomerSnapshot? CustomerSnapshot = null,
+    DiningTableSnapshot? DiningTableSnapshot = null)
 {
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
@@ -119,7 +120,7 @@ public sealed record Order(
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
             workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
-            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot);
+            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable);
     }
 
     public static Order FromPaymentSession(

@@ -20,7 +20,7 @@ Full functional + keyboard selection: **112 cases, latest complete run 111 passe
 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebView&TestCategory=Functional|Name=Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape' --logger 'trx;LogFileName=webview-functional-expanded.trx'
 ```
 
-Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, or `WebViewHistoryTests`. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
+Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table, bar/kitchen ticket and cup-label roadmap flows. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
 
 ## Affected-test selection rule for agents
 
@@ -31,6 +31,7 @@ Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set 
 | Setup/login/session/route protection/open shift | `AuthenticationTests`, `FirstRunSetupTests`, `LocalLoginTests`, `ShiftOpeningGateTests`, `SessionLogoutTests` | `FullyQualifiedName~WebViewBoundaryTests` and/or `FullyQualifiedName~WebViewUserTests` |
 | Roles/users/permissions/navigation visibility | `RoleAuthorizationTests`, app authorization tests | `FullyQualifiedName~WebViewUserTests` |
 | Cart, product search, notes, discounts in cart | `ConfigurableCartTests`, `DiscountsTests` | `FullyQualifiedName~WebViewCartTests` |
+| FnB dining tables, table transfer, bar/kitchen ticket sending, cup labels | `DiningTableTests`, `KitchenTicketTests`, `CupLabelTests`, affected cart/payment tests | `FullyQualifiedName~WebViewFnbRoadmapTests` plus payment/settings groups only when checkout or settings persistence changed |
 | Menu/products/categories/catalog persistence | `CatalogCategoryTests`, `SqliteProductStoreTests` | `FullyQualifiedName~WebViewSalesTests` plus specific catalog flow names if present |
 | Options/topping/size/modifier | option-related core/store tests | `FullyQualifiedName~WebViewOptionTests` |
 | Combo behavior | combo-related core/store tests | `FullyQualifiedName~WebViewComboTests` |

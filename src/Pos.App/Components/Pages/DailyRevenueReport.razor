@@ -113,6 +113,26 @@
                     </Card>
 
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader><CardTitle>Tùy chọn bán chạy</CardTitle><CardDescription>Size/topping/tùy chọn lấy từ snapshot order đã chốt</CardDescription></CardHeader>
+                        @if (_report.Options.Count == 0)
+                        {
+                            <CardContent Class="pt-0"><div class="rounded-lg border border-dashed border-border bg-secondary/40 p-6 text-sm text-muted-foreground">Chưa có tùy chọn món trong phạm vi báo cáo.</div></CardContent>
+                        }
+                        else
+                        {
+                            <Table>
+                                <TableHeader><TableRow><TableHead class="w-12">#</TableHead><TableHead>Tùy chọn</TableHead><TableHead class="text-right">SL</TableHead><TableHead class="text-right">Doanh thu thêm</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    @foreach (var row in _report.Options.Take(10))
+                                    {
+                                        <TableRow><TableCell>@row.Rank</TableCell><TableCell class="font-semibold">@row.GroupLabel: @row.ValueLabel</TableCell><TableCell class="text-right tabular-nums">@row.Quantity</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
+                                    }
+                                </TableBody>
+                            </Table>
+                        }
+                    </Card>
+
+                    <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
                         <CardHeader><CardTitle>Giảm giá theo nguồn</CardTitle><CardDescription>Tách từ adjustment snapshot, không suy luận từ payment</CardDescription></CardHeader>
                         @if ((_report.DiscountSources?.Count ?? 0) == 0)
                         {
@@ -233,6 +253,9 @@
             "\"Món bán chạy\",\"Số lượng\",\"Doanh thu\",\"Tỷ trọng\""
         };
         lines.AddRange(_report.Products.Select(row => $"{Csv(row.Name)},{row.Quantity},{row.Revenue:0},{row.RevenuePercentage:0.##}%"));
+        lines.Add("");
+        lines.Add("\"Tùy chọn bán chạy\",\"Số lượng\",\"Doanh thu thêm\",\"Số đơn\"");
+        lines.AddRange(_report.Options.Select(row => $"{Csv(row.GroupLabel + ": " + row.ValueLabel)},{row.Quantity},{row.Revenue:0},{row.OrderCount}"));
         lines.Add("");
         lines.Add("\"Nhân viên\",\"Ca\",\"Số đơn\",\"Doanh thu\"");
         lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(ShiftLabel(row.Shift))},{row.OrderCount},{row.Revenue:0}"));

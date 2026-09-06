@@ -1,12 +1,16 @@
 @page "/"
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
+@inject IOrderStore Orders
 @inject IProductStore Products
 @inject ISettingsStore Settings
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject ICategoryStore Categories
 @inject IComboStore Combos
+@inject IDiningTableStore DiningTables
+@inject IKitchenTicketStore KitchenTickets
+@inject ICupLabelPrinter CupLabels
 @inject IServiceProvider Services
 @inject NavigationManager Nav
 
@@ -25,6 +29,27 @@
                 </span>
                 <DebouncedInput @bind-Value="_search" Delay="200" Placeholder="Tìm kiếm sản phẩm..."
                                 Class="pl-10 shadow-none" data-icon-start />
+            </div>
+
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm" aria-label="Chọn bàn hoặc mang đi">
+                <Button Type="button" Variant="@(Order.DiningTable is null ? "default" : "outline")" Class="@(Order.DiningTable is null ? ActivePill : InactivePill)" OnClick="SelectTakeawayAsync">
+                    <Icon Name="shopping-bag" /> Mang đi
+                </Button>
+                @foreach (var area in _diningAreas)
+                {
+                    var areaTables = _diningTables.Where(table => table.AreaId == area.Id).ToList();
+                    @foreach (var table in areaTables)
+                    {
+                        var diningTable = table;
+                        var selected = Order.DiningTable?.TableId == diningTable.Id;
+                        var busy = diningTable.Status is DiningTableStatus.Disabled or DiningTableStatus.Occupied or DiningTableStatus.AwaitingPayment or DiningTableStatus.NeedsCleaning;
+                        var disabled = busy && !selected;
+                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Disabled="@disabled" Class="@(selected ? ActivePill : InactivePill)" OnClick="@(() => SelectDiningTableAsync(diningTable, area))">
+                            <Icon Name="armchair" /> @diningTable.Name
+                            <span class="text-[10px] uppercase tracking-wider">@TableStatusText(diningTable.Status)</span>
+                        </Button>
+                    }
+                }
             </div>
 
             <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm">
@@ -101,7 +126,10 @@
         <CardHeader Class="border-b border-border shrink-0 p-5">
             <div class="min-w-0">
                 <CardTitle Class="font-display text-[20px] font-bold tracking-tight truncate">Đơn hàng #@_orderNumber</CardTitle>
-                <CardDescription Class="mt-0.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
+                <CardDescription Class="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
+                    <Icon Name="@(Order.DiningTable is null ? "shopping-bag" : "armchair")" />
+                    <span class="text-xs font-semibold uppercase tracking-wider text-accent-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span>
+                    <span class="text-xs">·</span>
                     <Icon Name="user" />
                     <span class="text-xs font-semibold uppercase tracking-wider text-accent-foreground">@(Order.CustomerSnapshot?.DisplayName ?? "Khách lẻ")</span>
                     @if (Order.CustomerSnapshot is not null)
@@ -113,7 +141,7 @@
             <CardAction>
                 <Button Variant="ghost"
                         Class="size-8 p-0 rounded-md text-muted-foreground hover:bg-destructive-light hover:text-destructive-text [&_svg]:size-4"
-                        OnClick="@(() => Order.Clear())" aria-label="Xóa toàn bộ giỏ hàng">
+                        OnClick="ClearOrderAsync" aria-label="Xóa toàn bộ giỏ hàng">
                     <Icon Name="trash-2" />
                 </Button>
             </CardAction>
@@ -140,6 +168,7 @@
                     <ItemContent>
                         <ItemTitle Class="text-sm font-semibold truncate">@cartLine.Product.Name</ItemTitle>
                         <ItemDescription Class="tabular-nums mt-0.5">@LineNote(cartLine)</ItemDescription>
+                        <Badge Variant="outline" Class="mt-2 w-fit rounded-md px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wider">@PreparationStatusText(cartLine.PreparationStatus)</Badge>
                     </ItemContent>
 
                     <ItemActions>
@@ -204,6 +233,21 @@
                 <span class="tabular-nums">@(Order.DiscountTotal > 0m ? $"-{Money.Format(Order.DiscountTotal)}" : "Chưa áp dụng")</span>
             </DialogTrigger>
 
+            <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.IsEmpty || !Order.Lines.Any(line => line.PreparationStatus == PreparationLineStatus.New))" OnClick="SendKitchenTicketsAsync">
+                <span class="inline-flex items-center gap-2"><Icon Name="chef-hat" />Gửi bar/bếp</span>
+                <span class="tabular-nums">@_kitchenTicketMessage</span>
+            </Button>
+
+            <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@Order.IsEmpty" OnClick="PrintCupLabelsAsync">
+                <span class="inline-flex items-center gap-2"><Icon Name="tag" />In tem ly</span>
+                <span class="tabular-nums">@_labelPrintMessage</span>
+            </Button>
+
+            <DialogTrigger Target="transfer-table" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.DiningTable is null)">
+                <span class="inline-flex items-center gap-2"><Icon Name="arrow-left-right" />Chuyển bàn</span>
+                <span class="tabular-nums">@(Order.DiningTable?.TableName ?? "Chưa chọn bàn")</span>
+            </DialogTrigger>
+
             <Button Size="lg" Class="w-full font-semibold shadow-none hover:bg-primary-hover"
                     Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
                 <Icon Name="shopping-cart" />
@@ -212,6 +256,41 @@
         </CardFooter>
     </aside>
 </div>
+
+<Dialog Id="transfer-table" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-lg" CloseLabel="Đóng chuyển bàn">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Thao tác bàn</DialogDescription>
+        <DialogTitle Class="mt-1 font-display text-xl font-bold tracking-tight text-foreground">Chuyển bàn</DialogTitle>
+        <p class="text-sm text-muted-foreground">Chuyển đơn chưa thanh toán từ @(Order.DiningTable?.TableName ?? "bàn hiện tại") sang một bàn đang trống.</p>
+    </DialogHeader>
+    <div class="space-y-4 px-5 py-4">
+        @if (_tableActionError is not null)
+        {
+            <Alert Variant="destructive"><AlertDescription>@_tableActionError</AlertDescription></Alert>
+        }
+        @if (_tableActionMessage is not null)
+        {
+            <Alert><AlertDescription>@_tableActionMessage</AlertDescription></Alert>
+        }
+        <Field Invalid="@(_tableActionError is not null)">
+            <FieldLabel For="transfer-target-table">Bàn đích</FieldLabel>
+            <Select id="transfer-target-table" @bind-Value="_transferTargetTableId">
+                <SelectItem Value="">Chọn bàn trống</SelectItem>
+                @foreach (var table in TransferTargetTables)
+                {
+                    <SelectItem Value="@table.Id">@TableDisplayName(table)</SelectItem>
+                }
+            </Select>
+            <FieldDescription>Gộp bàn sẽ dùng thao tác riêng để tránh nhập nhằng totals/discount.</FieldDescription>
+        </Field>
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <DialogClose Variant="secondary">Đóng</DialogClose>
+        <Button Type="button" Disabled="@(Order.DiningTable is null || string.IsNullOrWhiteSpace(_transferTargetTableId))" OnClick="TransferCurrentTableAsync">
+            <Icon Name="arrow-left-right" />Chuyển bàn
+        </Button>
+    </DialogFooter>
+</Dialog>
 
 <Dialog Id="product-configurator" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-xl" CloseLabel="Đóng cấu hình món">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
@@ -526,6 +605,14 @@
     private IReadOnlyList<ComboProduct> _combos = [];
     private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
     private IReadOnlyList<ProductOptionAssignment> _assignments = [];
+    private IReadOnlyList<DiningArea> _diningAreas = [];
+    private IReadOnlyList<DiningTable> _diningTables = [];
+    private string _transferTargetTableId = "";
+    private string? _tableActionError;
+    private string? _tableActionMessage;
+    private string _kitchenTicketMessage = "Chưa gửi";
+    private string _labelPrintMessage = "Chưa in";
+    private string _ticketOrderCode = "";
     private Product? _configProduct;
     private readonly Dictionary<string, HashSet<string>> _configSelections = [];
     private string _configNote = "";
@@ -555,6 +642,11 @@
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
+    private IEnumerable<DiningTable> TransferTargetTables => _diningTables
+        .Where(table => table.Status == DiningTableStatus.Available && table.Id != Order.DiningTable?.TableId)
+        .OrderBy(table => _diningAreas.FirstOrDefault(area => area.Id == table.AreaId)?.SortOrder ?? 0)
+        .ThenBy(table => table.SortOrder)
+        .ThenBy(table => table.Name, StringComparer.CurrentCultureIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
@@ -563,6 +655,7 @@
         _combos = await Combos.SellableAsync();
         _optionGroups = await OptionGroups.AllAsync();
         _assignments = await ProductOptionAssignments.AllAsync();
+        await LoadDiningTablesAsync();
         var activeCategories = Category.OrderAlphabetically((await Categories.AllAsync())
             .Where(category => category.IsActive && !category.IsArchived))
             .ToList();
@@ -570,6 +663,140 @@
         if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
             _activeCategoryId = AllCategories;
     }
+
+    private async Task LoadDiningTablesAsync()
+    {
+        _diningAreas = await DiningTables.AreasAsync();
+        _diningTables = await DiningTables.TablesAsync();
+    }
+
+    private async Task SelectTakeawayAsync()
+    {
+        var previousTableId = Order.DiningTable?.TableId;
+        Order.DetachDiningTable();
+        if (!string.IsNullOrWhiteSpace(previousTableId))
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+        await LoadDiningTablesAsync();
+    }
+
+    private async Task SelectDiningTableAsync(DiningTable table, DiningArea area)
+    {
+        if (table.Status is DiningTableStatus.Disabled) return;
+        var previousTableId = Order.DiningTable?.TableId;
+        if (!string.IsNullOrWhiteSpace(previousTableId) && previousTableId != table.Id)
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+        Order.AttachDiningTable(new DiningTableSnapshot(table.Id, table.Name, area.Id, area.Name));
+        await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied);
+        await LoadDiningTablesAsync();
+    }
+
+    private async Task ClearOrderAsync()
+    {
+        var previousTableId = Order.DiningTable?.TableId;
+        Order.Clear();
+        if (!string.IsNullOrWhiteSpace(previousTableId))
+        {
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+            await LoadDiningTablesAsync();
+        }
+        _transferTargetTableId = "";
+    }
+
+    private async Task PrintCupLabelsAsync()
+    {
+        try
+        {
+            var settings = await Settings.GetLabelPrinterSettingsAsync();
+            if (!settings.Enabled)
+            {
+                _labelPrintMessage = "Tem đang tắt";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            var labels = CupLabel.FromCart(Order, Order.OrderCode!, DateTimeOffset.Now);
+            await CupLabels.PrintAsync(labels, settings);
+            _labelPrintMessage = $"Đã in {labels.Count} tem";
+        }
+        catch (Exception ex)
+        {
+            _labelPrintMessage = ex.Message;
+        }
+    }
+
+    private async Task SendKitchenTicketsAsync()
+    {
+        try
+        {
+            var stations = await KitchenTickets.StationsAsync();
+            var actorId = Auth?.User?.Id ?? "system";
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            _ticketOrderCode = Order.OrderCode!;
+            var tickets = KitchenTicket.FromCart(Order, stations, _ticketOrderCode, actorId, Auth?.WorkSession?.Id);
+            foreach (var ticket in tickets)
+            {
+                await KitchenTickets.SaveTicketAsync(ticket);
+            }
+            Order.MarkPreparationSent(Order.Lines.Where(line => line.PreparationStatus == PreparationLineStatus.New).ToArray());
+            _kitchenTicketMessage = tickets.Count == 0 ? "Không có món mới" : $"Đã gửi {tickets.Count} phiếu";
+        }
+        catch (Exception ex)
+        {
+            _kitchenTicketMessage = ex.Message;
+        }
+    }
+
+    private async Task TransferCurrentTableAsync()
+    {
+        _tableActionError = null;
+        _tableActionMessage = null;
+        var source = Order.DiningTable;
+        if (source is null) { _tableActionError = "Vui lòng chọn bàn cần chuyển."; return; }
+        var target = _diningTables.FirstOrDefault(table => table.Id == _transferTargetTableId);
+        if (target is null) { _tableActionError = "Vui lòng chọn bàn đích."; return; }
+        var targetArea = _diningAreas.FirstOrDefault(area => area.Id == target.AreaId);
+        if (targetArea is null) { _tableActionError = "Khu vực của bàn đích không tồn tại."; return; }
+
+        try
+        {
+            var actorId = Auth?.User?.Id ?? "system";
+            await DiningTables.TransferTableAsync(source.TableId, target.Id, null, actorId, Auth?.WorkSession?.Id);
+            Order.AttachDiningTable(new DiningTableSnapshot(target.Id, target.Name, targetArea.Id, targetArea.Name));
+            _tableActionMessage = $"Đã chuyển từ {source.TableName} sang {target.Name}.";
+            _transferTargetTableId = "";
+            await LoadDiningTablesAsync();
+        }
+        catch (Exception ex)
+        {
+            _tableActionError = ex.Message;
+        }
+    }
+
+    private string TableDisplayName(DiningTable table)
+    {
+        var area = _diningAreas.FirstOrDefault(item => item.Id == table.AreaId)?.Name ?? "Không khu vực";
+        return $"{area} · {table.Name}";
+    }
+
+    private static string PreparationStatusText(PreparationLineStatus status) => status switch
+    {
+        PreparationLineStatus.New => "Mới",
+        PreparationLineStatus.Sent => "Đã gửi",
+        PreparationLineStatus.InProgress => "Đang làm",
+        PreparationLineStatus.Ready => "Xong",
+        PreparationLineStatus.Served => "Đã phục vụ",
+        PreparationLineStatus.Cancelled => "Đã hủy",
+        _ => status.ToString(),
+    };
+
+    private static string TableStatusText(DiningTableStatus status) => status switch
+    {
+        DiningTableStatus.Available => "Trống",
+        DiningTableStatus.Occupied => "Đang phục vụ",
+        DiningTableStatus.AwaitingPayment => "Chờ TT",
+        DiningTableStatus.NeedsCleaning => "Cần dọn",
+        DiningTableStatus.Disabled => "Ngưng",
+        _ => status.ToString()
+    };
 
     private async Task SearchCustomersAsync()
     {

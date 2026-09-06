@@ -26,6 +26,7 @@ internal sealed class OrderRow
     public decimal Total { get; set; }
     public string AdjustmentsJson { get; set; } = "[]";
     public string CustomerSnapshotJson { get; set; } = "";
+    public string DiningTableSnapshotJson { get; set; } = "";
 
     public int Method { get; set; }
     public decimal Tendered { get; set; }
@@ -78,6 +79,7 @@ public sealed class SqliteOrderStore : IOrderStore
     {
         if (_ready) return;
         await _db.CreateTableAsync<OrderRow>();
+        await EnsureColumnAsync("orders", "DiningTableSnapshotJson", "TEXT NOT NULL DEFAULT ''");
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
         await _db.CreateTableAsync<CouponRow>();
@@ -197,6 +199,7 @@ public sealed class SqliteOrderStore : IOrderStore
         PaymentsJson = JsonSerializer.Serialize(o.Payments),
         AdjustmentsJson = JsonSerializer.Serialize(o.Adjustments),
         CustomerSnapshotJson = o.CustomerSnapshot is null ? "" : JsonSerializer.Serialize(o.CustomerSnapshot),
+        DiningTableSnapshotJson = o.DiningTableSnapshot is null ? "" : JsonSerializer.Serialize(o.DiningTableSnapshot),
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -216,7 +219,19 @@ public sealed class SqliteOrderStore : IOrderStore
         r.CashierId, r.CashierName, r.WorkSessionId, r.RoleId, r.RoleName,
         StoredPayments(r), r.DiscountTotal, r.NetSubtotal == 0m && r.DiscountTotal == 0m ? r.Subtotal : r.NetSubtotal,
         JsonSerializer.Deserialize<List<PriceAdjustment>>(r.AdjustmentsJson ?? "[]") ?? [],
-        string.IsNullOrWhiteSpace(r.CustomerSnapshotJson) ? null : JsonSerializer.Deserialize<CustomerSnapshot>(r.CustomerSnapshotJson));
+        string.IsNullOrWhiteSpace(r.CustomerSnapshotJson) ? null : JsonSerializer.Deserialize<CustomerSnapshot>(r.CustomerSnapshotJson),
+        string.IsNullOrWhiteSpace(r.DiningTableSnapshotJson) ? null : JsonSerializer.Deserialize<DiningTableSnapshot>(r.DiningTableSnapshotJson));
+
+    private async Task EnsureColumnAsync(string table, string column, string definition)
+    {
+        try
+        {
+            await _db.ExecuteAsync($"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        }
+        catch (SQLiteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+        {
+        }
+    }
 
     private static IReadOnlyList<PaymentLine> StoredPayments(OrderRow row)
     {

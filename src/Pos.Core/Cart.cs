@@ -38,6 +38,7 @@ public sealed class CartLine
     public IReadOnlyList<CartSelectedOption> SelectedOptions { get; init; } = [];
     public IReadOnlyList<CartComboComponent> ComboComponents { get; init; } = [];
     public string Note { get; set; } = "";
+    public PreparationLineStatus PreparationStatus { get; set; } = PreparationLineStatus.New;
     public decimal? OverrideUnitPrice { get; init; }
     public bool IsCombo => ComboComponents.Count > 0;
     public decimal UnitPrice => OverrideUnitPrice.HasValue
@@ -59,6 +60,8 @@ public sealed class Cart
     public IReadOnlyList<CartLine> Lines => _lines;
     public IReadOnlyList<PriceAdjustment> Adjustments => _adjustments;
     public CustomerSnapshot? CustomerSnapshot { get; private set; }
+    public DiningTableSnapshot? DiningTable { get; private set; }
+    public string? OrderCode { get; private set; }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
     public decimal VatRate => _vatRate;
@@ -75,6 +78,7 @@ public sealed class Cart
         {
             VatRate,
             Customer = CustomerSnapshot,
+            DiningTable,
             Adjustments = _adjustments.Select(adjustment => new
             {
                 adjustment.Source,
@@ -111,8 +115,16 @@ public sealed class Cart
 
     public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
 
+    public void AssignOrderCode(string orderCode)
+    {
+        if (string.IsNullOrWhiteSpace(orderCode)) throw new InvalidOperationException("Mã order không hợp lệ.");
+        OrderCode = orderCode.Trim();
+    }
+
     public void AttachCustomer(CustomerSnapshot customer) => CustomerSnapshot = customer;
     public void DetachCustomer() => CustomerSnapshot = null;
+    public void AttachDiningTable(DiningTableSnapshot table) => DiningTable = table;
+    public void DetachDiningTable() => DiningTable = null;
 
     public void ApplyAdjustment(PriceAdjustment adjustment)
     {
@@ -157,7 +169,11 @@ public sealed class Cart
                 Note = normalizedNote,
             });
         }
-        else line.Quantity += quantity;
+        else
+        {
+            line.Quantity += quantity;
+            line.PreparationStatus = PreparationLineStatus.New;
+        }
     }
 
     public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1)
@@ -170,7 +186,11 @@ public sealed class Cart
             && string.Equals(l.Note, normalizedNote, StringComparison.Ordinal)
             && SameOptions(l.SelectedOptions, normalizedOptions));
         if (line is null) _lines.Add(new CartLine { Product = product, Quantity = quantity, SelectedOptions = normalizedOptions, Note = normalizedNote });
-        else line.Quantity += quantity;
+        else
+        {
+            line.Quantity += quantity;
+            line.PreparationStatus = PreparationLineStatus.New;
+        }
     }
 
     public void SetNote(CartLine line, string note)
@@ -187,10 +207,12 @@ public sealed class Cart
         if (mergeTarget is null)
         {
             line.Note = normalizedNote;
+            line.PreparationStatus = PreparationLineStatus.New;
             return;
         }
 
         mergeTarget.Quantity += line.Quantity;
+        mergeTarget.PreparationStatus = PreparationLineStatus.New;
         _lines.Remove(line);
     }
 
@@ -199,7 +221,16 @@ public sealed class Cart
     {
         ClearAdjustments();
         line.Quantity += delta;
+        line.PreparationStatus = PreparationLineStatus.New;
         if (line.Quantity <= 0) _lines.Remove(line);
+    }
+
+    public void MarkPreparationSent(IEnumerable<CartLine> lines)
+    {
+        foreach (var line in lines)
+        {
+            if (_lines.Contains(line)) line.PreparationStatus = PreparationLineStatus.Sent;
+        }
     }
 
     public void Clear()
@@ -207,6 +238,8 @@ public sealed class Cart
         _lines.Clear();
         _adjustments.Clear();
         CustomerSnapshot = null;
+        DiningTable = null;
+        OrderCode = null;
     }
 
     public CartValidationResult ValidateAgainstCatalog(

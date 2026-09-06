@@ -12,12 +12,13 @@
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject IComboStore Combos
+@inject IDiningTableStore DiningTables
 @inject NavigationManager Nav
 
 <main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
+        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code · @(Order.DiningTable?.TableName ?? "Mang đi")</p></div>
     </header>
 
     <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
@@ -234,10 +235,12 @@
         }
         else
         {
-            _code = await Store.NextCodeAsync();
+            _code = string.IsNullOrWhiteSpace(Order.OrderCode) ? await Store.NextCodeAsync() : Order.OrderCode;
             _paymentSession = PaymentSession.Create(_code, Order.Total, cashierId, Auth.User?.DisplayName ?? "Thu ngân", workSessionId, snapshotKey: snapshotKey);
             await Store.SavePaymentSessionAsync(_paymentSession);
         }
+        if (Order.DiningTable is not null)
+            await DiningTables.SetTableStatusAsync(Order.DiningTable.TableId, DiningTableStatus.AwaitingPayment, _code);
     }
 
     private RenderFragment ManualConfirmationFields(string id, string label) => @<div class="space-y-3">
@@ -310,6 +313,8 @@
                 };
                 _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, _customer.Trim(), _note.Trim(), Auth.User, Auth.WorkSession);
                 await Store.SavePaidAsync(_savedOrder, session);
+                if (_savedOrder.DiningTableSnapshot is not null)
+                    await DiningTables.SetTableStatusAsync(_savedOrder.DiningTableSnapshot.TableId, DiningTableStatus.NeedsCleaning, _savedOrder.Code);
                 _paymentStatus = $"Đã thanh toán đơn {_savedOrder.Code}.";
                 _paymentSession = session;
                 if (_settings.AutoOpenCashDrawer && session.Lines.Any(line => line.IsCash))
