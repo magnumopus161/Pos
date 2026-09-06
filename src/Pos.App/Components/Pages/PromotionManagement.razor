@@ -1,6 +1,7 @@
 @page "/promotions"
 @attribute [RequirePermission(PosPermission.PromotionsManage)]
 @inject IPromotionStore Promotions
+@inject IJSRuntime JS
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
@@ -214,6 +215,7 @@
             _message = $"Đã lưu promotion {rule.Label}.";
             _error = null;
             await LoadAsync();
+            await JS.InvokeVoidAsync("pos.closeDialog", "promotion-editor");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
         {

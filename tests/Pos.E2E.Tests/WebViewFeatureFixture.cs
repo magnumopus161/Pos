@@ -67,6 +67,7 @@ public abstract class WebViewFeatureFixture
     }
     protected async Task<string> PayCash()
     {
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("100.000 ₫").ClickAsync();
         await Button("Xác nhận thanh toán").ClickAsync();

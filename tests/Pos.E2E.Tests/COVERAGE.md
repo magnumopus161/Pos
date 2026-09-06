@@ -1,6 +1,30 @@
 # E2E coverage and UI quality contract
 
-## Status — expanded functional suite, NOT full feature coverage
+## Status — full 200-case WebView route suite green; NOT full feature coverage
+
+Latest complete real-app gate: `TestResults/repair-all-pages-green.trx` — **200 passed / 0 failed / 0 skipped** in 22m56s. This supersedes older failing full-suite counts below; the explicit feature gaps in this document remain open.
+
+### Route/action inventory (2026-09-06 repair audit)
+
+| Page/route | Primary executed coverage | Remaining explicit gap |
+|---|---|---|
+| Setup `/setup` | `WebViewBoundaryTests`, design audits | Concurrent setup |
+| Login/logout `/login`, `/logout` | `WebViewInteractionTests`, `WebViewBoundaryTests` | Throttling/expiry |
+| Open/close shift `/open-shift`, `/close-shift` | `WebViewBoundaryTests` | Crash resume |
+| Sales `/` | cart, option, combo, discount, FnB and inventory groups | Stock override audit workflow |
+| Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, QR | External providers/devices |
+| Orders `/orders` | `WebViewHistoryTests` search/reset/pagination | UI cancel/refund actions |
+| History `/history` | `WebViewHistoryTests` combined reset/date/snapshot | Refund reversal workflow |
+| Report `/reports/daily` | `WebViewReportTests` | Inventory margin drill-down |
+| Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart | Coupon editor UI |
+| Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
+| Inventory `/inventory` | optional inventory FnB test; Core accounting matrix | Count worksheet, correction/reversal editor |
+| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap | Loyalty adjustment/reversal editor |
+| Users `/users` | `WebViewUserTests` | In-use role deletion |
+| Access denied `/access-denied` | navigation/permission groups | All claim permutations |
+| Not found | surface audit | Back-navigation behavior |
+
+“Xóa bộ lọc” is executed for Orders, History and Menu. The combined History test verifies search/status reset, first-page behavior and preservation of the selected business date. The Menu test verifies search/status reset and restoration of populated first-page rows. These are real WebView runs, not component-only assertions.
 
 All new test orchestration and assertions are C# / NUnit. Playwright .NET drives the **real Windows MAUI application's WebView2**, not a substitute website or bUnit render. Small JavaScript expressions inside C# query browser-only APIs (computed styles, fonts, focus). axe-core is a JavaScript accessibility engine invoked through its C# package. Appium tests remain available for the native accessibility tree and window integration.
 
@@ -28,6 +52,15 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 The style inventory is evidence, not yet a full cross-page typography or visual regression assertion. A screenshot without an approved comparison baseline is **not** a visual regression test. Surface audits do not exercise every control on a page. Empty states alone do not cover populated/loading/error states.
 
 ### Execution evidence
+
+#### Promotions, filters and accounting repair
+- `TestResults/loyalty-item-count.trx`: **1 passed / 0 failed / 0 skipped**. Real restart flow verifies persisted item-count earning policy, zero points before payment, and points credited only after a paid order.
+- `TestResults/repair-all-pages-green.trx`: **200 passed / 0 failed / 0 skipped**. Complete real WebView route suite after repairing checkout initialization races, customer attach lifecycle, mobile navigation/icon assertions, sales scroll accessibility, and a topping-test rerender race.
+- `TestResults/repair-cross-feature.trx`: **25 passed / 0 failed / 0 skipped**. Real WebView coverage includes promotion CRUD/validation/cancel/toggle/restart, Orders/History reset and pagination, combined Menu reset, optional inventory state, and all payment methods.
+- `TestResults/filter-history-final2.trx` and `filter-menu-final2.trx`: **1 passed each / 0 skipped**, focused combined-reset evidence.
+- Core suite: **176 passed / 0 failed / 0 skipped**. Added >100 customer-order lifetime aggregation, >500 stock movements, perpetual moving average, missing ingredients, repeated product lines, idempotent replay, and atomic paid-order/stock rollback.
+- App suite: **69 passed / 0 failed / 0 skipped**; app build succeeds with **0 warnings / 0 errors**.
+- This evidence does not mark the remaining gaps in the route table as complete.
 
 #### Checkout/setup design expansion
 - Added 22 design cases and 7 checkout edge cases in C#: five payment methods, initial/selected-hover/ready states, 320–1440 CSS widths, large tender values, Vietnamese names/notes, local QR pending/unknown/error, setup default/error, and setup typography compared to the product editor.

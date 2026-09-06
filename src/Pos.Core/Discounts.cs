@@ -442,12 +442,23 @@ public sealed class PromotionEvaluationService(IPromotionStore store)
     }
 }
 
+public enum LoyaltyEarnBasis { NetSpend, ItemCount }
+
 public sealed record LoyaltyPolicy(decimal EarnPointPerVnd = 0.01m, decimal RedemptionVndPerPoint = 1000m,
-    int MinimumRedemptionPoints = 1, int RedemptionStepPoints = 1, int MaximumRedemptionPoints = 0)
+    int MinimumRedemptionPoints = 1, int RedemptionStepPoints = 1, int MaximumRedemptionPoints = 0,
+    LoyaltyEarnBasis EarnBasis = LoyaltyEarnBasis.NetSpend, int EarnPointsPerItem = 1, int TierPeriodDays = 365)
 {
+    public int EarnPoints(decimal eligibleNetSpend, int eligibleItemCount) => EarnBasis switch
+    {
+        LoyaltyEarnBasis.ItemCount => checked(Math.Max(eligibleItemCount, 0) * EarnPointsPerItem),
+        _ => (int)decimal.Floor(Math.Max(eligibleNetSpend, 0m) * EarnPointPerVnd),
+    };
+
     public LoyaltyPolicy Validate()
     {
         if (EarnPointPerVnd < 0m) throw new InvalidOperationException("Tỷ lệ tích điểm không được âm.");
+        if (EarnPointsPerItem < 0) throw new InvalidOperationException("Điểm mỗi món không được âm.");
+        if (TierPeriodDays < 1 || TierPeriodDays > 3660) throw new InvalidOperationException("Kỳ xét hạng phải từ 1 đến 3660 ngày.");
         if (RedemptionVndPerPoint <= 0m) throw new InvalidOperationException("Giá trị đổi điểm phải lớn hơn 0.");
         if (MinimumRedemptionPoints < 1) throw new InvalidOperationException("Điểm đổi tối thiểu phải từ 1.");
         if (RedemptionStepPoints < 1) throw new InvalidOperationException("Bước đổi điểm phải từ 1.");
@@ -511,7 +522,7 @@ public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) 
         if (_entries.FirstOrDefault(entry => entry.IdempotencyKey == idempotencyKey) is { } existing) return existing;
         if (eligibleNetSpend < 0m || decimal.Truncate(eligibleNetSpend) != eligibleNetSpend)
             throw new ArgumentOutOfRangeException(nameof(eligibleNetSpend), "Giá trị tích điểm phải là VND nguyên không âm.");
-        var points = (int)decimal.Floor(eligibleNetSpend * policy.EarnPointPerVnd);
+        var points = policy.EarnPoints(eligibleNetSpend, 0);
         var entry = new LoyaltyLedgerEntry(Guid.NewGuid().ToString("N"), customerId, orderId, LoyaltyLedgerEntryType.Earn,
             points, 0m, idempotencyKey, actorId, workSessionId, "Tích điểm sau thanh toán", now);
         _entries.Add(entry);

@@ -139,13 +139,14 @@ public sealed class InMemoryInventoryStore : IInventoryStore
     public async Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default)
     {
         if (!settings.InventoryEnabled || !settings.RecipeEnabled || order.Status != OrderStatus.Paid) return;
-        foreach (var line in order.Items)
+        for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
         {
+            var line = order.Items[lineIndex];
             foreach (var recipe in _recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == line.ProductId))
-                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, 0m, $"Bán {line.Name}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:{line.ProductId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
+                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán {line.Name}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:{line.ProductId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
             foreach (var option in line.Options)
             foreach (var recipe in _recipes.Where(r => r.TargetType == RecipeTargetType.OptionValue && r.TargetId == option.ValueId))
-                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, 0m, $"Bán tùy chọn {option.ValueLabel}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:option:{option.ValueId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
+                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán tùy chọn {option.ValueLabel}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:option:{option.ValueId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
         }
     }
     public Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default)
@@ -166,10 +167,24 @@ public sealed class InMemoryInventoryStore : IInventoryStore
     {
         var recipes = _recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == p.Id).ToList();
         if (recipes.Count == 0) return new(p.Id, ProductStockState.NotTracked, "Chưa gắn công thức");
-        if (recipes.Any(r => stock.GetValueOrDefault(r.IngredientId)?.OnHand < r.Quantity)) return new(p.Id, ProductStockState.OutOfStock, "Hết món");
+        if (recipes.Any(r => !stock.TryGetValue(r.IngredientId, out var ingredient) || ingredient.OnHand < r.Quantity)) return new(p.Id, ProductStockState.OutOfStock, "Hết món");
         if (recipes.Any(r => stock.GetValueOrDefault(r.IngredientId)?.IsLowStock == true)) return new(p.Id, ProductStockState.LowStock, "Sắp hết");
         return new(p.Id, ProductStockState.Available, "Đủ hàng");
     }
-    private decimal AverageCost(string id) { var receipts = _movements.Where(m => m.IngredientId == id && m.QuantityDelta > 0 && m.UnitCost > 0).ToList(); var qty = receipts.Sum(m => m.QuantityDelta); return qty == 0 ? 0 : decimal.Round(receipts.Sum(m => m.QuantityDelta * m.UnitCost) / qty, 2); }
+    private decimal AverageCost(string id)
+    {
+        decimal quantity = 0m, average = 0m;
+        foreach (var movement in _movements.Where(m => m.IngredientId == id).OrderBy(m => m.CreatedAt))
+        {
+            if (movement.QuantityDelta > 0m && movement.UnitCost > 0m)
+            {
+                var nextQuantity = quantity + movement.QuantityDelta;
+                average = nextQuantity <= 0m ? movement.UnitCost : ((Math.Max(quantity, 0m) * average) + (movement.QuantityDelta * movement.UnitCost)) / nextQuantity;
+                quantity = nextQuantity;
+            }
+            else quantity += movement.QuantityDelta;
+        }
+        return decimal.Round(average, 2);
+    }
     private static string Clean(string value) => string.Join(' ', (value ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }

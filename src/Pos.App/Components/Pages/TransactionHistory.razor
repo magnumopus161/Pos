@@ -78,7 +78,7 @@
 
                         <Field Class="min-w-0">
                             <FieldLabel Class="text-xs text-muted-foreground">Trạng thái</FieldLabel>
-                            <Combobox Target="history-status-list" Class="w-full">
+                            <Combobox @key="StatusFilter" Target="history-status-list" Class="w-full">
                             <input type="hidden" name="history-status" value="@StatusFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-status-list" Class="shadow-none" aria-label="Lọc theo trạng thái">
                                 <ComboboxValue>@StatusFilterLabel</ComboboxValue>
@@ -96,7 +96,7 @@
 
                         <Field Class="min-w-0">
                             <FieldLabel Class="text-xs text-muted-foreground">Ca làm việc</FieldLabel>
-                            <Combobox Target="history-shift-list" Class="w-full">
+                            <Combobox @key="ShiftFilter" Target="history-shift-list" Class="w-full">
                             <input type="hidden" name="history-shift" value="@ShiftFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-shift-list" Class="shadow-none" aria-label="Lọc theo ca">
                                 <ComboboxValue>@ShiftFilterLabel</ComboboxValue>
@@ -114,7 +114,7 @@
 
                         <Field Class="min-w-0 sm:col-span-2 xl:col-span-1">
                             <FieldLabel Class="text-xs text-muted-foreground">Thu ngân</FieldLabel>
-                            <Combobox Target="history-cashier-list" Class="w-full">
+                            <Combobox @key="CashierFilter" Target="history-cashier-list" Class="w-full">
                             <input type="hidden" name="history-cashier" value="@CashierFilter" data-combobox-value />
                             <ComboboxTrigger Target="history-cashier-list" Class="shadow-none" aria-label="Lọc theo thu ngân">
                                 <ComboboxValue>@CashierFilterLabel</ComboboxValue>
@@ -607,6 +607,7 @@
         StatusFilter = "all";
         ShiftFilter = "all";
         CashierFilter = "all";
+        _page = 1;
     }
 
     private void PreviousPage(MouseEventArgs _) => _page = Math.Max(1, _page - 1);

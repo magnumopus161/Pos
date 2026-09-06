@@ -426,7 +426,7 @@
                         }
                     }
                 </div>
-                <DialogFooter Class="border-t border-border px-5 py-4"><DialogClose><Button Variant="outline">Đóng</Button></DialogClose></DialogFooter>
+                <DialogFooter Class="border-t border-border px-5 py-4"><DialogClose>Đóng</DialogClose></DialogFooter>
             </Dialog>
 
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -434,12 +434,15 @@
                     <CardTitle>Loyalty &amp; tích điểm</CardTitle>
                     <CardDescription>Cấu hình điểm thưởng local. Điểm chỉ được ghi ledger khi đơn đã thanh toán thành công.</CardDescription>
                 </CardHeader>
-                <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <Field><FieldLabel For="loyalty-earn">Điểm / VND</FieldLabel><Input id="loyalty-earn" type="number" min="0" step="0.0001" @bind-Value="_loyaltyEarnRate" /><FieldDescription>VD: 0.01 = 1 điểm / 100đ.</FieldDescription></Field>
+                <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Field><FieldLabel For="loyalty-basis">Cách tích điểm</FieldLabel><Select id="loyalty-basis" @bind-Value="_loyaltyEarnBasis"><SelectItem Value="NetSpend">Theo số tiền</SelectItem><SelectItem Value="ItemCount">Theo số ly/món</SelectItem></Select></Field>
+                    <Field><FieldLabel For="loyalty-earn">Điểm / VND</FieldLabel><Input id="loyalty-earn" type="number" min="0" step="0.0001" @bind-Value="_loyaltyEarnRate" disabled="@(_loyaltyEarnBasis == nameof(LoyaltyEarnBasis.ItemCount))" /><FieldDescription>VD: 0.01 = 1 điểm / 100đ.</FieldDescription></Field>
+                    <Field><FieldLabel For="loyalty-item-points">Điểm / ly, món</FieldLabel><Input id="loyalty-item-points" type="number" min="0" step="1" @bind-Value="_loyaltyItemPoints" disabled="@(_loyaltyEarnBasis == nameof(LoyaltyEarnBasis.NetSpend))" /></Field>
                     <Field><FieldLabel For="loyalty-value">VND / điểm</FieldLabel><Input id="loyalty-value" type="number" min="1" step="100" @bind-Value="_loyaltyVndPerPoint" /></Field>
                     <Field><FieldLabel For="loyalty-min">Đổi tối thiểu</FieldLabel><Input id="loyalty-min" type="number" min="1" step="1" @bind-Value="_loyaltyMinPoints" /></Field>
                     <Field><FieldLabel For="loyalty-step">Bước đổi</FieldLabel><Input id="loyalty-step" type="number" min="1" step="1" @bind-Value="_loyaltyStepPoints" /></Field>
                     <Field><FieldLabel For="loyalty-max">Đổi tối đa</FieldLabel><Input id="loyalty-max" type="number" min="0" step="1" @bind-Value="_loyaltyMaxPoints" /><FieldDescription>0 = không giới hạn.</FieldDescription></Field>
+                    <Field><FieldLabel For="loyalty-tier-period">Kỳ xét hạng (ngày)</FieldLabel><Input id="loyalty-tier-period" type="number" min="1" max="3660" step="1" @bind-Value="_loyaltyTierPeriodDays" /></Field>
                     @if (_loyaltyMessage is not null)
                     {
                         <FieldDescription Class="@LoyaltyMessageClass">@_loyaltyMessage</FieldDescription>
@@ -622,7 +625,10 @@
     private string _newCustomerTier = "Thành viên";
     private string? _customerMessage;
     private bool _customerError;
+    private string _loyaltyEarnBasis = nameof(LoyaltyEarnBasis.NetSpend);
     private string _loyaltyEarnRate = "0.01";
+    private string _loyaltyItemPoints = "1";
+    private string _loyaltyTierPeriodDays = "365";
     private string _loyaltyVndPerPoint = "1000";
     private string _loyaltyMinPoints = "1";
     private string _loyaltyStepPoints = "1";
@@ -925,7 +931,10 @@
 
     private void LoadLoyaltyPolicy(LoyaltyPolicy policy)
     {
+        _loyaltyEarnBasis = policy.EarnBasis.ToString();
         _loyaltyEarnRate = policy.EarnPointPerVnd.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyItemPoints = policy.EarnPointsPerItem.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyTierPeriodDays = policy.TierPeriodDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _loyaltyVndPerPoint = policy.RedemptionVndPerPoint.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         _loyaltyMinPoints = policy.MinimumRedemptionPoints.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _loyaltyStepPoints = policy.RedemptionStepPoints.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -939,9 +948,11 @@
         {
             if (!decimal.TryParse(_loyaltyEarnRate, out var earn) || !decimal.TryParse(_loyaltyVndPerPoint, out var value)
                 || !int.TryParse(_loyaltyMinPoints, out var min) || !int.TryParse(_loyaltyStepPoints, out var step)
-                || !int.TryParse(_loyaltyMaxPoints, out var max))
+                || !int.TryParse(_loyaltyMaxPoints, out var max) || !int.TryParse(_loyaltyItemPoints, out var itemPoints)
+                || !int.TryParse(_loyaltyTierPeriodDays, out var tierPeriodDays)
+                || !Enum.TryParse<LoyaltyEarnBasis>(_loyaltyEarnBasis, out var earnBasis))
                 throw new InvalidOperationException("Thông số loyalty không hợp lệ.");
-            var policy = new LoyaltyPolicy(earn, value, min, step, max).Validate();
+            var policy = new LoyaltyPolicy(earn, value, min, step, max, earnBasis, itemPoints, tierPeriodDays).Validate();
             await SettingsStore.SetLoyaltyPolicyAsync(policy);
             LoadLoyaltyPolicy(policy);
             _loyaltyError = false;

@@ -165,14 +165,16 @@ public sealed class SqliteOrderStore : IOrderStore
         var settingsStore = new SqliteSettingsStore(_databasePath);
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
+        var inventory = new SqliteInventoryStore(_databasePath);
+        if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
+            await inventory.ReadyForSharedTransactionAsync();
         await _db.RunInTransactionAsync(connection =>
         {
             connection.Insert(ToRow(order));
             SaveSession(connection, session);
             FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
+            SqliteInventoryStore.RecordSale(connection, order, featureToggles);
         });
-        if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
-            await new SqliteInventoryStore(_databasePath).RecordSaleAsync(order, featureToggles);
     }
 
     public async Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date)
@@ -221,9 +223,17 @@ public sealed class SqliteOrderStore : IOrderStore
 
     public async Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId)
     {
-        var orders = await ByCustomerAsync(customerId, 500);
-        return new CustomerPurchaseSummary(customerId, orders.Count, orders.Sum(order => order.Total),
-            orders.FirstOrDefault()?.PlacedAt);
+        await ReadyAsync();
+        if (string.IsNullOrWhiteSpace(customerId))
+            return new CustomerPurchaseSummary(customerId, 0, 0m, null);
+
+        // Browsing is paged, but lifetime metrics must include every paid order.
+        var rows = await _db.Table<OrderRow>().ToListAsync();
+        var paid = rows.Select(FromRow)
+            .Where(order => order.Status == OrderStatus.Paid && order.CustomerSnapshot?.Id == customerId)
+            .ToList();
+        return new CustomerPurchaseSummary(customerId, paid.Count, paid.Sum(order => order.Total),
+            paid.OrderByDescending(order => order.PlacedAt).FirstOrDefault()?.PlacedAt);
     }
 
     private static OrderRow ToRow(Order o) => new()
@@ -389,7 +399,7 @@ public sealed class SqliteOrderStore : IOrderStore
         var customer = order.CustomerSnapshot!;
         var idempotencyKey = $"loyalty-earn:{order.Code}:{customer.Id}";
         if (connection.Table<LoyaltyLedgerEntryRow>().Any(row => row.IdempotencyKey == idempotencyKey)) return;
-        var points = (int)decimal.Floor(order.NetSalesSubtotal * loyaltyPolicy.Validate().EarnPointPerVnd);
+        var points = loyaltyPolicy.Validate().EarnPoints(order.NetSalesSubtotal, order.ItemCount);
         connection.Insert(new LoyaltyLedgerEntryRow
         {
             Id = Guid.NewGuid().ToString("N"),

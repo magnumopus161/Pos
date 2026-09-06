@@ -119,6 +119,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
         Services.AddSingleton<IOrderStore>(orderStore);
+        Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
         Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
@@ -301,6 +302,9 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task SaveStationAsync(KitchenStation station) => Task.CompletedTask;
         public Task ArchiveStationAsync(string stationId) => Task.CompletedTask;
         public Task SaveTicketAsync(KitchenTicket ticket) => Task.CompletedTask;
+        public Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> tickets) => Task.CompletedTask;
+        public Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null) => Task.CompletedTask;
+        public Task<IReadOnlyList<KitchenLineProgress>> ProgressAsync(string ticketId) => Task.FromResult<IReadOnlyList<KitchenLineProgress>>([]);
         public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
         public Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
     }

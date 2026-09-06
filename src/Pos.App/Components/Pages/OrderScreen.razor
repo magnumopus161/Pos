@@ -2,15 +2,12 @@
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
 @inject IOrderStore Orders
-@inject OpenBillWorkspace BillsWorkspace
-@inject IOpenBillStore OpenBills
 @inject IProductStore Products
 @inject ISettingsStore Settings
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject ICategoryStore Categories
 @inject IComboStore Combos
-@inject KitchenTicketDispatchService KitchenDispatch
 @inject IServiceProvider Services
 @inject NavigationManager Nav
 
@@ -68,7 +65,7 @@
         </header>
 
         @* Lưới sản phẩm: thẻ trắng, ảnh món, tên + giá terracotta. *@
-        <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6" tabindex="0" aria-label="Danh sách sản phẩm">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                 @foreach (var combo in VisibleCombos)
                 {
@@ -675,6 +672,9 @@
     private ICustomerStore? CustomerStore => (ICustomerStore?)Services.GetService(typeof(ICustomerStore));
     private IDiningTableStore? DiningTables => (IDiningTableStore?)Services.GetService(typeof(IDiningTableStore));
     private IKitchenTicketStore? KitchenTickets => (IKitchenTicketStore?)Services.GetService(typeof(IKitchenTicketStore));
+private KitchenTicketDispatchService? KitchenDispatch => KitchenTickets is null ? null : new(KitchenTickets);
+private IOpenBillStore? OpenBills => (IOpenBillStore?)Services.GetService(typeof(IOpenBillStore));
+private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetService(typeof(OpenBillWorkspace));
     private ICupLabelPrinter? CupLabels => (ICupLabelPrinter?)Services.GetService(typeof(ICupLabelPrinter));
     private ILoyaltyBalanceReader? LoyaltyBalance => (ILoyaltyBalanceReader?)Services.GetService(typeof(ILoyaltyBalanceReader));
     private ILoyaltyLedgerStore? LoyaltyLedger => (ILoyaltyLedgerStore?)Services.GetService(typeof(ILoyaltyLedgerStore));
@@ -729,7 +729,7 @@
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         var previousTableId = Order.DiningTable?.TableId;
         Order.DetachDiningTable();
-        if (!string.IsNullOrWhiteSpace(previousTableId))
+        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
             await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
         await LoadDiningTablesAsync();
     }
@@ -739,10 +739,11 @@
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         if (table.Status is DiningTableStatus.Disabled) return;
         var previousTableId = Order.DiningTable?.TableId;
-        if (!string.IsNullOrWhiteSpace(previousTableId) && previousTableId != table.Id)
+        if (!string.IsNullOrWhiteSpace(previousTableId) && previousTableId != table.Id && DiningTables is not null)
             await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
         Order.AttachDiningTable(new DiningTableSnapshot(table.Id, table.Name, area.Id, area.Name));
-        await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied);
+        if (DiningTables is not null)
+            await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied);
         await LoadDiningTablesAsync();
     }
 
@@ -750,7 +751,7 @@
     {
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         if (_sendingKitchen) return;
-        if (!string.IsNullOrWhiteSpace(Order.OrderCode))
+        if (!string.IsNullOrWhiteSpace(Order.OrderCode) && KitchenTickets is not null)
         {
             try
             {
@@ -768,7 +769,7 @@
         }
         var previousTableId = Order.DiningTable?.TableId;
         Order.Clear();
-        if (!string.IsNullOrWhiteSpace(previousTableId))
+        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
         {
             await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
             await LoadDiningTablesAsync();
@@ -818,7 +819,7 @@
             var actorId = Auth?.User?.Id ?? "system";
             if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
             _ticketOrderCode = Order.OrderCode!;
-            var tickets = await KitchenDispatch.SendChangesAsync(Order, _ticketOrderCode, actorId, Auth?.WorkSession?.Id);
+            var tickets = await KitchenDispatch!.SendChangesAsync(Order, _ticketOrderCode, actorId, Auth?.WorkSession?.Id);
             _kitchenTicketMessage = tickets.Count == 0 ? "Không có món mới" : $"Đã gửi {tickets.Count} phiếu";
         }
         catch (Exception ex)
@@ -845,6 +846,7 @@
             var actorId = Auth?.User?.Id ?? "system";
             if (!Order.IsEmpty)
             {
+                if (BillsWorkspace is null || OpenBills is null) throw new InvalidOperationException("Chưa cấu hình bill đang mở.");
                 var bill = await BillsWorkspace.SaveCurrentAsync() ?? throw new InvalidOperationException("Chưa lưu bill.");
                 Order.LoadBill(await OpenBills.TransferAsync(new(bill.Id, bill.Revision), target.Id, actorId));
             }
@@ -921,7 +923,7 @@
             var customer = new Customer(Guid.NewGuid().ToString("N"), _newCustomerPhone, _newCustomerName.Trim(), "Thành viên");
             await store.SaveAsync(customer);
             var saved = (await store.SearchByPhoneAsync(CustomerPrivacy.NormalizePhone(_newCustomerPhone), 1)).First();
-            AttachCustomer(saved.ToSnapshot());
+            await AttachCustomer(saved.ToSnapshot());
             _newCustomerName = "";
             _newCustomerPhone = "";
         }
@@ -931,7 +933,7 @@
         }
     }
 
-    private async void AttachCustomer(CustomerSnapshot customer)
+    private async Task AttachCustomer(CustomerSnapshot customer)
     {
         await ReleaseLoyaltyReservationAsync();
         Order.AttachCustomer(customer);
@@ -943,7 +945,7 @@
         StateHasChanged();
     }
 
-    private async void DetachCustomer()
+    private async Task DetachCustomer()
     {
         await ReleaseLoyaltyReservationAsync();
         Order.DetachCustomer();

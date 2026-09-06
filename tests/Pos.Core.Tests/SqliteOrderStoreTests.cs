@@ -37,6 +37,26 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Customer_history_and_summary_include_more_than_one_hundred_orders()
+    {
+        var customer = new CustomerSnapshot("customer-1", "Khách thân thiết", "***4567", "Gold");
+        var at = new DateTimeOffset(2026, 8, 29, 8, 0, 0, TimeSpan.FromHours(7));
+        for (var i = 0; i < 105; i++)
+        {
+            var cart = new Cart();
+            cart.Add(new Product("coffee", "Cà phê", 10_000m, "Cafe"));
+            cart.AttachCustomer(customer);
+            await _store.SaveAsync(Order.From(cart, $"ORD-CUSTOMER-{i:D3}", at.AddMinutes(i), PaymentMethod.Cash, 10_000m));
+        }
+
+        Assert.Equal(105, (await _store.ByCustomerAsync(customer.Id, 1000)).Count);
+        var summary = await _store.CustomerSummaryAsync(customer.Id);
+        Assert.Equal(105, summary.OrderCount);
+        Assert.Equal(1_134_000m, summary.TotalSpend);
+        Assert.Equal(at.AddMinutes(104), summary.LastPurchasedAt);
+    }
+
+    [Fact]
     public async Task Saved_order_comes_back_byte_for_byte()
     {
         var at = new DateTimeOffset(2026, 8, 29, 14, 30, 0, TimeSpan.FromHours(7));
@@ -250,6 +270,32 @@ public sealed class SqliteOrderStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_paid_can_earn_loyalty_by_item_count()
+    {
+        var at = DateTimeOffset.Now;
+        var cashier = Cashier();
+        var customer = new CustomerSnapshot("customer-items", "Khách theo món", "***789", "Thành viên");
+        await new SqliteSettingsStore(_databasePath).SetLoyaltyPolicyAsync(
+            new LoyaltyPolicy(EarnBasis: LoyaltyEarnBasis.ItemCount, EarnPointsPerItem: 7));
+        var cart = new Cart();
+        var product = new Product("p-items", "Trà", 20_000m, "Đồ uống");
+        cart.Add(product);
+        cart.Add(product);
+        cart.Add(product);
+        cart.AttachCustomer(customer);
+        var session = PaymentSession.Create("ORD-ITEM-POINTS", cart.Total, cashier.Id, cashier.DisplayName, "shift", at, cart.PaymentSnapshotKey())
+            .AddSucceededCash(cart.Total, cart.Total, at);
+        var order = Order.FromPaymentSession(cart, "ORD-ITEM-POINTS", at, session, cashier: cashier);
+
+        await _store.SavePaidAsync(order, session);
+
+        var entries = await new SqliteLoyaltyLedger(_databasePath).EntriesAsync(customer.Id);
+        var earn = Assert.Single(entries, entry => entry.Type == LoyaltyLedgerEntryType.Earn);
+        Assert.Equal(21, earn.Points);
+        Assert.Equal(21, await new SqliteLoyaltyLedger(_databasePath).AvailablePointsAsync(customer.Id));
+    }
+
+    [Fact]
     public async Task Save_paid_rolls_back_order_and_payment_when_coupon_reservation_is_missing()
     {
         var at = DateTimeOffset.Now;
@@ -267,6 +313,31 @@ public sealed class SqliteOrderStoreTests : IDisposable
 
         Assert.Empty(await _store.ByDateAsync(DateOnly.FromDateTime(at.Date)));
         Assert.Null(await _store.FindPaymentSessionAsync("ORD-ROLLBACK"));
+    }
+
+    [Fact]
+    public async Task Save_paid_rolls_back_financial_and_inventory_effects_when_stock_is_insufficient()
+    {
+        var at = DateTimeOffset.Now;
+        var settings = new SqliteSettingsStore(_databasePath);
+        await settings.SetFeatureToggleSettingsAsync(new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+        var inventory = new SqliteInventoryStore(_databasePath);
+        await inventory.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "Sữa", 0m));
+        await inventory.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 5m, 100m, "Nhập", "R", null, "admin", null, "receive", at));
+        await inventory.SaveRecipeAsync(new RecipeItem("", RecipeTargetType.Product, "latte", "milk", 10m));
+        var cashier = Cashier();
+        var cart = new Cart();
+        cart.Add(new Product("latte", "Latte", 50_000m, "Cafe"));
+        var session = PaymentSession.Create("ORD-STOCK-ROLLBACK", cart.Total, cashier.Id, cashier.DisplayName, "shift", at, cart.PaymentSnapshotKey())
+            .AddSucceededCash(cart.Total, cart.Total, at);
+        var order = Order.FromPaymentSession(cart, session.OrderCode, at, session, cashier: cashier);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.SavePaidAsync(order, session));
+
+        Assert.Empty(await _store.ByDateAsync(DateOnly.FromDateTime(at.Date)));
+        Assert.Null(await _store.FindPaymentSessionAsync(order.Code));
+        Assert.Equal(5m, Assert.Single(await inventory.StockAsync()).OnHand);
+        Assert.DoesNotContain(await inventory.MovementsAsync(), movement => movement.Type == InventoryMovementType.Sale);
     }
 
     [Fact]

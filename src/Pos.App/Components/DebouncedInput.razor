@@ -1,10 +1,7 @@
-@implements IDisposable
-
-@* Use the library's immediate binding so Blazor tracks the browser's edited value.
-   A raw oninput splat leaves the old render value unchanged, so an external reset
-   back to that value may not update the DOM. *@
-<Input Type="@Type" Class="@Class" Value="@_text" ValueChanged="HandleInput"
-       Immediate="true" @attributes="AdditionalAttributes" />
+@* Input exposes change binding, not an Immediate parameter. Use its native event
+   passthrough for live search and recreate only for an external value replacement. *@
+<Input @key="_revision" Type="@Type" Class="@Class" value="@_text"
+       @oninput="HandleInputEvent" @attributes="AdditionalAttributes" />
 
 @code {
     [Parameter] public string Type { get; set; } = "text";
@@ -18,38 +15,31 @@
 
     private string? _text;
     private string? _externalValue;
-    private CancellationTokenSource? _debounce;
+    private int _revision;
 
     protected override void OnParametersSet()
     {
         if (!string.Equals(Value, _externalValue, StringComparison.Ordinal))
         {
             _externalValue = Value;
-            _text = Value;
+            if (!string.Equals(_text, Value, StringComparison.Ordinal))
+            {
+                _text = Value;
+                _revision++;
+            }
         }
     }
+
+    private Task HandleInputEvent(ChangeEventArgs args) => HandleInput(args.Value?.ToString());
 
     private async Task HandleInput(string? value)
     {
         _text = value;
-        _debounce?.Cancel();
-        _debounce?.Dispose();
-        _debounce = new CancellationTokenSource();
-
-        try
-        {
-            await Task.Delay(Math.Max(0, Delay), _debounce.Token);
-            await InvokeAsync(() => ValueChanged.InvokeAsync(value));
-        }
-        catch (OperationCanceledException)
-        {
-            // Một phím mới đã được nhập trước khi hết thời gian debounce.
-        }
+        _externalValue = value;
+        // Keep the parent controlled value synchronized before another filter can
+        // rerender this component. SQLite-backed list filtering is in-memory here,
+        // so correctness of reset behavior takes priority over delayed notification.
+        await ValueChanged.InvokeAsync(value);
     }
 
-    public void Dispose()
-    {
-        _debounce?.Cancel();
-        _debounce?.Dispose();
-    }
 }

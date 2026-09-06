@@ -201,19 +201,20 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Page.Locator("#new-order-customer-name").FillAsync(customerName);
         await Page.Locator("#new-order-customer-phone").FillAsync(phone);
         await Button(Dialog("customer-lookup"), "Tạo và gắn khách hàng").ClickAsync();
-        await Expect(Page.GetByText(customerName, new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đang gắn", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Dialog("customer-lookup").GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
         await Expect(Dialog("customer-lookup")).ToBeHiddenAsync();
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
-        await PayCash();
+        var code = await PayCash();
 
         await App.RestartAsync();
         await Login();
         await OpenShift();
         await Navigate("/history");
-        await Button("Xem").ClickAsync();
-        await Expect(Page.Locator("dialog[open]").GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator($"button[data-target='history-{code}']").ClickAsync();
+        await Expect(Dialog("history-" + code).GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Navigate("/settings");
         await Page.SetViewportSizeAsync(390, 844);
@@ -225,6 +226,54 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(customerHistory.GetByText("54.000 ₫", new() { Exact = true }).First).ToBeVisibleAsync();
         await Expect(customerHistory.GetByText("ORD-", new() { Exact = false })).ToBeVisibleAsync();
         Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"), Is.True);
+    }
+
+    [Test]
+    public async Task Loyalty_item_count_policy_persists_and_earns_only_after_paid_order()
+    {
+        await Start();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Quản lý món", Exact = true })).ToBeVisibleAsync();
+        await CreateProduct();
+        await Navigate("/settings");
+        await Page.Locator("#loyalty-basis").SelectOptionAsync("ItemCount");
+        await Page.Locator("#loyalty-item-points").FillAsync("7");
+        await Page.Locator("#loyalty-tier-period").FillAsync("90");
+        await Button("Lưu loyalty").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu cấu hình loyalty.", new() { Exact = true })).ToBeVisibleAsync();
+
+        var suffix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString()[^5..];
+        var customerName = $"Khách điểm món {suffix}";
+        var phone = $"09345{suffix}";
+        await Navigate("/");
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
+        await Page.Locator("#new-order-customer-name").FillAsync(customerName);
+        await Page.Locator("#new-order-customer-phone").FillAsync(phone);
+        await Button(Dialog("customer-lookup"), "Tạo và gắn khách hàng").ClickAsync();
+        await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
+        await AddToCart();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/");
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
+        await Page.Locator("#customer-phone-search").FillAsync(phone);
+        await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
+        await Expect(Dialog("customer-lookup").GetByText("0 điểm", new() { Exact = false })).ToBeVisibleAsync();
+        await Button(Dialog("customer-lookup"), "Gắn").ClickAsync();
+        await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+        await PayCash();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/");
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
+        await Page.Locator("#customer-phone-search").FillAsync(phone);
+        await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
+        await Expect(Dialog("customer-lookup").GetByText("7 điểm", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     [Test]

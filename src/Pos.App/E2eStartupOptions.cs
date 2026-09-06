@@ -51,7 +51,7 @@ internal sealed class E2eStartupOptions
     private static string? Read(string[] args, string prefix)
     {
         var value = args.FirstOrDefault(argument => argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        return value is null ? null : value[prefix.Length..].Trim('"');
+        return value?[prefix.Length..].Trim('"');
     }
 }
 #else

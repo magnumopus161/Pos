@@ -123,7 +123,7 @@
         }
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field><FieldLabel For="customer">Khách hàng</FieldLabel><Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" disabled="@(_savedOrder is not null)" /></Field>
+            <Field><FieldLabel For="customer">Khách hàng</FieldLabel><Input id="customer" Value="@CustomerDisplayName" ValueChanged="@(_ => Task.CompletedTask)" Disabled="true" /><FieldDescription>Gắn hoặc đổi khách tại màn hình bán hàng để bảo toàn hồ sơ thành viên.</FieldDescription></Field>
             <Field><FieldLabel For="note">Ghi chú đơn</FieldLabel><Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" disabled="@(_savedOrder is not null)" /></Field>
         </div>
     </div>
@@ -179,6 +179,7 @@
         new(CheckoutMethod.Split, "Kết hợp", "git-merge")];
     private static readonly string[] Keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0"];
     private const string NumKey = "ui-keypad-key";
+    private string CustomerDisplayName => Order.CustomerSnapshot?.DisplayName ?? "Khách lẻ";
 
     private CheckoutMethod _mode;
     private decimal _tendered;
@@ -186,8 +187,7 @@
     private string _splitTenderedText = "";
     private bool _manualConfirmed;
     private string _reference = "";
-    private string _customer = "";
-    private string _note = "";
+        private string _note = "";
     private string _code = "";
     private bool _saving;
     private bool _initialized;
@@ -216,7 +216,8 @@
     private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line => line.Method == PaymentMethod.QrTransfer && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown);
     private PaymentAttempt? ProviderPendingAttempt => ProviderPendingLine?.Attempts.LastOrDefault(attempt => attempt.Status is PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown);
     private string ProviderQrPayload => ProviderPendingAttempt?.SafeMetadata.TryGetValue("qrPayload", out var payload) == true ? payload : "QR chưa khả dụng.";
-    private bool CanConfirm => _initialized && !Order.IsEmpty && !_saving && _cartValidationError is null && (_savedOrder is not null || _mode switch { CheckoutMethod.Cash => CashSettled, CheckoutMethod.Split => SplitReady, _ => ManualReady });
+    private bool CanConfirm => _initialized && !Order.IsEmpty && !_saving && _cartValidationError is null
+        && (_savedOrder is not null || _paymentSession is not null && (_mode switch { CheckoutMethod.Cash => CashSettled, CheckoutMethod.Split => SplitReady, _ => ManualReady }));
     private string ConfirmGuidance => _mode switch { CheckoutMethod.Cash => "Nhập đủ tiền khách đưa.", CheckoutMethod.Split => "Nhập phần tiền mặt, tiền khách đưa, mã QR và xác nhận đã nhận tiền.", _ => "Nhập mã tham chiếu và xác nhận thiết bị đã báo thành công." };
 
     protected override async Task OnInitializedAsync()
@@ -339,7 +340,7 @@
                     _ when pendingAttempt is not null => session.ConfirmAttemptManually(pendingAttempt.Id, _reference, now),
                     _ => session.AddSucceededManual(PaymentMethod.QrTransfer, Order.Total, _reference, now)
                 };
-                _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, _customer.Trim(), _note.Trim(), Auth.User, Auth.WorkSession);
+                _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, Order.CustomerSnapshot?.DisplayName ?? "", _note.Trim(), Auth.User, Auth.WorkSession);
                 await Store.SavePaidAsync(_savedOrder, session);
                 if (_savedOrder.DiningTableSnapshot is not null && DiningTables is not null)
                     await DiningTables.SetTableStatusAsync(_savedOrder.DiningTableSnapshot.TableId, DiningTableStatus.NeedsCleaning, _savedOrder.Code);

@@ -561,7 +561,7 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerSto
         policy = policy.Validate();
         if (eligibleNetSpend < 0m || decimal.Truncate(eligibleNetSpend) != eligibleNetSpend)
             throw new ArgumentOutOfRangeException(nameof(eligibleNetSpend), "Giá trị tích điểm phải là VND nguyên không âm.");
-        var points = (int)decimal.Floor(eligibleNetSpend * policy.EarnPointPerVnd);
+        var points = policy.EarnPoints(eligibleNetSpend, 0);
         var entry = new LoyaltyLedgerEntry(Guid.NewGuid().ToString("N"), customerId, orderId, LoyaltyLedgerEntryType.Earn,
             points, 0m, idempotencyKey, actorId, workSessionId, "Tích điểm sau thanh toán", now);
         return await AddEntryAsync(entry, cancellationToken);

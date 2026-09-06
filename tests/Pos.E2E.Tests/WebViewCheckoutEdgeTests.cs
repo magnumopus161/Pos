@@ -84,7 +84,18 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
     public async Task Changing_method_preserves_customer_note_but_clears_payment_authorization(string method)
     {
         await ArrangeCheckout();
-        await Page.Locator("#customer").FillAsync("Nguyễn Thị Hồng & gia đình");
+        await Button("Quay lại bán hàng").ClickAsync();
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
+        var suffix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString()[^5..];
+        var customerName = $"Nguyễn Thị Hồng {suffix}";
+        await Page.Locator("#new-order-customer-name").FillAsync(customerName);
+        await Page.Locator("#new-order-customer-phone").FillAsync($"09123{suffix}");
+        await Button(Dialog("customer-lookup"), "Tạo và gắn khách hàng").ClickAsync();
+        await Expect(Page.GetByText("Đang gắn", new() { Exact = true })).ToBeVisibleAsync();
+        await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Button).Filter(new() { HasText = customerName })).ToBeVisibleAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("#customer")).ToHaveValueAsync(customerName);
         await Page.Locator("#note").FillAsync("Giao tầng 2 <không đá>");
         await Button(method).ClickAsync();
         await Page.Locator("#payment-reference").FillAsync("REF-PRIVATE");
@@ -92,7 +103,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
         await Button("Tiền mặt").ClickAsync();
         await Button(method).ClickAsync();
-        await Expect(Page.Locator("#customer")).ToHaveValueAsync("Nguyễn Thị Hồng & gia đình");
+        await Expect(Page.Locator("#customer")).ToHaveValueAsync(customerName);
         await Expect(Page.Locator("#note")).ToHaveValueAsync("Giao tầng 2 <không đá>");
         await Expect(Page.Locator("#payment-reference")).ToHaveValueAsync("");
         await Expect(Page.GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
