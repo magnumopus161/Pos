@@ -14,21 +14,21 @@
 @inject IComboStore Combos
 @inject NavigationManager Nav
 
-<section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-    <header class="flex shrink-0 items-center gap-4 border-b border-border bg-card px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+<main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+    <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
+        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
     </header>
 
-    <div class="flex min-h-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6">
+    <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
         <div>
-            <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phương thức</h2>
+            <h2 class="ui-section-title">Phương thức</h2>
             <div class="grid grid-cols-2 gap-2 xl:grid-cols-5">
                 @foreach (var option in EnabledMethods)
                 {
                     var current = option;
-                    <Button Type="button" OnClick="@(() => SelectMethod(current.Value))" Disabled="@(_savedOrder is not null)"
-                            aria-pressed="@(current.Value == _mode)" Class="@MethodTile(current.Value == _mode)">
+                    <Button Type="button" Variant="@(current.Value == _mode ? "default" : "outline")" OnClick="@(() => SelectMethod(current.Value))" Disabled="@(_savedOrder is not null)"
+                            aria-pressed="@(current.Value == _mode)" Class="ui-choice">
                         <Icon Name="@current.Icon" /><span>@current.Label</span>
                     </Button>
                 }
@@ -37,10 +37,10 @@
 
         @if (_mode == CheckoutMethod.Cash)
         {
-            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
-                <div class="flex items-end justify-between gap-4">
-                    <div><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khách đưa</p><p class="mt-1 text-3xl font-bold tabular-nums">@Money.Format(_tendered)</p></div>
-                    <div class="text-right"><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">@(CashSettled ? "Tiền thối" : "Còn thiếu")</p><p class="mt-1 text-3xl font-bold tabular-nums @(CashSettled ? "text-positive-text" : "text-destructive-text")">@Money.Format(CashSettled ? Payment.ChangeDue(_tendered, Order.Total) : Order.Total - _tendered)</p></div>
+            <Card Size="sm" Class="ui-panel">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khách đưa</p><p class="ui-amount mt-1">@Money.Format(_tendered)</p></div>
+                    <div class="sm:text-right"><p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">@(CashSettled ? "Tiền thối" : "Còn thiếu")</p><p class="ui-amount mt-1 @(CashSettled ? "text-positive-text" : "text-destructive-text")">@Money.Format(CashSettled ? Payment.ChangeDue(_tendered, Order.Total) : Order.Total - _tendered)</p></div>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     @foreach (var suggestion in Payment.SuggestTendered(Order.Total))
@@ -53,15 +53,15 @@
                     @foreach (var key in Keys)
                     {
                         var current = key;
-                        <Button Type="button" OnClick="@(() => Press(current))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@current</Button>
+                        <Button Type="button" Variant="secondary" OnClick="@(() => Press(current))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@current</Button>
                     }
-                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
+                    <Button Type="button" Variant="secondary" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
                 </div>
             </Card>
         }
         else if (_mode == CheckoutMethod.Split)
         {
-            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
+            <Card Size="sm" Class="ui-panel">
                 <CardHeader Class="p-0"><CardTitle>Tiền mặt + QR</CardTitle><CardDescription>Nhập phần tiền mặt; phần còn lại phải được xác nhận trên ứng dụng ngân hàng.</CardDescription></CardHeader>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <Field Invalid="@(_paymentError is not null)"><FieldLabel For="cash-allocation">Phần tiền mặt</FieldLabel><Input id="cash-allocation" type="number" min="1" step="1000" @bind-Value="_cashAllocationText" disabled="@(_savedOrder is not null)" /><FieldDescription>Phải nhỏ hơn @Money.Format(Order.Total).</FieldDescription></Field>
@@ -95,7 +95,7 @@
         }
         else
         {
-            <Card Size="sm" Class="gap-4 border-border p-4 shadow-none">
+            <Card Size="sm" Class="ui-panel">
                 <CardHeader Class="p-0"><CardTitle>@SelectedLabel</CardTitle><CardDescription>@MethodHint(_mode)</CardDescription></CardHeader>
                 <Alert><AlertDescription>Chế độ thiết bị độc lập: POS không tự xác nhận giao dịch. Chỉ đánh dấu sau khi thiết bị hoặc ứng dụng nhận tiền báo thành công.</AlertDescription></Alert>
                 @if (_mode == CheckoutMethod.Qr && CanUseDynamicQr)
@@ -122,21 +122,21 @@
         }
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field><FieldLabel For="customer">Khách hàng</FieldLabel><Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" data-icon-start disabled="@(_savedOrder is not null)" /></Field>
+            <Field><FieldLabel For="customer">Khách hàng</FieldLabel><Input id="customer" @bind-Value="_customer" Placeholder="Số điện thoại hoặc tên" disabled="@(_savedOrder is not null)" /></Field>
             <Field><FieldLabel For="note">Ghi chú đơn</FieldLabel><Input id="note" @bind-Value="_note" Placeholder="Không bắt buộc" disabled="@(_savedOrder is not null)" /></Field>
         </div>
     </div>
-</section>
+</main>
 
-<aside class="flex min-h-[28rem] w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0">
-    <CardHeader Class="shrink-0 border-b border-border py-3.5"><CardTitle>Đơn hàng</CardTitle><CardAction class="text-xs text-muted-foreground">@Order.ItemCount món</CardAction></CardHeader>
+<aside aria-label="Tóm tắt đơn hàng" class="ui-form-surface flex min-h-[28rem] w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0">
+    <CardHeader Class="ui-page-header shrink-0"><CardTitle>Đơn hàng</CardTitle><CardAction class="text-xs text-muted-foreground">@Order.ItemCount món</CardAction></CardHeader>
     <div class="min-h-0 flex-1 overflow-y-auto">
         @foreach (var line in Order.Lines)
         {
             <Item Class="rounded-none border-b border-border px-4 py-3"><ItemMedia Class="flex size-7 items-center justify-center rounded-md bg-secondary text-xs font-semibold">@line.Quantity</ItemMedia><ItemContent><ItemTitle>@line.Product.Name</ItemTitle><ItemDescription>@CheckoutLineDetails(line)</ItemDescription></ItemContent><ItemActions class="font-semibold tabular-nums">@Money.Format(line.LineTotal)</ItemActions></Item>
         }
     </div>
-    <CardFooter Class="shrink-0 flex-col items-stretch gap-4 border-t border-border py-4">
+    <CardFooter Class="ui-page-body shrink-0 flex-col items-stretch border-t border-border">
         <div class="space-y-2 text-sm">
             <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span>@Money.Format(Order.Subtotal)</span></div>
             @foreach (var adjustment in Order.Adjustments)
@@ -149,7 +149,7 @@
             }
             <div class="flex justify-between"><span class="text-muted-foreground">VAT @VatLabel</span><span>@Money.Format(Order.Tax)</span></div>
             <Separator />
-            <div class="flex items-baseline justify-between font-bold"><span>Tổng</span><span class="text-2xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            <div class="flex items-baseline justify-between font-bold"><span>Tổng</span><span class="ui-amount text-primary">@Money.Format(Order.Total)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Đã thanh toán</span><span class="tabular-nums">@Money.Format(_paymentSession?.PaidAmount ?? 0m)</span></div>
             <div class="flex justify-between font-semibold"><span>Còn lại</span><span class="tabular-nums">@Money.Format(_paymentSession?.Remaining ?? Order.Total)</span></div>
         </div>
@@ -177,7 +177,7 @@
         new(CheckoutMethod.Card, "Thẻ", "credit-card"), new(CheckoutMethod.EWallet, "Ví điện tử", "wallet"),
         new(CheckoutMethod.Split, "Kết hợp", "git-merge")];
     private static readonly string[] Keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0"];
-    private const string NumKey = "h-12 bg-secondary text-lg font-medium tabular-nums hover:bg-accent";
+    private const string NumKey = "ui-keypad-key";
 
     private CheckoutMethod _mode;
     private decimal _tendered;
@@ -367,5 +367,4 @@
     }
     private static PaymentMethod ToPaymentMethod(CheckoutMethod method) => method switch { CheckoutMethod.Qr => PaymentMethod.QrTransfer, CheckoutMethod.Card => PaymentMethod.Card, CheckoutMethod.EWallet => PaymentMethod.EWallet, CheckoutMethod.Split => PaymentMethod.Combined, _ => PaymentMethod.Cash };
     private static string MethodHint(CheckoutMethod method) => method switch { CheckoutMethod.Card => "Nhập đúng số tiền trên máy EDC độc lập.", CheckoutMethod.EWallet => "Yêu cầu khách thanh toán trên ứng dụng ví.", _ => "Đưa mã QR của cửa hàng cho khách và kiểm tra thông báo nhận tiền." };
-    private static string MethodTile(bool active) => "h-20 flex flex-col gap-1 border shadow-none " + (active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:bg-accent");
 }

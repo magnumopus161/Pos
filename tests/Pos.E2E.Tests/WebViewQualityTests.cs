@@ -40,7 +40,21 @@ public sealed class WebViewQualityTests
         await page.SetViewportSizeAsync(width, 900);
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(route) + "$"));
         try { await page.Locator(ready).First.WaitForAsync(); }
-        catch { await app.CaptureAsync("surface-not-visible"); throw; }
+        catch
+        {
+            Directory.CreateDirectory(app.ArtifactDirectory);
+            var diagnostics = await page.Locator(ready).First.EvaluateAsync<string>("""
+                el => JSON.stringify([el, ...document.querySelectorAll('[data-slot^="sidebar"]'), ...(() => { const a = []; for (let p = el.parentElement; p; p = p.parentElement) a.push(p); return a; })()].map(e => {
+                    const s = getComputedStyle(e), r = e.getBoundingClientRect();
+                    return { tag: e.tagName, cls: e.className, display: s.display, visibility: s.visibility, width: r.width, height: r.height, overflow: s.overflow, contentVisibility: s.contentVisibility };
+                }), null, 2)
+                """);
+            var path = Path.Combine(app.ArtifactDirectory, "readiness.json");
+            await File.WriteAllTextAsync(path, diagnostics);
+            TestContext.AddTestAttachment(path);
+            await app.CaptureAsync("surface-not-visible");
+            throw;
+        }
         await page.EvaluateAsync("async () => { await document.fonts.ready; }");
         await app.CaptureAsync("surface");
 

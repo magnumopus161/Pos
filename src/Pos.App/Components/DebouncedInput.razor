@@ -1,7 +1,10 @@
 @implements IDisposable
 
-<Input Type="@Type" Class="@Class" value="@_text"
-       @oninput="@(e => HandleInput(e.Value?.ToString()))" @attributes="AdditionalAttributes" />
+@* Use the library's immediate binding so Blazor tracks the browser's edited value.
+   A raw oninput splat leaves the old render value unchanged, so an external reset
+   back to that value may not update the DOM. *@
+<Input Type="@Type" Class="@Class" Value="@_text" ValueChanged="HandleInput"
+       Immediate="true" @attributes="AdditionalAttributes" />
 
 @code {
     [Parameter] public string Type { get; set; } = "text";

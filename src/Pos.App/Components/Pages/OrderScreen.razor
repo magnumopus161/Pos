@@ -15,6 +15,7 @@
 
     @* ---------- Cột giữa: tìm kiếm + danh mục + lưới sản phẩm ---------- *@
     <section class="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
+        <h2 class="sr-only">Thực đơn</h2>
 
         <header class="px-6 pt-6 pb-4 flex flex-col gap-4 shrink-0 border-b border-border bg-card/80 backdrop-blur">
             <div class="relative max-w-md">
@@ -244,7 +245,7 @@
                                 Variant="@(selected ? "default" : "outline")"
                                 Size="sm"
                                 OnClick="@(() => ToggleConfigValue(group, value))"
-                                aria-pressed="@selected">
+                                aria-pressed="@(selected ? "true" : "false")">
                             @value.Label
                             @if (value.PriceAdjustment != 0)
                             {
@@ -313,7 +314,7 @@
                                     @foreach (var product in EligibleProducts(slot))
                                     {
                                         var selected = ComboSlotProduct(slotKey)?.Id == product.Id;
-                                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => SelectComboProduct(slotKey, product))" aria-pressed="@selected" data-combo-slot="@slotKey" data-product-id="@product.Id">
+                                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => SelectComboProduct(slotKey, product))" aria-pressed="@(selected ? "true" : "false")" data-combo-slot="@slotKey" data-product-id="@product.Id">
                                             @product.Name
                                             @if (slot.AllowProductSurcharge && slot.ProductSurcharge != 0)
                                             {
@@ -333,7 +334,7 @@
                                                 @foreach (var value in group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder))
                                                 {
                                                     var selected = IsComboValueSelected(slotKey, group.Id, value.Id);
-                                                    <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => ToggleComboValue(slotKey, group, value))" aria-pressed="@selected" data-combo-slot="@slotKey" data-option-value-id="@value.Id">
+                                                    <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => ToggleComboValue(slotKey, group, value))" aria-pressed="@(selected ? "true" : "false")" data-combo-slot="@slotKey" data-option-value-id="@value.Id">
                                                         @value.Label
                                                         @if (slot.AllowOptionSurcharges && value.PriceAdjustment != 0)
                                                         {

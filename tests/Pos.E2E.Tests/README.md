@@ -22,6 +22,34 @@ dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebV
 
 Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, or `WebViewHistoryTests`. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
 
+## Affected-test selection rule for agents
+
+Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set that covers the changed behavior, after running relevant fast unit/component tests. If `POS_RUN_WEBVIEW_E2E` is not set and tests skip, report them as skipped/not-run, not passed.
+
+| Changed area | Fast tests first | Focused E2E filter |
+|---|---|---|
+| Setup/login/session/route protection/open shift | `AuthenticationTests`, `FirstRunSetupTests`, `LocalLoginTests`, `ShiftOpeningGateTests`, `SessionLogoutTests` | `FullyQualifiedName~WebViewBoundaryTests` and/or `FullyQualifiedName~WebViewUserTests` |
+| Roles/users/permissions/navigation visibility | `RoleAuthorizationTests`, app authorization tests | `FullyQualifiedName~WebViewUserTests` |
+| Cart, product search, notes, discounts in cart | `ConfigurableCartTests`, `DiscountsTests` | `FullyQualifiedName~WebViewCartTests` |
+| Menu/products/categories/catalog persistence | `CatalogCategoryTests`, `SqliteProductStoreTests` | `FullyQualifiedName~WebViewSalesTests` plus specific catalog flow names if present |
+| Options/topping/size/modifier | option-related core/store tests | `FullyQualifiedName~WebViewOptionTests` |
+| Combo behavior | combo-related core/store tests | `FullyQualifiedName~WebViewComboTests` |
+| Checkout/payment/cash/card/QR/wallet/split | `PaymentTests`, `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewPaymentTests` and, for QR, `FullyQualifiedName~WebViewDynamicQrTests` |
+| Receipt, printer, e-invoice, cash drawer settings | `ReceiptTests`, `ReceiptCompletionTests`, settings/store tests | `FullyQualifiedName~WebViewSettingsTests` plus payment/history tests only if checkout/history UI changed |
+| Order history/orders search/export/pagination | `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewHistoryTests` |
+| Reports/revenue/close shift | `DailyRevenueReportTests`, `CloseShiftTests` | `FullyQualifiedName~WebViewReportTests` and/or close-shift boundary tests |
+| Layout/theme/design tokens/shared components/responsive/a11y | `DesignSystemContractTests`, `AccessibilityAuditTests`, affected page component tests | `Name~Surface_` for affected surfaces; broaden if shell/layout changed |
+| Cross-cutting models, SQLite migrations, order/payment lifecycle, auth/session, app shell | all relevant fast suites | Multiple affected focused groups; use full functional filter only if risk spans many flows |
+
+Example focused run:
+
+```powershell
+$env:POS_RUN_WEBVIEW_E2E = '1'
+dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'FullyQualifiedName~WebViewPaymentTests|FullyQualifiedName~WebViewHistoryTests' --logger 'trx;LogFileName=focused-payment-history.trx'
+```
+
+When reporting, include: changed areas, selected tests, omitted full-suite rationale, failures/skips, and recommended broader follow-up if confidence is still limited.
+
 No Playwright browser installation is needed: tests connect to the app's existing WebView2 runtime. Without `POS_RUN_WEBVIEW_E2E=1` they skip, which must not be reported as a passing E2E run. CI must set this flag, fail on test failures and check executed test counts.
 
 Screenshots, browser console/page-error logs for feature fixtures, axe JSON (including incomplete checks), and computed styles are attached to test results under the test output `webview-artifacts/` directory, separated by run/test. Keep TRX and attachments as build artifacts. Known accessibility findings intentionally fail the audits; production layout has not been changed to hide them.

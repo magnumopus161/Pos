@@ -2,6 +2,11 @@
    Lumeo dẫn xuất toàn bộ 58 token từ các biến shadcn này.
    ĐÂY LÀ NƠI DUY NHẤT được phép có mã màu trong dự án. */
 
+/* Inactive tabs remain actionable; keep their text readable on the sand surface. */
+[data-slot="tabs-trigger"][data-state="inactive"] {
+    color: var(--foreground);
+}
+
 :root {
     /* Dải terracotta: điểm nhấn ấm của quán — nút chính, giá tiền, trạng thái active. */
     --terracotta-700: #974817;
