@@ -80,6 +80,11 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<OrderRow>();
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
+        await _db.CreateTableAsync<CouponRow>();
+        await _db.CreateTableAsync<CouponReservationRow>();
+        await _db.CreateTableAsync<CouponConsumptionRow>();
+        await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
+        await _db.CreateTableAsync<DiscountAuditEventRow>();
         _ready = true;
     }
 
@@ -146,10 +151,12 @@ public sealed class SqliteOrderStore : IOrderStore
         await ReadyAsync();
         if (session.Status != PaymentSessionStatus.Paid || session.OrderCode != order.Code || session.Total != order.Total)
             throw new InvalidOperationException("Phiên thanh toán chưa hoàn tất hoặc không khớp đơn hàng.");
+        var now = DateTimeOffset.Now;
         await _db.RunInTransactionAsync(connection =>
         {
             connection.Insert(ToRow(order));
             SaveSession(connection, session);
+            FinalizeDiscountSideEffects(connection, order, session, now);
         });
     }
 
@@ -219,6 +226,145 @@ public sealed class SqliteOrderStore : IOrderStore
             row.Tendered, row.Change, PaymentLineStatus.Succeeded,
             (PaymentMethod)row.Method == PaymentMethod.Cash ? PaymentConfirmationSource.Cash : PaymentConfirmationSource.Manual,
             DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
+    }
+
+    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now)
+    {
+        foreach (var adjustment in order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Coupon))
+            ConsumeCouponReservation(connection, order, session, adjustment, now);
+
+        var loyaltyAdjustments = order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Loyalty).ToList();
+        if (loyaltyAdjustments.Count > 0 && order.CustomerSnapshot is null)
+            throw new InvalidOperationException("Đơn dùng điểm phải có khách hàng thành viên.");
+        foreach (var adjustment in loyaltyAdjustments)
+            CommitLoyaltyRedemption(connection, order, adjustment, now);
+
+        if (order.CustomerSnapshot is not null)
+            EarnLoyaltyPoints(connection, order, now);
+    }
+
+    private static void ConsumeCouponReservation(SQLiteConnection connection, Order order, PaymentSession session, PriceAdjustment adjustment, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(adjustment.RuleId) || adjustment.RuleVersion <= 0)
+            throw new InvalidOperationException("Coupon trên đơn thiếu thông tin reservation.");
+        var reservationRow = connection.Table<CouponReservationRow>()
+            .FirstOrDefault(row => row.OrderCode == order.Code
+                && row.PaymentSessionId == session.Id
+                && row.CouponId == adjustment.RuleId
+                && row.CouponVersion == adjustment.RuleVersion)
+            ?? throw new InvalidOperationException("Coupon chưa được reserve hoặc đã bị thay đổi trước khi thanh toán.");
+        var idempotencyKey = $"coupon-consume:{order.Code}:{reservationRow.Id}";
+        if (connection.Table<CouponConsumptionRow>().Any(row => row.IdempotencyKey == idempotencyKey)) return;
+        if (reservationRow.Status != (int)CouponReservationStatus.Reserved)
+            throw new InvalidOperationException("Reservation coupon không còn khả dụng.");
+        if (DateTimeOffset.Parse(reservationRow.ExpiresAt) <= now)
+            throw new InvalidOperationException("Reservation coupon đã hết hạn.");
+        var coupon = connection.Find<CouponRow>(reservationRow.CouponId)
+            ?? throw new InvalidOperationException("Không tìm thấy coupon.");
+        if (!coupon.IsActive || coupon.Version != reservationRow.CouponVersion || now < DateTimeOffset.Parse(coupon.StartsAt) || now > DateTimeOffset.Parse(coupon.EndsAt))
+            throw new InvalidOperationException("Coupon không còn hiệu lực.");
+        var consumed = connection.Table<CouponConsumptionRow>().Count(row => row.CouponId == coupon.Id);
+        if (coupon.UsageLimit > 0 && consumed >= coupon.UsageLimit)
+            throw new InvalidOperationException("Coupon đã hết lượt sử dụng.");
+        connection.Insert(new CouponConsumptionRow
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            CouponId = reservationRow.CouponId,
+            CouponVersion = reservationRow.CouponVersion,
+            OrderCode = order.Code,
+            ReservationId = reservationRow.Id,
+            IdempotencyKey = idempotencyKey,
+            ConsumedAt = now.ToString("O"),
+        });
+        reservationRow.Status = (int)CouponReservationStatus.Consumed;
+        connection.Update(reservationRow);
+        InsertDiscountAudit(connection, order, "CouponConsume", adjustment, now, adjustment.CouponCodeMasked ?? "***");
+    }
+
+    private static void CommitLoyaltyRedemption(SQLiteConnection connection, Order order, PriceAdjustment adjustment, DateTimeOffset now)
+    {
+        var customerId = order.CustomerSnapshot?.Id ?? adjustment.Reason;
+        var reservations = connection.Table<LoyaltyLedgerEntryRow>()
+            .Where(row => row.OrderId == order.Code && row.CustomerId == customerId && row.Type == (int)LoyaltyLedgerEntryType.Reserve)
+            .ToList();
+        var completed = connection.Table<LoyaltyLedgerEntryRow>()
+            .Where(row => row.OrderId == order.Code && row.CustomerId == customerId
+                && (row.Type == (int)LoyaltyLedgerEntryType.Release || row.Type == (int)LoyaltyLedgerEntryType.Redeem))
+            .ToList();
+        if (completed.Any(row => row.ReservationId is null))
+            throw new InvalidOperationException("Lịch sử dùng điểm cần đối soát trước khi thanh toán.");
+        reservations = reservations.Where(row => !completed.Any(terminal => terminal.ReservationId == row.Id)).ToList();
+        if (reservations.Count == 0) throw new InvalidOperationException("Điểm dùng chưa được reserve trước khi thanh toán.");
+        if (reservations.Sum(row => -row.Points) != adjustment.RequestedValue)
+            throw new InvalidOperationException("Reservation điểm không khớp số điểm dùng.");
+        if (reservations.Sum(row => row.MonetaryValue) < adjustment.Amount)
+            throw new InvalidOperationException("Reservation điểm không khớp giá trị giảm giá.");
+        foreach (var reservation in reservations)
+        {
+            var idempotencyKey = $"loyalty-commit:{order.Code}:{reservation.Id}";
+            if (connection.Table<LoyaltyLedgerEntryRow>().Any(row => row.IdempotencyKey == idempotencyKey)) continue;
+            connection.Insert(new LoyaltyLedgerEntryRow
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                CustomerId = reservation.CustomerId,
+                OrderId = order.Code,
+                Type = (int)LoyaltyLedgerEntryType.Redeem,
+                ReservationId = reservation.Id,
+                Points = 0,
+                MonetaryValue = reservation.MonetaryValue,
+                IdempotencyKey = idempotencyKey,
+                ActorId = reservation.ActorId,
+                WorkSessionId = reservation.WorkSessionId,
+                Reason = "Commit dùng điểm sau thanh toán",
+                CreatedAt = now.ToString("O"),
+            });
+        }
+        InsertDiscountAudit(connection, order, "LoyaltyRedeem", adjustment, now, $"{adjustment.RequestedValue:0} điểm");
+    }
+
+    private static void EarnLoyaltyPoints(SQLiteConnection connection, Order order, DateTimeOffset now)
+    {
+        var customer = order.CustomerSnapshot!;
+        var idempotencyKey = $"loyalty-earn:{order.Code}:{customer.Id}";
+        if (connection.Table<LoyaltyLedgerEntryRow>().Any(row => row.IdempotencyKey == idempotencyKey)) return;
+        var points = (int)decimal.Floor(order.NetSalesSubtotal * new LoyaltyPolicy().EarnPointPerVnd);
+        connection.Insert(new LoyaltyLedgerEntryRow
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            CustomerId = customer.Id,
+            OrderId = order.Code,
+            Type = (int)LoyaltyLedgerEntryType.Earn,
+            Points = points,
+            MonetaryValue = 0m,
+            IdempotencyKey = idempotencyKey,
+            ActorId = order.CashierId ?? "",
+            WorkSessionId = order.WorkSessionId ?? "",
+            Reason = "Tích điểm sau thanh toán",
+            CreatedAt = now.ToString("O"),
+        });
+    }
+
+    private static void InsertDiscountAudit(SQLiteConnection connection, Order order, string action, PriceAdjustment adjustment, DateTimeOffset now, string safeReference)
+    {
+        connection.Insert(new DiscountAuditEventRow
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Action = action,
+            QuoteKey = $"order:{order.Code}",
+            ActorId = adjustment.ActorId ?? order.CashierId ?? "",
+            ActorRoleId = order.RoleId ?? "",
+            WorkSessionId = order.WorkSessionId ?? "",
+            Timestamp = now.ToString("O"),
+            Reason = adjustment.Reason,
+            OrderCode = order.Code,
+            ApproverId = adjustment.ApproverId,
+            Source = (int)adjustment.Source,
+            RuleId = adjustment.RuleId,
+            RuleVersion = adjustment.RuleVersion,
+            BeforeAmount = 0m,
+            AfterAmount = adjustment.Amount,
+            SafeReference = safeReference,
+        });
     }
 
     private static void SaveSession(SQLiteConnection connection, PaymentSession session)

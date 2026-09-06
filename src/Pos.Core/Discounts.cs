@@ -83,7 +83,29 @@ public sealed class InMemoryCustomerStore(IEnumerable<Customer>? customers = nul
     }
 }
 
-public sealed class CustomerLookupService(ICustomerStore store, LoyaltyLedger ledger)
+public interface ILoyaltyBalanceReader
+{
+    Task<int> AvailablePointsAsync(string customerId, CancellationToken cancellationToken = default);
+}
+
+public sealed class ManagerApprovalService(IUserStore users, IPasswordHasher passwords)
+{
+    public const string GenericApprovalFailure = "Thông tin quản lý không hợp lệ hoặc không đủ quyền duyệt.";
+
+    public async Task<UserAccount> ApproveAsync(string username, string password, PosPermission requiredPermission,
+        CancellationToken cancellationToken = default)
+    {
+        var validation = AuthSession.ValidateLoginInput(username, password);
+        if (validation is not null) throw new UnauthorizedAccessException(GenericApprovalFailure);
+        var account = await users.FindByUsernameAsync(AccessPolicy.NormalizeUsername(username));
+        if (account?.IsActive != true || !account.RoleIsActive || !account.Permissions.Contains(requiredPermission) ||
+            !passwords.Verify(password, account.PasswordHash))
+            throw new UnauthorizedAccessException(GenericApprovalFailure);
+        return account;
+    }
+}
+
+public sealed class CustomerLookupService(ICustomerStore store, ILoyaltyBalanceReader ledger)
 {
     public async Task<IReadOnlyList<CustomerLookupResult>> SearchAsync(string phoneFragment, UserAccount actor, CancellationToken cancellationToken = default)
     {
@@ -92,7 +114,10 @@ public sealed class CustomerLookupService(ICustomerStore store, LoyaltyLedger le
         var normalized = CustomerPrivacy.NormalizePhone(phoneFragment);
         if (normalized.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
         var customers = await store.SearchByPhoneAsync(normalized, cancellationToken: cancellationToken);
-        return customers.Select(customer => new CustomerLookupResult(customer.ToSnapshot(), ledger.AvailablePoints(customer.Id))).ToList();
+        var results = new List<CustomerLookupResult>();
+        foreach (var customer in customers)
+            results.Add(new CustomerLookupResult(customer.ToSnapshot(), await ledger.AvailablePointsAsync(customer.Id, cancellationToken)));
+        return results;
     }
 }
 
@@ -250,6 +275,99 @@ public sealed record PromotionRule(string Id, string Label, PriceAdjustmentKind 
     DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool IsActive = true, decimal MinimumSpend = 0m,
     string StackingGroup = "default", bool Combinable = false, int Priority = 0, int Version = 1);
 
+public interface IPromotionStore
+{
+    Task<IReadOnlyList<PromotionRule>> ActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PromotionRule>> AllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<PromotionRule>>([]);
+    Task SaveAsync(PromotionRule rule, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+public sealed class InMemoryPromotionStore(IEnumerable<PromotionRule>? rules = null) : IPromotionStore
+{
+    private readonly List<PromotionRule> _rules = rules?.ToList() ?? [];
+    public void Add(PromotionRule rule) => _rules.Add(rule);
+    public Task SaveAsync(PromotionRule rule, CancellationToken cancellationToken = default)
+    {
+        var index = _rules.FindIndex(item => item.Id == rule.Id);
+        if (index >= 0) _rules[index] = rule;
+        else _rules.Add(rule);
+        return Task.CompletedTask;
+    }
+    public Task<IReadOnlyList<PromotionRule>> AllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PromotionRule>>(_rules.OrderByDescending(rule => rule.IsActive).ThenByDescending(rule => rule.Priority).ThenBy(rule => rule.Label).ToList());
+    public Task<IReadOnlyList<PromotionRule>> ActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PromotionRule>>(_rules.Where(rule => rule.IsActive && now >= rule.StartsAt && now <= rule.EndsAt).ToList());
+}
+
+public sealed record DiscountAuditEvent(
+    string Id,
+    string Action,
+    string QuoteKey,
+    string ActorId,
+    string ActorRoleId,
+    string WorkSessionId,
+    DateTimeOffset Timestamp,
+    string Reason = "",
+    string? OrderCode = null,
+    string? ApproverId = null,
+    PriceAdjustmentSource? Source = null,
+    string? RuleId = null,
+    int RuleVersion = 0,
+    decimal BeforeAmount = 0m,
+    decimal AfterAmount = 0m,
+    string SafeReference = "");
+
+public interface IDiscountAuditStore
+{
+    Task AppendAsync(DiscountAuditEvent auditEvent, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<DiscountAuditEvent>> ByQuoteAsync(string quoteKey, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<DiscountAuditEvent>> ByOrderAsync(string orderCode, CancellationToken cancellationToken = default);
+}
+
+public sealed class InMemoryDiscountAuditStore : IDiscountAuditStore
+{
+    private readonly List<DiscountAuditEvent> _events = [];
+    public Task AppendAsync(DiscountAuditEvent auditEvent, CancellationToken cancellationToken = default)
+    {
+        _events.Add(auditEvent);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<DiscountAuditEvent>> ByQuoteAsync(string quoteKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<DiscountAuditEvent>>(_events.Where(item => item.QuoteKey == quoteKey).OrderBy(item => item.Timestamp).ToList());
+
+    public Task<IReadOnlyList<DiscountAuditEvent>> ByOrderAsync(string orderCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<DiscountAuditEvent>>(_events.Where(item => item.OrderCode == orderCode).OrderBy(item => item.Timestamp).ToList());
+}
+
+public sealed class PromotionEvaluationService(IPromotionStore store)
+{
+    public async Task<IReadOnlyList<PriceAdjustment>> EvaluateAsync(Cart cart, UserAccount actor, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        if (!actor.Permissions.Contains(PosPermission.SalesAccess))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền xem khuyến mãi bán hàng.");
+        if (cart.IsEmpty) return [];
+        var eligible = (await store.ActiveAsync(now, cancellationToken))
+            .Where(rule => cart.NetSubtotal >= rule.MinimumSpend)
+            .OrderByDescending(rule => rule.Priority)
+            .ThenBy(rule => rule.Label, StringComparer.CurrentCulture)
+            .ToList();
+        var appliedGroups = new HashSet<string>(StringComparer.Ordinal);
+        var adjustments = new List<PriceAdjustment>();
+        foreach (var rule in eligible)
+        {
+            if (!rule.Combinable && !appliedGroups.Add(rule.StackingGroup)) continue;
+            var amount = rule.Kind == PriceAdjustmentKind.Percentage ? DiscountCalculator.RoundVnd(cart.NetSubtotal * rule.Value / 100m) : rule.Value;
+            amount = Math.Min(amount, cart.NetSubtotal - adjustments.Sum(adjustment => adjustment.Amount));
+            if (amount <= 0m) continue;
+            adjustments.Add(DiscountCalculator.Build(cart, PriceAdjustmentSource.Promotion, rule.Kind, rule.Label, rule.Value, amount,
+                "Khuyến mãi tự động", null, null, rule.Id, rule.Version));
+        }
+        return adjustments;
+    }
+}
+
 public sealed record LoyaltyPolicy(decimal EarnPointPerVnd = 0.01m, decimal RedemptionVndPerPoint = 1000m,
     int MinimumRedemptionPoints = 1, int RedemptionStepPoints = 1, int MaximumRedemptionPoints = 0);
 
@@ -258,12 +376,13 @@ public sealed record LoyaltyLedgerEntry(string Id, string CustomerId, string Ord
     int Points, decimal MonetaryValue, string IdempotencyKey, string ActorId, string WorkSessionId,
     string Reason, DateTimeOffset CreatedAt);
 
-public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null)
+public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyBalanceReader
 {
     private readonly List<LoyaltyLedgerEntry> _entries = seed?.ToList() ?? [];
     public IReadOnlyList<LoyaltyLedgerEntry> Entries => _entries;
 
     public int AvailablePoints(string customerId) => _entries.Where(entry => entry.CustomerId == customerId).Sum(entry => entry.Points);
+    public Task<int> AvailablePointsAsync(string customerId, CancellationToken cancellationToken = default) => Task.FromResult(AvailablePoints(customerId));
 
     public LoyaltyLedgerEntry Earn(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now)
@@ -359,7 +478,7 @@ public static class DiscountCalculator
         return Build(cart, PriceAdjustmentSource.Loyalty, PriceAdjustmentKind.Points, "Dùng điểm", points, amount, customerId, actor);
     }
 
-    private static PriceAdjustment Build(Cart cart, PriceAdjustmentSource source, PriceAdjustmentKind kind, string label,
+    internal static PriceAdjustment Build(Cart cart, PriceAdjustmentSource source, PriceAdjustmentKind kind, string label,
         decimal requested, decimal amount, string reason, UserAccount? actor, UserAccount? approver = null,
         string? ruleId = null, int ruleVersion = 0, string? maskedCode = null)
     {
@@ -388,7 +507,7 @@ public static class DiscountCalculator
     }
 
     private static string StableLineId(CartLine line, int index) => $"{index:D4}:{line.Product.Id}:{line.UnitPrice:0.##}:{line.Quantity}";
-    private static decimal RoundVnd(decimal value) => decimal.Round(value, 0, MidpointRounding.AwayFromZero);
+    internal static decimal RoundVnd(decimal value) => decimal.Round(value, 0, MidpointRounding.AwayFromZero);
     private static bool IsPositiveWholeVnd(decimal value) => value > 0m && decimal.Truncate(value) == value;
     private static string MaskCoupon(string code)
     {

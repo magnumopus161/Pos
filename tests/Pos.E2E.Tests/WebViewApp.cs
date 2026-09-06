@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Microsoft.Playwright;
+using NUnit.Framework;
+
+namespace Pos.E2E.Tests;
+
+/// <summary>Owns one real MAUI process, SQLite directory and WebView2 profile per test.</summary>
+public sealed class WebViewApp : IAsyncDisposable
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _browserLog = new();
+    private Process? _process;
+    private IPlaywright? _playwright;
+    private IBrowser? _browser;
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+    public IPage Page { get; private set; } = null!;
+    public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
+        DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null)
+    {
+        if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
+            Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 to launch the real Windows app and audit WebView2.");
+
+        var app = new WebViewApp();
+        try { await app.StartCoreAsync(mode, route, dialog); return app; }
+        catch { await app.DisposeAsync(); throw; }
+    }
+
+    private async Task StartCoreAsync(string? mode, string route, string? dialog)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var executable = Environment.GetEnvironmentVariable("POS_E2E_APP_PATH") ??
+            Path.Combine(root, "src", "Pos.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Pos.App.exe");
+        if (!File.Exists(executable)) throw new FileNotFoundException("Build the Debug Windows app first.", executable);
+        Directory.CreateDirectory(_directory);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(executable)! };
+        start.ArgumentList.Add($"--e2e-data={Path.Combine(_directory, "data")}");
+        if (mode is not null)
+        {
+            start.ArgumentList.Add("--e2e-bootstrap");
+            start.ArgumentList.Add($"--e2e-mode={mode}");
+            start.ArgumentList.Add($"--e2e-route={route}");
+            if (dialog is not null) start.ArgumentList.Add($"--e2e-dialog={dialog}");
+        }
+        // Only this child process exposes a loopback debug endpoint, never the production app.
+        start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
+        start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start POS.");
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        var endpoint = $"http://127.0.0.1:{port}";
+        var deadline = Stopwatch.StartNew();
+        while (true)
+        {
+            if (_process.HasExited) throw new InvalidOperationException($"POS exited with {_process.ExitCode}.");
+            try { using var response = await http.GetAsync(endpoint + "/json/version"); if (response.IsSuccessStatusCode) break; }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+            if (deadline.Elapsed > TimeSpan.FromSeconds(60)) throw new TimeoutException("WebView2 CDP endpoint did not become ready.");
+            await Task.Delay(150);
+        }
+        _playwright = await Playwright.CreateAsync();
+        _browser = await _playwright.Chromium.ConnectOverCDPAsync(endpoint);
+        while (true)
+        {
+            var page = _browser.Contexts.SelectMany(context => context.Pages)
+                .FirstOrDefault(candidate => candidate.Url.Contains("0.0.0.1", StringComparison.Ordinal));
+            if (page is not null) { Page = page; break; }
+            if (deadline.Elapsed > TimeSpan.FromSeconds(60)) throw new TimeoutException("Blazor WebView page did not appear.");
+            await Task.Delay(150);
+        }
+        Page.Console += (_, message) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} console.{message.Type}: {message.Text}");
+        Page.PageError += (_, error) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
+        Page.SetDefaultTimeout(15_000);
+        await Page.Locator("form, h1, [data-slot='card-title']").First.WaitForAsync();
+    }
+
+    public async Task CaptureAsync(string name)
+    {
+        var directory = ArtifactDirectory;
+        Directory.CreateDirectory(directory);
+        var logPath = Path.Combine(directory, name + "-browser.log");
+        await File.WriteAllLinesAsync(logPath, _browserLog.ToArray());
+        TestContext.AddTestAttachment(logPath);
+        var path = Path.Combine(directory, name + ".png");
+        await Page.ScreenshotAsync(new() { Path = path, FullPage = true });
+        TestContext.AddTestAttachment(path);
+    }
+
+    /// <summary>Restart the process with its existing database, without re-running bootstrap.</summary>
+    public async Task RestartAsync()
+    {
+        await StopAsync();
+        await StartCoreAsync(null, "/", null);
+    }
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            if (_browser is not null) await _browser.DisposeAsync();
+        }
+        finally
+        {
+            _playwright?.Dispose();
+            if (_process is not null)
+            {
+                if (!_process.HasExited) { _process.Kill(entireProcessTree: true); await _process.WaitForExitAsync(); }
+                _process.Dispose();
+            }
+            _browser = null;
+            _playwright = null;
+            _process = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await StopAsync(); }
+        finally
+        {
+            for (var attempt = 0; attempt < 10 && Directory.Exists(_directory); attempt++)
+            {
+                try { Directory.Delete(_directory, true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 9) TestContext.Progress.WriteLine($"Cleanup pending: {_directory}: {ex.Message}");
+                    await Task.Delay(200);
+                }
+            }
+        }
+    }
+}

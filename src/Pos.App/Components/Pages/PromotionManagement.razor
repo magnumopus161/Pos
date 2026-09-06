@@ -1,0 +1,256 @@
+@page "/promotions"
+@attribute [RequirePermission(PosPermission.PromotionsManage)]
+@inject IPromotionStore Promotions
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
+        <div class="mx-auto flex max-w-7xl items-start justify-between gap-4">
+            <div>
+                <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Khuyến mãi</h1>
+                <p class="mt-1 text-sm text-muted-foreground">Cấu hình promotion tự động theo thời gian, giá trị tối thiểu và nhóm cộng dồn.</p>
+            </div>
+            <DialogTrigger Target="promotion-editor" @onclick="NewPromotion" Class="shrink-0"><Icon Name="plus" />Thêm promotion</DialogTrigger>
+        </div>
+    </header>
+
+    <main class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto max-w-7xl space-y-3">
+            @if (_message is not null)
+            {
+                <Alert><Icon Name="circle-check" /><AlertTitle>@_message</AlertTitle></Alert>
+            }
+            @if (_error is not null)
+            {
+                <Alert Variant="destructive"><Icon Name="triangle-alert" /><AlertTitle>@_error</AlertTitle></Alert>
+            }
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader>
+                    <CardTitle>Danh sách promotion</CardTitle>
+                    <CardDescription>Rule đã lưu được engine tự động xét theo ca bán hàng; rule tạm tắt không được áp dụng.</CardDescription>
+                </CardHeader>
+                <CardContent Class="pt-0">
+                    @if (_rules.Count == 0)
+                    {
+                        <div class="rounded-lg border border-dashed border-border bg-secondary/40 p-6 text-center text-sm text-muted-foreground">Chưa có promotion nào.</div>
+                    }
+                    else
+                    {
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Tên</TableHead>
+                                    <TableHead>Ưu đãi</TableHead>
+                                    <TableHead>Điều kiện</TableHead>
+                                    <TableHead>Thời gian</TableHead>
+                                    <TableHead>Trạng thái</TableHead>
+                                    <TableHead Class="text-right">Thao tác</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                @foreach (var rule in _rules)
+                                {
+                                    <TableRow>
+                                        <TableCell>
+                                            <div class="font-semibold">@rule.Label</div>
+                                            <div class="text-xs text-muted-foreground">@rule.StackingGroup · v@rule.Version · ưu tiên @rule.Priority</div>
+                                        </TableCell>
+                                        <TableCell>@Benefit(rule)</TableCell>
+                                        <TableCell>Từ @Money.Format(rule.MinimumSpend)</TableCell>
+                                        <TableCell>
+                                            <div class="text-xs">@rule.StartsAt.ToString("dd/MM/yyyy HH:mm")</div>
+                                            <div class="text-xs text-muted-foreground">đến @rule.EndsAt.ToString("dd/MM/yyyy HH:mm")</div>
+                                        </TableCell>
+                                        <TableCell><Badge Variant="@(rule.IsActive ? "default" : "secondary")">@(rule.IsActive ? "Đang bật" : "Tạm tắt")</Badge></TableCell>
+                                        <TableCell Class="text-right">
+                                            <ButtonGroup>
+                                                <DialogTrigger Target="promotion-editor" Variant="ghost" Size="sm" @onclick="@(() => EditPromotion(rule))">Sửa</DialogTrigger>
+                                                <Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => TogglePromotionAsync(rule))">@(rule.IsActive ? "Tắt" : "Bật")</Button>
+                                            </ButtonGroup>
+                                        </TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody>
+                        </Table>
+                    }
+                </CardContent>
+            </Card>
+        </div>
+    </main>
+</div>
+
+<Dialog Id="promotion-editor" Class="w-[min(94vw,720px)] gap-0 overflow-hidden p-0 shadow-none" data-density="compact">
+    <DialogHeader Class="border-b border-border px-5 py-4">
+        <DialogTitle>@(_editingId is null ? "Thêm promotion" : "Sửa promotion")</DialogTitle>
+        <DialogDescription>Promotion tự động tạo adjustment nguồn Promotion, lưu rule/version để báo cáo và kiểm toán.</DialogDescription>
+    </DialogHeader>
+    <ScrollArea Class="max-h-[70vh]">
+        <div class="grid gap-3 px-5 py-4 sm:grid-cols-2">
+            <Field Class="sm:col-span-2" Invalid="@(_formError is not null)">
+                <FieldLabel For="promotion-label">Tên promotion</FieldLabel>
+                <Input id="promotion-label" @bind-Value="_label" Placeholder="Ví dụ: Happy hour sáng" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-kind">Loại giảm</FieldLabel>
+                <Select id="promotion-kind" @bind-Value="_kind">
+                    <SelectItem Value="Percentage">Theo phần trăm</SelectItem>
+                    <SelectItem Value="FixedAmount">Số tiền cố định</SelectItem>
+                </Select>
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-value">Giá trị</FieldLabel>
+                <Input id="promotion-value" type="number" min="0" step="0.01" @bind-Value="_value" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-minimum">Đơn tối thiểu</FieldLabel>
+                <Input id="promotion-minimum" type="number" min="0" step="1000" @bind-Value="_minimumSpend" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-priority">Ưu tiên</FieldLabel>
+                <Input id="promotion-priority" type="number" step="1" @bind-Value="_priority" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-start">Bắt đầu</FieldLabel>
+                <Input id="promotion-start" type="datetime-local" @bind-Value="_startsAt" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-end">Kết thúc</FieldLabel>
+                <Input id="promotion-end" type="datetime-local" @bind-Value="_endsAt" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-group">Nhóm cộng dồn</FieldLabel>
+                <Input id="promotion-group" @bind-Value="_stackingGroup" Placeholder="default" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-version">Phiên bản</FieldLabel>
+                <Input id="promotion-version" type="number" min="1" step="1" @bind-Value="_version" />
+            </Field>
+            <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                <FieldLabel>Đang bật</FieldLabel>
+                <Switch Size="sm" @bind-Checked="_isActive" />
+            </Field>
+            <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                <FieldLabel>Cho cộng dồn cùng nhóm</FieldLabel>
+                <Switch Size="sm" @bind-Checked="_combinable" />
+            </Field>
+            @if (_formError is not null)
+            {
+                <FieldError Class="sm:col-span-2" role="alert">@_formError</FieldError>
+            }
+        </div>
+    </ScrollArea>
+    <DialogFooter>
+        <DialogClose Variant="outline">Hủy</DialogClose>
+        <Button Type="button" OnClick="SavePromotionAsync">Lưu promotion</Button>
+    </DialogFooter>
+</Dialog>
+
+@code {
+    private List<PromotionRule> _rules = [];
+    private string? _message;
+    private string? _error;
+    private string? _formError;
+    private string? _editingId;
+    private string _label = "";
+    private string _kind = nameof(PriceAdjustmentKind.Percentage);
+    private string _value = "10";
+    private string _minimumSpend = "0";
+    private string _priority = "0";
+    private string _startsAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
+    private string _endsAt = DateTime.Now.AddDays(7).ToString("yyyy-MM-ddTHH:mm");
+    private string _stackingGroup = "default";
+    private string _version = "1";
+    private bool _isActive = true;
+    private bool _combinable;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _rules = (await Promotions.AllAsync()).ToList();
+    }
+
+    private void NewPromotion()
+    {
+        _editingId = null;
+        _label = "";
+        _kind = nameof(PriceAdjustmentKind.Percentage);
+        _value = "10";
+        _minimumSpend = "0";
+        _priority = "0";
+        _startsAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
+        _endsAt = DateTime.Now.AddDays(7).ToString("yyyy-MM-ddTHH:mm");
+        _stackingGroup = "default";
+        _version = "1";
+        _isActive = true;
+        _combinable = false;
+        _formError = null;
+    }
+
+    private void EditPromotion(PromotionRule rule)
+    {
+        _editingId = rule.Id;
+        _label = rule.Label;
+        _kind = rule.Kind.ToString();
+        _value = rule.Value.ToString("0.##");
+        _minimumSpend = rule.MinimumSpend.ToString("0");
+        _priority = rule.Priority.ToString();
+        _startsAt = rule.StartsAt.LocalDateTime.ToString("yyyy-MM-ddTHH:mm");
+        _endsAt = rule.EndsAt.LocalDateTime.ToString("yyyy-MM-ddTHH:mm");
+        _stackingGroup = rule.StackingGroup;
+        _version = rule.Version.ToString();
+        _isActive = rule.IsActive;
+        _combinable = rule.Combinable;
+        _formError = null;
+    }
+
+    private async Task SavePromotionAsync()
+    {
+        try
+        {
+            _formError = null;
+            var rule = BuildRule(_isActive);
+            await Promotions.SaveAsync(rule);
+            _message = $"Đã lưu promotion {rule.Label}.";
+            _error = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
+        {
+            _formError = ex.Message;
+        }
+    }
+
+    private async Task TogglePromotionAsync(PromotionRule rule)
+    {
+        await Promotions.SaveAsync(rule with { IsActive = !rule.IsActive, Version = rule.Version + 1 });
+        _message = rule.IsActive ? $"Đã tắt {rule.Label}." : $"Đã bật {rule.Label}.";
+        _error = null;
+        await LoadAsync();
+    }
+
+    private PromotionRule BuildRule(bool isActive)
+    {
+        var label = _label.Trim();
+        if (string.IsNullOrWhiteSpace(label)) throw new InvalidOperationException("Tên promotion là bắt buộc.");
+        if (!Enum.TryParse<PriceAdjustmentKind>(_kind, out var kind) || kind == PriceAdjustmentKind.Points)
+            throw new InvalidOperationException("Loại promotion không hợp lệ.");
+        if (!decimal.TryParse(_value, out var value) || value <= 0m)
+            throw new InvalidOperationException("Giá trị promotion phải lớn hơn 0.");
+        if (kind == PriceAdjustmentKind.Percentage && value > 100m)
+            throw new InvalidOperationException("Giảm theo phần trăm không được vượt 100%.");
+        if (!decimal.TryParse(_minimumSpend, out var minimumSpend) || minimumSpend < 0m || decimal.Truncate(minimumSpend) != minimumSpend)
+            throw new InvalidOperationException("Đơn tối thiểu phải là VND nguyên không âm.");
+        if (!int.TryParse(_priority, out var priority)) throw new InvalidOperationException("Ưu tiên phải là số nguyên.");
+        if (!int.TryParse(_version, out var version) || version < 1) throw new InvalidOperationException("Phiên bản phải từ 1 trở lên.");
+        if (!DateTime.TryParse(_startsAt, out var start) || !DateTime.TryParse(_endsAt, out var end) || end <= start)
+            throw new InvalidOperationException("Thời gian promotion không hợp lệ.");
+        var group = string.IsNullOrWhiteSpace(_stackingGroup) ? "default" : _stackingGroup.Trim();
+        return new PromotionRule(_editingId ?? Guid.NewGuid().ToString("N"), label, kind, value,
+            new DateTimeOffset(start), new DateTimeOffset(end), isActive, minimumSpend, group, _combinable, priority, version);
+    }
+
+    private static string Benefit(PromotionRule rule) => rule.Kind == PriceAdjustmentKind.Percentage
+        ? $"Giảm {rule.Value:0.##}%"
+        : $"Giảm {Money.Format(rule.Value)}";
+}

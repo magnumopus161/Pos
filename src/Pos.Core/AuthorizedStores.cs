@@ -181,6 +181,19 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetReceiptInvoiceSettingsAsync(settings);
     }
+
+    public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetWorkShiftTemplatesAsync();
+    }
+
+    public Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetWorkShiftTemplatesAsync(templates);
+    }
 }
 
 public sealed class AuthorizedWorkSessionReportStore(IWorkSessionReportStore inner, AuthSession auth) : IWorkSessionReportStore

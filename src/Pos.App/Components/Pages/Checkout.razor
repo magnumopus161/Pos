@@ -16,8 +16,8 @@
 
 <section class="min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="flex shrink-0 items-center gap-4 border-b border-border bg-card px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
-        <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="text-2xl font-semibold tracking-tight">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
+        <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
+        <div><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p></div>
     </header>
 
     <div class="flex min-h-0 flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6">
@@ -55,7 +55,7 @@
                         var current = key;
                         <Button Type="button" OnClick="@(() => Press(current))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@current</Button>
                     }
-                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey"><Icon Name="delete" /></Button>
+                    <Button Type="button" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
                 </div>
             </Card>
         }

@@ -41,6 +41,7 @@ public sealed class PosDesktopFlows
 
         var server = new Uri(Environment.GetEnvironmentVariable("POS_APPIUM_URL") ?? "http://127.0.0.1:4723");
         _app = new WindowsDriver(server, options, TimeSpan.FromMinutes(2));
+        Thread.Sleep(int.TryParse(Environment.GetEnvironmentVariable("POS_E2E_STARTUP_DELAY_MS"), out var startupDelay) ? Math.Max(0, startupDelay) : 4_000);
         _app.Manage().Timeouts().ImplicitWait = TimeSpan.FromMilliseconds(250);
     }
 
@@ -94,6 +95,52 @@ public sealed class PosDesktopFlows
         card.Click();
         Assert.That(WaitForName("Thêm vào giỏ").Displayed, Is.True);
         Pause();
+    }
+
+    [Test]
+    public void Capture_design_review_screenshots_for_main_surfaces()
+    {
+        if (Environment.GetEnvironmentVariable("POS_CAPTURE_UI_SCREENSHOTS") != "1")
+            Assert.Ignore("Set POS_CAPTURE_UI_SCREENSHOTS=1 with POS_RUN_E2E=1 to capture the visible design-review screenshot pack.");
+
+        WaitForId("display-name");
+        SaveScreenshot("01-first-run-setup");
+        TypeById("display-name", "Quản trị E2E");
+        TypeById("username", "admin-e2e");
+        TypeById("password", "E2e-secure-123!");
+        TypeById("confirm-password", "E2e-secure-123!");
+        ClickName("Tạo tài khoản quản trị");
+
+        WaitForId("username");
+        SaveScreenshot("02-login");
+        TypeById("username", "admin-e2e");
+        TypeById("password", "E2e-secure-123!");
+        ClickName("Đăng nhập");
+
+        WaitForId("opening-cash");
+        SaveScreenshot("03-open-shift");
+        ClickNameContaining("Ca sáng");
+        TypeById("opening-cash", "1000000");
+        ClickName("Bắt đầu ca");
+        WaitForName("Bán hàng");
+        SaveScreenshot("04-sales-empty");
+
+        OpenNavigation("Đơn hàng");
+        SaveScreenshot("05-orders");
+        OpenNavigation("Lịch sử");
+        SaveScreenshot("06-transaction-history");
+        OpenNavigation("Báo cáo");
+        SaveScreenshot("07-daily-revenue-report");
+        OpenNavigation("Quản lý món");
+        SaveScreenshot("08-menu-management");
+        ClickName("Thêm món");
+        SaveScreenshot("09-menu-product-editor");
+        OpenNavigation("Cài đặt");
+        SaveScreenshot("10-settings");
+        OpenNavigation("Tài khoản");
+        SaveScreenshot("11-user-management");
+        OpenNavigation("Kết ca");
+        SaveScreenshot("12-close-shift");
     }
 
     [Test]
@@ -214,6 +261,16 @@ public sealed class PosDesktopFlows
     private void Pause()
     {
         if (_stepDelay > 0) Thread.Sleep(_stepDelay);
+    }
+
+    private void SaveScreenshot(string name)
+    {
+        var directory = Environment.GetEnvironmentVariable("POS_E2E_SCREENSHOT_DIR")
+            ?? Path.Combine(TestContext.CurrentContext.WorkDirectory, "design-screenshots");
+        Directory.CreateDirectory(directory);
+        _app!.GetScreenshot().SaveAsFile(Path.Combine(directory, $"{name}.png"));
+        TestContext.AddTestAttachment(Path.Combine(directory, $"{name}.png"), name);
+        Pause();
     }
 
     private static System.Drawing.Rectangle ElementBounds(IWebElement element) =>

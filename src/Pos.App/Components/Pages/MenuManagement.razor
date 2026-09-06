@@ -7,6 +7,7 @@
 @inject IComboStore ComboStore
 @inject CatalogAdministration CatalogAdmin
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
@@ -351,20 +352,19 @@
                         {
                             <div class="grid grid-cols-12 items-end gap-3 rounded-lg" data-purpose="option-value-row">
                                 <Field Class="col-span-12 sm:col-span-4">
-                                    <FieldLabel>Tên giá trị</FieldLabel>
-                                    <Input Value="@value.Label" ValueChanged="@((string text) => UpdateOptionValueLabel(value.Id, text))" Placeholder="Ví dụ: L" />
+                                    <FieldLabel For="@($"option-value-label-{value.Id}")">Tên giá trị</FieldLabel>
+                                    <Input id="@($"option-value-label-{value.Id}")" Value="@value.Label" ValueChanged="@((string text) => UpdateOptionValueLabel(value.Id, text))" Placeholder="Ví dụ: L" />
                                 </Field>
                                 <Field Class="col-span-6 sm:col-span-2">
-                                    <FieldLabel Class="truncate">Điều chỉnh giá</FieldLabel>
-                                    <Input type="number" step="1000" Value="@value.PriceAdjustmentText" ValueChanged="@((string text) => UpdateOptionValuePrice(value.Id, text))" />
+                                    <FieldLabel For="@($"option-value-price-{value.Id}")" Class="truncate">Điều chỉnh giá</FieldLabel>
+                                    <Input id="@($"option-value-price-{value.Id}")" type="number" step="1000" Value="@value.PriceAdjustmentText" ValueChanged="@((string text) => UpdateOptionValuePrice(value.Id, text))" />
                                 </Field>
                                 <Field Class="col-span-6 sm:col-span-2">
-                                    <FieldLabel>Thứ tự</FieldLabel>
-                                    <Input type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" />
+                                    <FieldLabel For="@($"option-value-order-{value.Id}")">Thứ tự</FieldLabel>
+                                    <Input id="@($"option-value-order-{value.Id}")" type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" />
                                 </Field>
                                 <Field Orientation="horizontal" Class="col-span-8 h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0 sm:col-span-3" data-purpose="switch-field">
-                                    <FieldLabel>Đang dùng</FieldLabel>
-                                    <Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />
+                                    <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</label>
                                 </Field>
                                 <Button Type="button" Variant="ghost" Size="sm" Class="col-span-4 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
                             </div>
@@ -390,10 +390,10 @@
         <ScrollArea Class="flex-1 px-5 py-4">
             <div class="space-y-4">
                 <div class="grid gap-3 md:grid-cols-[minmax(12rem,1fr)_8rem_6rem_auto] md:items-end">
-                    <Field><FieldLabel>Tên combo</FieldLabel><Input @bind-Value="_comboName" Placeholder="Ví dụ: Combo trà chiều" /></Field>
-                    <Field><FieldLabel>Giá combo</FieldLabel><Input type="number" min="0" step="1000" @bind-Value="_comboPrice" /></Field>
-                    <Field><FieldLabel>Thứ tự</FieldLabel><Input type="number" min="0" step="1" @bind-Value="_comboOrder" /></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel>Đang bán</FieldLabel><Switch Size="sm" @bind-Checked="_comboAvailable" /></Field>
+                    <Field><FieldLabel For="combo-name">Tên combo</FieldLabel><Input id="combo-name" @bind-Value="_comboName" Placeholder="Ví dụ: Combo trà chiều" /></Field>
+                    <Field><FieldLabel For="combo-price">Giá combo</FieldLabel><Input id="combo-price" type="number" min="0" step="1000" @bind-Value="_comboPrice" /></Field>
+                    <Field><FieldLabel For="combo-order">Thứ tự</FieldLabel><Input id="combo-order" type="number" min="0" step="1" @bind-Value="_comboOrder" /></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_comboAvailable" />Đang bán</label></Field>
                 </div>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between"><h3 class="text-sm font-semibold">Slot combo</h3><Button Type="button" Size="sm" Variant="outline" OnClick="AddComboSlot"><Icon Name="plus" />Slot</Button></div>
@@ -402,9 +402,9 @@
                         <Card Size="sm" Class="gap-3 shadow-none">
                             <CardContent Class="space-y-3 pt-3">
                                 <div class="grid gap-2 lg:grid-cols-[minmax(12rem,1fr)_5rem_8rem] lg:items-end">
-                                    <Field><FieldLabel>Tên slot</FieldLabel><Input Value="@slot.Label" ValueChanged="@((string text) => slot.Label = text)" Placeholder="Đồ uống" /></Field>
-                                    <Field><FieldLabel>SL</FieldLabel><Input type="number" min="1" step="1" Value="@slot.RequiredQuantityText" ValueChanged="@((string text) => slot.RequiredQuantityText = text)" /></Field>
-                                    <Field><FieldLabel>Phụ thu/món</FieldLabel><Input type="number" min="0" step="1000" Value="@slot.ProductSurchargeText" ValueChanged="@((string text) => slot.ProductSurchargeText = text)" /></Field>
+                                    <Field><FieldLabel For="@($"combo-slot-label-{slot.Id}")">Tên slot</FieldLabel><Input id="@($"combo-slot-label-{slot.Id}")" Value="@slot.Label" ValueChanged="@((string text) => slot.Label = text)" Placeholder="Đồ uống" /></Field>
+                                    <Field><FieldLabel For="@($"combo-slot-quantity-{slot.Id}")">SL</FieldLabel><Input id="@($"combo-slot-quantity-{slot.Id}")" type="number" min="1" step="1" Value="@slot.RequiredQuantityText" ValueChanged="@((string text) => slot.RequiredQuantityText = text)" /></Field>
+                                    <Field><FieldLabel For="@($"combo-slot-surcharge-{slot.Id}")">Phụ thu/món</FieldLabel><Input id="@($"combo-slot-surcharge-{slot.Id}")" type="number" min="0" step="1000" Value="@slot.ProductSurchargeText" ValueChanged="@((string text) => slot.ProductSurchargeText = text)" /></Field>
                                 </div>
                                 <div class="grid gap-2 sm:grid-cols-3">
                                     <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Option</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductOptions" CheckedChanged="@((bool value) => slot.AllowProductOptions = value)" /></Field>
@@ -544,7 +544,7 @@
             <Field Class="gap-1">
                 <FieldLabel For="product-image-input" Class="text-xs">Hình ảnh món</FieldLabel>
                 <div class="flex items-center gap-3 rounded-lg border border-border bg-background p-2">
-                    <div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary shadow-sm">
+                    <div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary shadow-none">
                         @if (!string.IsNullOrWhiteSpace(_image))
                         {
                             <img src="@ProductImageSource(_image)" alt="@($"Hình ảnh {_name.Trim()}")" class="size-full object-cover" />
@@ -656,6 +656,18 @@
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredProducts.Count / (double)PageSize));
 
     protected override Task OnInitializedAsync() => Reload();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var e2e = Services.GetService<E2eStartupOptions>();
+        if (e2e?.Dialog == "product-editor")
+        {
+            NewProduct();
+            StateHasChanged();
+            await JS.InvokeVoidAsync("pos.openDialog", EditorDialogId);
+        }
+    }
 
     private async Task Reload()
     {

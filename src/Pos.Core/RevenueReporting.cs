@@ -28,6 +28,12 @@ public sealed record PaymentMethodRow(
     decimal Percentage,
     bool LegacyDetailLimited);
 
+public sealed record DiscountSourceRow(
+    PriceAdjustmentSource Source,
+    decimal Amount,
+    int AdjustmentCount,
+    decimal Percentage);
+
 public sealed record DailyRevenueReport(
     DailyRevenueFilter Filter,
     DateTimeOffset GeneratedAt,
@@ -39,10 +45,13 @@ public sealed record DailyRevenueReport(
     IReadOnlyList<ProductSalesRow> Products,
     IReadOnlyList<EmployeeSalesRow> Employees,
     IReadOnlyList<PaymentMethodRow> PaymentMethods,
+    IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
     bool InventoryAvailable = false)
 {
+    public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
+
     public static DailyRevenueReport Empty(DailyRevenueFilter filter, DateTimeOffset generatedAt) =>
-        new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], []);
+        new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], [], []);
 }
 
 public interface IDailyRevenueReportService
@@ -91,6 +100,7 @@ public static class DailyRevenueReportBuilder
         var products = ProductRows(paidOrders, netRevenue);
         var employees = EmployeeRows(paidOrders, sessionById);
         var paymentMethods = PaymentRows(paidOrders);
+        var discountSources = DiscountRows(paidOrders);
 
         return new DailyRevenueReport(
             filter,
@@ -102,7 +112,8 @@ public static class DailyRevenueReportBuilder
             paidOrders.Sum(order => order.Tax),
             products,
             employees,
-            paymentMethods);
+            paymentMethods,
+            discountSources);
     }
 
     private static bool MatchesCashier(Order order, string? cashierId) =>
@@ -171,6 +182,21 @@ public static class DailyRevenueReportBuilder
             })
             .OrderByDescending(row => row.Revenue)
             .ThenBy(row => row.CashierName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private static IReadOnlyList<DiscountSourceRow> DiscountRows(IReadOnlyList<Order> orders)
+    {
+        var adjustments = orders.SelectMany(order => order.Adjustments).Where(adjustment => adjustment.Amount > 0m).ToList();
+        var total = adjustments.Sum(adjustment => adjustment.Amount);
+        return [.. adjustments
+            .GroupBy(adjustment => adjustment.Source)
+            .Select(group => new DiscountSourceRow(
+                group.Key,
+                group.Sum(adjustment => adjustment.Amount),
+                group.Count(),
+                total == 0m ? 0m : group.Sum(adjustment => adjustment.Amount) / total * 100m))
+            .OrderByDescending(row => row.Amount)
+            .ThenBy(row => row.Source)];
+    }
 
     private static IReadOnlyList<PaymentMethodRow> PaymentRows(IReadOnlyList<Order> orders)
     {

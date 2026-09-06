@@ -1,0 +1,54 @@
+using Microsoft.Playwright;
+using NUnit.Framework;
+using static Microsoft.Playwright.Assertions;
+
+namespace Pos.E2E.Tests;
+
+[TestFixture, NonParallelizable, Category("WebView")]
+public sealed class WebViewInteractionTests
+{
+    [Test, Category("Accessibility")]
+    public async Task Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape()
+    {
+        await using var app = await WebViewApp.StartAsync("open-shift", "/menu-management");
+        var page = app.Page;
+        try
+        {
+            var trigger = page.Locator("button[data-target='menu-product-editor']").First;
+            await trigger.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            var dialog = page.Locator("dialog#menu-product-editor");
+            await Expect(dialog).ToBeVisibleAsync();
+            Assert.That(await dialog.EvaluateAsync<bool>("e => e.matches(':modal') || e.getAttribute('aria-modal') === 'true'"), Is.True);
+            for (var i = 0; i < 30; i++)
+            {
+                await page.Keyboard.PressAsync(i < 15 ? "Tab" : "Shift+Tab");
+                Assert.That(await dialog.EvaluateAsync<bool>("e => e.contains(document.activeElement)"), Is.True,
+                    $"Focus escaped product editor at keyboard step {i}.");
+            }
+            await page.Keyboard.PressAsync("Escape");
+            await Expect(dialog).ToBeHiddenAsync();
+            await Expect(trigger).ToBeFocusedAsync();
+        }
+        finally { await app.CaptureAsync("dialog-keyboard"); }
+    }
+
+    [Test, Category("Functional")]
+    public async Task Wrong_password_stays_on_login_and_can_be_corrected()
+    {
+        await using var app = await WebViewApp.StartAsync("anonymous", "/login");
+        var page = app.Page;
+        try
+        {
+            await page.Locator("#username").FillAsync("admin-e2e");
+            await page.Locator("#password").FillAsync("incorrect-password");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"));
+            await page.Locator("#password").FillAsync("E2e-secure-123!");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
+            await Expect(page.Locator("#opening-cash")).ToBeVisibleAsync();
+        }
+        finally { await app.CaptureAsync("login-recovery"); }
+    }
+}

@@ -1,5 +1,6 @@
 @inject AuthSession Auth
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 @if (_allowed)
 {
@@ -27,6 +28,20 @@ else
         var isOpenShift = page == typeof(Pages.OpenShift);
         var isLogout = page == typeof(Pages.Logout);
         var isDenied = page == typeof(Pages.AccessDenied);
+
+        var e2e = Services.GetService<E2eStartupOptions>();
+        if (e2e?.Enabled == true && !e2e.Applied)
+        {
+            await e2e.ApplyAsync(Auth);
+            var target = string.IsNullOrWhiteSpace(e2e.Route) ? "/" : e2e.Route;
+            var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).TrimStart('/');
+            if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo(target, true);
+                return;
+            }
+        }
+
         var needsSetup = await Auth.NeedsSetupAsync();
 
         if (needsSetup)

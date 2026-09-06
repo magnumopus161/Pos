@@ -26,7 +26,7 @@
         <span class="pointer-events-none absolute left-[8%] top-[14%] size-72 rounded-full bg-primary/10 blur-3xl"></span>
         <span class="pointer-events-none absolute bottom-[8%] right-[8%] size-80 rounded-full bg-accent/70 blur-3xl"></span>
 
-        <Card Class="relative z-10 grid w-full max-w-4xl grid-cols-1 gap-0 overflow-hidden rounded-2xl p-0 shadow-e2 lg:grid-cols-[5fr_7fr]">
+        <Card Class="relative z-10 grid w-full max-w-4xl grid-cols-1 gap-0 overflow-hidden rounded-2xl p-0 shadow-none lg:grid-cols-[5fr_7fr]">
             <section class="relative hidden min-h-[520px] flex-col justify-between overflow-hidden bg-primary p-8 text-primary-foreground lg:flex">
                 <span class="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-white/10 blur-2xl"></span>
                 <span class="pointer-events-none absolute -bottom-20 -left-16 size-64 rounded-full bg-black/10 blur-2xl"></span>
@@ -38,13 +38,13 @@
                     </Badge>
 
                     <div class="flex items-center gap-3">
-                        <Avatar Size="lg" Class="size-11 rounded-xl bg-primary-foreground text-primary shadow-lg">
+                        <Avatar Size="lg" Class="size-11 rounded-xl bg-primary-foreground text-primary shadow-none">
                             <AvatarFallback Class="rounded-xl bg-primary-foreground text-primary">
                                 <Icon Name="coffee" Class="size-5" />
                             </AvatarFallback>
                         </Avatar>
                         <div>
-                            <h1 class="text-xl font-bold tracking-tight">Beans &amp; Bills</h1>
+                            <p class="text-xl font-bold tracking-tight">Beans &amp; Bills</p>
                             <p class="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-foreground/70">
                                 Coffee &amp; Pastry House
                             </p>
@@ -85,12 +85,12 @@
             <section class="flex min-h-[520px] flex-col justify-center bg-card px-6 py-8 sm:px-10">
                 <div class="mx-auto w-full max-w-sm">
                     <CardHeader Class="px-0 text-center">
-                        <Avatar Size="lg" Class="mx-auto size-12 rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/20">
+                        <Avatar Size="lg" Class="mx-auto size-12 rounded-xl bg-primary text-primary-foreground shadow-none">
                             <AvatarFallback Class="rounded-xl bg-primary text-primary-foreground">
                                 <Icon Name="coffee" Class="size-6" />
                             </AvatarFallback>
                         </Avatar>
-                        <CardTitle Class="font-display text-2xl">Đăng nhập</CardTitle>
+                        <CardTitle Class="font-display text-2xl"><h1>Đăng nhập</h1></CardTitle>
                         <CardDescription>Đăng nhập để bắt đầu ca làm việc tại Beans &amp; Bills.</CardDescription>
                     </CardHeader>
 
@@ -138,7 +138,7 @@
                         </CardContent>
 
                         <CardFooter Class="mt-5 flex-col gap-3 px-0">
-                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-md shadow-primary/20" Disabled="@_busy">
+                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@_busy">
                                 @if (_busy)
                                 {
                                     <Spinner />

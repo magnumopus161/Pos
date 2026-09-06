@@ -20,7 +20,8 @@ public sealed class DailyRevenueReportPageTests : BunitContext
             10_000m,
             [new ProductSalesRow("coffee", "Cà phê sữa", 2, 70_000m, 2, 63.64m, 1)],
             [new EmployeeSalesRow("cashier", "Thu ngân A", "Thu ngân", "shift", WorkShift.Morning, 2, 110_000m, 55_000m)],
-            [new PaymentMethodRow(PaymentMethod.Cash, 110_000m, 2, 100m, false)]);
+            [new PaymentMethodRow(PaymentMethod.Cash, 110_000m, 2, 100m, false)],
+            [new DiscountSourceRow(PriceAdjustmentSource.Coupon, 10_000m, 1, 100m)]);
         Services.AddSingleton<IDailyRevenueReportService>(new ReportServiceFake(report));
         Services.AddSingleton(new AuthSession(new EmptyUsers(), new EmptySessions(), new NoopHasher()));
 
@@ -30,6 +31,8 @@ public sealed class DailyRevenueReportPageTests : BunitContext
         Assert.Contains("Cà phê sữa", cut.Markup);
         Assert.Contains("Thu ngân A", cut.Markup);
         Assert.Contains("Tiền mặt", cut.Markup);
+        Assert.Contains("Giảm giá theo nguồn", cut.Markup);
+        Assert.Contains("Coupon", cut.Markup);
         Assert.Contains("Chưa bật tồn kho", cut.Markup);
         Assert.Contains("chưa cấu hình đồng bộ an toàn", cut.Markup);
     }

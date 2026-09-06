@@ -65,8 +65,8 @@
                         </CardHeader>
                         <CardContent Class="space-y-4">
                             <Field>
-                                <FieldLabel>Tiền mặt thực tế <span class="text-primary">*</span></FieldLabel>
-                                <Input Type="number" min="0" max="999999999999" step="1000" inputmode="numeric" @bind-Value="_actualCash" />
+                                <FieldLabel For="actual-cash">Tiền mặt thực tế <span class="text-primary">*</span></FieldLabel>
+                                <Input id="actual-cash" Type="number" min="0" max="999999999999" step="1000" inputmode="numeric" @bind-Value="_actualCash" />
                             </Field>
                             <Alert Class="@DifferenceAlertClass">
                                 <AlertDescription>

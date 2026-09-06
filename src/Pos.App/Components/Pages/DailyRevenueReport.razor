@@ -29,12 +29,12 @@
         <Card Size="sm" Class="shadow-none">
             <CardContent Class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field>
-                    <FieldLabel>Ngày kinh doanh</FieldLabel>
-                    <Input Type="date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" />
+                    <FieldLabel For="daily-report-date">Ngày kinh doanh</FieldLabel>
+                    <Input id="daily-report-date" Type="date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" />
                 </Field>
                 <Field>
-                    <FieldLabel>Ca làm việc</FieldLabel>
-                    <Select Size="sm" @bind-Value="_shiftValue">
+                    <FieldLabel For="daily-report-shift">Ca làm việc</FieldLabel>
+                    <Select id="daily-report-shift" Size="sm" @bind-Value="_shiftValue" aria-label="Ca làm việc">
                         <SelectItem Value="all">Tất cả ca</SelectItem>
                         <SelectItem Value="morning">Ca sáng</SelectItem>
                         <SelectItem Value="afternoon">Ca chiều</SelectItem>
@@ -42,8 +42,8 @@
                     </Select>
                 </Field>
                 <Field>
-                    <FieldLabel>Nhân viên</FieldLabel>
-                    <Select Size="sm" @bind-Value="_cashierValue">
+                    <FieldLabel For="daily-report-cashier">Nhân viên</FieldLabel>
+                    <Select id="daily-report-cashier" Size="sm" @bind-Value="_cashierValue" aria-label="Nhân viên">
                         <SelectItem Value="all">Tất cả nhân viên</SelectItem>
                         @foreach (var cashier in _cashiers)
                         {
@@ -78,10 +78,11 @@
         }
         else if (_report is not null)
         {
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <MetricCard Label="Trung bình / đơn" Value="@Money.Format(_report.AverageOrderValue)" Icon="chart-bar" />
                 <MetricCard Label="Doanh thu thuần" Value="@Money.Format(_report.NetRevenue)" Icon="banknote" />
+                <MetricCard Label="Tổng giảm giá" Value="@Money.Format(_report.DiscountTotal)" Icon="ticket-percent" />
                 <MetricCard Label="Đơn hoàn tất" Value="@_report.OrderCount.ToString("N0")" Icon="receipt" />
-                <MetricCard Label="Trung bình / đơn" Value="@Money.Format(_report.AverageOrderValue)" Icon="chart-no-axes-column-increasing" />
                 <MetricCard Label="VAT / thuế" Value="@Money.Format(_report.TaxTotal)" Icon="landmark" />
             </div>
 
@@ -109,6 +110,26 @@
                                 }
                             </TableBody>
                         </Table>
+                    </Card>
+
+                    <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader><CardTitle>Giảm giá theo nguồn</CardTitle><CardDescription>Tách từ adjustment snapshot, không suy luận từ payment</CardDescription></CardHeader>
+                        @if ((_report.DiscountSources?.Count ?? 0) == 0)
+                        {
+                            <CardContent Class="pt-0"><div class="rounded-lg border border-dashed border-border bg-secondary/40 p-6 text-sm text-muted-foreground">Không có giảm giá trong phạm vi báo cáo.</div></CardContent>
+                        }
+                        else
+                        {
+                            <Table>
+                                <TableHeader><TableRow><TableHead>Nguồn</TableHead><TableHead class="text-right">Lượt</TableHead><TableHead class="text-right">Số tiền</TableHead><TableHead class="text-right">Tỷ trọng</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    @foreach (var row in _report.DiscountSources!)
+                                    {
+                                        <TableRow><TableCell class="font-semibold">@DiscountSourceLabel(row.Source)</TableCell><TableCell class="text-right tabular-nums">@row.AdjustmentCount</TableCell><TableCell class="text-right font-semibold tabular-nums">@Money.Format(row.Amount)</TableCell><TableCell class="text-right tabular-nums">@Percent(row.Percentage)</TableCell></TableRow>
+                                    }
+                                </TableBody>
+                            </Table>
+                        }
                     </Card>
 
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
@@ -218,12 +239,16 @@
         lines.Add("");
         lines.Add("\"Phương thức\",\"Lượt\",\"Số tiền\",\"Tỷ lệ\"");
         lines.AddRange(_report.PaymentMethods.Select(row => $"{Csv(PaymentLabel(row.Method))},{row.PaymentCount},{row.Amount:0},{row.Percentage:0.##}%"));
+        lines.Add("");
+        lines.Add("\"Nguồn giảm giá\",\"Lượt\",\"Số tiền\",\"Tỷ trọng\"");
+        lines.AddRange((_report.DiscountSources ?? []).Select(row => $"{Csv(DiscountSourceLabel(row.Source))},{row.AdjustmentCount},{row.Amount:0},{row.Percentage:0.##}%"));
         await JS.InvokeVoidAsync("pos.downloadText", $"bao-cao-doanh-thu-{_report.Filter.BusinessDate:yyyy-MM-dd}.csv", string.Join("\r\n", lines), "text/csv;charset=utf-8");
     }
 
     private static WorkShift? ParseShift(string value) => value switch { "morning" => WorkShift.Morning, "afternoon" => WorkShift.Afternoon, "evening" => WorkShift.Evening, _ => null };
     private static string ShiftLabel(WorkShift? shift) => shift is null ? "Không xác định" : AccessPolicy.ShiftLabel(shift.Value);
     private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string DiscountSourceLabel(PriceAdjustmentSource source) => source switch { PriceAdjustmentSource.Manual => "Giảm thủ công", PriceAdjustmentSource.Coupon => "Coupon", PriceAdjustmentSource.Promotion => "Promotion", PriceAdjustmentSource.Loyalty => "Dùng điểm", _ => source.ToString() };
     private static string Percent(decimal value) => $"{value:0.##}%";
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
     private sealed record CashierOption(string Id, string Name);

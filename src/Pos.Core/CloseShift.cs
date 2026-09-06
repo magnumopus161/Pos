@@ -145,7 +145,7 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
         return await closeShifts.ByBusinessDateAsync(businessDate, cancellationToken);
     }
 
-    private async Task<CloseShiftDraft> BuildDraftAsync(WorkSession session, CancellationToken cancellationToken)
+    private async Task<CloseShiftDraft> BuildDraftAsync(WorkSession session, CancellationToken cancellationToken = default)
     {
         var all = await orders.ByDateAsync(session.BusinessDate);
         var sessionOrders = all.Where(order => order.WorkSessionId == session.Id).ToList();

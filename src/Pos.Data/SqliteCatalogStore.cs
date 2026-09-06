@@ -91,6 +91,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string VatKey = "vat-rate";
     private const string PaymentKey = "payment-settings";
     private const string ReceiptInvoiceKey = "receipt-invoice-settings";
+    private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
     public async Task<decimal> GetVatRateAsync()
@@ -145,6 +146,32 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         {
             Key = ReceiptInvoiceKey,
             StringValue = JsonSerializer.Serialize(settings),
+        });
+    }
+
+    public async Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(WorkShiftTemplatesKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return WorkShiftTemplate.Defaults;
+        try
+        {
+            return WorkShiftScheduler.Validate(JsonSerializer.Deserialize<List<WorkShiftTemplate>>(row.StringValue) ?? [.. WorkShiftTemplate.Defaults]);
+        }
+        catch (Exception)
+        {
+            return WorkShiftTemplate.Defaults;
+        }
+    }
+
+    public async Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates)
+    {
+        var validated = WorkShiftScheduler.Validate(templates);
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = WorkShiftTemplatesKey,
+            StringValue = JsonSerializer.Serialize(validated),
         });
     }
 

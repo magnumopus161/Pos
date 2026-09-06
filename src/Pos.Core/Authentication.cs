@@ -29,6 +29,94 @@ public enum PosPermission
 
 public enum WorkShift { Morning, Afternoon, Evening }
 
+public enum WorkShiftSelectionSource { Automatic, Manual }
+
+public sealed record WorkShiftTemplate(
+    string Id,
+    WorkShift Shift,
+    string Code,
+    string Name,
+    TimeOnly StartsAt,
+    TimeOnly EndsAt,
+    bool IsActive = true,
+    int SortOrder = 0,
+    string Note = "")
+{
+    public bool CrossesMidnight => EndsAt <= StartsAt;
+    public int DurationMinutes => CrossesMidnight
+        ? 24 * 60 - MinuteOfDay(StartsAt) + MinuteOfDay(EndsAt)
+        : MinuteOfDay(EndsAt) - MinuteOfDay(StartsAt);
+
+    public bool Contains(TimeOnly time) => CrossesMidnight
+        ? time >= StartsAt || time < EndsAt
+        : time >= StartsAt && time < EndsAt;
+
+    public DateOnly BusinessDateFor(DateTime localDateTime) => CrossesMidnight && TimeOnly.FromDateTime(localDateTime) < EndsAt
+        ? DateOnly.FromDateTime(localDateTime.AddDays(-1))
+        : DateOnly.FromDateTime(localDateTime);
+
+    public static IReadOnlyList<WorkShiftTemplate> Defaults { get; } =
+    [
+        new("shift-morning", WorkShift.Morning, "morning", "Ca sáng", new TimeOnly(6, 30), new TimeOnly(14, 30), true, 10),
+        new("shift-afternoon", WorkShift.Afternoon, "afternoon", "Ca chiều", new TimeOnly(14, 30), new TimeOnly(22, 30), true, 20),
+        new("shift-evening", WorkShift.Evening, "evening", "Ca tối", new TimeOnly(22, 30), new TimeOnly(6, 30), true, 30),
+    ];
+
+    internal static int MinuteOfDay(TimeOnly value) => value.Hour * 60 + value.Minute;
+}
+
+public sealed record WorkShiftSelection(
+    WorkShiftTemplate? Template,
+    WorkShiftSelectionSource Source,
+    DateTimeOffset MatchedAt,
+    DateOnly BusinessDate,
+    string? Warning = null)
+{
+    public bool HasMatch => Template is not null;
+}
+
+public static class WorkShiftScheduler
+{
+    public static WorkShiftSelection SelectCurrent(IEnumerable<WorkShiftTemplate> templates, DateTimeOffset now)
+    {
+        var local = now.LocalDateTime;
+        var time = TimeOnly.FromDateTime(local);
+        var active = Validate(templates).Where(x => x.IsActive).OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToList();
+        var matches = active.Where(x => x.Contains(time)).ToList();
+        if (matches.Count == 0)
+            return new(null, WorkShiftSelectionSource.Automatic, now, DateOnly.FromDateTime(local), "Không có ca phù hợp với giờ hiện tại.");
+        var match = matches[0];
+        return new(match, WorkShiftSelectionSource.Automatic, now, match.BusinessDateFor(local));
+    }
+
+    public static IReadOnlyList<WorkShiftTemplate> Validate(IEnumerable<WorkShiftTemplate> templates)
+    {
+        var list = templates.ToList();
+        if (list.Count == 0) throw new InvalidOperationException("Phải cấu hình ít nhất một ca làm việc.");
+        if (list.Any(x => string.IsNullOrWhiteSpace(x.Name))) throw new InvalidOperationException("Tên ca làm việc là bắt buộc.");
+        if (list.GroupBy(x => x.Code.Trim().ToUpperInvariant()).Any(x => x.Count() > 1)) throw new InvalidOperationException("Mã ca làm việc không được trùng.");
+        foreach (var shift in list)
+        {
+            if (shift.StartsAt == shift.EndsAt) throw new InvalidOperationException("Giờ bắt đầu và kết thúc ca không được trùng nhau.");
+            if (shift.DurationMinutes <= 0 || shift.DurationMinutes > 24 * 60) throw new InvalidOperationException("Thời lượng ca làm việc không hợp lệ.");
+        }
+        var active = list.Where(x => x.IsActive).ToList();
+        for (var i = 0; i < active.Count; i++)
+        for (var j = i + 1; j < active.Count; j++)
+            if (Overlaps(active[i], active[j])) throw new InvalidOperationException($"Ca {active[i].Name} bị chồng giờ với {active[j].Name}.");
+        return list.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToList();
+    }
+
+    private static bool Overlaps(WorkShiftTemplate a, WorkShiftTemplate b) => Segments(a).Any(x => Segments(b).Any(y => x.Start < y.End && y.Start < x.End));
+    private static IEnumerable<(int Start, int End)> Segments(WorkShiftTemplate shift)
+    {
+        var start = WorkShiftTemplate.MinuteOfDay(shift.StartsAt);
+        var end = WorkShiftTemplate.MinuteOfDay(shift.EndsAt);
+        if (end > start) return [(start, end)];
+        return [(start, 24 * 60), (0, end)];
+    }
+}
+
 public sealed record RoleRecord(
     string Id,
     string Name,
@@ -299,7 +387,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         return (true, null);
     }
 
-    public async Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash)
+    public async Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash, DateOnly? businessDate = null)
     {
         if (User is null) return (false, "Phiên đăng nhập đã hết hạn.");
         if (openingCash < 0) return (false, "Tiền mặt đầu ca không được nhỏ hơn 0 ₫.");
@@ -307,7 +395,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         if (WorkSession is not null) return (true, null);
         var now = DateTimeOffset.Now;
         WorkSession = new(Guid.NewGuid().ToString("N"), User.Id, User.DisplayName, User.RoleId, User.RoleName,
-            DateOnly.FromDateTime(now.LocalDateTime), shift, openingCash, now);
+            businessDate ?? DateOnly.FromDateTime(now.LocalDateTime), shift, openingCash, now);
         await workSessions.SaveAsync(WorkSession);
         Changed?.Invoke();
         return (true, null);

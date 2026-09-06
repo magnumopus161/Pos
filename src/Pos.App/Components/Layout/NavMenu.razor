@@ -2,12 +2,12 @@
 @inject NavigationManager Navigation
 @inject AuthSession Auth
 
-<Sidebar Collapsible="icon" Open="true">
+<Sidebar Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
     <SidebarHeader Class="p-4">
         <SidebarMenu>
             <SidebarMenuItem>
                 <SidebarMenuButton Href="@Auth.HomePath" Size="lg" Tooltip="Beans & Bills">
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-e1 [&_svg]:size-4">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-none [&_svg]:size-4">
                         <Icon Name="coffee" />
                     </span>
                     <span class="grid min-w-0 flex-1 text-start leading-tight">
@@ -67,6 +67,7 @@
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
         new("Kết ca", "lock-keyhole", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
         new("Báo cáo", "chart-bar", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
+        new("Khuyến mãi", "ticket-percent", "/promotions", "promotions", false, PosPermission.PromotionsManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),

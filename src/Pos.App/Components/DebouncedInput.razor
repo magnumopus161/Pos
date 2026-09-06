@@ -1,7 +1,7 @@
 @implements IDisposable
 
-<Input Type="@Type" Class="@Class" Value="@_text" ValueChanged="HandleInput"
-       Immediate="true" @attributes="AdditionalAttributes" />
+<Input Type="@Type" Class="@Class" value="@_text"
+       @oninput="@(e => HandleInput(e.Value?.ToString()))" @attributes="AdditionalAttributes" />
 
 @code {
     [Parameter] public string Type { get; set; } = "text";

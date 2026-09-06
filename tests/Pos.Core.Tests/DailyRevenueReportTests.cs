@@ -64,6 +64,34 @@ public sealed class DailyRevenueReportTests
     }
 
     [Fact]
+    public void Discount_source_rows_distinguish_manual_coupon_promotion_and_loyalty()
+    {
+        var orders = new[]
+        {
+            Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+                [new OrderItem("A", 100_000m, 1)], 90_000m, 0m,
+                adjustments: [Adjustment(PriceAdjustmentSource.Manual, 10_000m)]),
+            Order("#2", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+                [new OrderItem("B", 100_000m, 1)], 70_000m, 0m,
+                adjustments:
+                [
+                    Adjustment(PriceAdjustmentSource.Coupon, 10_000m),
+                    Adjustment(PriceAdjustmentSource.Promotion, 15_000m),
+                    Adjustment(PriceAdjustmentSource.Loyalty, 5_000m)
+                ])
+        };
+
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), orders, Sessions(), Now);
+
+        Assert.Equal(40_000m, report.DiscountTotal);
+        Assert.Equal(10_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Manual).Amount);
+        Assert.Equal(10_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Coupon).Amount);
+        Assert.Equal(15_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Promotion).Amount);
+        Assert.Equal(5_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Loyalty).Amount);
+        Assert.Equal(100m, report.DiscountSources!.Sum(row => row.Percentage));
+    }
+
+    [Fact]
     public void Shift_and_cashier_filters_keep_totals_and_employee_rows_consistent()
     {
         var orders = new[]
@@ -91,11 +119,18 @@ public sealed class DailyRevenueReportTests
     ];
 
     private static Order Order(string code, string? cashierId, string cashierName, string? sessionId, OrderStatus status,
-        IReadOnlyList<OrderItem> items, decimal total, decimal tax, IReadOnlyList<PaymentLine>? payments = null) =>
+        IReadOnlyList<OrderItem> items, decimal total, decimal tax, IReadOnlyList<PaymentLine>? payments = null,
+        IReadOnlyList<PriceAdjustment>? adjustments = null) =>
         new(code, Now, items, total - tax, 0.1m, tax, total,
             payments is { Count: > 1 } ? PaymentMethod.Combined : payments?.FirstOrDefault()?.Method ?? PaymentMethod.Cash,
             total, 0m, status, CashierId: cashierId, CashierName: cashierName, WorkSessionId: sessionId,
-            RoleId: "cashier", RoleName: "Thu ngân", Payments: payments ?? [Line($"cash-{code}", PaymentMethod.Cash, total, PaymentLineStatus.Succeeded)]);
+            RoleId: "cashier", RoleName: "Thu ngân", Payments: payments ?? [Line($"cash-{code}", PaymentMethod.Cash, total, PaymentLineStatus.Succeeded)],
+            DiscountTotal: adjustments?.Sum(adjustment => adjustment.Amount) ?? 0m,
+            NetSubtotal: items.Sum(item => item.LineTotal) - (adjustments?.Sum(adjustment => adjustment.Amount) ?? 0m),
+            Adjustments: adjustments);
+
+    private static PriceAdjustment Adjustment(PriceAdjustmentSource source, decimal amount) =>
+        new(Guid.NewGuid().ToString("N"), source, PriceAdjustmentKind.FixedAmount, source.ToString(), amount, amount);
 
     private static PaymentLine Line(string id, PaymentMethod method, decimal amount, PaymentLineStatus status) =>
         new(id, method, amount, method == PaymentMethod.Cash ? amount : 0m, 0m, status,

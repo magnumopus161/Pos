@@ -3,13 +3,13 @@
 @inject AuthSession Auth
 @inject NavigationManager Navigation
 
-<section class="flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4">
-    <Card Size="sm" Class="w-full max-w-md shadow-e2">
+<main class="flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4">
+    <Card Size="sm" Class="w-full max-w-md shadow-none">
         <CardHeader>
             <span class="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground [&_svg]:size-5">
                 <Icon Name="badge-check" />
             </span>
-            <CardTitle Class="font-display text-xl">Thiết lập quản trị viên</CardTitle>
+            <CardTitle Class="font-display text-xl" role="heading" aria-level="1">Thiết lập quản trị viên</CardTitle>
             <CardDescription>Đây là tài khoản đầu tiên và có toàn quyền quản lý hệ thống.</CardDescription>
         </CardHeader>
         <EditForm Model="_model" OnSubmit="Submit">
@@ -44,7 +44,7 @@
             </CardFooter>
         </EditForm>
     </Card>
-</section>
+</main>
 
 @code {
     private readonly SetupModel _model = new();
