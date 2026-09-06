@@ -56,11 +56,14 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteLoyaltyLedger(databasePath));
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteInventoryStore(databasePath));
 		builder.Services.AddSingleton<ICustomerStore>(sp => sp.GetRequiredService<SqliteCustomerStore>());
 		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
 		builder.Services.AddSingleton<IPromotionStore>(sp => sp.GetRequiredService<SqlitePromotionStore>());
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
 		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
+		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
+		builder.Services.AddSingleton<IInventoryStore>(sp => new AuthorizedInventoryStore(sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CustomerLookupService>();
 		builder.Services.AddSingleton<CouponService>();
 		builder.Services.AddSingleton<PromotionEvaluationService>();
@@ -111,7 +114,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
-			_ => new FilePreviewCupLabelPrinter(Path.Combine(dataDir, "labels")));
+			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));
 		builder.Services.AddSingleton<DisabledCashDrawer>();
 		builder.Services.AddSingleton<ICashDrawer>(sp => new AuthorizedCashDrawer(
 			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));

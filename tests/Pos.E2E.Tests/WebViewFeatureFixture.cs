@@ -22,6 +22,9 @@ public abstract class WebViewFeatureFixture
         await Page.Locator("#username").FillAsync(username);
         await Page.Locator("#password").FillAsync(password);
         await Button("Đăng nhập").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => !document.querySelector('#password') || !!document.querySelector('[role="alert"]')
+            """, null, new() { Timeout = 5_000 });
     }
     protected async Task OpenShift()
     {
@@ -76,10 +79,15 @@ public abstract class WebViewFeatureFixture
         if (App is null) return;
         try
         {
-            try { await App.CaptureAsync("result"); }
-            catch (Exception ex) { TestContext.Progress.WriteLine("Capture unavailable: " + ex.Message); }
             if (TestContext.CurrentContext.Result.Outcome.Status == NUnit.Framework.Interfaces.TestStatus.Passed)
+            {
                 await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+            }
+            else
+            {
+                try { await App.CaptureAsync("result"); }
+                catch (Exception ex) { TestContext.Progress.WriteLine("Capture unavailable: " + ex.Message); }
+            }
         }
         finally { await App.DisposeAsync(); App = null!; }
     }

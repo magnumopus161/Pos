@@ -38,6 +38,64 @@ public sealed class KitchenTicketTests
     }
 
     [Fact]
+    public void Sent_quantity_changes_create_only_deltas_and_note_edits_cancel_old_snapshot()
+    {
+        var cart = new Cart();
+        cart.AddConfigured(new Product("tea", "Trà", 20_000m, "Trà"), [], "ít đá", 2);
+        var stations = new[] { new KitchenStation("bar", "Bar", [], true) };
+        var history = KitchenTicket.FromCart(cart, stations, "ORD-1", "cashier", history: []).ToList();
+        cart.MarkPreparationSent(cart.Lines);
+        Assert.Empty(KitchenTicket.FromCart(cart, stations, "ORD-1", "cashier", history: history));
+        cart.Change(cart.Lines[0], 1);
+        var add = Assert.Single(KitchenTicket.FromCart(cart, stations, "ORD-1", "cashier", history: history));
+        Assert.Equal(KitchenTicketKind.Add, add.Kind);
+        Assert.Equal(1, Assert.Single(add.Lines).Quantity);
+        history.Add(add);
+        history.Add(add.ReprintCopy("cashier"));
+        cart.SetNote(cart.Lines[0], "không đá");
+        var edit = KitchenTicket.FromCart(cart, stations, "ORD-1", "cashier", history: history);
+        Assert.Equal(2, edit.Count);
+        var cancel = Assert.Single(edit, ticket => ticket.Kind == KitchenTicketKind.Cancel);
+        Assert.Equal(3, Assert.Single(cancel.Lines).Quantity);
+        Assert.Equal("ít đá", cancel.Lines[0].Note);
+        Assert.Equal(PreparationLineStatus.Cancelled, cancel.Lines[0].Status);
+        Assert.Equal("ít đá", history[0].Lines[0].Note);
+        history.AddRange(edit);
+        cart.Change(cart.Lines[0], -3);
+        var removed = Assert.Single(KitchenTicket.FromCart(cart, stations, "ORD-1", "cashier", history: history));
+        Assert.Equal(KitchenTicketKind.Cancel, removed.Kind);
+        Assert.Equal(3, removed.Lines[0].Quantity);
+    }
+
+    [Fact]
+    public async Task Batch_is_atomic_snapshots_immutable_and_progress_is_audited_after_restart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"kitchen-progress-{Guid.NewGuid():N}.db");
+        var store = new SqliteKitchenTicketStore(path);
+        var cart = new Cart();
+        cart.Add(new Product("tea", "Trà", 20_000m, "Trà"));
+        var ticket = Assert.Single(KitchenTicket.FromCart(cart, [new KitchenStation("bar", "Bar", [], true)], "ORD-1", "cashier"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveTicketsAsync([ticket, ticket with { Id = "invalid", Lines = [] }]));
+        Assert.Empty(await store.TicketsByOrderAsync("ORD-1"));
+        await store.SaveTicketAsync(ticket);
+        await store.SaveTicketAsync(ticket);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveTicketAsync(ticket with { TableName = "Changed" }));
+        var lineId = ticket.Lines[0].Id;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SetLineProgressAsync(ticket.Id, lineId, PreparationLineStatus.Served, "barista"));
+        await store.SetLineProgressAsync(ticket.Id, lineId, PreparationLineStatus.InProgress, "barista", "shift-1");
+        await store.SetLineProgressAsync(ticket.Id, lineId, PreparationLineStatus.InProgress, "barista", "shift-1");
+        await store.SetLineProgressAsync(ticket.Id, lineId, PreparationLineStatus.Ready, "barista", "shift-1");
+        await store.SetLineProgressAsync(ticket.Id, lineId, PreparationLineStatus.Served, "server", "shift-1");
+        var restarted = new SqliteKitchenTicketStore(path);
+        var progress = await restarted.ProgressAsync(ticket.Id);
+        Assert.Equal(3, progress.Count);
+        Assert.Equal("barista", progress[0].ActorId);
+        Assert.Equal("shift-1", progress[0].WorkSessionId);
+        Assert.Equal(PreparationLineStatus.Served, progress.Last().Status);
+        Assert.Equal(PreparationLineStatus.Sent, Assert.Single(await restarted.TicketsByOrderAsync("ORD-1")).Lines[0].Status);
+    }
+
+    [Fact]
     public async Task Sqlite_kitchen_ticket_store_persists_stations_and_tickets()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-kitchen-{Guid.NewGuid():N}.db3");

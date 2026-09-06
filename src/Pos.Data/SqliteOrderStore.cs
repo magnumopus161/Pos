@@ -64,11 +64,13 @@ internal sealed class PaymentAttemptIndexRow
 
 public sealed class SqliteOrderStore : IOrderStore
 {
+    private readonly string _databasePath;
     private readonly SQLiteAsyncConnection _db;
     private readonly SemaphoreSlim _codeLock = new(1, 1);
 
     public SqliteOrderStore(string databasePath)
     {
+        _databasePath = databasePath;
         _db = new SQLiteAsyncConnection(databasePath,
             SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
     }
@@ -154,12 +156,17 @@ public sealed class SqliteOrderStore : IOrderStore
         if (session.Status != PaymentSessionStatus.Paid || session.OrderCode != order.Code || session.Total != order.Total)
             throw new InvalidOperationException("Phiên thanh toán chưa hoàn tất hoặc không khớp đơn hàng.");
         var now = DateTimeOffset.Now;
+        var settingsStore = new SqliteSettingsStore(_databasePath);
+        var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
+        var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
         await _db.RunInTransactionAsync(connection =>
         {
             connection.Insert(ToRow(order));
             SaveSession(connection, session);
-            FinalizeDiscountSideEffects(connection, order, session, now);
+            FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
         });
+        if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
+            await new SqliteInventoryStore(_databasePath).RecordSaleAsync(order, featureToggles);
     }
 
     public async Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date)
@@ -178,6 +185,25 @@ public sealed class SqliteOrderStore : IOrderStore
         await ReadyAsync();
         var key = date.ToString("yyyy-MM-dd");
         return await _db.Table<OrderRow>().Where(r => r.PlacedDate == key).CountAsync();
+    }
+
+    public async Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25)
+    {
+        await ReadyAsync();
+        if (string.IsNullOrWhiteSpace(customerId)) return [];
+        var rows = await _db.Table<OrderRow>().OrderByDescending(row => row.PlacedAt).ToListAsync();
+        return rows.Select(FromRow)
+            .Where(order => order.CustomerSnapshot?.Id == customerId)
+            .Take(Math.Clamp(limit, 1, 100))
+            .ToList();
+    }
+
+    public async Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId)
+    {
+        var orders = await ByCustomerAsync(customerId, 1000);
+        var paid = orders.Where(order => order.Status == OrderStatus.Paid).ToList();
+        return new CustomerPurchaseSummary(customerId, paid.Count, paid.Sum(order => order.Total),
+            paid.OrderByDescending(order => order.PlacedAt).FirstOrDefault()?.PlacedAt);
     }
 
     private static OrderRow ToRow(Order o) => new()
@@ -243,7 +269,7 @@ public sealed class SqliteOrderStore : IOrderStore
             DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
     }
 
-    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now)
+    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy)
     {
         foreach (var adjustment in order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Coupon))
             ConsumeCouponReservation(connection, order, session, adjustment, now);
@@ -255,7 +281,7 @@ public sealed class SqliteOrderStore : IOrderStore
             CommitLoyaltyRedemption(connection, order, adjustment, now);
 
         if (order.CustomerSnapshot is not null)
-            EarnLoyaltyPoints(connection, order, now);
+            EarnLoyaltyPoints(connection, order, now, loyaltyPolicy);
     }
 
     private static void ConsumeCouponReservation(SQLiteConnection connection, Order order, PaymentSession session, PriceAdjustment adjustment, DateTimeOffset now)
@@ -337,12 +363,12 @@ public sealed class SqliteOrderStore : IOrderStore
         InsertDiscountAudit(connection, order, "LoyaltyRedeem", adjustment, now, $"{adjustment.RequestedValue:0} điểm");
     }
 
-    private static void EarnLoyaltyPoints(SQLiteConnection connection, Order order, DateTimeOffset now)
+    private static void EarnLoyaltyPoints(SQLiteConnection connection, Order order, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy)
     {
         var customer = order.CustomerSnapshot!;
         var idempotencyKey = $"loyalty-earn:{order.Code}:{customer.Id}";
         if (connection.Table<LoyaltyLedgerEntryRow>().Any(row => row.IdempotencyKey == idempotencyKey)) return;
-        var points = (int)decimal.Floor(order.NetSalesSubtotal * new LoyaltyPolicy().EarnPointPerVnd);
+        var points = (int)decimal.Floor(order.NetSalesSubtotal * loyaltyPolicy.Validate().EarnPointPerVnd);
         connection.Insert(new LoyaltyLedgerEntryRow
         {
             Id = Guid.NewGuid().ToString("N"),

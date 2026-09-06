@@ -136,6 +136,56 @@ public sealed class DailyRevenueReportTests
         Assert.Contains(all.Employees, row => row.CashierName == "Không xác định");
     }
 
+    [Fact]
+    public void Range_and_hourly_rows_use_historical_local_date_and_reconcile_filtered_totals()
+    {
+        var first = Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+            [new OrderItem("A", 100m, 1)], 108m, 8m) with
+        { PlacedAt = new DateTimeOffset(2026, 9, 5, 23, 30, 0, TimeSpan.FromHours(7)) };
+        var second = first with { Code = "#2", PlacedAt = first.PlacedAt.AddDays(1) };
+        var excluded = first with { Code = "#3", PlacedAt = first.PlacedAt.AddDays(2) };
+        var otherCashier = second with { Code = "#4", CashierId = "cashier-b" };
+        var cancelled = second with { Code = "#5", Status = OrderStatus.Cancelled };
+        var report = DailyRevenueReportBuilder.Build(
+            new DailyRevenueFilter(BusinessDate, WorkShift.Morning, "cashier-a", BusinessDate.AddDays(1)),
+            [first, second, excluded, otherCashier, cancelled], Sessions(), Now);
+
+        Assert.Equal(2, report.OrderCount);
+        var hour = Assert.Single(report.Hours);
+        Assert.Equal(23, hour.Hour);
+        Assert.Equal(report.OrderCount, hour.OrderCount);
+        Assert.Equal(report.NetRevenue, hour.Revenue);
+        Assert.Equal(108m, hour.AverageOrderValue);
+        Assert.Equal(100m, report.Products.Sum(row => row.RevenuePercentage));
+    }
+
+    [Fact]
+    public void Range_rejects_reversed_or_excessive_dates_and_empty_hours_are_truthful()
+    {
+        Assert.Throws<InvalidOperationException>(() => new DailyRevenueFilter(BusinessDate, EndDate: BusinessDate.AddDays(-1)).Validate());
+        Assert.Throws<InvalidOperationException>(() => new DailyRevenueFilter(BusinessDate, EndDate: BusinessDate.AddDays(366)).Validate());
+        new DailyRevenueFilter(BusinessDate, EndDate: BusinessDate.AddDays(365)).Validate();
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), [], [], Now);
+        Assert.Empty(report.Hours);
+    }
+
+    [Fact]
+    public void Combo_component_options_count_each_cup_and_exclude_unpaid_snapshots()
+    {
+        var option = new OrderItemOption("topping", "Topping cũ", "pearl", "Trân châu cũ", 5_000m);
+        var component = new OrderItemComboComponent("drinks", "Đồ uống", "tea", "Trà cũ", 20_000m, [option]);
+        var order = Order("#combo", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+            [new OrderItem("Combo cũ", 50_000m, 2, ProductId: "combo", ComboComponents: [component, component with { SlotIndex = 1 }])], 100_000m, 0m);
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate),
+            [order, order with { Code = "#cancelled", Status = OrderStatus.Cancelled }], Sessions(), Now);
+        Assert.Equal("Combo cũ", Assert.Single(report.Products).Name);
+        var row = Assert.Single(report.Options);
+        Assert.Equal("Trân châu cũ", row.ValueLabel);
+        Assert.Equal(4, row.Quantity);
+        Assert.Equal(20_000m, row.Revenue);
+        Assert.Equal(1, row.OrderCount);
+    }
+
     private static IReadOnlyList<WorkSessionReport> Sessions() =>
     [
         new("session-a", "cashier-a", "Ca A", "cashier", "Thu ngân", BusinessDate, WorkShift.Morning, 0, Now),

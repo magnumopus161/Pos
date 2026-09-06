@@ -120,6 +120,9 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IComboStore>(comboStore);
         Services.AddSingleton<IOrderStore>(orderStore);
         Services.AddSingleton<ISettingsStore>(settingsStore);
+        Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
+        Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
+        Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
@@ -277,6 +280,29 @@ public sealed class AccessibilityAuditTests : BunitContext
 
             return 0.2126 * Channel(hex[..2]) + 0.7152 * Channel(hex[2..4]) + 0.0722 * Channel(hex[4..6]);
         }
+    }
+
+    private sealed class EmptyDiningTableStore : IDiningTableStore
+    {
+        public Task<IReadOnlyList<DiningArea>> AreasAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<DiningArea>>([]);
+        public Task<IReadOnlyList<DiningTable>> TablesAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<DiningTable>>([]);
+        public Task SaveAreaAsync(DiningArea area) => Task.CompletedTask;
+        public Task ArchiveAreaAsync(string areaId) => Task.CompletedTask;
+        public Task SaveTableAsync(DiningTable table) => Task.CompletedTask;
+        public Task ArchiveTableAsync(string tableId) => Task.CompletedTask;
+        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null) => Task.CompletedTask;
+        public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null) => Task.CompletedTask;
+        public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<DiningTableAuditEvent>>([]);
+    }
+
+    private sealed class EmptyKitchenTicketStore : IKitchenTicketStore
+    {
+        public Task<IReadOnlyList<KitchenStation>> StationsAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<KitchenStation>>([]);
+        public Task SaveStationAsync(KitchenStation station) => Task.CompletedTask;
+        public Task ArchiveStationAsync(string stationId) => Task.CompletedTask;
+        public Task SaveTicketAsync(KitchenTicket ticket) => Task.CompletedTask;
+        public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
+        public Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
     }
 
     private sealed class AccessibilityPasswordHasher : IPasswordHasher

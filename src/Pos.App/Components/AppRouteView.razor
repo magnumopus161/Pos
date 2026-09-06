@@ -50,7 +50,7 @@ else
             var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).TrimStart('/');
             if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
             {
-                Navigation.NavigateTo(target, true);
+                Navigation.NavigateTo(target);
                 return;
             }
         }
@@ -59,28 +59,28 @@ else
 
         if (needsSetup)
         {
-            if (!isSetup) Navigation.NavigateTo("/setup", true);
+            if (!isSetup) Navigation.NavigateTo("/setup");
             else _allowed = true;
             return;
         }
 
         if (isSetup)
         {
-            Navigation.NavigateTo(Auth.IsAuthenticated ? "/open-shift" : "/login", true);
+            Navigation.NavigateTo(Auth.IsAuthenticated ? "/open-shift" : "/login");
             return;
         }
 
         if (!Auth.IsAuthenticated)
         {
             if (isLogin) _allowed = true;
-            else if (isLogout) Navigation.NavigateTo("/login", true);
+            else if (isLogout) Navigation.NavigateTo("/login");
             else
             {
                 var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
                 var requestedPath = '/' + relative;
                 Auth.RememberRequestedPath(requestedPath);
                 var returnUrl = Uri.EscapeDataString(requestedPath);
-                Navigation.NavigateTo($"/login?returnUrl={returnUrl}", true);
+                Navigation.NavigateTo($"/login?returnUrl={returnUrl}");
             }
             return;
         }
@@ -94,20 +94,20 @@ else
         await Auth.RefreshAsync();
         if (!Auth.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login", true);
+            Navigation.NavigateTo("/login");
             return;
         }
 
         if (!Auth.HasOpenShift)
         {
             if (isOpenShift) _allowed = true;
-            else Navigation.NavigateTo("/open-shift", true);
+            else Navigation.NavigateTo("/open-shift");
             return;
         }
 
         if (isLogin || isOpenShift)
         {
-            Navigation.NavigateTo(Auth.HomePath, true);
+            Navigation.NavigateTo(Auth.HomePath);
             return;
         }
 
@@ -119,7 +119,7 @@ else
             !anyRequirements.All(group => group.Permissions.Any(Auth.HasPermission)))
         {
             if (isDenied) _allowed = true;
-            else Navigation.NavigateTo("/access-denied", true);
+            else Navigation.NavigateTo("/access-denied");
             return;
         }
 

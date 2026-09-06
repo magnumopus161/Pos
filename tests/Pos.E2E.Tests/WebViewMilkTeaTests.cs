@@ -131,8 +131,11 @@ public sealed class WebViewMilkTeaTests : WebViewFeatureFixture
         var toppingCard = Config.Locator("[data-slot='card']").Filter(new() { HasText = "Topping E2E" });
         await Expect(toppingCard.Locator("button[aria-pressed='true']")).ToHaveCountAsync(2);
         await Expect(Choice(Config, "Thạch")).ToHaveAttributeAsync("aria-pressed", "true");
-        while (await toppingCard.Locator("button[aria-pressed='true']").CountAsync() > 0)
+        for (var remaining = 2; remaining > 0; remaining--)
+        {
             await toppingCard.Locator("button[aria-pressed='true']").First.ClickAsync();
+            await Expect(toppingCard.Locator("button[aria-pressed='true']")).ToHaveCountAsync(remaining - 1);
+        }
         await Expect(toppingCard.Locator("button[aria-pressed='true']")).ToHaveCountAsync(0);
         await Expect(Button(Config, "Thêm vào giỏ")).ToBeEnabledAsync();
         await Button(Config, "Hủy").ClickAsync();

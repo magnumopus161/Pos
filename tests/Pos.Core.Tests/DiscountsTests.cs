@@ -133,13 +133,27 @@ public class DiscountsTests
     }
 
     [Fact]
+    public async Task Customer_lookup_preserves_names_containing_digits()
+    {
+        var store = new InMemoryCustomerStore([
+            new Customer("c1", "0912345678", "Khách E2E 50106", "Gold")
+        ]);
+        var service = new CustomerLookupService(store, new LoyaltyLedger());
+        var actor = User("cashier", PosPermission.CustomersLookup);
+
+        var result = Assert.Single(await service.SearchAsync("Khách E2E 50106", actor));
+        Assert.Equal("Khách E2E 50106", result.Snapshot.DisplayName);
+        Assert.Single(await service.SearchAsync("0912 345 678", actor));
+    }
+
+    [Fact]
     public async Task Customer_lookup_rejects_empty_or_too_short_queries()
     {
         var service = new CustomerLookupService(new InMemoryCustomerStore(), new LoyaltyLedger());
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.SearchAsync("", User("cashier", PosPermission.CustomersLookup)));
 
-        Assert.Contains("ít nhất 3", ex.Message);
+        Assert.Contains("ít nhất", ex.Message);
     }
 
     [Fact]
@@ -294,6 +308,29 @@ public class DiscountsTests
         Assert.Equal("0912345678", result.NormalizedPhone);
         Assert.Equal("***678", result.ToSnapshot().MaskedPhone);
         await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.SaveAsync(new Customer("c2", "0912345678", "Trùng", "Silver")));
+    }
+
+    [Fact]
+    public async Task Sqlite_customer_store_supports_crud_name_search_profile_fields_and_archive()
+    {
+        var path = TempDatabasePath("pos-customers-crud");
+        var store = new SqliteCustomerStore(path);
+        var birthday = new DateOnly(1995, 4, 12);
+        await store.SaveAsync(new Customer("c1", "0912345678", "An Nguyễn", "Gold", Email: "an@example.test", Birthday: birthday, Note: "Ít đường"));
+
+        var byName = Assert.Single(await store.SearchAsync("Nguyễn"));
+        Assert.Equal("an@example.test", byName.Email);
+        Assert.Equal(birthday, byName.Birthday);
+        Assert.Equal("Ít đường", byName.Note);
+
+        await store.SaveAsync(byName with { DisplayName = "An Trần", Note = "Không đá" });
+        var saved = await store.FindByIdAsync("c1");
+        Assert.Equal("An Trần", saved!.DisplayName);
+        Assert.Equal("Không đá", saved.Note);
+
+        await store.ArchiveAsync("c1");
+        Assert.Empty(await store.SearchAsync("Trần"));
+        Assert.Equal(CustomerStatus.Inactive, (await store.FindByIdAsync("c1"))!.Status);
     }
 
     [Fact]

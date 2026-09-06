@@ -277,6 +277,11 @@ public sealed class MenuManagementTests : BunitContext
 
 public sealed class OrderScreenConfiguratorTests : BunitContext
 {
+    public OrderScreenConfiguratorTests()
+    {
+        Services.AddSingleton<IOrderStore>(new OrderStoreFake());
+    }
+
     [Fact]
     public void Configurable_product_enforces_required_choice_and_adds_adjusted_line()
     {

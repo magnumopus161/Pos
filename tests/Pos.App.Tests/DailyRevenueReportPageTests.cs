@@ -19,6 +19,7 @@ public sealed class DailyRevenueReportPageTests : BunitContext
             55_000m,
             10_000m,
             [new ProductSalesRow("coffee", "Cà phê sữa", 2, 70_000m, 2, 63.64m, 1)],
+            [],
             [new EmployeeSalesRow("cashier", "Thu ngân A", "Thu ngân", "shift", WorkShift.Morning, 2, 110_000m, 55_000m)],
             [new PaymentMethodRow(PaymentMethod.Cash, 110_000m, 2, 100m, false)],
             [new DiscountSourceRow(PriceAdjustmentSource.Coupon, 10_000m, 1, 100m)]);

@@ -10,6 +10,9 @@ internal sealed class CustomerRow
     [Indexed(Unique = true)] public string NormalizedPhone { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string TierName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Birthday { get; set; } = "";
+    public string Note { get; set; } = "";
     [Indexed] public int Status { get; set; }
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
@@ -124,6 +127,20 @@ public sealed class SqliteCustomerStore(string databasePath) : ICustomerStore
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
     private bool _ready;
 
+    public async Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<CustomerRow>().OrderBy(row => row.DisplayName).ToListAsync();
+        return rows.Select(FromRow).ToList();
+    }
+
+    public async Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<CustomerRow>(id);
+        return row is null ? null : FromRow(row);
+    }
+
     public async Task SaveAsync(Customer customer, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
@@ -132,9 +149,10 @@ public sealed class SqliteCustomerStore(string databasePath) : ICustomerStore
         var now = DateTimeOffset.Now;
         var stored = customer with
         {
+            Id = string.IsNullOrWhiteSpace(customer.Id) ? Guid.NewGuid().ToString("N") : customer.Id,
             NormalizedPhone = normalized,
             CreatedAt = customer.CreatedAt == default ? now : customer.CreatedAt,
-            UpdatedAt = customer.UpdatedAt == default ? now : customer.UpdatedAt,
+            UpdatedAt = now,
         };
         await _db.RunInTransactionAsync(connection =>
         {
@@ -144,26 +162,48 @@ public sealed class SqliteCustomerStore(string databasePath) : ICustomerStore
         });
     }
 
-    public async Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
-        if (normalizedFragment.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
+        var query = normalizedPhoneOrNameFragment.Trim();
+        if (query.Length < 2) throw new InvalidOperationException("Vui lòng nhập ít nhất 2 ký tự hoặc 3 chữ số để tìm khách hàng.");
+        var normalizedPhone = CustomerPrivacy.NormalizePhone(query);
         var cappedLimit = Math.Clamp(limit, 1, 20);
         var rows = await _db.Table<CustomerRow>()
             .Where(row => row.Status == (int)CustomerStatus.Active)
-            .OrderBy(row => row.NormalizedPhone)
+            .OrderBy(row => row.DisplayName)
             .ToListAsync();
         return rows
-            .Where(row => row.NormalizedPhone.Contains(normalizedFragment, StringComparison.Ordinal))
+            .Where(row => (normalizedPhone.Length >= 3 && row.NormalizedPhone.Contains(normalizedPhone, StringComparison.Ordinal))
+                || row.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
             .Take(cappedLimit)
             .Select(FromRow)
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
+    {
+        if (normalizedFragment.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
+        return await SearchAsync(normalizedFragment, limit, cancellationToken);
+    }
+
+    public async Task ArchiveAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<CustomerRow>(id);
+        if (row is null) return;
+        row.Status = (int)CustomerStatus.Inactive;
+        row.UpdatedAt = DateTimeOffset.Now.ToString("O");
+        await _db.UpdateAsync(row);
     }
 
     private async Task ReadyAsync()
     {
         if (_ready) return;
         await _db.CreateTableAsync<CustomerRow>();
+        await EnsureColumnAsync("Email", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("Birthday", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("Note", "TEXT NOT NULL DEFAULT ''");
         _ready = true;
     }
 
@@ -173,14 +213,24 @@ public sealed class SqliteCustomerStore(string databasePath) : ICustomerStore
         NormalizedPhone = customer.NormalizedPhone,
         DisplayName = customer.DisplayName,
         TierName = customer.TierName,
+        Email = customer.Email,
+        Birthday = customer.Birthday?.ToString("yyyy-MM-dd") ?? "",
+        Note = customer.Note,
         Status = (int)customer.Status,
         CreatedAt = customer.CreatedAt.ToString("O"),
         UpdatedAt = customer.UpdatedAt.ToString("O"),
     };
 
+    private async Task EnsureColumnAsync(string column, string definition)
+    {
+        try { await _db.ExecuteAsync($"ALTER TABLE customers ADD COLUMN {column} {definition}"); }
+        catch { }
+    }
+
     private static Customer FromRow(CustomerRow row) => new(
         row.Id, row.NormalizedPhone, row.DisplayName, row.TierName,
-        (CustomerStatus)row.Status, DateTimeOffset.Parse(row.CreatedAt), DateTimeOffset.Parse(row.UpdatedAt));
+        (CustomerStatus)row.Status, DateTimeOffset.Parse(row.CreatedAt), DateTimeOffset.Parse(row.UpdatedAt),
+        row.Email ?? "", DateOnly.TryParse(row.Birthday, out var birthday) ? birthday : null, row.Note ?? "");
 }
 
 public sealed class SqliteCouponStore(string databasePath) : ICouponStore
@@ -470,7 +520,7 @@ public sealed class SqlitePromotionStore(string databasePath) : IPromotionStore
         row.MinimumSpend, row.StackingGroup, row.Combinable, row.Priority, row.Version);
 }
 
-public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyBalanceReader
+public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerStore
 {
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
     private bool _ready;
@@ -508,6 +558,7 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyBalanceRe
     public async Task<LoyaltyLedgerEntry> EarnAsync(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        policy = policy.Validate();
         if (eligibleNetSpend < 0m || decimal.Truncate(eligibleNetSpend) != eligibleNetSpend)
             throw new ArgumentOutOfRangeException(nameof(eligibleNetSpend), "Giá trị tích điểm phải là VND nguyên không âm.");
         var points = (int)decimal.Floor(eligibleNetSpend * policy.EarnPointPerVnd);
@@ -523,6 +574,7 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyBalanceRe
         LoyaltyLedgerEntry? saved = null;
         await _db.RunInTransactionAsync(connection =>
         {
+            policy = policy.Validate();
             saved = connection.Table<LoyaltyLedgerEntryRow>().FirstOrDefault(row => row.IdempotencyKey == idempotencyKey)?.Let(FromRow);
             if (saved is not null) return;
             if (!actor.Permissions.Contains(PosPermission.LoyaltyRedeem))

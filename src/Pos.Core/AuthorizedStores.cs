@@ -23,7 +23,26 @@ public sealed class AuthorizedKitchenTicketStore(IKitchenTicketStore inner, Auth
     public Task SaveTicketAsync(KitchenTicket ticket)
     {
         RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
-        return inner.SaveTicketAsync(ticket);
+        return inner.SaveTicketAsync(ticket with { ActorId = auth.User!.Id, WorkSessionId = auth.WorkSession?.Id });
+    }
+
+    public Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> tickets)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.SaveTicketsAsync(tickets.Select(ticket => ticket with
+        { ActorId = auth.User!.Id, WorkSessionId = auth.WorkSession?.Id }).ToArray());
+    }
+
+    public Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.SetLineProgressAsync(ticketId, lineId, status, auth.User!.Id, auth.WorkSession?.Id);
+    }
+
+    public Task<IReadOnlyList<KitchenLineProgress>> ProgressAsync(string ticketId)
+    {
+        RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
+        return inner.ProgressAsync(ticketId);
     }
 
     public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode)
@@ -311,6 +330,32 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         return inner.SetLabelPrinterSettingsAsync(settings);
     }
 
+    public Task<LoyaltyPolicy> GetLoyaltyPolicyAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage) && !auth.HasPermission(PosPermission.PromotionsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetLoyaltyPolicyAsync();
+    }
+
+    public Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy)
+    {
+        if (!auth.HasPermission(PosPermission.PromotionsManage) && !auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetLoyaltyPolicyAsync(policy);
+    }
+
+    public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetFeatureToggleSettingsAsync();
+    }
+
+    public Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetFeatureToggleSettingsAsync(settings);
+    }
+
     public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()
     {
         if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
@@ -323,6 +368,29 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetWorkShiftTemplatesAsync(templates);
     }
+}
+
+public sealed class AuthorizedInventoryStore(IInventoryStore inner, AuthSession auth) : IInventoryStore
+{
+    private bool CanRead => auth.HasPermission(PosPermission.SettingsManage) || auth.HasPermission(PosPermission.CatalogManage) || auth.HasPermission(PosPermission.SalesAccess);
+    private bool CanManage => auth.HasPermission(PosPermission.SettingsManage);
+    private void RequireRead() { if (!CanRead) throw new UnauthorizedAccessException(); }
+    private void RequireManage() { if (!CanManage) throw new UnauthorizedAccessException(); }
+    public Task<IReadOnlyList<Ingredient>> IngredientsAsync(bool includeInactive = false, CancellationToken cancellationToken = default) { RequireRead(); return inner.IngredientsAsync(includeInactive, cancellationToken); }
+    public Task SaveIngredientAsync(Ingredient ingredient, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveIngredientAsync(ingredient, cancellationToken); }
+    public Task ArchiveIngredientAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.ArchiveIngredientAsync(id, cancellationToken); }
+    public Task<IReadOnlyList<Supplier>> SuppliersAsync(bool includeInactive = false, CancellationToken cancellationToken = default) { RequireRead(); return inner.SuppliersAsync(includeInactive, cancellationToken); }
+    public Task SaveSupplierAsync(Supplier supplier, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveSupplierAsync(supplier, cancellationToken); }
+    public Task ArchiveSupplierAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.ArchiveSupplierAsync(id, cancellationToken); }
+    public Task<IReadOnlyList<RecipeItem>> RecipesAsync(RecipeTargetType? targetType = null, string? targetId = null, CancellationToken cancellationToken = default) { RequireRead(); return inner.RecipesAsync(targetType, targetId, cancellationToken); }
+    public Task SaveRecipeAsync(RecipeItem item, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveRecipeAsync(item, cancellationToken); }
+    public Task DeleteRecipeAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.DeleteRecipeAsync(id, cancellationToken); }
+    public Task<IReadOnlyList<InventoryMovement>> MovementsAsync(string? ingredientId = null, int limit = 100, CancellationToken cancellationToken = default) { RequireRead(); return inner.MovementsAsync(ingredientId, limit, cancellationToken); }
+    public Task<InventoryMovement> AddMovementAsync(InventoryMovement movement, bool allowNegativeStock = false, CancellationToken cancellationToken = default) { RequireManage(); return inner.AddMovementAsync(movement, allowNegativeStock, cancellationToken); }
+    public Task<IReadOnlyList<IngredientStock>> StockAsync(CancellationToken cancellationToken = default) { RequireRead(); return inner.StockAsync(cancellationToken); }
+    public Task<IReadOnlyList<ProductAvailability>> AvailabilityAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken = default) { RequireRead(); return inner.AvailabilityAsync(products, cancellationToken); }
+    public Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default) { RequireManage(); return inner.RecordSaleAsync(order, settings, cancellationToken); }
+    public Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default) { RequireRead(); return inner.GrossMarginAsync(orders, cancellationToken); }
 }
 
 public sealed class AuthorizedWorkSessionReportStore(IWorkSessionReportStore inner, AuthSession auth) : IWorkSessionReportStore
@@ -388,6 +456,25 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
     {
         Require(PosPermission.ReportsOrders);
         return inner.CountByDateAsync(date);
+    }
+
+    public Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25)
+    {
+        RequireCustomerDataAccess();
+        return inner.ByCustomerAsync(customerId, limit);
+    }
+
+    public Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId)
+    {
+        RequireCustomerDataAccess();
+        return inner.CustomerSummaryAsync(customerId);
+    }
+
+    private void RequireCustomerDataAccess()
+    {
+        if (!auth.HasPermission(PosPermission.CustomersLookup) && !auth.HasPermission(PosPermission.ReportsOrders)
+            && !auth.HasPermission(PosPermission.ReportsHistory) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
     }
 
     private void RequireCurrentOrder(Order order)

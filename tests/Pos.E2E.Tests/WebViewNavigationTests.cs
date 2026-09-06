@@ -53,7 +53,8 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         var nav = Page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính", Exact = true });
         await Expect(nav).ToBeVisibleAsync();
         var links = nav.Locator("[data-slot='sidebar-content'] a");
-        Assert.That(await links.CountAsync(), Is.EqualTo(9));
+        Assert.That(await links.CountAsync(), Is.EqualTo(10));
+        await Expect(links.Filter(new() { HasText = "Bar / bếp" })).ToHaveAttributeAsync("href", "/kitchen");
         foreach (var link in await links.AllAsync())
         {
             Assert.That(await link.Locator("svg > :is(path,rect,circle,line,polyline,polygon)").CountAsync(), Is.GreaterThan(0), await link.InnerTextAsync());
@@ -90,6 +91,6 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         await Expect(Page.Locator("h1")).ToBeVisibleAsync();
         await open.ClickAsync();
         foreach (var link in await sheet.GetByRole(AriaRole.Link).AllAsync())
-            Assert.That(await link.Locator("svg > :is(path,rect,circle,line)").CountAsync(), Is.GreaterThan(0));
+            Assert.That(await link.Locator("svg > :is(path,rect,circle,line,polyline,polygon,ellipse)").CountAsync(), Is.GreaterThan(0));
     }
 }

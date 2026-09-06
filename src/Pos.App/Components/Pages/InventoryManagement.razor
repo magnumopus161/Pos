@@ -1,0 +1,185 @@
+@page "/inventory"
+@attribute [RequirePermission(PosPermission.SettingsManage)]
+@inject IInventoryStore Inventory
+@inject IProductStore Products
+@inject ISettingsStore Settings
+@inject AuthSession Auth
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
+        <div class="mx-auto max-w-7xl">
+            <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Kho nguyên liệu</h1>
+            <p class="mt-1 text-sm text-muted-foreground">US-8 → US-11: nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món.</p>
+        </div>
+    </header>
+
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="mx-auto grid max-w-7xl gap-3 xl:grid-cols-[1fr_1fr]">
+            @if (!_features.InventoryEnabled)
+            {
+                <Alert Class="xl:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Kho nguyên liệu đang tắt trong Cài đặt &gt; Tính năng tùy chọn.</AlertDescription></Alert>
+            }
+            @if (_message is not null)
+            {
+                <Alert Class="@MessageClass"><AlertDescription>@_message</AlertDescription></Alert>
+            }
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Nguyên liệu (US-8)</CardTitle><CardDescription>Tồn hiện tại được tính từ movement ledger.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    <div class="grid gap-2 md:grid-cols-[1fr_.6fr_.8fr_.7fr_auto] md:items-end">
+                        <Field><FieldLabel For="ingredient-name">Tên</FieldLabel><Input id="ingredient-name" @bind-Value="_ingredientName" Placeholder="Sữa tươi" /></Field>
+                        <Field><FieldLabel For="ingredient-unit">Đơn vị</FieldLabel><Input id="ingredient-unit" @bind-Value="_ingredientUnit" Placeholder="ml" /></Field>
+                        <Field><FieldLabel For="ingredient-group">Nhóm</FieldLabel><Input id="ingredient-group" @bind-Value="_ingredientGroup" Placeholder="Sữa" /></Field>
+                        <Field><FieldLabel For="ingredient-min">Tồn tối thiểu</FieldLabel><Input id="ingredient-min" type="number" min="0" step="0.01" @bind-Value="_ingredientMin" /></Field>
+                        <Button OnClick="SaveIngredientAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="plus" />Thêm</Button>
+                    </div>
+                    <div class="space-y-2">
+                        @foreach (var row in _stock)
+                        {
+                            <div class="rounded-md border border-border px-3 py-2 text-sm">
+                                <div class="flex items-center justify-between gap-3"><span class="font-semibold">@row.Ingredient.Name</span><Badge Variant="outline">@row.OnHand.ToString("0.##") @row.Ingredient.Unit</Badge></div>
+                                <p class="text-xs text-muted-foreground">Nhóm @row.Ingredient.Group · Tối thiểu @row.Ingredient.MinimumStock.ToString("0.##") · Giá vốn TB @Money.Format(row.AverageCost)</p>
+                            </div>
+                        }
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Nhà cung cấp &amp; nhập hàng (US-10)</CardTitle><CardDescription>Moving average cost được tính từ các phiếu nhập.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    <div class="grid gap-2 md:grid-cols-[1fr_1fr_auto] md:items-end">
+                        <Field><FieldLabel For="supplier-name">Nhà cung cấp</FieldLabel><Input id="supplier-name" @bind-Value="_supplierName" Placeholder="NCC E2E" /></Field>
+                        <Field><FieldLabel For="supplier-phone">SĐT/email</FieldLabel><Input id="supplier-phone" @bind-Value="_supplierContact" Placeholder="optional" /></Field>
+                        <Button OnClick="SaveSupplierAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="plus" />Thêm NCC</Button>
+                    </div>
+                    <div class="grid gap-2 md:grid-cols-[1fr_1fr_.7fr_.7fr_auto] md:items-end">
+                        <Field><FieldLabel For="purchase-supplier">NCC</FieldLabel><Select id="purchase-supplier" @bind-Value="_purchaseSupplierId">@foreach (var supplier in _suppliers) { <SelectItem Value="@supplier.Id">@supplier.Name</SelectItem> }</Select></Field>
+                        <Field><FieldLabel For="purchase-ingredient">Nguyên liệu</FieldLabel><Select id="purchase-ingredient" @bind-Value="_purchaseIngredientId">@foreach (var ingredient in _ingredients) { <SelectItem Value="@ingredient.Id">@ingredient.Name</SelectItem> }</Select></Field>
+                        <Field><FieldLabel For="purchase-qty">SL</FieldLabel><Input id="purchase-qty" type="number" min="0" step="0.01" @bind-Value="_purchaseQuantity" /></Field>
+                        <Field><FieldLabel For="purchase-cost">Đơn giá</FieldLabel><Input id="purchase-cost" type="number" min="0" step="100" @bind-Value="_purchaseUnitCost" /></Field>
+                        <Button OnClick="ReceiveStockAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="truck" />Nhập</Button>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Công thức món (US-9)</CardTitle><CardDescription>Công thức hiện tại áp dụng cho đơn mới; order paid tạo movement idempotent.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    <div class="grid gap-2 md:grid-cols-[1fr_1fr_.7fr_auto] md:items-end">
+                        <Field><FieldLabel For="recipe-product">Món</FieldLabel><Select id="recipe-product" @bind-Value="_recipeProductId">@foreach (var product in _products) { <SelectItem Value="@product.Id">@product.Name</SelectItem> }</Select></Field>
+                        <Field><FieldLabel For="recipe-ingredient">Nguyên liệu</FieldLabel><Select id="recipe-ingredient" @bind-Value="_recipeIngredientId">@foreach (var ingredient in _ingredients) { <SelectItem Value="@ingredient.Id">@ingredient.Name</SelectItem> }</Select></Field>
+                        <Field><FieldLabel For="recipe-qty">Định lượng</FieldLabel><Input id="recipe-qty" type="number" min="0" step="0.01" @bind-Value="_recipeQuantity" /></Field>
+                        <Button OnClick="SaveRecipeAsync" Disabled="@(!_features.RecipeEnabled)"><Icon Name="check" />Lưu CT</Button>
+                    </div>
+                    @foreach (var recipe in _recipes)
+                    {
+                        <p class="rounded-md border border-border px-3 py-2 text-sm">@ProductName(recipe.TargetId) dùng @recipe.Quantity.ToString("0.##") @IngredientName(recipe.IngredientId)</p>
+                    }
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo &amp; giá vốn (US-11)</CardTitle><CardDescription>Trạng thái tính từ tồn hiện tại và công thức món.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    @foreach (var availability in _availability)
+                    {
+                        <div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
+                            <span class="font-semibold">@ProductName(availability.ProductId)</span>
+                            <Badge Class="@AvailabilityClass(availability.State)">@availability.Message</Badge>
+                        </div>
+                    }
+                    <div class="rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm">
+                        Doanh thu tin cậy: <span class="font-semibold">@Money.Format(_grossMargin.Revenue)</span> · Giá vốn: <span class="font-semibold">@Money.Format(_grossMargin.CostOfGoods)</span> · Lãi gộp: <span class="font-semibold">@Money.Format(_grossMargin.GrossProfit)</span>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    </div>
+</div>
+
+@code {
+    private FeatureToggleSettings _features = new();
+    private IReadOnlyList<Ingredient> _ingredients = [];
+    private IReadOnlyList<IngredientStock> _stock = [];
+    private IReadOnlyList<Supplier> _suppliers = [];
+    private IReadOnlyList<Product> _products = [];
+    private IReadOnlyList<RecipeItem> _recipes = [];
+    private IReadOnlyList<ProductAvailability> _availability = [];
+    private GrossMarginSummary _grossMargin = new(0, 0, 0);
+    private string _ingredientName = "";
+    private string _ingredientUnit = "ml";
+    private string _ingredientGroup = "Chung";
+    private string _ingredientMin = "0";
+    private string _supplierName = "";
+    private string _supplierContact = "";
+    private string _purchaseSupplierId = "";
+    private string _purchaseIngredientId = "";
+    private string _purchaseQuantity = "0";
+    private string _purchaseUnitCost = "0";
+    private string _recipeProductId = "";
+    private string _recipeIngredientId = "";
+    private string _recipeQuantity = "0";
+    private string? _message;
+    private bool _error;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _features = await Settings.GetFeatureToggleSettingsAsync();
+        _products = await Products.SellableAsync();
+        _ingredients = await Inventory.IngredientsAsync();
+        _stock = await Inventory.StockAsync();
+        _suppliers = await Inventory.SuppliersAsync();
+        _recipes = await Inventory.RecipesAsync();
+        _availability = await Inventory.AvailabilityAsync(_products);
+        _grossMargin = await Inventory.GrossMarginAsync([]);
+        _purchaseSupplierId = Pick(_purchaseSupplierId, _suppliers.Select(s => s.Id));
+        _purchaseIngredientId = Pick(_purchaseIngredientId, _ingredients.Select(i => i.Id));
+        _recipeProductId = Pick(_recipeProductId, _products.Select(p => p.Id));
+        _recipeIngredientId = Pick(_recipeIngredientId, _ingredients.Select(i => i.Id));
+    }
+
+    private async Task SaveIngredientAsync() => await GuardAsync(async () =>
+    {
+        if (!decimal.TryParse(_ingredientMin, out var min)) throw new InvalidOperationException("Tồn tối thiểu không hợp lệ.");
+        await Inventory.SaveIngredientAsync(new Ingredient("", _ingredientName, _ingredientUnit, _ingredientGroup, min));
+        _ingredientName = ""; _message = "Đã lưu nguyên liệu."; await ReloadAsync();
+    });
+
+    private async Task SaveSupplierAsync() => await GuardAsync(async () =>
+    {
+        await Inventory.SaveSupplierAsync(new Supplier("", _supplierName, Phone: _supplierContact));
+        _supplierName = ""; _supplierContact = ""; _message = "Đã lưu nhà cung cấp."; await ReloadAsync();
+    });
+
+    private async Task ReceiveStockAsync() => await GuardAsync(async () =>
+    {
+        if (!decimal.TryParse(_purchaseQuantity, out var qty) || qty <= 0) throw new InvalidOperationException("Số lượng nhập không hợp lệ.");
+        if (!decimal.TryParse(_purchaseUnitCost, out var cost) || cost < 0) throw new InvalidOperationException("Đơn giá không hợp lệ.");
+        await Inventory.AddMovementAsync(new InventoryMovement("", _purchaseIngredientId, InventoryMovementType.Receive, qty, cost, "Phiếu nhập hàng", Guid.NewGuid().ToString("N"), _purchaseSupplierId, Auth.User?.Id ?? "system", Auth.WorkSession?.Id, Guid.NewGuid().ToString("N"), DateTimeOffset.Now), _features.AllowNegativeStock);
+        _message = "Đã nhập hàng và tăng tồn kho."; await ReloadAsync();
+    });
+
+    private async Task SaveRecipeAsync() => await GuardAsync(async () =>
+    {
+        if (!decimal.TryParse(_recipeQuantity, out var qty) || qty <= 0) throw new InvalidOperationException("Định lượng không hợp lệ.");
+        await Inventory.SaveRecipeAsync(new RecipeItem("", RecipeTargetType.Product, _recipeProductId, _recipeIngredientId, qty));
+        _message = "Đã lưu công thức món."; await ReloadAsync();
+    });
+
+    private async Task GuardAsync(Func<Task> action)
+    {
+        _message = null; _error = false;
+        try { await action(); }
+        catch (Exception ex) { _error = true; _message = ex.Message; }
+    }
+
+    private string ProductName(string id) => _products.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+    private string IngredientName(string id) => _ingredients.FirstOrDefault(i => i.Id == id)?.Name ?? id;
+    private static string Pick(string current, IEnumerable<string> values) => values.Contains(current, StringComparer.Ordinal) ? current : values.FirstOrDefault() ?? "";
+    private string MessageClass => $"xl:col-span-2 {(_error ? "bg-destructive-light text-destructive-text" : "bg-positive-light text-positive-text")}";
+    private static string AvailabilityClass(ProductStockState state) => state switch { ProductStockState.OutOfStock => "bg-destructive-light text-destructive-text border-destructive/20", ProductStockState.LowStock => "bg-warning-light text-warning-text border-warning/20", ProductStockState.Available => "bg-positive-light text-positive-text border-positive/20", _ => "" };
+}

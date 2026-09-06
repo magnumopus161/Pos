@@ -92,6 +92,8 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string PaymentKey = "payment-settings";
     private const string ReceiptInvoiceKey = "receipt-invoice-settings";
     private const string LabelPrinterKey = "label-printer-settings";
+    private const string LoyaltyPolicyKey = "loyalty-policy";
+    private const string FeatureToggleKey = "feature-toggles";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
@@ -171,6 +173,56 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         await _db.InsertOrReplaceAsync(new SettingRow
         {
             Key = LabelPrinterKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
+    public async Task<LoyaltyPolicy> GetLoyaltyPolicyAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(LoyaltyPolicyKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new LoyaltyPolicy();
+        try
+        {
+            return (JsonSerializer.Deserialize<LoyaltyPolicy>(row.StringValue) ?? new LoyaltyPolicy()).Validate();
+        }
+        catch (Exception)
+        {
+            return new LoyaltyPolicy();
+        }
+    }
+
+    public async Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = LoyaltyPolicyKey,
+            StringValue = JsonSerializer.Serialize(policy.Validate()),
+        });
+    }
+
+    public async Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(FeatureToggleKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new FeatureToggleSettings();
+        try
+        {
+            return (JsonSerializer.Deserialize<FeatureToggleSettings>(row.StringValue) ?? new FeatureToggleSettings()).Validate();
+        }
+        catch (Exception)
+        {
+            return new FeatureToggleSettings();
+        }
+    }
+
+    public async Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = FeatureToggleKey,
             StringValue = JsonSerializer.Serialize(settings.Validate()),
         });
     }

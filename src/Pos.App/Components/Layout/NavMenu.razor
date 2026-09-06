@@ -79,18 +79,21 @@
     private static readonly NavItem[] Items =
     [
         new("Bán hàng", "utensils", "/", string.Empty, true, PosPermission.SalesAccess),
+        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.SalesAccess),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
         new("Kết ca", "clock", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
         new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
         new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
+        new("Kho", "warehouse", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
     private bool CanSee(NavItem item) => Auth.HasPermission(item.Permission) ||
-        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage));
+        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)) ||
+        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SettingsManage));
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));

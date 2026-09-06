@@ -64,7 +64,17 @@ public sealed class WebViewApp : IAsyncDisposable
             await Task.Delay(150);
         }
         _playwright = await Playwright.CreateAsync();
-        _browser = await _playwright.Chromium.ConnectOverCDPAsync(endpoint);
+        while (true)
+        {
+            if (_process.HasExited) throw new InvalidOperationException($"POS exited with {_process.ExitCode} before CDP connect.");
+            try { _browser = await _playwright.Chromium.ConnectOverCDPAsync(endpoint); break; }
+            catch (Exception ex) when (ex is PlaywrightException or IOException or HttpRequestException)
+            {
+                if (deadline.Elapsed > TimeSpan.FromSeconds(60)) throw;
+                TestContext.Progress.WriteLine($"CDP connect retry after {ex.GetType().Name}: {ex.Message}");
+                await Task.Delay(250);
+            }
+        }
         while (true)
         {
             var page = _browser.Contexts.SelectMany(context => context.Pages)
@@ -109,7 +119,19 @@ public sealed class WebViewApp : IAsyncDisposable
             _playwright?.Dispose();
             if (_process is not null)
             {
-                if (!_process.HasExited) { _process.Kill(entireProcessTree: true); await _process.WaitForExitAsync(); }
+                if (!_process.HasExited)
+                {
+                    try
+                    {
+                        _process.Kill(entireProcessTree: true);
+                    }
+                    catch (AggregateException ex) when (ex.InnerExceptions.Any(inner => inner is System.ComponentModel.Win32Exception win32 && win32.NativeErrorCode == 5))
+                    {
+                        TestContext.Progress.WriteLine($"Process-tree cleanup hit an access-denied WebView child; killing POS root only: {ex.Message}");
+                        if (!_process.HasExited) _process.Kill();
+                    }
+                    await _process.WaitForExitAsync();
+                }
                 _process.Dispose();
             }
             _browser = null;

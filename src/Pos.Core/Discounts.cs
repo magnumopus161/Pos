@@ -29,11 +29,22 @@ public sealed record CustomerSnapshot(string Id, string DisplayName, string Mask
 
 public enum CustomerStatus { Active, Inactive }
 public sealed record CustomerTier(string Id, string Name);
-public sealed record Customer(string Id, string NormalizedPhone, string DisplayName, string TierName,
-    CustomerStatus Status = CustomerStatus.Active, DateTimeOffset CreatedAt = default, DateTimeOffset UpdatedAt = default)
+public sealed record Customer(
+    string Id,
+    string NormalizedPhone,
+    string DisplayName,
+    string TierName,
+    CustomerStatus Status = CustomerStatus.Active,
+    DateTimeOffset CreatedAt = default,
+    DateTimeOffset UpdatedAt = default,
+    string Email = "",
+    DateOnly? Birthday = null,
+    string Note = "")
 {
     public CustomerSnapshot ToSnapshot() => new(Id, DisplayName, CustomerPrivacy.MaskPhone(NormalizedPhone), TierName);
 }
+
+public sealed record CustomerPurchaseSummary(string CustomerId, int OrderCount, decimal TotalSpend, DateTimeOffset? LastPurchasedAt);
 
 public sealed record CustomerLookupResult(CustomerSnapshot Snapshot, int AvailablePoints);
 
@@ -56,7 +67,12 @@ public static class CustomerPrivacy
 
 public interface ICustomerStore
 {
+    Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default);
+    Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default);
+    Task SaveAsync(Customer customer, CancellationToken cancellationToken = default);
+    Task ArchiveAsync(string id, CancellationToken cancellationToken = default);
 }
 
 public sealed class InMemoryCustomerStore(IEnumerable<Customer>? customers = null) : ICustomerStore
@@ -71,15 +87,52 @@ public sealed class InMemoryCustomerStore(IEnumerable<Customer>? customers = nul
         _customers.Add(customer);
     }
 
-    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Customer>>([.. _customers.OrderBy(customer => customer.DisplayName, StringComparer.CurrentCultureIgnoreCase)]);
+
+    public Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_customers.FirstOrDefault(customer => string.Equals(customer.Id, id, StringComparison.Ordinal)));
+
+    public Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
-        if (normalizedFragment.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
+        var query = normalizedPhoneOrNameFragment.Trim();
+        if (query.Length < 2) throw new InvalidOperationException("Vui lòng nhập ít nhất 2 ký tự hoặc 3 chữ số để tìm khách hàng.");
+        var normalizedPhone = CustomerPrivacy.NormalizePhone(query);
         IReadOnlyList<Customer> results = _customers
-            .Where(customer => customer.Status == CustomerStatus.Active && customer.NormalizedPhone.Contains(normalizedFragment, StringComparison.Ordinal))
-            .OrderBy(customer => customer.NormalizedPhone, StringComparer.Ordinal)
+            .Where(customer => customer.Status == CustomerStatus.Active)
+            .Where(customer => (normalizedPhone.Length >= 3 && customer.NormalizedPhone.Contains(normalizedPhone, StringComparison.Ordinal))
+                || customer.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(customer => customer.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .Take(Math.Clamp(limit, 1, 20))
             .ToList();
         return Task.FromResult(results);
+    }
+
+    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
+    {
+        if (normalizedFragment.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
+        return SearchAsync(normalizedFragment, limit, cancellationToken);
+    }
+
+    public Task SaveAsync(Customer customer, CancellationToken cancellationToken = default)
+    {
+        var normalized = CustomerPrivacy.NormalizePhone(customer.NormalizedPhone);
+        if (normalized.Length < 3) throw new InvalidOperationException("Số điện thoại khách hàng không hợp lệ.");
+        if (_customers.Any(item => item.Id != customer.Id && string.Equals(item.NormalizedPhone, normalized, StringComparison.Ordinal)))
+            throw new InvalidOperationException("Số điện thoại thành viên đã tồn tại.");
+        var now = DateTimeOffset.Now;
+        var index = _customers.FindIndex(item => item.Id == customer.Id);
+        var stored = customer with { Id = string.IsNullOrWhiteSpace(customer.Id) ? Guid.NewGuid().ToString("N") : customer.Id, NormalizedPhone = normalized, CreatedAt = customer.CreatedAt == default ? now : customer.CreatedAt, UpdatedAt = now };
+        if (index >= 0) _customers[index] = stored;
+        else _customers.Add(stored);
+        return Task.CompletedTask;
+    }
+
+    public Task ArchiveAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var index = _customers.FindIndex(customer => customer.Id == id);
+        if (index >= 0) _customers[index] = _customers[index] with { Status = CustomerStatus.Inactive, UpdatedAt = DateTimeOffset.Now };
+        return Task.CompletedTask;
     }
 }
 
@@ -111,9 +164,10 @@ public sealed class CustomerLookupService(ICustomerStore store, ILoyaltyBalanceR
     {
         if (!actor.Permissions.Contains(PosPermission.CustomersLookup))
             throw new UnauthorizedAccessException("Tài khoản không có quyền tra cứu khách hàng.");
-        var normalized = CustomerPrivacy.NormalizePhone(phoneFragment);
-        if (normalized.Length < 3) throw new InvalidOperationException("Vui lòng nhập ít nhất 3 chữ số để tìm khách hàng.");
-        var customers = await store.SearchByPhoneAsync(normalized, cancellationToken: cancellationToken);
+        // Preserve names containing digits; the store normalizes phone queries itself.
+        var query = phoneFragment.Trim();
+        if (query.Length < 2) throw new InvalidOperationException("Vui lòng nhập ít nhất 2 ký tự hoặc 3 chữ số để tìm khách hàng.");
+        var customers = await store.SearchAsync(query, cancellationToken: cancellationToken);
         var results = new List<CustomerLookupResult>();
         foreach (var customer in customers)
             results.Add(new CustomerLookupResult(customer.ToSnapshot(), await ledger.AvailablePointsAsync(customer.Id, cancellationToken)));
@@ -369,24 +423,71 @@ public sealed class PromotionEvaluationService(IPromotionStore store)
 }
 
 public sealed record LoyaltyPolicy(decimal EarnPointPerVnd = 0.01m, decimal RedemptionVndPerPoint = 1000m,
-    int MinimumRedemptionPoints = 1, int RedemptionStepPoints = 1, int MaximumRedemptionPoints = 0);
+    int MinimumRedemptionPoints = 1, int RedemptionStepPoints = 1, int MaximumRedemptionPoints = 0)
+{
+    public LoyaltyPolicy Validate()
+    {
+        if (EarnPointPerVnd < 0m) throw new InvalidOperationException("Tỷ lệ tích điểm không được âm.");
+        if (RedemptionVndPerPoint <= 0m) throw new InvalidOperationException("Giá trị đổi điểm phải lớn hơn 0.");
+        if (MinimumRedemptionPoints < 1) throw new InvalidOperationException("Điểm đổi tối thiểu phải từ 1.");
+        if (RedemptionStepPoints < 1) throw new InvalidOperationException("Bước đổi điểm phải từ 1.");
+        if (MaximumRedemptionPoints < 0) throw new InvalidOperationException("Điểm đổi tối đa không được âm.");
+        return this;
+    }
+}
+
+public sealed record LoyaltyTierRule(string Name, decimal MinimumLifetimeSpend, int MinimumLifetimeEarnedPoints);
+
+public static class LoyaltyTierPolicy
+{
+    public static readonly IReadOnlyList<LoyaltyTierRule> DefaultRules =
+    [
+        new("Thành viên", 0m, 0),
+        new("Silver", 1_000_000m, 1_000),
+        new("Gold", 3_000_000m, 3_000),
+        new("VIP", 10_000_000m, 10_000),
+    ];
+
+    public static string Resolve(decimal lifetimeSpend, int lifetimeEarnedPoints, IReadOnlyList<LoyaltyTierRule>? rules = null) =>
+        (rules ?? DefaultRules)
+            .Where(rule => lifetimeSpend >= rule.MinimumLifetimeSpend || lifetimeEarnedPoints >= rule.MinimumLifetimeEarnedPoints)
+            .OrderByDescending(rule => rule.MinimumLifetimeSpend)
+            .ThenByDescending(rule => rule.MinimumLifetimeEarnedPoints)
+            .FirstOrDefault()?.Name ?? "Thành viên";
+}
 
 public enum LoyaltyLedgerEntryType { Earn, Reserve, Redeem, Release, Reverse, Adjust }
 public sealed record LoyaltyLedgerEntry(string Id, string CustomerId, string OrderId, LoyaltyLedgerEntryType Type,
     int Points, decimal MonetaryValue, string IdempotencyKey, string ActorId, string WorkSessionId,
     string Reason, DateTimeOffset CreatedAt);
 
-public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyBalanceReader
+public interface ILoyaltyLedgerStore : ILoyaltyBalanceReader
+{
+    Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> EarnAsync(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
+        string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> ReserveRedemptionAsync(string customerId, string orderId, int points, LoyaltyPolicy policy,
+        UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> CommitRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> ReleaseRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken = default);
+}
+
+public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyLedgerStore
 {
     private readonly List<LoyaltyLedgerEntry> _entries = seed?.ToList() ?? [];
     public IReadOnlyList<LoyaltyLedgerEntry> Entries => _entries;
 
     public int AvailablePoints(string customerId) => _entries.Where(entry => entry.CustomerId == customerId).Sum(entry => entry.Points);
     public Task<int> AvailablePointsAsync(string customerId, CancellationToken cancellationToken = default) => Task.FromResult(AvailablePoints(customerId));
+    public Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<LoyaltyLedgerEntry>>(_entries.Where(entry => entry.CustomerId == customerId).OrderBy(entry => entry.CreatedAt).ToList());
 
     public LoyaltyLedgerEntry Earn(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now)
     {
+        policy = policy.Validate();
         if (_entries.FirstOrDefault(entry => entry.IdempotencyKey == idempotencyKey) is { } existing) return existing;
         if (eligibleNetSpend < 0m || decimal.Truncate(eligibleNetSpend) != eligibleNetSpend)
             throw new ArgumentOutOfRangeException(nameof(eligibleNetSpend), "Giá trị tích điểm phải là VND nguyên không âm.");
@@ -400,6 +501,7 @@ public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) 
     public LoyaltyLedgerEntry ReserveRedemption(string customerId, string orderId, int points, LoyaltyPolicy policy,
         UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now)
     {
+        policy = policy.Validate();
         if (_entries.FirstOrDefault(entry => entry.IdempotencyKey == idempotencyKey) is { } existing) return existing;
         if (!actor.Permissions.Contains(PosPermission.LoyaltyRedeem))
             throw new UnauthorizedAccessException("Tài khoản không có quyền dùng điểm.");
@@ -433,6 +535,22 @@ public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) 
         _entries.Add(entry);
         return entry;
     }
+
+    public Task<LoyaltyLedgerEntry> EarnAsync(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
+        string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Earn(customerId, orderId, eligibleNetSpend, policy, actorId, workSessionId, idempotencyKey, now));
+
+    public Task<LoyaltyLedgerEntry> ReserveRedemptionAsync(string customerId, string orderId, int points, LoyaltyPolicy policy,
+        UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ReserveRedemption(customerId, orderId, points, policy, actor, workSessionId, idempotencyKey, now));
+
+    public Task<LoyaltyLedgerEntry> CommitRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(CommitRedemption(reservation, idempotencyKey, now));
+
+    public Task<LoyaltyLedgerEntry> ReleaseRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ReleaseRedemption(reservation, idempotencyKey, now));
 }
 
 public static class DiscountCalculator

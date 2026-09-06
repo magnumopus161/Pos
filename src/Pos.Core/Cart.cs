@@ -113,6 +113,22 @@ public sealed class Cart
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snapshot))));
     }
 
+    internal void RestoreOpenBill(OpenBillCartSnapshot snapshot, string orderCode)
+    {
+        if (snapshot.Lines is null || snapshot.Lines.Count == 0 || snapshot.Adjustments is null
+            || snapshot.Lines.Any(line => line is null || line.Product is null || line.Quantity <= 0 || line.UnitPrice < 0)
+            || snapshot.Adjustments.Any(adjustment => adjustment is null || adjustment.Amount <= 0)
+            || snapshot.Adjustments.Sum(adjustment => adjustment.Amount) > snapshot.Lines.Sum(line => line.LineTotal))
+            throw new InvalidOperationException("Snapshot bill có số lượng hoặc giảm giá không hợp lệ.");
+        SetVatRate(snapshot.VatRate);
+        Clear();
+        AssignOrderCode(orderCode);
+        _lines.AddRange(snapshot.Lines);
+        _adjustments.AddRange(snapshot.Adjustments);
+        CustomerSnapshot = snapshot.Customer;
+        DiningTable = snapshot.Table;
+    }
+
     public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
 
     public void AssignOrderCode(string orderCode)

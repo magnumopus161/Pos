@@ -12,13 +12,12 @@
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject IComboStore Combos
-@inject IDiningTableStore DiningTables
 @inject NavigationManager Nav
 
 <main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="@(() => Nav.NavigateTo("/"))" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code · @(Order.DiningTable?.TableName ?? "Mang đi")</p></div>
+        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
     </header>
 
     <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
@@ -190,6 +189,7 @@
     private string _note = "";
     private string _code = "";
     private bool _saving;
+    private bool _initialized;
     private string? _paymentError;
     private string? _printWarning;
     private string? _paymentStatus;
@@ -199,6 +199,7 @@
     private PaymentSession? _paymentSession;
     private PaymentSettings _settings = new();
     private Pos.Core.Order? _savedOrder;
+    private IDiningTableStore? DiningTables => (IDiningTableStore?)Services.GetService(typeof(IDiningTableStore));
 
     private bool CashSettled => Payment.IsSettled(_tendered, Order.Total);
     private decimal CashAllocation => decimal.TryParse(_cashAllocationText, out var value) ? value : 0m;
@@ -210,11 +211,11 @@
     private string SelectedLabel => AllMethods.First(item => item.Value == _mode).Label;
     private bool ManualReady => _manualConfirmed && !string.IsNullOrWhiteSpace(_reference);
     private bool SplitReady => CashAllocation > 0m && CashAllocation < Order.Total && SplitTendered >= CashAllocation && ManualReady;
-    private bool CanUseDynamicQr => string.Equals(_settings.QrProvider, "VietQR", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(_settings.QrMerchantAccount);
+    private bool CanUseDynamicQr => _initialized && string.Equals(_settings.QrProvider, "VietQR", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(_settings.QrMerchantAccount);
     private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line => line.Method == PaymentMethod.QrTransfer && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown);
     private PaymentAttempt? ProviderPendingAttempt => ProviderPendingLine?.Attempts.LastOrDefault(attempt => attempt.Status is PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown);
     private string ProviderQrPayload => ProviderPendingAttempt?.SafeMetadata.TryGetValue("qrPayload", out var payload) == true ? payload : "QR chưa khả dụng.";
-    private bool CanConfirm => !Order.IsEmpty && !_saving && _cartValidationError is null && (_savedOrder is not null || _mode switch { CheckoutMethod.Cash => CashSettled, CheckoutMethod.Split => SplitReady, _ => ManualReady });
+    private bool CanConfirm => _initialized && !Order.IsEmpty && !_saving && _cartValidationError is null && (_savedOrder is not null || _mode switch { CheckoutMethod.Cash => CashSettled, CheckoutMethod.Split => SplitReady, _ => ManualReady });
     private string ConfirmGuidance => _mode switch { CheckoutMethod.Cash => "Nhập đủ tiền khách đưa.", CheckoutMethod.Split => "Nhập phần tiền mặt, tiền khách đưa, mã QR và xác nhận đã nhận tiền.", _ => "Nhập mã tham chiếu và xác nhận thiết bị đã báo thành công." };
 
     protected override async Task OnInitializedAsync()
@@ -239,8 +240,9 @@
             _paymentSession = PaymentSession.Create(_code, Order.Total, cashierId, Auth.User?.DisplayName ?? "Thu ngân", workSessionId, snapshotKey: snapshotKey);
             await Store.SavePaymentSessionAsync(_paymentSession);
         }
-        if (Order.DiningTable is not null)
+        if (Order.DiningTable is not null && DiningTables is not null)
             await DiningTables.SetTableStatusAsync(Order.DiningTable.TableId, DiningTableStatus.AwaitingPayment, _code);
+        _initialized = true;
     }
 
     private RenderFragment ManualConfirmationFields(string id, string label) => @<div class="space-y-3">
@@ -313,7 +315,7 @@
                 };
                 _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, _customer.Trim(), _note.Trim(), Auth.User, Auth.WorkSession);
                 await Store.SavePaidAsync(_savedOrder, session);
-                if (_savedOrder.DiningTableSnapshot is not null)
+                if (_savedOrder.DiningTableSnapshot is not null && DiningTables is not null)
                     await DiningTables.SetTableStatusAsync(_savedOrder.DiningTableSnapshot.TableId, DiningTableStatus.NeedsCleaning, _savedOrder.Code);
                 _paymentStatus = $"Đã thanh toán đơn {_savedOrder.Code}.";
                 _paymentSession = session;

@@ -93,6 +93,7 @@ public sealed record Product
     public Product(string name, decimal price, string category, string? image = null)
         : this(Guid.NewGuid().ToString("N"), name, price, category, image, true, false) { }
 
+    [System.Text.Json.Serialization.JsonConstructor]
     public Product(
         string id,
         string name,
@@ -346,6 +347,10 @@ public interface ISettingsStore
     Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings) => Task.CompletedTask;
     Task<LabelPrinterSettings> GetLabelPrinterSettingsAsync() => Task.FromResult(new LabelPrinterSettings());
     Task SetLabelPrinterSettingsAsync(LabelPrinterSettings settings) => Task.CompletedTask;
+    Task<LoyaltyPolicy> GetLoyaltyPolicyAsync() => Task.FromResult(new LoyaltyPolicy());
+    Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy) => Task.CompletedTask;
+    Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(new FeatureToggleSettings());
+    Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) => Task.CompletedTask;
     Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync() => Task.FromResult(WorkShiftTemplate.Defaults);
     Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates) => Task.CompletedTask;
 }

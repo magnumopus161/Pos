@@ -1,6 +1,18 @@
 namespace Pos.Core;
 
-public sealed record DailyRevenueFilter(DateOnly BusinessDate, WorkShift? Shift = null, string? CashierId = null);
+public sealed record DailyRevenueFilter(DateOnly BusinessDate, WorkShift? Shift = null, string? CashierId = null,
+    DateOnly? EndDate = null)
+{
+    public DateOnly ThroughDate => EndDate ?? BusinessDate;
+
+    public void Validate()
+    {
+        if (ThroughDate < BusinessDate || ThroughDate.DayNumber - BusinessDate.DayNumber > 365)
+            throw new InvalidOperationException("Khoảng báo cáo phải từ 1 đến 366 ngày và ngày kết thúc không trước ngày bắt đầu.");
+    }
+}
+
+public sealed record HourlySalesRow(int Hour, int OrderCount, decimal Revenue, decimal AverageOrderValue);
 
 public sealed record ProductSalesRow(
     string ProductId,
@@ -59,6 +71,7 @@ public sealed record DailyRevenueReport(
     IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
     bool InventoryAvailable = false)
 {
+    public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
 
     public static DailyRevenueReport Empty(DailyRevenueFilter filter, DateTimeOffset generatedAt) =>
@@ -83,8 +96,15 @@ public sealed class DailyRevenueReportService(
         if (!auth.HasPermission(PosPermission.ReportsOrders))
             throw new UnauthorizedAccessException("Tài khoản không có quyền xem báo cáo doanh thu.");
 
-        var dayOrders = await orders.ByDateAsync(filter.BusinessDate);
-        var sessions = await workSessions.ByBusinessDateAsync(filter.BusinessDate);
+        filter.Validate();
+        var dayOrders = new List<Order>();
+        var sessions = new List<WorkSessionReport>();
+        for (var day = filter.BusinessDate; ; day = day.AddDays(1))
+        {
+            dayOrders.AddRange(await orders.ByDateAsync(day));
+            sessions.AddRange(await workSessions.ByBusinessDateAsync(day));
+            if (day == filter.ThroughDate) break;
+        }
         return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now());
     }
 }
@@ -97,9 +117,12 @@ public static class DailyRevenueReportBuilder
         IReadOnlyList<WorkSessionReport> sessions,
         DateTimeOffset generatedAt)
     {
-        var sessionById = sessions.ToDictionary(session => session.Id, StringComparer.Ordinal);
+        filter.Validate();
+        var sessionById = sessions.DistinctBy(session => session.Id).ToDictionary(session => session.Id, StringComparer.Ordinal);
         var paidOrders = orders
             .Where(order => order.Status == OrderStatus.Paid)
+            .Where(order => DateOnly.FromDateTime(order.PlacedAt.DateTime) >= filter.BusinessDate
+                && DateOnly.FromDateTime(order.PlacedAt.DateTime) <= filter.ThroughDate)
             .Where(order => MatchesCashier(order, filter.CashierId))
             .Where(order => MatchesShift(order, filter.Shift, sessionById))
             .ToList();
@@ -108,7 +131,7 @@ public static class DailyRevenueReportBuilder
 
         var netRevenue = paidOrders.Sum(order => order.Total);
         var grossRevenue = paidOrders.Sum(order => order.Items.Sum(item => item.LineTotal));
-        var products = ProductRows(paidOrders, netRevenue);
+        var products = ProductRows(paidOrders, grossRevenue);
         var options = OptionRows(paidOrders);
         var employees = EmployeeRows(paidOrders, sessionById);
         var paymentMethods = PaymentRows(paidOrders);
@@ -126,7 +149,14 @@ public static class DailyRevenueReportBuilder
             options,
             employees,
             paymentMethods,
-            discountSources);
+            discountSources)
+        {
+            // Use the historical local offset, matching the persisted order date.
+            Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)
+                .OrderBy(group => group.Key)
+                .Select(group => new HourlySalesRow(group.Key, group.Count(),
+                    group.Sum(order => order.Total), group.Average(order => order.Total)))]
+        };
     }
 
     private static bool MatchesCashier(Order order, string? cashierId) =>
@@ -140,7 +170,7 @@ public static class DailyRevenueReportBuilder
             && session.Shift == shift;
     }
 
-    private static IReadOnlyList<ProductSalesRow> ProductRows(IReadOnlyList<Order> orders, decimal netRevenue)
+    private static IReadOnlyList<ProductSalesRow> ProductRows(IReadOnlyList<Order> orders, decimal grossRevenue)
     {
         var ranked = orders
             .SelectMany(order => order.Items.Select(item => new { Order = order, Item = item }))
@@ -166,7 +196,7 @@ public static class DailyRevenueReportBuilder
             row.Quantity,
             row.Revenue,
             row.OrderCount,
-            netRevenue == 0m ? 0m : row.Revenue / netRevenue * 100m,
+            grossRevenue == 0m ? 0m : row.Revenue / grossRevenue * 100m,
             index + 1))];
     }
 

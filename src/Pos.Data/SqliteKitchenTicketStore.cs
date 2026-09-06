@@ -32,6 +32,18 @@ internal sealed class KitchenTicketRow
     public string SafeError { get; set; } = "";
 }
 
+[Table("kitchen_line_progress")]
+internal sealed class KitchenLineProgressRow
+{
+    [PrimaryKey, AutoIncrement] public int Id { get; set; }
+    [Indexed] public string TicketId { get; set; } = "";
+    public string LineId { get; set; } = "";
+    public int Status { get; set; }
+    public string ActorId { get; set; } = "";
+    public string? WorkSessionId { get; set; }
+    public string OccurredAt { get; set; } = "";
+}
+
 public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTicketStore
 {
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
@@ -44,6 +56,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         if (_ready) return;
         await _db.CreateTableAsync<KitchenStationRow>();
         await _db.CreateTableAsync<KitchenTicketRow>();
+        await _db.CreateTableAsync<KitchenLineProgressRow>();
         if (await _db.Table<KitchenStationRow>().Where(row => !row.IsArchived).CountAsync() == 0)
         {
             await _db.InsertAsync(ToRow(new KitchenStation("station-default", "Quầy mặc định", [], true)));
@@ -75,11 +88,61 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         await _db.UpdateAsync(row);
     }
 
-    public async Task SaveTicketAsync(KitchenTicket ticket)
+    public Task SaveTicketAsync(KitchenTicket ticket) => SaveTicketsAsync([ticket]);
+
+    public async Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> tickets)
     {
         await ReadyAsync();
-        if (ticket.Lines.Count == 0) throw new InvalidOperationException("Ticket không có món.");
-        await _db.InsertOrReplaceAsync(ToRow(ticket));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            foreach (var ticket in tickets)
+            {
+                if (ticket.Lines.Count == 0 || ticket.Lines.Any(line => line.Quantity <= 0)
+                    || string.IsNullOrWhiteSpace(ticket.ActorId))
+                    throw new InvalidOperationException("Ticket cần món, số lượng dương và người gửi.");
+                var row = ToRow(ticket);
+                var existing = connection.Find<KitchenTicketRow>(ticket.Id);
+                if (existing is not null)
+                {
+                    if (JsonSerializer.Serialize(existing) != JsonSerializer.Serialize(row))
+                        throw new InvalidOperationException("Không được ghi đè lịch sử phiếu; hãy tạo phiếu bổ sung/hủy/in lại.");
+                    continue;
+                }
+                connection.Insert(row);
+            }
+        });
+    }
+
+    public async Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null)
+    {
+        if (string.IsNullOrWhiteSpace(actorId)) throw new InvalidOperationException("Thiếu người thực hiện.");
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var ticket = connection.Find<KitchenTicketRow>(ticketId) ?? throw new InvalidOperationException("Không tìm thấy phiếu.");
+            if ((KitchenTicketKind)ticket.Kind is KitchenTicketKind.Cancel or KitchenTicketKind.Reprint)
+                throw new InvalidOperationException("Phiếu hủy/in lại không tạo lượt chế biến mới.");
+            var line = ToTicket(ticket).Lines.SingleOrDefault(value => value.Id == lineId)
+                ?? throw new InvalidOperationException("Không tìm thấy dòng món.");
+            var latest = connection.Table<KitchenLineProgressRow>().Where(row => row.TicketId == ticketId && row.LineId == lineId)
+                .OrderByDescending(row => row.Id).FirstOrDefault();
+            var current = latest is null ? line.Status : (PreparationLineStatus)latest.Status;
+            if (current == status) return;
+            if (!((current == PreparationLineStatus.Sent && status == PreparationLineStatus.InProgress)
+                || (current == PreparationLineStatus.InProgress && status == PreparationLineStatus.Ready)
+                || (current == PreparationLineStatus.Ready && status == PreparationLineStatus.Served)))
+                throw new InvalidOperationException("Trạng thái chế biến không hợp lệ hoặc đã thay đổi; hãy tải lại.");
+            connection.Insert(new KitchenLineProgressRow { TicketId = ticketId, LineId = lineId, Status = (int)status,
+                ActorId = actorId, WorkSessionId = workSessionId, OccurredAt = DateTimeOffset.Now.ToString("O") });
+        });
+    }
+
+    public async Task<IReadOnlyList<KitchenLineProgress>> ProgressAsync(string ticketId)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<KitchenLineProgressRow>().Where(row => row.TicketId == ticketId).OrderBy(row => row.Id).ToListAsync();
+        return rows.Select(row => new KitchenLineProgress(row.TicketId, row.LineId, (PreparationLineStatus)row.Status,
+            row.ActorId, row.WorkSessionId, DateTimeOffset.Parse(row.OccurredAt))).ToArray();
     }
 
     public async Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode)

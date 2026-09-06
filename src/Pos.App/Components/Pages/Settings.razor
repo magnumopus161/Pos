@@ -6,6 +6,8 @@
 @inject IReceiptPrinter Printer
 @inject IDiningTableStore DiningTables
 @inject IKitchenTicketStore KitchenTickets
+@inject ICustomerStore Customers
+@inject IOrderStore Orders
 @inject Cart Order
 
 <div class="flex h-full flex-col bg-background text-foreground">
@@ -41,6 +43,29 @@
                         </p>
                     </div>
                 </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Tính năng tùy chọn</CardTitle>
+                    <CardDescription>Bật/tắt các module P1 theo nhu cầu từng quán. Khi tắt, màn bán hàng không cảnh báo hoặc trừ kho.</CardDescription>
+                </CardHeader>
+                <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="_featureInventory" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="_featureRecipe" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="_featurePurchasing" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="_featureStockAlerts" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="_featureHardBlock" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="_featureAllowNegative" /></label></Field>
+                    @if (_featureMessage is not null)
+                    {
+                        <FieldDescription Class="@FeatureMessageClass">@_featureMessage</FieldDescription>
+                    }
+                </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button Href="/inventory" Variant="outline"><Icon Name="warehouse" />Mở kho</Button>
+                    <Button OnClick="SaveFeatureTogglesAsync"><Icon Name="check" />Lưu tính năng</Button>
+                </CardFooter>
             </Card>
 
             <Card Size="sm" Class="shadow-none">
@@ -127,7 +152,26 @@
                         <FieldLabel For="label-copies" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Số bản tem</FieldLabel>
                         <Input id="label-copies" type="number" min="1" max="10" @bind-Value="_labelCopies" />
                     </Field>
-                    <Alert Class="sm:col-span-2 bg-warning-light text-warning-text">
+                    <Field>
+                    <FieldLabel For="label-device-name">Tên máy in tem riêng</FieldLabel>
+                    <Input id="label-device-name" @bind-Value="_labelDeviceName" />
+                </Field>
+                <Field>
+                    <FieldLabel For="label-transport">Kết nối máy in tem</FieldLabel>
+                    <Select id="label-transport" @bind-Value="_labelTransport">
+                        <SelectItem Value="FilePreview">File preview</SelectItem>
+                        <SelectItem Value="TsplTcp">TSPL TCP · 203 dpi · UTF-8</SelectItem>
+                    </Select>
+                </Field>
+                @if (_labelTransport == "TsplTcp")
+                {
+                    <Field><FieldLabel For="label-host">Địa chỉ máy in</FieldLabel><Input id="label-host" @bind-Value="_labelHost" /></Field>
+                    <Field><FieldLabel For="label-port">Cổng TCP</FieldLabel><Input id="label-port" Type="number" @bind-Value="_labelPort" /></Field>
+                    <Field><FieldLabel For="label-width-mm">Rộng tem (mm)</FieldLabel><Input id="label-width-mm" Type="number" @bind-Value="_labelWidthMm" /></Field>
+                    <Field><FieldLabel For="label-height-mm">Cao tem (mm)</FieldLabel><Input id="label-height-mm" Type="number" @bind-Value="_labelHeightMm" /></Field>
+                    <Alert><AlertDescription>Chỉ dùng máy TSPL 203 dpi có font UTF-8 hỗ trợ tiếng Việt. Gửi TCP không xác nhận giấy đã in; kiểm tra tem thực tế trước khi dùng tại quầy.</AlertDescription></Alert>
+                }
+                <Alert Class="sm:col-span-2 bg-warning-light text-warning-text">
                         <AlertDescription>File preview chỉ dùng development/test. Chưa có health check production cho máy in thật hoặc provider thật.</AlertDescription>
                     </Alert>
                 </CardContent>
@@ -298,6 +342,74 @@
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
+                    <CardTitle>Khách hàng</CardTitle>
+                    <CardDescription>Quản lý hồ sơ thành viên local. Số điện thoại được che khi gắn vào order để giảm lộ dữ liệu cá nhân.</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-3 md:grid-cols-[1fr_0.9fr_0.8fr_auto] md:items-end">
+                        <Field><FieldLabel For="new-customer-name">Tên khách</FieldLabel><Input id="new-customer-name" @bind-Value="_newCustomerName" Placeholder="Ví dụ: An Nguyễn" /></Field>
+                        <Field><FieldLabel For="new-customer-phone">SĐT</FieldLabel><Input id="new-customer-phone" @bind-Value="_newCustomerPhone" Placeholder="0912345678" /></Field>
+                        <Field><FieldLabel For="new-customer-tier">Hạng</FieldLabel><Input id="new-customer-tier" @bind-Value="_newCustomerTier" Placeholder="Thành viên" /></Field>
+                        <Button OnClick="AddCustomerAsync"><Icon Name="plus" />Thêm khách</Button>
+                    </div>
+                    @if (_customerRows.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khách hàng thành viên.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else
+                    {
+                        <div class="space-y-2">
+                            @foreach (var customer in _customerRows)
+                            {
+                                var row = customer;
+                                <div class="grid gap-2 rounded-md border border-border px-3 py-3 lg:grid-cols-[1fr_0.9fr_0.8fr_1fr_0.8fr_auto_auto] lg:items-center">
+                                    <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" />
+                                    <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" />
+                                    <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" />
+                                    <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" />
+                                    <Input aria-label="Sinh nhật khách hàng" Type="date" @bind-Value="row.Birthday" />
+                                    <Button Variant="outline" OnClick="@(() => SaveCustomerAsync(row))"><Icon Name="check" />Lưu</Button>
+                                    <Button Variant="ghost" OnClick="@(() => ArchiveCustomerAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
+                                </div>
+                                <div class="grid gap-2 md:grid-cols-[1fr_1.2fr]">
+                                    <Input aria-label="Ghi chú khách hàng" @bind-Value="row.Note" Placeholder="Ghi chú nội bộ" />
+                                    <div class="rounded-md border border-border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
+                                        <span class="font-semibold text-foreground">@row.OrderCount đơn</span> · Chi tiêu <span class="font-semibold tabular-nums text-foreground">@Money.Format(row.TotalSpend)</span> · Lần gần nhất @(row.LastPurchasedAt?.ToString("dd/MM/yyyy HH:mm") ?? "chưa có") · Hạng gợi ý <span class="font-semibold text-foreground">@row.SuggestedTier</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (_customerMessage is not null)
+                    {
+                        <FieldDescription Class="@(_customerError ? "text-destructive-text" : "text-positive-text")">@_customerMessage</FieldDescription>
+                    }
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Loyalty &amp; tích điểm</CardTitle>
+                    <CardDescription>Cấu hình điểm thưởng local. Điểm chỉ được ghi ledger khi đơn đã thanh toán thành công.</CardDescription>
+                </CardHeader>
+                <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
+                    <Field><FieldLabel For="loyalty-earn">Điểm / VND</FieldLabel><Input id="loyalty-earn" type="number" min="0" step="0.0001" @bind-Value="_loyaltyEarnRate" /><FieldDescription>VD: 0.01 = 1 điểm / 100đ.</FieldDescription></Field>
+                    <Field><FieldLabel For="loyalty-value">VND / điểm</FieldLabel><Input id="loyalty-value" type="number" min="1" step="100" @bind-Value="_loyaltyVndPerPoint" /></Field>
+                    <Field><FieldLabel For="loyalty-min">Đổi tối thiểu</FieldLabel><Input id="loyalty-min" type="number" min="1" step="1" @bind-Value="_loyaltyMinPoints" /></Field>
+                    <Field><FieldLabel For="loyalty-step">Bước đổi</FieldLabel><Input id="loyalty-step" type="number" min="1" step="1" @bind-Value="_loyaltyStepPoints" /></Field>
+                    <Field><FieldLabel For="loyalty-max">Đổi tối đa</FieldLabel><Input id="loyalty-max" type="number" min="0" step="1" @bind-Value="_loyaltyMaxPoints" /><FieldDescription>0 = không giới hạn.</FieldDescription></Field>
+                    @if (_loyaltyMessage is not null)
+                    {
+                        <FieldDescription Class="@LoyaltyMessageClass">@_loyaltyMessage</FieldDescription>
+                    }
+                </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button OnClick="SaveLoyaltyPolicyAsync"><Icon Name="check" />Lưu loyalty</Button>
+                </CardFooter>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border">
                     <CardTitle>Phương thức thanh toán</CardTitle>
                     <CardDescription>Chỉ phương thức đang bật mới xuất hiện tại checkout. QR và EDC hiện dùng chế độ thiết bị độc lập, xác nhận thủ công có audit.</CardDescription>
                 </CardHeader>
@@ -390,6 +502,21 @@
         public bool IsDefault { get; set; }
     }
 
+    private sealed class CustomerRow
+    {
+        public string Id { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Phone { get; set; } = "";
+        public string TierName { get; set; } = "Thành viên";
+        public string Email { get; set; } = "";
+        public string Birthday { get; set; } = "";
+        public string Note { get; set; } = "";
+        public int OrderCount { get; set; }
+        public decimal TotalSpend { get; set; }
+        public DateTimeOffset? LastPurchasedAt { get; set; }
+        public string SuggestedTier { get; set; } = "Thành viên";
+    }
+
     private static readonly PayRow[] PaymentRows =
     [
         new(PaymentMethod.Cash, "Tiền mặt", "Thu trực tiếp tại quầy", "banknote"),
@@ -422,6 +549,13 @@
     private bool _sandboxHealthy;
     private bool _labelEnabled;
     private string _labelCopies = "1";
+    private LabelPrinterSettings _labelProfile = new();
+    private string _labelDeviceName = "File preview";
+    private string _labelTransport = "FilePreview";
+    private string _labelHost = "";
+    private string _labelPort = "9100";
+    private string _labelWidthMm = "60";
+    private string _labelHeightMm = "80";
     private string? _receiptMessage;
     private bool _receiptError;
     private string? _labelMessage;
@@ -431,6 +565,7 @@
     private List<AreaRow> _areaRows = [];
     private List<TableRow> _tableRows = [];
     private List<StationRow> _stationRows = [];
+    private List<CustomerRow> _customerRows = [];
     private string _newAreaName = "";
     private string _newTableAreaId = "";
     private string _newTableName = "";
@@ -440,8 +575,28 @@
     private string _newStationCategories = "";
     private string? _stationMessage;
     private bool _stationError;
+    private string _newCustomerName = "";
+    private string _newCustomerPhone = "";
+    private string _newCustomerTier = "Thành viên";
+    private string? _customerMessage;
+    private bool _customerError;
+    private string _loyaltyEarnRate = "0.01";
+    private string _loyaltyVndPerPoint = "1000";
+    private string _loyaltyMinPoints = "1";
+    private string _loyaltyStepPoints = "1";
+    private string _loyaltyMaxPoints = "0";
+    private string? _loyaltyMessage;
+    private bool _loyaltyError;
     private string? _shiftMessage;
     private bool _shiftError;
+    private bool _featureInventory;
+    private bool _featureRecipe;
+    private bool _featurePurchasing;
+    private bool _featureStockAlerts;
+    private bool _featureHardBlock;
+    private bool _featureAllowNegative;
+    private string? _featureMessage;
+    private bool _featureError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -470,10 +625,44 @@
         var labelSettings = await SettingsStore.GetLabelPrinterSettingsAsync();
         _labelEnabled = labelSettings.Enabled;
         _labelCopies = labelSettings.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _labelProfile = labelSettings;
+        _labelDeviceName = labelSettings.DeviceName;
+        _labelTransport = labelSettings.Transport.ToString();
+        _labelHost = labelSettings.Host;
+        _labelPort = labelSettings.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _labelWidthMm = labelSettings.WidthMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _labelHeightMm = labelSettings.HeightMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        LoadLoyaltyPolicy(await SettingsStore.GetLoyaltyPolicyAsync());
+        LoadFeatureToggles(await SettingsStore.GetFeatureToggleSettingsAsync());
 
         LoadShiftRows(await SettingsStore.GetWorkShiftTemplatesAsync());
         await LoadDiningTablesAsync();
         await LoadKitchenStationsAsync();
+        await LoadCustomersAsync();
+    }
+
+    private async Task LoadCustomersAsync()
+    {
+        var rows = new List<CustomerRow>();
+        foreach (var customer in await Customers.AllAsync())
+        {
+            var summary = await Orders.CustomerSummaryAsync(customer.Id);
+            rows.Add(new CustomerRow
+            {
+                Id = customer.Id,
+                DisplayName = customer.DisplayName,
+                Phone = customer.NormalizedPhone,
+                TierName = customer.TierName,
+                Email = customer.Email,
+                Birthday = customer.Birthday?.ToString("yyyy-MM-dd") ?? "",
+                Note = customer.Note,
+                OrderCount = summary.OrderCount,
+                TotalSpend = summary.TotalSpend,
+                LastPurchasedAt = summary.LastPurchasedAt,
+                SuggestedTier = LoyaltyTierPolicy.Resolve(summary.TotalSpend, 0),
+            });
+        }
+        _customerRows = rows;
     }
 
     private async Task LoadKitchenStationsAsync()
@@ -627,6 +816,115 @@
         .Where(item => !string.IsNullOrWhiteSpace(item))
         .ToArray();
 
+    private async Task AddCustomerAsync()
+    {
+        await TryCustomerChangeAsync(async () =>
+        {
+            await Customers.SaveAsync(new Customer(Guid.NewGuid().ToString("N"), _newCustomerPhone, _newCustomerName.Trim(), string.IsNullOrWhiteSpace(_newCustomerTier) ? "Thành viên" : _newCustomerTier.Trim()));
+            _newCustomerName = "";
+            _newCustomerPhone = "";
+            _newCustomerTier = "Thành viên";
+            await LoadCustomersAsync();
+            _customerMessage = "Đã thêm khách hàng.";
+        });
+    }
+
+    private async Task SaveCustomerAsync(CustomerRow row)
+    {
+        await TryCustomerChangeAsync(async () =>
+        {
+            var birthday = DateOnly.TryParse(row.Birthday, out var parsedBirthday) ? parsedBirthday : (DateOnly?)null;
+            await Customers.SaveAsync(new Customer(row.Id, row.Phone, row.DisplayName.Trim(), string.IsNullOrWhiteSpace(row.TierName) ? "Thành viên" : row.TierName.Trim(),
+                Email: row.Email.Trim(), Birthday: birthday, Note: row.Note.Trim()));
+            await LoadCustomersAsync();
+            _customerMessage = "Đã lưu khách hàng.";
+        });
+    }
+
+    private async Task ArchiveCustomerAsync(string customerId)
+    {
+        await TryCustomerChangeAsync(async () =>
+        {
+            await Customers.ArchiveAsync(customerId);
+            await LoadCustomersAsync();
+            _customerMessage = "Đã lưu trữ khách hàng.";
+        });
+    }
+
+    private async Task TryCustomerChangeAsync(Func<Task> action)
+    {
+        _customerMessage = null;
+        _customerError = false;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _customerError = true;
+            _customerMessage = ex.Message;
+        }
+    }
+
+    private void LoadLoyaltyPolicy(LoyaltyPolicy policy)
+    {
+        _loyaltyEarnRate = policy.EarnPointPerVnd.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyVndPerPoint = policy.RedemptionVndPerPoint.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyMinPoints = policy.MinimumRedemptionPoints.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyStepPoints = policy.RedemptionStepPoints.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _loyaltyMaxPoints = policy.MaximumRedemptionPoints.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private async Task SaveLoyaltyPolicyAsync()
+    {
+        _loyaltyMessage = null;
+        try
+        {
+            if (!decimal.TryParse(_loyaltyEarnRate, out var earn) || !decimal.TryParse(_loyaltyVndPerPoint, out var value)
+                || !int.TryParse(_loyaltyMinPoints, out var min) || !int.TryParse(_loyaltyStepPoints, out var step)
+                || !int.TryParse(_loyaltyMaxPoints, out var max))
+                throw new InvalidOperationException("Thông số loyalty không hợp lệ.");
+            var policy = new LoyaltyPolicy(earn, value, min, step, max).Validate();
+            await SettingsStore.SetLoyaltyPolicyAsync(policy);
+            LoadLoyaltyPolicy(policy);
+            _loyaltyError = false;
+            _loyaltyMessage = "Đã lưu cấu hình loyalty.";
+        }
+        catch (Exception ex)
+        {
+            _loyaltyError = true;
+            _loyaltyMessage = ex.Message;
+        }
+    }
+
+    private void LoadFeatureToggles(FeatureToggleSettings settings)
+    {
+        _featureInventory = settings.InventoryEnabled;
+        _featureRecipe = settings.RecipeEnabled;
+        _featurePurchasing = settings.PurchasingEnabled;
+        _featureStockAlerts = settings.StockAlertsEnabled;
+        _featureHardBlock = settings.HardBlockOutOfStock;
+        _featureAllowNegative = settings.AllowNegativeStock;
+    }
+
+    private async Task SaveFeatureTogglesAsync()
+    {
+        _featureMessage = null;
+        try
+        {
+            var settings = new FeatureToggleSettings(_featureInventory, _featureRecipe, _featurePurchasing, _featureStockAlerts, _featureHardBlock, _featureAllowNegative).Validate();
+            await SettingsStore.SetFeatureToggleSettingsAsync(settings);
+            LoadFeatureToggles(settings);
+            _featureError = false;
+            _featureMessage = "Đã lưu tính năng tùy chọn.";
+        }
+        catch (Exception ex)
+        {
+            _featureError = true;
+            _featureMessage = ex.Message;
+        }
+    }
+
     private async Task TryDiningTableChangeAsync(Func<Task> action)
     {
         _tableError = false;
@@ -694,6 +992,9 @@
             throw new InvalidOperationException("Giờ ca phải có định dạng HH:mm.");
         return time;
     }
+
+    private string LoyaltyMessageClass => $"sm:col-span-2 lg:col-span-5 {(_loyaltyError ? "text-destructive-text" : "text-positive-text")}";
+    private string FeatureMessageClass => $"sm:col-span-2 lg:col-span-3 {(_featureError ? "text-destructive-text" : "text-positive-text")}";
 
     private bool PaymentEnabled(PaymentMethod method) => method switch
     {
@@ -832,7 +1133,12 @@
     private LabelPrinterSettings CurrentLabelPrinterSettings()
     {
         var copies = int.TryParse(_labelCopies, out var parsed) ? parsed : 0;
-        return new LabelPrinterSettings(_labelEnabled, Copies: copies).Validate();
+        if (!Enum.TryParse<LabelPrinterTransport>(_labelTransport, out var transport)
+            || !int.TryParse(_labelPort, out var port) || !int.TryParse(_labelWidthMm, out var width)
+            || !int.TryParse(_labelHeightMm, out var height))
+            throw new InvalidOperationException("Cấu hình máy in tem không hợp lệ.");
+        return (_labelProfile with { Enabled = _labelEnabled, DeviceName = _labelDeviceName,
+            Copies = copies, Transport = transport, Host = _labelHost, Port = port, WidthMm = width, HeightMm = height }).Validate();
     }
 
     private async Task SaveVat()

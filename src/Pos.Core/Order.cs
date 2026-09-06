@@ -116,7 +116,7 @@ public sealed record Order(
             code, placedAt, items,
             cart.Subtotal, cart.VatRate, cart.Tax, cart.Total,
             method, tendered, change,
-            OrderStatus.Paid, customer, note,
+            OrderStatus.Paid, string.IsNullOrWhiteSpace(customer) ? cart.CustomerSnapshot?.DisplayName ?? "" : customer, note,
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
             workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
@@ -171,6 +171,9 @@ public interface IOrderStore
 
     /// <summary>Đơn của một ngày, mới nhất trước.</summary>
     Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date);
+
+    Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25) => Task.FromResult<IReadOnlyList<Order>>([]);
+    Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId) => Task.FromResult(new CustomerPurchaseSummary(customerId, 0, 0m, null));
 
     Task<int> CountByDateAsync(DateOnly date);
 }

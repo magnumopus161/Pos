@@ -76,6 +76,60 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("54.000 ₫");
     }
 
+    [Test]
+    public async Task Option_snapshots_hourly_totals_range_and_csv_survive_restart()
+    {
+        await Start();
+        await CreateProduct();
+        await Page.Locator("[data-slot='collapsible-trigger']").Filter(new() { HasText = "Nhóm tùy chọn" }).ClickAsync();
+        await Page.Locator("button[data-target='menu-option-group-editor']").First.ClickAsync();
+        var editor = Dialog("menu-option-group-editor");
+        await Page.Locator("#option-group-label").FillAsync("Topping báo cáo");
+        await editor.Locator("input[id^='option-value-label-']").First.FillAsync("Trân châu");
+        await editor.Locator("input[id^='option-value-price-']").First.FillAsync("5000");
+        await Button(editor, "Lưu nhóm").ClickAsync();
+        await Expect(editor).ToBeHiddenAsync();
+        await Button("Sửa món " + Product).ClickAsync();
+        await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+        await Page.Locator("#product-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = "Topping báo cáo" }).ClickAsync();
+        await Button(Dialog("menu-product-editor"), "Gán nhóm").ClickAsync();
+        await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();
+        await Expect(Dialog("menu-product-editor")).ToBeHiddenAsync();
+        await Navigate("/");
+        await Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product }).ClickAsync();
+        var config = Dialog("product-configurator");
+        await config.GetByRole(AriaRole.Button).Filter(new() { HasText = "Trân châu" }).ClickAsync();
+        await Button(config, "Thêm vào giỏ").ClickAsync();
+        await Expect(config).ToBeHiddenAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        await PayCash();
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/reports/daily");
+        var option = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Topping báo cáo: Trân châu" });
+        await Expect(option.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("1");
+        await Expect(option.GetByRole(AriaRole.Cell).Nth(3)).ToHaveTextAsync("5.000 ₫");
+        var hours = Page.Locator("[data-slot='card']").Filter(new() { Has = Page.GetByText("Giờ cao điểm", new() { Exact = true }) });
+        await Expect(hours.GetByRole(AriaRole.Row).Last.GetByRole(AriaRole.Cell).Nth(1)).ToHaveTextAsync("1");
+        await Expect(hours.GetByRole(AriaRole.Row).Last.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("59.400 ₫");
+        await Page.Locator("#daily-report-date").FillAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+        await Page.Locator("#daily-report-end-date").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
+        await Button("Áp dụng bộ lọc").ClickAsync();
+        await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("59.400 ₫");
+        await Page.Locator("#daily-report-product-sort").SelectOptionAsync("revenue");
+        await Page.EvaluateAsync("() => { window.pos.downloadText = (name, text) => { window.__reportCsv = text; }; }");
+        await Button("Xuất CSV").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.__reportCsv?.includes('Topping báo cáo: Trân châu')");
+        var csv = await Page.EvaluateAsync<string>("() => window.__reportCsv");
+        Assert.That(csv, Does.Contain("Khung giờ").And.Contain("59400").And.Contain("Đến ngày"));
+        await Page.Locator("#daily-report-end-date").FillAsync(DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd"));
+        await Button("Áp dụng bộ lọc").ClickAsync();
+        await Expect(Page.GetByText("Khoảng báo cáo không hợp lệ", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Button("Xuất CSV")).ToBeDisabledAsync();
+    }
+
     [TestCase(false)][TestCase(true)]
     public async Task Invalid_report_date_shows_error_and_valid_date_recovers(bool future)
     {
