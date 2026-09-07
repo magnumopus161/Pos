@@ -11,10 +11,7 @@
         </section>
         <Field>
             <FieldLabel For="kitchen-station-filter">Quầy nhận món</FieldLabel>
-            <Select id="kitchen-station-filter" @bind-Value="_stationId">
-                <SelectItem Value="all">Tất cả quầy</SelectItem>
-                @foreach (var station in _stations) { <SelectItem Value="@station.Id">@station.Name</SelectItem> }
-            </Select>
+            <PosCombobox Id="kitchen-station-filter" Items="@StationChoices" @bind-Value="_stationId" aria-label="Quầy nhận món" />
         </Field>
         @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
         @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
@@ -73,6 +70,8 @@
     private string? _error;
     private string? _message;
     private IEnumerable<KitchenTicket> VisibleTickets => _tickets.Where(ticket => _stationId == "all" || ticket.StationId == _stationId || ticket.Kind == KitchenTicketKind.Routing);
+    private IReadOnlyList<Choice> StationChoices => new[] { new Choice("all", "Tất cả quầy") }
+        .Concat(_stations.Select(item => new Choice(item.Id, item.Name))).ToArray();
     protected override Task OnInitializedAsync() => ReloadAsync();
 
     private async Task ReloadAsync()

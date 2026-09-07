@@ -68,7 +68,7 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
     }
 
     [TestCase("0")][TestCase("999999999999")]
-    public async Task Opening_cash_boundary_is_accepted_and_restart_requires_new_authenticated_shift(string amount)
+    public async Task Opening_cash_boundary_is_accepted_and_restart_recovers_authenticated_shift(string amount)
     {
         await Start("authenticated", "/open-shift");
         await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
@@ -79,8 +79,9 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
         await App.RestartAsync();
         await Login();
-        // Current application intentionally clears WorkSession at login; it does not auto-resume.
-        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/close-shift");
+        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
     }
 
     [Test]

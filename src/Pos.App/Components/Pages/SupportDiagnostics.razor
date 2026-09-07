@@ -1,0 +1,126 @@
+@page "/support"
+@attribute [RequirePermission(PosPermission.SupportDiagnostics)]
+@inject ISupportDiagnosticsService Diagnostics
+
+<PageTitle>Hỗ trợ & chẩn đoán</PageTitle>
+
+<div class="mx-auto max-w-6xl space-y-4 ui-form-surface">
+    <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Triển khai & hỗ trợ</p>
+        <h1 class="font-display text-2xl font-semibold tracking-tight">Kiểm tra thiết bị</h1>
+        <p class="mt-1 text-sm text-muted-foreground">Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật.</p>
+    </div>
+
+    <Alert>
+        <Icon Name="badge-check" />
+        <AlertTitle>Kiểm tra an toàn</AlertTitle>
+        <AlertDescription>Mỗi thao tác có timeout 5 giây, tối đa 2 lần thử và correlation ID để tra log. Nếu kết quả chưa rõ, kiểm tra thiết bị trước khi thử lại.</AlertDescription>
+    </Alert>
+
+    <div class="grid gap-3 md:grid-cols-2">
+        @foreach (var test in Tests)
+        {
+            <Card>
+                <CardHeader Class="pb-2">
+                    <CardTitle Class="text-base">@test.Title</CardTitle>
+                    <CardDescription>@test.Description</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-3">
+                    @if (test.Kind == HardwareTestKind.NetworkEndpoint)
+                    {
+                        <Field>
+                            <FieldLabel For="support-network-endpoint">Endpoint</FieldLabel>
+                            <Input id="support-network-endpoint" @bind-Value="_endpoint" Placeholder="192.168.1.20:9100 hoặc https://provider.vn" />
+                        </Field>
+                    }
+                    @if (_results.TryGetValue(test.Kind, out var result))
+                    {
+                        <div role="status" class="rounded-md border border-border bg-background px-3 py-2 text-sm">
+                            <div class="font-medium">@StateLabel(result.State)</div>
+                            <div class="text-muted-foreground">@result.Message · @result.Attempts lần · ID @result.CorrelationId[^8..]</div>
+                        </div>
+                    }
+                </CardContent>
+                <CardFooter Class="border-t border-border">
+                    <Button id="@($"support-test-{KindId(test.Kind)}")" Variant="outline" OnClick="() => RunAsync(test.Kind)" Disabled="@(_running is not null)">
+                        <Icon Name="@test.Icon" /> @(_running == test.Kind ? "Đang kiểm tra..." : "Chạy kiểm tra")
+                    </Button>
+                </CardFooter>
+            </Card>
+        }
+    </div>
+
+    <Card>
+        <CardHeader>
+            <CardTitle Class="text-base">Gói chẩn đoán đã che dữ liệu</CardTitle>
+            <CardDescription>Gồm phiên bản, hệ điều hành, trạng thái schema/integrity, cấu hình thiết bị đã loại secret và log hỗ trợ đã che email, số điện thoại, token.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            @if (_bundle is not null)
+            {
+                <div id="support-bundle-result" role="status" class="rounded-md border border-border bg-background px-3 py-2 text-sm">
+                    <div class="font-medium">Đã tạo @_bundle.FileName</div>
+                    <div class="break-all text-muted-foreground">@_bundle.Path · @($"{_bundle.Size / 1024m:0.0} KB")</div>
+                </div>
+            }
+            @if (_error is not null)
+            {
+                <Alert Variant="destructive" Class="mt-3"><AlertDescription>@_error</AlertDescription></Alert>
+            }
+        </CardContent>
+        <CardFooter Class="border-t border-border">
+            <Button id="support-export-bundle" OnClick="ExportAsync" Disabled="@(_running is not null)"><Icon Name="file" />Xuất diagnostic bundle</Button>
+        </CardFooter>
+    </Card>
+</div>
+
+@code {
+    private sealed record TestItem(HardwareTestKind Kind, string Title, string Description, string Icon);
+    private static readonly TestItem[] Tests =
+    [
+        new(HardwareTestKind.ReceiptPrinter, "Máy in hóa đơn", "Gửi phiếu TEST theo profile đang lưu.", "receipt"),
+        new(HardwareTestKind.LabelPrinter, "Máy in tem", "Gửi một tem TEST theo TSPL/file preview đang lưu.", "file-text"),
+        new(HardwareTestKind.CashDrawer, "Két tiền", "Mở thử két trong ca hiện tại; không tạo thanh toán.", "folder"),
+        new(HardwareTestKind.NetworkEndpoint, "Network endpoint", "Kiểm tra TCP connect mà không gửi credential hay dữ liệu bán hàng.", "globe"),
+    ];
+    private readonly Dictionary<HardwareTestKind, HardwareTestResult> _results = [];
+    private HardwareTestKind? _running;
+    private string _endpoint = "127.0.0.1:9100";
+    private SupportBundleResult? _bundle;
+    private string? _error;
+
+    private async Task RunAsync(HardwareTestKind kind)
+    {
+        _running = kind; _error = null;
+        try
+        {
+            var result = kind switch
+            {
+                HardwareTestKind.ReceiptPrinter => await Diagnostics.TestReceiptPrinterAsync(),
+                HardwareTestKind.LabelPrinter => await Diagnostics.TestLabelPrinterAsync(),
+                HardwareTestKind.CashDrawer => await Diagnostics.TestCashDrawerAsync(),
+                _ => await Diagnostics.TestNetworkEndpointAsync(_endpoint),
+            };
+            _results[kind] = result;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _running = null; }
+    }
+
+    private async Task ExportAsync()
+    {
+        _running = HardwareTestKind.NetworkEndpoint; _error = null;
+        try { _bundle = await Diagnostics.ExportBundleAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _running = null; }
+    }
+
+    private static string StateLabel(HardwareTestState state) => state switch
+    {
+        HardwareTestState.Passed => "Đạt",
+        HardwareTestState.Unknown => "Chưa rõ trạng thái",
+        HardwareTestState.Failed => "Không đạt",
+        _ => "Đang chạy",
+    };
+    private static string KindId(HardwareTestKind kind) => kind.ToString().ToLowerInvariant();
+}

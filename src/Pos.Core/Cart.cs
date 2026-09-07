@@ -57,6 +57,9 @@ public sealed class Cart
     private readonly List<PriceAdjustment> _adjustments = [];
     private decimal _vatRate = Vat.DefaultRate;
 
+    public event Action? Changed;
+    private void NotifyChanged() => Changed?.Invoke();
+
     public IReadOnlyList<CartLine> Lines => _lines;
     public IReadOnlyList<PriceAdjustment> Adjustments => _adjustments;
     public CustomerSnapshot? CustomerSnapshot { get; private set; }
@@ -78,6 +81,7 @@ public sealed class Cart
         OpenBillId = bill.Id;
         OpenBillRevision = bill.Revision;
         IsPaymentLocked = bill.State != OpenBillState.Open;
+        NotifyChanged();
     }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
@@ -144,20 +148,46 @@ public sealed class Cart
         _adjustments.AddRange(snapshot.Adjustments);
         CustomerSnapshot = snapshot.Customer;
         DiningTable = snapshot.Table;
+        NotifyChanged();
     }
 
-    public void SetVatRate(decimal rate) => _vatRate = Vat.ValidateRate(rate);
+    public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
+        Lines.ToList(), Adjustments.ToList(), VatRate, CustomerSnapshot, DiningTable,
+        OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked);
+
+    public void RestoreRecoverySnapshot(CartRecoverySnapshot snapshot)
+    {
+        if (snapshot.Lines.Count == 0 || snapshot.Lines.Any(line => line.Product is null || line.Quantity <= 0 || line.UnitPrice < 0)
+            || snapshot.Adjustments.Any(adjustment => adjustment.Amount <= 0)
+            || snapshot.Adjustments.Sum(adjustment => adjustment.Amount) > snapshot.Lines.Sum(line => line.LineTotal))
+            throw new InvalidOperationException("Draft phục hồi có số lượng hoặc giảm giá không hợp lệ.");
+        _lines.Clear();
+        _adjustments.Clear();
+        _vatRate = Vat.ValidateRate(snapshot.VatRate);
+        _lines.AddRange(snapshot.Lines);
+        _adjustments.AddRange(snapshot.Adjustments);
+        CustomerSnapshot = snapshot.Customer;
+        DiningTable = snapshot.Table;
+        OrderCode = snapshot.OrderCode;
+        OpenBillId = snapshot.OpenBillId;
+        OpenBillRevision = snapshot.OpenBillRevision;
+        IsPaymentLocked = snapshot.IsPaymentLocked;
+        NotifyChanged();
+    }
+
+    public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
 
     public void AssignOrderCode(string orderCode)
     {
         if (string.IsNullOrWhiteSpace(orderCode)) throw new InvalidOperationException("Mã order không hợp lệ.");
         OrderCode = orderCode.Trim();
+        NotifyChanged();
     }
 
-    public void AttachCustomer(CustomerSnapshot customer) => CustomerSnapshot = customer;
-    public void DetachCustomer() => CustomerSnapshot = null;
-    public void AttachDiningTable(DiningTableSnapshot table) => DiningTable = table;
-    public void DetachDiningTable() => DiningTable = null;
+    public void AttachCustomer(CustomerSnapshot customer) { CustomerSnapshot = customer; NotifyChanged(); }
+    public void DetachCustomer() { CustomerSnapshot = null; NotifyChanged(); }
+    public void AttachDiningTable(DiningTableSnapshot table) { DiningTable = table; NotifyChanged(); }
+    public void DetachDiningTable() { DiningTable = null; NotifyChanged(); }
 
     public void ApplyAdjustment(PriceAdjustment adjustment)
     {
@@ -170,10 +200,11 @@ public sealed class Cart
         if (adjustment.Source == PriceAdjustmentSource.Loyalty)
             _adjustments.RemoveAll(item => item.Source == PriceAdjustmentSource.Loyalty);
         _adjustments.Add(adjustment);
+        NotifyChanged();
     }
 
-    public void RemoveAdjustments(PriceAdjustmentSource source) => _adjustments.RemoveAll(item => item.Source == source);
-    public void ClearAdjustments() => _adjustments.Clear();
+    public void RemoveAdjustments(PriceAdjustmentSource source) { _adjustments.RemoveAll(item => item.Source == source); NotifyChanged(); }
+    public void ClearAdjustments() { _adjustments.Clear(); NotifyChanged(); }
 
     public void Add(Product product) => AddConfigured(product, [], quantity: 1);
 
@@ -207,6 +238,7 @@ public sealed class Cart
             line.Quantity += quantity;
             line.PreparationStatus = PreparationLineStatus.New;
         }
+        NotifyChanged();
     }
 
     public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1)
@@ -224,6 +256,7 @@ public sealed class Cart
             line.Quantity += quantity;
             line.PreparationStatus = PreparationLineStatus.New;
         }
+        NotifyChanged();
     }
 
     public void SetNote(CartLine line, string note)
@@ -241,12 +274,14 @@ public sealed class Cart
         {
             line.Note = normalizedNote;
             line.PreparationStatus = PreparationLineStatus.New;
+            NotifyChanged();
             return;
         }
 
         mergeTarget.Quantity += line.Quantity;
         mergeTarget.PreparationStatus = PreparationLineStatus.New;
         _lines.Remove(line);
+        NotifyChanged();
     }
 
     /// <summary>Đổi số lượng. Về 0 hoặc âm thì bỏ dòng khỏi giỏ.</summary>
@@ -256,6 +291,7 @@ public sealed class Cart
         line.Quantity += delta;
         line.PreparationStatus = PreparationLineStatus.New;
         if (line.Quantity <= 0) _lines.Remove(line);
+        NotifyChanged();
     }
 
     public void MarkPreparationSent(IEnumerable<CartLine> lines)
@@ -264,6 +300,7 @@ public sealed class Cart
         {
             if (_lines.Contains(line)) line.PreparationStatus = PreparationLineStatus.Sent;
         }
+        NotifyChanged();
     }
 
     public void Clear()
@@ -276,6 +313,7 @@ public sealed class Cart
         OpenBillId = null;
         OpenBillRevision = 0;
         IsPaymentLocked = false;
+        NotifyChanged();
     }
 
     public CartValidationResult ValidateAgainstCatalog(

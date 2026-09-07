@@ -19,6 +19,18 @@
         <h2 class="sr-only">Thực đơn</h2>
 
         <header class="flex shrink-0 flex-col gap-4 border-b border-border bg-card/80 px-4 pb-4 pt-4 backdrop-blur sm:px-6 sm:pt-6">
+            @if (Recovery?.HasRecoveredDraft == true)
+            {
+                <Alert aria-live="polite">
+                    <AlertDescription Class="flex flex-wrap items-center justify-between gap-2">
+                        <span>@Recovery.RecoveryMessage</span>
+                        <span class="flex gap-2">
+                            <Button Type="button" Size="sm" OnClick="Recovery.AcknowledgeRecovery">Tiếp tục</Button>
+                            <Button Type="button" Size="sm" Variant="outline" OnClick="DiscardRecoveryAsync">Hủy draft</Button>
+                        </span>
+                    </AlertDescription>
+                </Alert>
+            }
             <div class="relative max-w-md">
                 <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2
                              text-muted-foreground [&_svg]:size-4">
@@ -280,13 +292,7 @@
         }
         <Field Invalid="@(_tableActionError is not null)">
             <FieldLabel For="transfer-target-table">Bàn đích</FieldLabel>
-            <Select id="transfer-target-table" @bind-Value="_transferTargetTableId">
-                <SelectItem Value="">Chọn bàn trống</SelectItem>
-                @foreach (var table in TransferTargetTables)
-                {
-                    <SelectItem Value="@table.Id">@TableDisplayName(table)</SelectItem>
-                }
-            </Select>
+            <PosCombobox Id="transfer-target-table" Items="@TransferTargetChoices" @bind-Value="_transferTargetTableId" Placeholder="Chọn bàn trống" aria-label="Bàn đích" />
             <FieldDescription>Gộp bàn sẽ dùng thao tác riêng để tránh nhập nhằng totals/discount.</FieldDescription>
         </Field>
     </div>
@@ -689,9 +695,13 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         .OrderBy(table => _diningAreas.FirstOrDefault(area => area.Id == table.AreaId)?.SortOrder ?? 0)
         .ThenBy(table => table.SortOrder)
         .ThenBy(table => table.Name, StringComparer.CurrentCultureIgnoreCase);
+    private IReadOnlyList<Choice> TransferTargetChoices => TransferTargetTables
+        .Select(item => new Choice(item.Id, TableDisplayName(item))).ToArray();
+    private CartRecoveryCoordinator? Recovery => Services.GetService(typeof(CartRecoveryCoordinator)) as CartRecoveryCoordinator;
 
     protected override async Task OnInitializedAsync()
     {
+        if (Recovery is not null) await Recovery.RecoverAsync();
         if (Order.IsPaymentLocked) { Nav.NavigateTo("/checkout"); return; }
         if (Order.OpenBillId is null) Order.SetVatRate(await Settings.GetVatRateAsync());
         _products = await Products.SellableAsync();
@@ -710,6 +720,12 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _categoryFilters = [new(AllCategories, "Tất cả"), .. activeCategories.Select(category => new CategoryFilter(category.Id, category.Name))];
         if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
             _activeCategoryId = AllCategories;
+    }
+
+    private async Task DiscardRecoveryAsync()
+    {
+        if (Recovery is not null) await Recovery.DiscardRecoveredDraftAsync();
+        StateHasChanged();
     }
 
     private async Task LoadDiningTablesAsync()
@@ -1046,7 +1062,9 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private ProductAvailability? AvailabilityFor(string productId) => _availability.FirstOrDefault(item => item.ProductId == productId);
 
-    private bool IsHardBlocked(Product product) => _featureToggles.HardBlockOutOfStock && AvailabilityFor(product.Id)?.State == ProductStockState.OutOfStock;
+    private bool IsHardBlocked(Product product) => _featureToggles.HardBlockOutOfStock
+        && AvailabilityFor(product.Id)?.State == ProductStockState.OutOfStock
+        && !(_featureToggles.AllowNegativeStock && Auth?.HasPermission(PosPermission.InventoryOverride) == true);
 
     private (string Label, string Class)? StockBadge(Product product) => !_featureToggles.StockAlertsEnabled ? null : AvailabilityFor(product.Id) switch
     {
@@ -1126,11 +1144,13 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private void ConfirmConfiguration()
     {
         if (_configProduct is null || _configQuantity <= 0 || !ValidateConfiguration(setError: true)) return;
-        if (_featureToggles.HardBlockOutOfStock && AvailabilityFor(_configProduct.Id)?.State == ProductStockState.OutOfStock)
+        if (IsHardBlocked(_configProduct))
         {
             _configError = "Món đã hết nguyên liệu theo công thức kho.";
             return;
         }
+        if (_featureToggles.HardBlockOutOfStock && AvailabilityFor(_configProduct.Id)?.State == ProductStockState.OutOfStock)
+            _configError = "Đã dùng quyền bán vượt tồn; movement kho sẽ lưu actor và order.";
         Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote, _configQuantity);
         CancelConfigure();
     }

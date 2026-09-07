@@ -60,7 +60,7 @@ public sealed record RecipeItem(
 
 public sealed record IngredientStock(Ingredient Ingredient, decimal OnHand, decimal AverageCost, bool IsLowStock);
 public sealed record ProductAvailability(string ProductId, ProductStockState State, string Message);
-public sealed record GrossMarginSummary(decimal Revenue, decimal CostOfGoods, decimal GrossProfit)
+public sealed record GrossMarginSummary(decimal Revenue, decimal CostOfGoods, decimal GrossProfit, bool IsReliable = true, string ReliabilityMessage = "")
 {
     public decimal MarginPercent => Revenue == 0m ? 0m : decimal.Round(GrossProfit / Revenue * 100m, 2);
 }
@@ -81,6 +81,7 @@ public interface IInventoryStore
     Task<IReadOnlyList<IngredientStock>> StockAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductAvailability>> AvailabilityAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken = default);
     Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default);
+    Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default);
     Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default);
 }
 
@@ -149,12 +150,24 @@ public sealed class InMemoryInventoryStore : IInventoryStore
                 await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán tùy chọn {option.ValueLabel}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:option:{option.ValueId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
         }
     }
+    public async Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Nhập lý do đảo kho.");
+        var sales = _movements.Where(m => m.ReferenceId == orderCode && m.Type == InventoryMovementType.Sale).ToList();
+        if (sales.Count == 0) throw new InvalidOperationException("Đơn hàng không có movement bán cần đảo.");
+        foreach (var sale in sales)
+            await AddMovementAsync(new InventoryMovement("", sale.IngredientId, InventoryMovementType.Reversal, -sale.QuantityDelta, sale.UnitCost, reason.Trim(), orderCode, null, actorId, workSessionId, $"stock-reversal:{orderCode}:{sale.Id}", DateTimeOffset.Now), true, cancellationToken);
+    }
+
     public Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default)
     {
         var refs = orders.Select(o => o.Code).ToHashSet(StringComparer.Ordinal);
-        var cost = _movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.QuantityDelta < 0).Sum(m => -m.QuantityDelta * m.UnitCost);
-        var revenue = orders.Where(o => o.Status == OrderStatus.Paid).Sum(o => o.NetSalesSubtotal);
-        return Task.FromResult(new GrossMarginSummary(revenue, cost, revenue - cost));
+        var cost = _movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type is InventoryMovementType.Sale or InventoryMovementType.Reversal).Sum(m => -m.QuantityDelta * m.UnitCost);
+        var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
+        var revenue = paid.Sum(o => o.NetSalesSubtotal);
+        var reliable = paid.All(order => _movements.Any(movement => movement.ReferenceId == order.Code && movement.Type == InventoryMovementType.Sale))
+            && _movements.Where(movement => refs.Contains(movement.ReferenceId ?? "") && movement.Type == InventoryMovementType.Sale).All(movement => movement.UnitCost > 0m);
+        return Task.FromResult(new GrossMarginSummary(revenue, cost, revenue - cost, reliable, reliable ? "" : "Thiếu snapshot công thức hoặc đơn giá nguyên liệu."));
     }
     private decimal OnHand(string id) => _movements.Where(m => m.IngredientId == id).Sum(m => m.QuantityDelta);
     private IReadOnlyList<IngredientStock> BuildStock() => [.. _ingredients.Select(i => new IngredientStock(i, OnHand(i.Id), AverageCost(i.Id), OnHand(i.Id) <= i.MinimumStock))];

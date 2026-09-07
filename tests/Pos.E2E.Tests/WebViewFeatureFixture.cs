@@ -17,21 +17,52 @@ public abstract class WebViewFeatureFixture
     protected ILocator Dialog(string id) => Page.Locator("dialog#" + id);
     protected static ILocator Button(ILocator scope, string name) => scope.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
     protected async Task Navigate(string route) => await Page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
+    protected async Task ChooseCombobox(string id, string label)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        await Page.Locator($"#{id}-list [data-slot='combobox-item']").Filter(new() { HasText = label }).ClickAsync();
+    }
+    protected async Task ChooseCombobox(string id, int index)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        await Page.Locator($"#{id}-list [data-slot='combobox-item']").Nth(index).ClickAsync();
+    }
+    protected async Task PickDate(string id, DateOnly date)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        var panel = Page.Locator("#" + id + "-panel");
+        var calendar = panel.Locator("[data-slot='calendar']");
+        for (var guard = 0; guard < 120; guard++)
+        {
+            var shown = DateOnly.ParseExact((await calendar.GetAttributeAsync("data-month"))! + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var target = new DateOnly(date.Year, date.Month, 1);
+            if (shown == target) break;
+            await panel.GetByRole(AriaRole.Button, new() { Name = shown < target ? "Tháng sau" : "Tháng trước", Exact = true }).ClickAsync();
+        }
+        await panel.Locator($"input[value='{date:yyyy-MM-dd}']").Locator("xpath=..").ClickAsync();
+    }
     protected async Task Login(string username = "admin-e2e", string password = Password)
     {
         await Page.Locator("#username").FillAsync(username);
         await Page.Locator("#password").FillAsync(password);
         await Button("Đăng nhập").ClickAsync();
         await Page.WaitForFunctionAsync("""
-            () => !document.querySelector('#password') || !!document.querySelector('[role="alert"]')
-            """, null, new() { Timeout = 5_000 });
+            () => !!document.querySelector('[role="alert"]') ||
+                  (!document.querySelector('#password') &&
+                   (!!document.querySelector('#opening-cash') || !!document.querySelector('main h1') ||
+                    !!document.querySelector('[placeholder="Tìm kiếm sản phẩm..."]')))
+            """, null, new() { Timeout = 10_000 });
     }
     protected async Task OpenShift()
     {
-        await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
+        var sales = Page.GetByPlaceholder("Tìm kiếm sản phẩm...");
+        if (await sales.IsVisibleAsync()) return; // US-18 resumes the persisted open shift after login.
+        var morning = Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" });
+        await Expect(morning).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await morning.ClickAsync();
         await Page.Locator("#opening-cash").FillAsync("0");
         await Button("Bắt đầu ca").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(sales).ToBeVisibleAsync();
     }
     protected async Task CreateProduct(string name = Product, string price = "50000")
     {

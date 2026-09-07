@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pos.Core;
 using SQLite;
 
@@ -47,6 +48,14 @@ internal sealed class InventoryMovementRow
     [Indexed] public string CreatedAt { get; set; } = "";
 }
 
+[Table("inventory_sale_snapshots")]
+internal sealed class InventorySaleSnapshotRow
+{
+    [PrimaryKey] public string OrderCode { get; set; } = "";
+    public string MovementsJson { get; set; } = "[]";
+    public string CreatedAt { get; set; } = "";
+}
+
 [Table("recipe_items")]
 internal sealed class RecipeItemRow
 {
@@ -68,6 +77,7 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         await _db.CreateTableAsync<IngredientRow>();
         await _db.CreateTableAsync<SupplierRow>();
         await _db.CreateTableAsync<InventoryMovementRow>();
+        await _db.CreateTableAsync<InventorySaleSnapshotRow>();
         await _db.CreateTableAsync<RecipeItemRow>();
         _ready = true;
     }
@@ -185,44 +195,70 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
     internal static void RecordSale(SQLiteConnection connection, Order order, FeatureToggleSettings settings)
     {
         if (!settings.InventoryEnabled || !settings.RecipeEnabled || order.Status != OrderStatus.Paid) return;
-        var recipes = connection.Table<RecipeItemRow>().ToList().Select(ToRecipe).ToList();
         var existing = connection.Table<InventoryMovementRow>().ToList();
         var keys = existing.Select(row => row.IdempotencyKey).ToHashSet(StringComparer.Ordinal);
         var stock = existing.Select(ToMovement).GroupBy(m => m.IngredientId).ToDictionary(
             group => group.Key,
             group => new { OnHand = group.Sum(m => m.QuantityDelta), AverageCost = AverageCost(group.Key, group.ToList()) });
-        var pending = new List<InventoryMovement>();
+        var snapshot = connection.Find<InventorySaleSnapshotRow>(order.Code);
+        var pending = snapshot is null ? BuildSnapshot() : JsonSerializer.Deserialize<List<InventoryMovement>>(snapshot.MovementsJson) ?? [];
 
-        for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
+        if (snapshot is null)
         {
-            var line = order.Items[lineIndex];
-            foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == line.ProductId))
-                AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}");
-            foreach (var option in line.Options)
-            foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.OptionValue && r.TargetId == option.ValueId))
-                AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán tùy chọn {option.ValueLabel}", $"line:{lineIndex}:option:{option.ValueId}");
-        }
-
-        if (!settings.AllowNegativeStock)
-        {
-            foreach (var deduction in pending.GroupBy(m => m.IngredientId))
+            if (!settings.AllowNegativeStock)
             {
-                var onHand = stock.GetValueOrDefault(deduction.Key)?.OnHand ?? 0m;
-                if (onHand + deduction.Sum(m => m.QuantityDelta) < 0m)
-                    throw new InvalidOperationException("Tồn kho không đủ.");
+                foreach (var deduction in pending.GroupBy(m => m.IngredientId))
+                {
+                    var onHand = stock.GetValueOrDefault(deduction.Key)?.OnHand ?? 0m;
+                    if (onHand + deduction.Sum(m => m.QuantityDelta) < 0m) throw new InvalidOperationException("Tồn kho không đủ.");
+                }
             }
+            connection.Insert(new InventorySaleSnapshotRow { OrderCode = order.Code, MovementsJson = JsonSerializer.Serialize(pending), CreatedAt = DateTimeOffset.Now.ToString("O") });
         }
-        foreach (var movement in pending) connection.Insert(ToRow(movement));
+        foreach (var movement in pending.Where(movement => !keys.Contains(movement.IdempotencyKey))) connection.Insert(ToRow(movement));
 
-        void AddPending(RecipeItem recipe, decimal quantity, string reason, string keyPart)
+        List<InventoryMovement> BuildSnapshot()
+        {
+            var recipes = connection.Table<RecipeItemRow>().ToList().Select(ToRecipe).ToList();
+            var result = new List<InventoryMovement>();
+            for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
+            {
+                var line = order.Items[lineIndex];
+                foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == line.ProductId))
+                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}", result);
+                foreach (var option in line.Options)
+                foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.OptionValue && r.TargetId == option.ValueId))
+                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán tùy chọn {option.ValueLabel}", $"line:{lineIndex}:option:{option.ValueId}", result);
+            }
+            return result;
+        }
+
+        void AddPending(RecipeItem recipe, decimal quantity, string reason, string keyPart, List<InventoryMovement> target)
         {
             var key = $"stock-sale:{order.Code}:{keyPart}:{recipe.IngredientId}";
-            if (keys.Contains(key)) return;
             var unitCost = stock.GetValueOrDefault(recipe.IngredientId)?.AverageCost ?? 0m;
-            pending.Add(new InventoryMovement(Guid.NewGuid().ToString("N"), recipe.IngredientId, InventoryMovementType.Sale,
+            target.Add(new InventoryMovement(Guid.NewGuid().ToString("N"), recipe.IngredientId, InventoryMovementType.Sale,
                 quantity, unitCost, reason, order.Code, null, order.CashierId ?? "system", order.WorkSessionId, key, DateTimeOffset.Now));
-            keys.Add(key);
         }
+    }
+
+    public async Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Nhập lý do đảo kho.");
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var sales = connection.Table<InventoryMovementRow>().Where(row => row.ReferenceId == orderCode && row.Type == (int)InventoryMovementType.Sale).ToList();
+            if (sales.Count == 0) throw new InvalidOperationException("Đơn hàng không có movement bán cần đảo.");
+            foreach (var saleRow in sales)
+            {
+                var sale = ToMovement(saleRow);
+                var key = $"stock-reversal:{orderCode}:{sale.Id}";
+                if (connection.Table<InventoryMovementRow>().Any(row => row.IdempotencyKey == key)) continue;
+                connection.Insert(ToRow(new InventoryMovement(Guid.NewGuid().ToString("N"), sale.IngredientId, InventoryMovementType.Reversal,
+                    -sale.QuantityDelta, sale.UnitCost, reason.Trim(), orderCode, null, actorId, workSessionId, key, DateTimeOffset.Now)));
+            }
+        });
     }
 
     public async Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default)
@@ -230,9 +266,14 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         var refs = orders.Select(o => o.Code).ToHashSet(StringComparer.Ordinal);
         await ReadyAsync();
         var movements = (await _db.Table<InventoryMovementRow>().ToListAsync()).Select(ToMovement);
-        var cost = movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.QuantityDelta < 0).Sum(m => -m.QuantityDelta * m.UnitCost);
-        var revenue = orders.Where(o => o.Status == OrderStatus.Paid).Sum(o => o.NetSalesSubtotal);
-        return new(revenue, cost, revenue - cost);
+        var cost = movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type is InventoryMovementType.Sale or InventoryMovementType.Reversal).Sum(m => -m.QuantityDelta * m.UnitCost);
+        var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
+        var revenue = paid.Sum(o => o.NetSalesSubtotal);
+        var snapshots = (await _db.Table<InventorySaleSnapshotRow>().ToListAsync()).Where(row => refs.Contains(row.OrderCode)).ToDictionary(row => row.OrderCode);
+        var saleMovements = movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type == InventoryMovementType.Sale).ToList();
+        var reliable = paid.All(order => snapshots.TryGetValue(order.Code, out var snapshot) && snapshot.MovementsJson != "[]")
+            && saleMovements.All(movement => movement.UnitCost > 0m);
+        return new(revenue, cost, revenue - cost, reliable, reliable ? "" : "Thiếu snapshot công thức hoặc đơn giá nguyên liệu.");
     }
 
     private static ProductAvailability Availability(Product product, IReadOnlyList<RecipeItem> recipes, Dictionary<string, IngredientStock> stock)

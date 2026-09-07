@@ -97,10 +97,10 @@ public sealed class AuthorizedCashDrawer(ICashDrawer inner, AuthSession auth) : 
     {
         if (auth.User?.Id != actorId || auth.WorkSession?.Id != workSessionId)
             throw new UnauthorizedAccessException("Không được mở két cho người dùng hoặc ca làm việc khác.");
-        var permission = reason == CashDrawerReason.Payment ? PosPermission.SalesCheckout
-            : reason == CashDrawerReason.Test ? PosPermission.SettingsManage
-            : PosPermission.CashDrawerOpen;
-        if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
+        var permitted = reason == CashDrawerReason.Payment ? auth.HasPermission(PosPermission.SalesCheckout)
+            : reason == CashDrawerReason.Test ? auth.HasPermission(PosPermission.SettingsManage) || auth.HasPermission(PosPermission.SupportDiagnostics)
+            : auth.HasPermission(PosPermission.CashDrawerOpen);
+        if (!permitted) throw new UnauthorizedAccessException();
         return inner.OpenAsync(orderCode, actorId, workSessionId, reason, cancellationToken);
     }
 }
@@ -206,6 +206,8 @@ public sealed record PaymentSession(
     {
         if (method is PaymentMethod.Cash or PaymentMethod.Combined)
             throw new ArgumentOutOfRangeException(nameof(method));
+        if (Lines.SelectMany(line => line.Attempts).Any(attempt => attempt.Status is PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown))
+            throw new InvalidOperationException("Giao dịch trước đang chờ hoặc chưa rõ trạng thái; phải kiểm tra/giải quyết trước khi tạo lại.");
         PaymentRules.RequireAllocation(amount, Remaining);
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(providerReference) || string.IsNullOrWhiteSpace(idempotencyKey))
             throw new InvalidOperationException("Provider, tham chiếu và idempotency key là bắt buộc.");
@@ -253,6 +255,24 @@ public sealed record PaymentSession(
         if (paid > Total) throw new InvalidOperationException("Tổng thanh toán không được vượt tổng đơn.");
         var status = paid == Total ? PaymentSessionStatus.Paid : paid > 0m ? PaymentSessionStatus.PartiallyPaid : PaymentSessionStatus.AwaitingPayment;
         return this with { Lines = lines, Status = status, UpdatedAt = now, Version = Version + 1 };
+    }
+
+    public PaymentSession RecoverAfterInterruption(DateTimeOffset now)
+    {
+        var changed = false;
+        var lines = Lines.Select(line =>
+        {
+            var attempts = line.Attempts.Select(attempt =>
+            {
+                if (attempt.Status is not (PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending)) return attempt;
+                changed = true;
+                return attempt with { Status = PaymentAttemptStatus.Unknown, LastCheckedAt = now, FailureMessage = "Ứng dụng bị gián đoạn; phải kiểm tra provider trước khi thử lại." };
+            }).ToList();
+            return changed && line.Status == PaymentLineStatus.Pending
+                ? line with { Status = PaymentLineStatus.Unknown, Attempts = attempts }
+                : line with { Attempts = attempts };
+        }).ToList();
+        return changed ? this with { Lines = lines, UpdatedAt = now, Version = Version + 1 } : this;
     }
 
     public PaymentSession ApplyProviderResult(string attemptId, PaymentProviderResult result, DateTimeOffset now)

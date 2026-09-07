@@ -405,6 +405,44 @@ public class DiscountsTests
     }
 
     [Fact]
+    public async Task Loyalty_adjustment_and_order_reversal_are_authorized_idempotent_and_balance_safe()
+    {
+        var path = TempDatabasePath("pos-loyalty-reversal");
+        var now = DateTimeOffset.Now;
+        var ledger = new SqliteLoyaltyLedger(path);
+        var manager = User("manager", PosPermission.PromotionsManage);
+        var cashier = User("cashier", PosPermission.LoyaltyRedeem);
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("earn", "c1", "ORD-1", LoyaltyLedgerEntryType.Earn, 100, 0m, "earn", "system", "shift", "earn", now));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("reserve", "c1", "ORD-1", LoyaltyLedgerEntryType.Reserve, -20, 20_000m, "reserve", "cashier", "shift", "reserve", now));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledger.AdjustAsync("c1", 10, "bù điểm", cashier, "shift", "adjust-denied", now));
+        var adjustment = await ledger.AdjustAsync("c1", 10, "bù điểm", manager, "shift", "adjust", now);
+        var reversal = await ledger.ReverseOrderAsync("c1", "ORD-1", "Hoàn tiền", manager, "shift", "reverse-order", now.AddMinutes(1));
+        var repeated = await new SqliteLoyaltyLedger(path).ReverseOrderAsync("c1", "ORD-1", "Hoàn tiền", manager, "shift", "reverse-order", now.AddMinutes(2));
+
+        Assert.Equal(LoyaltyLedgerEntryType.Adjust, adjustment.Type);
+        Assert.Equal(-80, reversal.Points);
+        Assert.Equal(reversal.Id, repeated.Id);
+        Assert.Equal(10, await ledger.AvailablePointsAsync("c1"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ledger.AdjustAsync("c1", -11, "trừ sai", manager, "shift", "negative", now));
+    }
+
+    [Fact]
+    public async Task Period_earned_points_include_reversals_but_exclude_old_earnings()
+    {
+        var path = TempDatabasePath("pos-loyalty-period");
+        var now = DateTimeOffset.Parse("2026-09-06T10:00:00+07:00");
+        var ledger = new SqliteLoyaltyLedger(path);
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("old", "c1", "old-order", LoyaltyLedgerEntryType.Earn, 1_000, 0m, "old", "system", "shift", "old", now.AddDays(-91)));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("new", "c1", "new-order", LoyaltyLedgerEntryType.Earn, 500, 0m, "new", "system", "shift", "new", now.AddDays(-10)));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("reverse", "c1", "new-order", LoyaltyLedgerEntryType.Reverse, -100, 0m, "reverse", "manager", "shift", "refund", now.AddDays(-1)));
+
+        Assert.Equal(400, await ledger.EarnedPointsAsync("c1", now.AddDays(-90)));
+        Assert.Equal("Silver", LoyaltyTierPolicy.Resolve(0m, 1_000));
+        Assert.Equal("Thành viên", LoyaltyTierPolicy.Resolve(0m, 999));
+    }
+
+    [Fact]
     public void Paid_order_snapshots_discounts()
     {
         var cart = new Cart();

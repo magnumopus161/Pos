@@ -322,11 +322,19 @@ html[data-density="compact"] :is([data-slot="dialog-content"], .ui-form-surface)
     gap: 0.25rem;
 }
 
-html[data-density="compact"] :is([data-slot="dialog-content"], .ui-form-surface) :is(
+/* Form labels have one compact type scale on every page, not only in dialogs.
+   Page-level forms such as reports and inventory must not inherit body text size. */
+html[data-density="compact"] :is(
     [data-slot="field-label"],
-    [data-slot="field-description"],
-    [data-slot="field-error"],
     [data-slot="label"]
+) {
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+html[data-density="compact"] :is([data-slot="dialog-content"], .ui-form-surface) :is(
+    [data-slot="field-description"],
+    [data-slot="field-error"]
 ) {
     font-size: 0.75rem;
     line-height: 1.25;
@@ -372,6 +380,25 @@ html[data-density="compact"] [data-slot="dialog-content"] [data-slot="card"] :is
     [data-slot="combobox-trigger"],
     [data-slot="select-trigger"]
 ) {
+    background-color: var(--card);
+}
+
+/* A combobox must contrast with its immediate surface instead of disappearing
+   when the generic outline-button background matches its parent. */
+html[data-density="compact"] .pos-combobox > [data-slot="combobox-trigger"] {
+    background-color: var(--card);
+}
+
+html[data-density="compact"] :is(
+    [data-slot="card"],
+    [data-slot="dialog-content"],
+    .ui-form-surface,
+    .bg-card
+) .pos-combobox > [data-slot="combobox-trigger"] {
+    background-color: var(--background);
+}
+
+html[data-density="compact"] [data-slot="dialog-content"] [data-slot="card"] .pos-combobox > [data-slot="combobox-trigger"] {
     background-color: var(--card);
 }
 

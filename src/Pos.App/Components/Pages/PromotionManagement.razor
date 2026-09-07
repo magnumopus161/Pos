@@ -111,12 +111,22 @@
                 <Input id="promotion-priority" type="number" step="1" @bind-Value="_priority" />
             </Field>
             <Field>
-                <FieldLabel For="promotion-start">Bắt đầu</FieldLabel>
-                <Input id="promotion-start" type="datetime-local" @bind-Value="_startsAt" />
+                <FieldLabel For="promotion-start">Ngày bắt đầu</FieldLabel>
+                <PosDatePicker Id="promotion-start" @bind-Value="StartDate" aria-label="Ngày bắt đầu promotion" />
             </Field>
             <Field>
-                <FieldLabel For="promotion-end">Kết thúc</FieldLabel>
-                <Input id="promotion-end" type="datetime-local" @bind-Value="_endsAt" />
+                <FieldLabel For="promotion-start-time">Giờ bắt đầu</FieldLabel>
+                <Input id="promotion-start-time" type="time" step="60" @bind-Value="StartTime"
+                       Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-end">Ngày kết thúc</FieldLabel>
+                <PosDatePicker Id="promotion-end" @bind-Value="EndDate" aria-label="Ngày kết thúc promotion" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-end-time">Giờ kết thúc</FieldLabel>
+                <Input id="promotion-end-time" type="time" step="60" @bind-Value="EndTime"
+                       Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden" />
             </Field>
             <Field>
                 <FieldLabel For="promotion-group">Nhóm cộng dồn</FieldLabel>
@@ -163,6 +173,11 @@
     private string _version = "1";
     private bool _isActive = true;
     private bool _combinable;
+
+    private string StartDate { get => DatePart(_startsAt); set => _startsAt = CombineDateTime(value, TimePart(_startsAt)); }
+    private string StartTime { get => TimePart(_startsAt); set => _startsAt = CombineDateTime(DatePart(_startsAt), value); }
+    private string EndDate { get => DatePart(_endsAt); set => _endsAt = CombineDateTime(value, TimePart(_endsAt)); }
+    private string EndTime { get => TimePart(_endsAt); set => _endsAt = CombineDateTime(DatePart(_endsAt), value); }
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -251,6 +266,10 @@
         return new PromotionRule(_editingId ?? Guid.NewGuid().ToString("N"), label, kind, value,
             new DateTimeOffset(start), new DateTimeOffset(end), isActive, minimumSpend, group, _combinable, priority, version);
     }
+
+    private static string DatePart(string value) => value.Length >= 10 ? value[..10] : string.Empty;
+    private static string TimePart(string value) => value.Length >= 16 ? value.Substring(11, 5) : "00:00";
+    private static string CombineDateTime(string date, string time) => $"{date}T{time}";
 
     private static string Benefit(PromotionRule rule) => rule.Kind == PriceAdjustmentKind.Percentage
         ? $"Giảm {rule.Value:0.##}%"

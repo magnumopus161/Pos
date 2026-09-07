@@ -42,7 +42,9 @@ public static class MauiProgram
 		// không có server nào ở giữa.
 		var dataDir = ResolveDataDirectory();
 		var databasePath = Path.Combine(dataDir, "pos.db3");
+		LocalDataProtectionService.ApplyPendingRestore(dataDir, databasePath);
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
+		builder.Services.AddSingleton<ICartRecoveryStore>(_ => new SqliteCartRecoveryStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteReceiptInvoiceStore(databasePath));
 		builder.Services.AddSingleton<IReceiptCompletionStore>(sp => sp.GetRequiredService<SqliteReceiptInvoiceStore>());
 		builder.Services.AddSingleton(_ => new SqliteSettingsStore(databasePath));
@@ -57,6 +59,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteInventoryStore(databasePath));
+		builder.Services.AddSingleton<ICashLedgerStore>(_ => new SqliteCashLedgerStore(databasePath));
+		builder.Services.AddSingleton<IFinancialCorrectionStore>(_ => new SqliteFinancialCorrectionStore(databasePath));
+		builder.Services.AddSingleton<IDataProtectionService>(sp => new LocalDataProtectionService(dataDir, databasePath, sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<BackupScheduler>();
 		builder.Services.AddSingleton<ICustomerStore>(sp =>
 			new AuthorizedCustomerStore(sp.GetRequiredService<SqliteCustomerStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
@@ -70,6 +76,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<CouponService>();
 		builder.Services.AddSingleton<PromotionEvaluationService>();
 		builder.Services.AddSingleton<ManagerApprovalService>();
+		builder.Services.AddSingleton<ICashLedgerService, CashLedgerService>();
+		builder.Services.AddSingleton<IFinancialCorrectionService, FinancialCorrectionService>();
 		builder.Services.AddSingleton(_ => new SqliteUserStore(databasePath));
 		builder.Services.AddSingleton<IUserStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
@@ -90,13 +98,16 @@ public static class MauiProgram
 		builder.Services.AddSingleton<ICloseShiftService, CloseShiftService>();
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
+		builder.Services.AddSingleton<CartRecoveryCoordinator>();
 		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
 		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(
 			sp.GetRequiredService<SqliteOrderStore>(),
 			sp.GetRequiredService<SqliteWorkSessionStore>(),
-			sp.GetRequiredService<AuthSession>()));
+			sp.GetRequiredService<AuthSession>(),
+			null,
+			sp.GetRequiredService<IFinancialCorrectionStore>()));
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),
@@ -117,7 +128,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IComboStore>(sp =>
 			new AuthorizedComboStore(sp.GetRequiredService<SqliteComboStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IReceiptPrinter>(
-			_ => new FilePreviewReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
+			_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
 			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));
 		builder.Services.AddSingleton<DisabledCashDrawer>();
@@ -125,6 +136,11 @@ public static class MauiProgram
 			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IEInvoiceProvider, SandboxEInvoiceProvider>();
 		builder.Services.AddSingleton<IReceiptCompletionService, ReceiptCompletionService>();
+		builder.Services.AddSingleton<ISupportEventLog>(_ => new RotatingSupportEventLog(Path.Combine(dataDir, "logs")));
+		builder.Services.AddSingleton<ISupportDiagnosticsService>(sp => new SupportDiagnosticsService(
+			dataDir, databasePath, sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<SqliteSettingsStore>(),
+			sp.GetRequiredService<IReceiptPrinter>(), sp.GetRequiredService<ICupLabelPrinter>(),
+			sp.GetRequiredService<ICashDrawer>(), sp.GetRequiredService<ISupportEventLog>()));
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

@@ -92,12 +92,12 @@ public sealed class PosDesktopFlows : WebViewFeatureFixture
             ("12-close-shift", "open-shift", "/close-shift", "h1")
         };
 
-        foreach (var surface in surfaces)
+        foreach (var (Name, Mode, Route, Ready) in surfaces)
         {
-            await using var app = await WebViewApp.StartAsync(surface.Mode, surface.Route);
+            await using var app = await WebViewApp.StartAsync(Mode, Route);
             await app.Page.SetViewportSizeAsync(1440, 900);
-            await Expect(app.Page.Locator(surface.Ready).First).ToBeVisibleAsync();
-            await app.CaptureAsync(surface.Name);
+            await Expect(app.Page.Locator(Ready).First).ToBeVisibleAsync();
+            await app.CaptureAsync(Name);
         }
 
         await using var menuApp = await WebViewApp.StartAsync("open-shift", "/menu-management");

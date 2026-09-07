@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Pos.Core;
+using Polly;
+using Polly.Retry;
 using SQLite;
 
 namespace Pos.Data;
@@ -68,12 +70,27 @@ public sealed class SqliteOrderStore : IOrderStore
     private readonly string _databasePath;
     private readonly SQLiteAsyncConnection _db;
     private readonly SemaphoreSlim _codeLock = new(1, 1);
+    private readonly IOrderCommitFaultInjector? _faultInjector;
+    private readonly ResiliencePipeline _commitPipeline;
 
-    public SqliteOrderStore(string databasePath)
+    public SqliteOrderStore(string databasePath, IOrderCommitFaultInjector? faultInjector = null)
     {
         _databasePath = databasePath;
+        _faultInjector = faultInjector;
         _db = new SQLiteAsyncConnection(databasePath,
             SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+        _commitPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<TransientOrderCommitException>()
+                    .Handle<SQLiteException>(IsTransientSqlite),
+                MaxRetryAttempts = 2,
+                Delay = TimeSpan.FromMilliseconds(40),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true
+            })
+            .Build();
     }
 
     private bool _ready;
@@ -94,6 +111,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<CouponConsumptionRow>();
         await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
         await _db.CreateTableAsync<DiscountAuditEventRow>();
+        await SqliteCashLedgerStore.EnsureSchemaAsync(_db);
         _ready = true;
     }
 
@@ -168,12 +186,20 @@ public sealed class SqliteOrderStore : IOrderStore
         var inventory = new SqliteInventoryStore(_databasePath);
         if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
             await inventory.ReadyForSharedTransactionAsync();
-        await _db.RunInTransactionAsync(connection =>
+        await _commitPipeline.ExecuteAsync(async cancellationToken =>
         {
-            connection.Insert(ToRow(order));
-            SaveSession(connection, session);
-            FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
-            SqliteInventoryStore.RecordSale(connection, order, featureToggles);
+            _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.BeforeTransaction);
+            await _db.RunInTransactionAsync(connection =>
+            {
+                if (IsAlreadyCommitted(connection, order, session)) return;
+                connection.Insert(ToRow(order));
+                SaveSession(connection, session);
+                FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
+                SqliteCashLedgerStore.RecordPayment(connection, order);
+                SqliteInventoryStore.RecordSale(connection, order, featureToggles);
+                _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.WithinTransaction);
+            });
+            _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.AfterCommit);
         });
     }
 
@@ -214,6 +240,28 @@ public sealed class SqliteOrderStore : IOrderStore
         return indexed.Concat(legacy.Where(row => SnapshotCustomerId(row.CustomerSnapshotJson) == id))
             .OrderByDescending(row => row.PlacedAt).Take(take).Select(FromRow).ToArray();
     }
+
+    private static bool IsAlreadyCommitted(SQLiteConnection connection, Order order, PaymentSession session)
+    {
+        var orderRow = connection.Find<OrderRow>(order.Code);
+        var sessionRow = connection.Table<PaymentSessionRow>().FirstOrDefault(row => row.OrderCode == order.Code);
+        if (orderRow is null)
+        {
+            if (sessionRow is null) return false;
+            if (sessionRow.Id == session.Id && sessionRow.Status != (int)PaymentSessionStatus.Paid) return false;
+            throw new InvalidOperationException("Phiên thanh toán đã được commit với dữ liệu khác.");
+        }
+        if (sessionRow is null || sessionRow.Id != session.Id
+            || sessionRow.Status != (int)PaymentSessionStatus.Paid
+            || sessionRow.SessionJson != JsonSerializer.Serialize(session)
+            || JsonSerializer.Serialize(orderRow) != JsonSerializer.Serialize(ToRow(order)))
+            throw new InvalidOperationException("Mã đơn đã được commit với dữ liệu khác.");
+        return true;
+    }
+
+    private static bool IsTransientSqlite(SQLiteException exception) =>
+        exception.Message.Contains("busy", StringComparison.OrdinalIgnoreCase)
+        || exception.Message.Contains("locked", StringComparison.OrdinalIgnoreCase);
 
     private static string? SnapshotCustomerId(string json)
     {
@@ -266,7 +314,7 @@ public sealed class SqliteOrderStore : IOrderStore
         RoleName = o.RoleName,
     };
 
-    private static Order FromRow(OrderRow r) => new(
+    internal static Order FromRow(OrderRow r) => new(
         r.Code,
         DateTimeOffset.Parse(r.PlacedAt),
         JsonSerializer.Deserialize<List<OrderItem>>(r.ItemsJson) ?? [],

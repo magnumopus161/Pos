@@ -56,7 +56,7 @@ public sealed class MenuManagementTests : BunitContext
 
         var cut = Render<MenuManagement>();
 
-        var categoryOptions = cut.FindAll("select[aria-label='Lọc theo danh mục'] option")
+        var categoryOptions = cut.FindAll("#menu-category-filter-list [data-slot='combobox-item']")
             .Skip(1)
             .Select(option => option.TextContent.Trim())
             .ToList();
@@ -69,7 +69,7 @@ public sealed class MenuManagementTests : BunitContext
         Assert.Contains("Tiramisu", cut.Markup);
         Assert.DoesNotContain("Cà phê sữa", cut.Markup);
 
-        cut.Find("select[aria-label='Lọc theo danh mục']").Change("coffee-cat");
+        cut.Find("#menu-category-filter-list [data-value='coffee-cat']").Click();
         Assert.Contains("Không tìm thấy món", cut.Markup);
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Xóa bộ lọc")).Click();
@@ -244,7 +244,7 @@ public sealed class MenuManagementTests : BunitContext
         Assert.Contains("h-8", addButton.ClassList);
         cut.Find("#product-name").Change("  Món mới  ");
         cut.Find("#product-price").Change("42000");
-        cut.FindAll("[data-slot='combobox-item']").Single(item => item.TextContent.Trim() == "Trà").Click();
+        cut.FindAll("#product-category-list [data-slot='combobox-item']").Single(item => item.TextContent.Trim() == "Trà").Click();
         addButton.Click();
 
         Assert.Contains(store.Products, product => product.Name == "Món mới" && product.Price == 42_000m && product.Category == "Trà" && product.CategoryId == "tea-cat");

@@ -495,6 +495,7 @@ public sealed record LoyaltyLedgerEntry(string Id, string CustomerId, string Ord
 public interface ILoyaltyLedgerStore : ILoyaltyBalanceReader
 {
     Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken cancellationToken = default);
+    Task<int> EarnedPointsAsync(string customerId, DateTimeOffset since, CancellationToken cancellationToken = default);
     Task<LoyaltyLedgerEntry> EarnAsync(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default);
     Task<LoyaltyLedgerEntry> ReserveRedemptionAsync(string customerId, string orderId, int points, LoyaltyPolicy policy,
@@ -503,6 +504,10 @@ public interface ILoyaltyLedgerStore : ILoyaltyBalanceReader
         DateTimeOffset now, CancellationToken cancellationToken = default);
     Task<LoyaltyLedgerEntry> ReleaseRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
         DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> AdjustAsync(string customerId, int points, string reason, UserAccount actor,
+        string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default);
+    Task<LoyaltyLedgerEntry> ReverseOrderAsync(string customerId, string orderId, string reason, UserAccount actor,
+        string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default);
 }
 
 public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyLedgerStore
@@ -514,6 +519,8 @@ public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) 
     public Task<int> AvailablePointsAsync(string customerId, CancellationToken cancellationToken = default) => Task.FromResult(AvailablePoints(customerId));
     public Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<LoyaltyLedgerEntry>>(_entries.Where(entry => entry.CustomerId == customerId).OrderBy(entry => entry.CreatedAt).ToList());
+    public Task<int> EarnedPointsAsync(string customerId, DateTimeOffset since, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_entries.Where(entry => entry.CustomerId == customerId && entry.CreatedAt >= since && entry.Type is LoyaltyLedgerEntryType.Earn or LoyaltyLedgerEntryType.Reverse).Sum(entry => entry.Points));
 
     public LoyaltyLedgerEntry Earn(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string idempotencyKey, DateTimeOffset now)
@@ -582,6 +589,31 @@ public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) 
     public Task<LoyaltyLedgerEntry> ReleaseRedemptionAsync(LoyaltyLedgerEntry reservation, string idempotencyKey,
         DateTimeOffset now, CancellationToken cancellationToken = default) =>
         Task.FromResult(ReleaseRedemption(reservation, idempotencyKey, now));
+
+    public Task<LoyaltyLedgerEntry> AdjustAsync(string customerId, int points, string reason, UserAccount actor,
+        string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default) =>
+        Task.FromResult(AddCorrection(customerId, "", LoyaltyLedgerEntryType.Adjust, points, reason, actor, workSessionId, idempotencyKey, now, allowNegativeBalance));
+
+    public Task<LoyaltyLedgerEntry> ReverseOrderAsync(string customerId, string orderId, string reason, UserAccount actor,
+        string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default)
+    {
+        if (_entries.FirstOrDefault(entry => entry.IdempotencyKey == idempotencyKey) is { } existing) return Task.FromResult(existing);
+        var originalPoints = _entries.Where(entry => entry.CustomerId == customerId && entry.OrderId == orderId && entry.Type is LoyaltyLedgerEntryType.Earn or LoyaltyLedgerEntryType.Reserve).Sum(entry => entry.Points);
+        if (originalPoints == 0) throw new InvalidOperationException("Đơn hàng không có điểm cần đảo.");
+        return Task.FromResult(AddCorrection(customerId, orderId, LoyaltyLedgerEntryType.Reverse, -originalPoints, reason, actor, workSessionId, idempotencyKey, now, allowNegativeBalance));
+    }
+
+    private LoyaltyLedgerEntry AddCorrection(string customerId, string orderId, LoyaltyLedgerEntryType type, int points, string reason,
+        UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance)
+    {
+        if (!actor.Permissions.Contains(PosPermission.PromotionsManage) && !actor.Permissions.Contains(PosPermission.SettingsManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền điều chỉnh điểm.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Nhập lý do điều chỉnh điểm.");
+        if (_entries.FirstOrDefault(entry => entry.IdempotencyKey == idempotencyKey) is { } existing) return existing;
+        if (!allowNegativeBalance && AvailablePoints(customerId) + points < 0) throw new InvalidOperationException("Điều chỉnh làm số dư điểm âm.");
+        var entry = new LoyaltyLedgerEntry(Guid.NewGuid().ToString("N"), customerId, orderId, type, points, 0m, idempotencyKey, actor.Id, workSessionId, reason.Trim(), now);
+        _entries.Add(entry);
+        return entry;
+    }
 }
 
 public static class DiscountCalculator

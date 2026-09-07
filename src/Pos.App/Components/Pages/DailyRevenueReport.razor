@@ -30,11 +30,11 @@
             <CardContent Class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Field>
                     <FieldLabel For="daily-report-date">Ngày kinh doanh</FieldLabel>
-                    <Input id="daily-report-date" Type="date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" />
+                    <PosDatePicker Id="daily-report-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" aria-label="Từ ngày báo cáo" />
                 </Field>
                 <Field>
                     <FieldLabel For="daily-report-end-date">Đến ngày (để trống: một ngày)</FieldLabel>
-                    <Input id="daily-report-end-date" Type="date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_endDateValue" />
+                    <PosDatePicker Id="daily-report-end-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_endDateValue" AllowClear="true" Placeholder="Cùng ngày bắt đầu" aria-label="Đến ngày báo cáo" />
                 </Field>
                 <Field>
                     <FieldLabel For="daily-report-shift">Ca làm việc</FieldLabel>
@@ -47,13 +47,7 @@
                 </Field>
                 <Field>
                     <FieldLabel For="daily-report-cashier">Nhân viên</FieldLabel>
-                    <Select id="daily-report-cashier" Size="sm" @bind-Value="_cashierValue" aria-label="Nhân viên">
-                        <SelectItem Value="all">Tất cả nhân viên</SelectItem>
-                        @foreach (var cashier in _cashiers)
-                        {
-                            <SelectItem @key="cashier.Id" Value="@cashier.Id">@cashier.Name</SelectItem>
-                        }
-                    </Select>
+                    <PosCombobox Id="daily-report-cashier" Items="@CashierChoices" @bind-Value="_cashierValue" aria-label="Nhân viên" />
                 </Field>
                 <div class="flex items-end">
                     <Button Type="button" Class="w-full" OnClick="ApplyFiltersAsync" disabled="@_loading">
@@ -82,8 +76,10 @@
         }
         else if (_report is not null)
         {
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                 <MetricCard Label="Trung bình / đơn" Value="@Money.Format(_report.AverageOrderValue)" Icon="chart-bar" />
+                <MetricCard Label="Gross sale" Value="@Money.Format(_report.NetRevenue + _report.FinancialAdjustmentTotal)" Icon="receipt" />
+                <MetricCard Label="Adjustment" Value="@($"−{Money.Format(_report.FinancialAdjustmentTotal)}")" Icon="undo-2" />
                 <MetricCard Label="Doanh thu thuần" Value="@Money.Format(_report.NetRevenue)" Icon="banknote" />
                 <MetricCard Label="Tổng giảm giá" Value="@Money.Format(_report.DiscountTotal)" Icon="ticket-percent" />
                 <MetricCard Label="Đơn hoàn tất" Value="@_report.OrderCount.ToString("N0")" Icon="receipt" />
@@ -293,6 +289,8 @@
             $"\"Mã nhân viên\",{Csv(_report.Filter.CashierId ?? "Tất cả nhân viên")}",
             $"\"Thời điểm xuất\",{Csv(DateTimeOffset.Now.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"))}",
             $"\"Người xuất\",{Csv(Auth.User?.DisplayName ?? "Không xác định")}",
+            $"\"Gross sale\",{_report.NetRevenue + _report.FinancialAdjustmentTotal:0}",
+            $"\"Adjustment\",{_report.FinancialAdjustmentTotal:0}",
             $"\"Doanh thu thuần\",{_report.NetRevenue:0}",
             $"\"Số đơn\",{_report.OrderCount}",
             $"\"Trung bình đơn\",{_report.AverageOrderValue:0}",
@@ -325,5 +323,7 @@
     private static string DiscountSourceLabel(PriceAdjustmentSource source) => source switch { PriceAdjustmentSource.Manual => "Giảm thủ công", PriceAdjustmentSource.Coupon => "Coupon", PriceAdjustmentSource.Promotion => "Promotion", PriceAdjustmentSource.Loyalty => "Dùng điểm", _ => source.ToString() };
     private static string Percent(decimal value) => $"{value:0.##}%";
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+    private IReadOnlyList<Choice> CashierChoices => new[] { new Choice("all", "Tất cả nhân viên") }
+        .Concat(_cashiers.Select(item => new Choice(item.Id, item.Name))).ToArray();
     private sealed record CashierOption(string Id, string Name);
 }

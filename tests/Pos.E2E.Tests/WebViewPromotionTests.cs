@@ -55,7 +55,7 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
         await Button(editor, "Lưu promotion").ClickAsync();
         await Expect(editor.GetByRole(AriaRole.Alert)).ToContainTextAsync("100%");
         await Page.Locator("#promotion-value").FillAsync("10");
-        await Page.Locator("#promotion-end").FillAsync("2000-01-01T00:00");
+        await PickDate("promotion-start", DateOnly.FromDateTime(DateTime.Today.AddDays(8)));
         await Button(editor, "Lưu promotion").ClickAsync();
         await Expect(editor.GetByRole(AriaRole.Alert)).ToContainTextAsync("Thời gian");
         await Button(editor, "Hủy").ClickAsync();

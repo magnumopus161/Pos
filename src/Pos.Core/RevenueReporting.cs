@@ -69,7 +69,8 @@ public sealed record DailyRevenueReport(
     IReadOnlyList<EmployeeSalesRow> Employees,
     IReadOnlyList<PaymentMethodRow> PaymentMethods,
     IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
-    bool InventoryAvailable = false)
+    bool InventoryAvailable = false,
+    decimal FinancialAdjustmentTotal = 0m)
 {
     public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
@@ -87,7 +88,8 @@ public sealed class DailyRevenueReportService(
     IOrderStore orders,
     IWorkSessionReportStore workSessions,
     AuthSession auth,
-    Func<DateTimeOffset>? now = null) : IDailyRevenueReportService
+    Func<DateTimeOffset>? now = null,
+    IFinancialCorrectionStore? corrections = null) : IDailyRevenueReportService
 {
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
 
@@ -105,7 +107,8 @@ public sealed class DailyRevenueReportService(
             sessions.AddRange(await workSessions.ByBusinessDateAsync(day));
             if (day == filter.ThroughDate) break;
         }
-        return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now());
+        var financialCorrections = corrections is null ? [] : await corrections.SearchAsync(filter.BusinessDate, filter.ThroughDate);
+        return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now(), financialCorrections);
     }
 }
 
@@ -115,7 +118,8 @@ public static class DailyRevenueReportBuilder
         DailyRevenueFilter filter,
         IReadOnlyList<Order> orders,
         IReadOnlyList<WorkSessionReport> sessions,
-        DateTimeOffset generatedAt)
+        DateTimeOffset generatedAt,
+        IReadOnlyList<FinancialCorrection>? corrections = null)
     {
         filter.Validate();
         var sessionById = sessions.DistinctBy(session => session.Id).ToDictionary(session => session.Id, StringComparer.Ordinal);
@@ -129,7 +133,8 @@ public static class DailyRevenueReportBuilder
 
         if (paidOrders.Count == 0) return DailyRevenueReport.Empty(filter, generatedAt);
 
-        var netRevenue = paidOrders.Sum(order => order.Total);
+        var correctionTotal = (corrections ?? []).Where(x => paidOrders.Any(order => order.Code == x.OrderCode)).Sum(x => x.Amount);
+        var netRevenue = paidOrders.Sum(order => order.Total) - correctionTotal;
         var grossRevenue = paidOrders.Sum(order => order.Items.Sum(item => item.LineTotal));
         var products = ProductRows(paidOrders, grossRevenue);
         var options = OptionRows(paidOrders);
@@ -149,7 +154,8 @@ public static class DailyRevenueReportBuilder
             options,
             employees,
             paymentMethods,
-            discountSources)
+            discountSources,
+            FinancialAdjustmentTotal: correctionTotal)
         {
             // Use the historical local offset, matching the persisted order date.
             Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)

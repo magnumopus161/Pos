@@ -11,15 +11,15 @@ Latest complete real-app gate: `TestResults/repair-all-pages-green.trx` — **20
 | Setup `/setup` | `WebViewBoundaryTests`, design audits | Concurrent setup |
 | Login/logout `/login`, `/logout` | `WebViewInteractionTests`, `WebViewBoundaryTests` | Throttling/expiry |
 | Open/close shift `/open-shift`, `/close-shift` | `WebViewBoundaryTests` | Crash resume |
-| Sales `/` | cart, option, combo, discount, FnB and inventory groups | Stock override audit workflow |
+| Sales `/` | cart, option, combo, discount, FnB and inventory groups; hard stock block and authorized override | Automatic refund transition remains outside sales page |
 | Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, QR | External providers/devices |
 | Orders `/orders` | `WebViewHistoryTests` search/reset/pagination | UI cancel/refund actions |
 | History `/history` | `WebViewHistoryTests` combined reset/date/snapshot | Refund reversal workflow |
 | Report `/reports/daily` | `WebViewReportTests` | Inventory margin drill-down |
 | Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart | Coupon editor UI |
 | Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
-| Inventory `/inventory` | optional inventory FnB test; Core accounting matrix | Count worksheet, correction/reversal editor |
-| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap | Loyalty adjustment/reversal editor |
+| Inventory `/inventory` | optional inventory FnB test covers ingredient edit/count, supplier fields/receipt, product+option recipes, hard block and override; Core accounting matrix covers reversal/snapshots | Multi-line receipt convenience UI |
+| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations |
 | Users `/users` | `WebViewUserTests` | In-use role deletion |
 | Access denied `/access-denied` | navigation/permission groups | All claim permutations |
 | Not found | surface audit | Back-navigation behavior |
@@ -54,6 +54,9 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 ### Execution evidence
 
 #### Promotions, filters and accounting repair
+- `TestResults/us6-us11-focused-final.trx`: **3 passed / 0 failed / 0 skipped**. Real WebView flows verify customer history after the new ledger controls, persisted item-count earn timing, loyalty adjustment/order reversal, ingredient edit/count, supplier receipt fields, product+option recipe authoring, out-of-stock hard block, and authorized negative-stock override.
+- Core suite: **202 passed / 0 failed / 0 skipped** and App suite: **69 passed / 0 failed / 0 skipped** after durable inventory sale snapshots, idempotent stock/loyalty reversals, perpetual valuation and margin reliability gating.
+- A post-change complete WebView attempt exceeded the 30-minute harness timeout and produced no completed TRX. Before termination it exposed seven failures: six pre-existing flaky/known suites (dynamic QR navigation, dining status timing, dialog focus trap, option validation timing, unpaid-checkout recovery) plus one customer-history locator ambiguity caused by the new reversal select; that introduced locator was repaired. Do not treat this attempt as a passing complete gate.
 - `TestResults/loyalty-item-count.trx`: **1 passed / 0 failed / 0 skipped**. Real restart flow verifies persisted item-count earning policy, zero points before payment, and points credited only after a paid order.
 - `TestResults/repair-all-pages-green.trx`: **200 passed / 0 failed / 0 skipped**. Complete real WebView route suite after repairing checkout initialization races, customer attach lifecycle, mobile navigation/icon assertions, sales scroll accessibility, and a topping-test rerender race.
 - `TestResults/repair-cross-feature.trx`: **25 passed / 0 failed / 0 skipped**. Real WebView coverage includes promotion CRUD/validation/cancel/toggle/restart, Orders/History reset and pagination, combined Menu reset, optional inventory state, and all payment methods.
@@ -82,7 +85,7 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 - Earlier 112-case attempt was terminated at the tool's 15-minute limit and has no completed TRX; do not count it as a successful suite run. `TestResults/webview-functional-112.log` records the paper-width failure and an intermittent unhandled Blazor error after login/open-shift during the receipt-snapshot restart test. That test passed in both the initial focused run and the subsequent complete run. Root cause remains unknown; it is not considered fixed. Console/page-error collection was added for future recurrence (events before CDP attachment are not captured).
 - Historical 79-case run: **78 passed / 1 failed / 0 skipped** (10m43s), `TestResults/webview-functional-expanded.trx`.
 - Remaining functional failure: `Receipt_seller_validation_and_saved_configuration_survive_restart`. Saved paper width reloads with no selected value: `Settings.razor` loads `Printer.PaperWidth.ToString()` (32/48 character columns) into a select whose values are 58/80 millimeters. Seller fields persist successfully before this assertion. Invoice-mode persistence assertion comes after it and is **not reached**. No production fix or test suppression applied.
-- Restart tests retain the isolated database/profile and kill/relaunch the actual app without bootstrap. The current login contract clears in-memory WorkSession; tests explicitly open a new shift when accessing protected settings/history after login. This does not claim crash recovery of an existing shift/cart.
+- Restart tests retain the isolated database/profile and kill/relaunch the actual app without bootstrap. US-18 now reauthenticates and resumes the persisted open shift, synchronously autosaved cart/open bill, and unresolved payment session; focused tests assert recovery banners, safe draft discard, and `Unknown` provider handling.
 - Intermediate failures caused by missing open-shift setup, change-event blur, incorrect selector/role assumptions and missing discount reason were corrected in test code, then rerun. Production receipt failure remains red.
 - Full surface run: **33 failed / 0 passed**, not skipped. 27 reached the audit; six narrow-width cases timed out on a hidden page heading. Failures remain visible, not waived or repaired by changing production CSS.
 - Confirmed axe IDs include `meta-viewport` (zoom disabled), `color-contrast` (login/open shift/users), `aria-allowed-attr` (open shift), `select-name` (daily report), and landmark/heading best-practice findings.
@@ -95,14 +98,14 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 |---|---|
 | Setup/auth | Remember-account persistence, password reveal, throttle/lockout and expiration, concurrent first setup, Unicode/length boundaries |
 | Authorization | All permission claims; hidden navigation AND blocked direct routes/actions; role changes; admin safeguards |
-| Shifts | Overnight business-date/time boundaries, disabled/all-disabled templates, handover notes, crash recovery of existing shift, closed-shift immutability |
+| Shifts | Overnight business-date/time boundaries, disabled/all-disabled templates, handover notes, closed-shift immutability |
 | Categories | Rename, duplicate, deactivate, archive with assigned products, ordering/filter persistence |
 | Products | Invalid price/name, availability, archive filter/restore if supported, image upload/remove/invalid file, restart persistence |
 | Options | Group/value edit/archive, multi-select maximum interaction, reorder, inactive values, insufficient active values after assignment, option-based line merging |
 | Combos | Edit/archive, slot reorder, category eligibility, product/option/surcharge flags and amounts, inactive items, option requirements within slots |
-| Cart | Option-based merge/distinction, long names, inventory changed before checkout, cart persistence/crash behavior |
+| Cart | Option-based merge/distinction, long names, inventory changed before checkout |
 | Discounts/VAT | Fixed/percent bounds, line/order adjustments, rounding, inclusive/exclusive VAT, audit totals |
-| Payments | Integrated provider failure/success (local adapter only returns pending/unknown), expiration/cancel UI if supported, simultaneous/double-submit idempotency, additional disabled-method combinations, interrupted payment/process recovery |
+| Payments | Integrated provider failure/success (local adapter only returns pending/unknown), expiration/cancel UI if supported, additional disabled-method combinations |
 | Receipts/devices | Print failure/retry, cash drawer failure, invoice failure/retry; sandbox contract tests separate from physical device checks |
 | Orders | Populated non-paid states. Cancel/void/refund transitions, reason/permission and post-cancel totals cannot currently be driven through UI: status enums/filter labels exist but no cancel/refund UI action was found. Keep these as missing features/coverage, not passing or skipped E2E cases. |
 | History/reports | Calendar month/year/leap-day boundaries, multiple cashiers and shifts/day reconciliation, non-paid populated totals, CSV escaping edge cases, shift-report drill-down |

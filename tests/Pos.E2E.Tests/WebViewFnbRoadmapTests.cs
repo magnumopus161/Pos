@@ -108,7 +108,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await AddToCart();
 
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Chuyển bàn" }).First.ClickAsync();
-        await Page.Locator("#transfer-target-table").SelectOptionAsync(new SelectOptionValue { Label = "Tầng E2E · Bàn B E2E" });
+        await ChooseCombobox("transfer-target-table", "Tầng E2E · Bàn B E2E");
         await Button(Dialog("transfer-table"), "Chuyển bàn").ClickAsync();
 
         await Expect(Page.GetByText("Đã chuyển từ Bàn A E2E sang Bàn B E2E.")).ToBeVisibleAsync();
@@ -135,7 +135,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Bill gốc: 48.600 ₫ · Bill mới: 48.600 ₫", new() { Exact = false })).ToBeVisibleAsync();
         await Button("Xác nhận tách bill").ClickAsync();
         await Expect(Page.GetByTestId("open-bill")).ToHaveCountAsync(2);
-        await Page.Locator("#bill-merge-target").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await ChooseCombobox("bill-merge-target", 1);
         await Button("Xác nhận gộp bill").ClickAsync();
         await Expect(Page.GetByTestId("open-bill")).ToHaveCountAsync(1);
         await Expect(Page.GetByTestId("bill-editor")).ToContainTextAsync("97.200 ₫");
@@ -180,7 +180,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         var ticket = Page.Locator("[data-slot='card']").Filter(new() { HasText = "1 × " + Product });
         await Expect(ticket).ToHaveCountAsync(1);
         await Expect(ticket).ToContainTextAsync("Bar E2E");
-        await Page.Locator("#kitchen-station-filter").SelectOptionAsync(new SelectOptionValue { Label = "Bar E2E" });
+        await ChooseCombobox("kitchen-station-filter", "Bar E2E");
         await Expect(ticket).ToBeVisibleAsync();
         await Expect(Page.GetByText("Bàn bếp E2E", new() { Exact = false }).First).ToBeVisibleAsync();
         await Expect(Page.GetByText("1 × " + Product, new() { Exact = true })).ToBeVisibleAsync();
@@ -224,7 +224,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(customerHistory.GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
         await Expect(customerHistory.GetByText("***" + phone[^3..], new() { Exact = true })).ToBeVisibleAsync();
         await Expect(customerHistory.GetByText("54.000 ₫", new() { Exact = true }).First).ToBeVisibleAsync();
-        await Expect(customerHistory.GetByText("ORD-", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(customerHistory.Locator("[data-slot='item-title']").Filter(new() { HasText = code })).ToBeVisibleAsync();
         Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"), Is.True);
     }
 
@@ -256,6 +256,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Login();
         await OpenShift();
         await Navigate("/");
+        await Expect(Page.GetByText("Đã khôi phục giỏ hàng và ca làm việc", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Hủy draft").ClickAsync();
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
         await Page.Locator("#customer-phone-search").FillAsync(phone);
         await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
@@ -274,6 +276,18 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Page.Locator("#customer-phone-search").FillAsync(phone);
         await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
         await Expect(Dialog("customer-lookup").GetByText("7 điểm", new() { Exact = false })).ToBeVisibleAsync();
+        await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
+
+        await Navigate("/settings");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Lịch sử", Exact = true }).First.ClickAsync();
+        var history = Dialog("customer-history");
+        await Page.Locator("#loyalty-adjust-points").FillAsync("3");
+        await Page.Locator("#loyalty-adjust-reason").FillAsync("Bù điểm chăm sóc");
+        await Button(history, "Ghi điều chỉnh").ClickAsync();
+        await Expect(history.GetByText("Adjust · +3 điểm", new() { Exact = false })).ToBeVisibleAsync();
+        await Page.Locator("#loyalty-reverse-reason").FillAsync("Hoàn tiền đơn");
+        await Button(history, "Đảo điểm đơn").ClickAsync();
+        await Expect(history.GetByText("Reverse · -7 điểm", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     [Test]
@@ -319,30 +333,57 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
         await Navigate("/menu-management");
-        await CreateProduct("Latte kho E2E", "50000");
+        await CreateProduct();
+        await AddOptionAndAssignToProduct("Topping kho E2E", "Thêm sữa kho E2E");
         await Navigate("/inventory");
         await Page.Locator("#ingredient-name").FillAsync("Sữa kho E2E");
         await Page.Locator("#ingredient-unit").FillAsync("ml");
         await Page.Locator("#ingredient-min").FillAsync("100");
         await Button("Thêm").ClickAsync();
         await Expect(Page.GetByText("Đã lưu nguyên liệu.")).ToBeVisibleAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Sửa", Exact = true }).First.ClickAsync();
+        await Page.Locator("#ingredient-min").FillAsync("80");
+        await Button("Lưu").ClickAsync();
         await Page.Locator("#supplier-name").FillAsync("NCC kho E2E");
+        await Page.Locator("#supplier-phone").FillAsync("0909000111");
+        await Page.Locator("#supplier-email").FillAsync("kho@example.test");
+        await Page.Locator("#supplier-address").FillAsync("1 Đường Kho");
+        await Page.Locator("#supplier-note").FillAsync("Giao buổi sáng");
         await Button("Thêm NCC").ClickAsync();
         await Expect(Page.GetByText("Đã lưu nhà cung cấp.")).ToBeVisibleAsync();
         await Page.Locator("#purchase-qty").FillAsync("50");
         await Page.Locator("#purchase-cost").FillAsync("100");
         await Button("Nhập").ClickAsync();
         await Expect(Page.GetByText("Đã nhập hàng và tăng tồn kho.")).ToBeVisibleAsync();
-        await Page.Locator("#recipe-product").SelectOptionAsync(new SelectOptionValue { Label = "Latte kho E2E" });
+        await Page.Locator("#movement-type").SelectOptionAsync("Count");
+        await Page.Locator("#movement-qty").FillAsync("40");
+        await Page.Locator("#movement-reason").FillAsync("Kiểm kê cuối ngày E2E");
+        await Button("Lưu phiếu").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu phiếu kiểm kê và chênh lệch.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("40 ml", new() { Exact = true })).ToBeVisibleAsync();
+        await ChooseCombobox("recipe-product", Product);
         await Page.Locator("#recipe-qty").FillAsync("60");
         await Button("Lưu CT").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu công thức món.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu công thức món/tùy chọn.")).ToBeVisibleAsync();
+        await Page.Locator("#recipe-target-type").SelectOptionAsync("OptionValue");
+        await ChooseCombobox("recipe-product", "Topping kho E2E: Thêm sữa kho E2E");
+        await Page.Locator("#recipe-qty").FillAsync("10");
+        await Button("Lưu CT").ClickAsync();
+        await Expect(Page.GetByText("Topping kho E2E: Thêm sữa kho E2E dùng 10 Sữa kho E2E", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Hết món").First).ToBeVisibleAsync();
 
         await Navigate("/");
-        var blockedProduct = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = "Latte kho E2E" });
+        var blockedProduct = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product });
         await Expect(blockedProduct).ToContainTextAsync("Hết món");
         await Expect(blockedProduct).ToBeDisabledAsync();
+
+        await Navigate("/settings");
+        await Page.GetByText("Cho phép tồn âm").ClickAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Navigate("/");
+        var overrideProduct = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product });
+        await Expect(overrideProduct).ToContainTextAsync("Hết món");
+        await Expect(overrideProduct).ToBeEnabledAsync();
     }
 
     [Test]
@@ -448,7 +489,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Đã tách bill và lưu cả hai bill.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByTestId("open-bill")).ToHaveCountAsync(3);
 
-        await Page.Locator("#bill-merge-target").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await ChooseCombobox("bill-merge-target", 1);
         await Button("Xác nhận gộp bill").ClickAsync();
         await Expect(Page.GetByText("Đã gộp bill.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByTestId("open-bill")).ToHaveCountAsync(2);
@@ -492,7 +533,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
             await Expect(Page.GetByText("Đã thêm khu vực.")).ToBeVisibleAsync();
         }
 
-        await Page.Locator("#new-table-area").SelectOptionAsync(new SelectOptionValue { Label = areaName });
+        await ChooseCombobox("new-table-area", areaName);
         await Page.Locator("#new-table-name").FillAsync(tableName);
         await Button("Thêm bàn").ClickAsync();
         await Expect(Page.GetByText("Đã thêm bàn.")).ToBeVisibleAsync();

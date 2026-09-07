@@ -238,9 +238,14 @@
             : await Store.FindOpenPaymentSessionAsync(cashierId, workSessionId);
         if (recoverable is not null && recoverable.Total == Order.Total && recoverable.SnapshotKey == snapshotKey)
         {
-            _paymentSession = recoverable;
+            _paymentSession = recoverable.RecoverAfterInterruption(DateTimeOffset.Now);
+            if (_paymentSession.Version != recoverable.Version) await Store.SavePaymentSessionAsync(_paymentSession);
+            if (_paymentSession.Lines.Any(line => line.Method == PaymentMethod.QrTransfer && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown))
+                _mode = _paymentSession.Lines.Any(line => line.Method == PaymentMethod.Cash) ? CheckoutMethod.Split : CheckoutMethod.Qr;
             _code = recoverable.OrderCode;
-            _recoveryMessage = "Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.";
+            _recoveryMessage = ProviderPendingAttempt is null
+                ? "Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại."
+                : "Đã khôi phục giao dịch có trạng thái chưa rõ. Không thanh toán lại; hãy kiểm tra provider hoặc xác nhận thủ công.";
         }
         else
         {

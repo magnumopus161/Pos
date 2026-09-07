@@ -97,7 +97,13 @@
             }
             <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <Separator />
-            <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Tổng cộng</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Gross sale</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            @if (_corrections.Count > 0)
+            {
+                @foreach (var correction in _corrections) { <div class="flex justify-between gap-4 text-destructive"><span>@CorrectionLabel(correction.Type) · @correction.Reason</span><span class="tabular-nums">−@Money.Format(correction.Amount)</span></div> }
+                <Separator />
+                <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Net sale</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total - _corrections.Sum(x => x.Amount))</span></div>
+            }
         </section>
 
         <section class="mt-4" aria-label="Chi tiết thanh toán">
@@ -181,6 +187,7 @@
     private string _buyerName = "";
     private string _buyerTaxCode = "";
     private string _buyerEmail = "";
+    private IReadOnlyList<FinancialCorrection> _corrections = [];
     private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
     private string CashierLabel => string.IsNullOrWhiteSpace(Order.CashierName) ? "Dữ liệu cũ" : Order.CashierName;
     private string PrintAlertClass => _printFailed
@@ -190,6 +197,11 @@
     protected override async Task OnParametersSetAsync()
     {
         _buyerName = string.IsNullOrWhiteSpace(Order.Customer) ? _buyerName : Order.Customer;
+        var corrections = (IFinancialCorrectionService?)Services.GetService(typeof(IFinancialCorrectionService));
+        _corrections = corrections is null || CurrentAuth is not { } current
+            || (!current.HasPermission(PosPermission.FinancialCorrectionsView) && !current.HasPermission(PosPermission.FinancialCorrect)
+                && !current.HasPermission(PosPermission.ReportsHistory) && !current.HasPermission(PosPermission.ReportsOrders))
+            ? [] : await corrections.ByOrderAsync(Order.Code);
         var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
         if (completion is null) return;
 
@@ -263,6 +275,13 @@
     private AuthSession? CurrentAuth => (AuthSession?)Services.GetService(typeof(AuthSession));
     private bool CanReprint => CurrentAuth?.HasPermission(PosPermission.ReceiptsReprint) ?? true;
     private bool CanIssueInvoice => CurrentAuth?.HasPermission(PosPermission.InvoicesIssue) ?? false;
+
+    private static string CorrectionLabel(FinancialCorrectionType type) => type switch
+    {
+        FinancialCorrectionType.Void => "Void",
+        FinancialCorrectionType.FullRefund => "Hoàn toàn bộ",
+        _ => "Hoàn một phần"
+    };
 
     private static string PaymentIcon(PaymentMethod method) => method switch
     {

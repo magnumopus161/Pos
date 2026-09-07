@@ -7,6 +7,21 @@ namespace Pos.E2E.Tests;
 [TestFixture]
 public sealed class WebViewSettingsTests : WebViewFeatureFixture
 {
+    [Test]
+    public async Task Labels_use_the_shared_compact_typography_across_pages()
+    {
+        await Start("open-shift", "/settings");
+        foreach (var route in new[] { "/settings", "/reports/daily", "/inventory", "/kitchen", "/menu-management" })
+        {
+            await Navigate(route);
+            var labels = Page.Locator(":is([data-slot='field-label'], [data-slot='label'])");
+            Assert.That(await labels.CountAsync(), Is.GreaterThan(0), $"No library labels found at {route}.");
+            var sizes = await labels.EvaluateAllAsync<string[]>("elements => [...new Set(elements.map(element => getComputedStyle(element).fontSize))]");
+            Assert.That(sizes, Is.EqualTo(new[] { "12px" }), $"Inconsistent label typography at {route}.");
+            await Expect(Page.Locator("label:not([data-slot])")).ToHaveCountAsync(0);
+        }
+    }
+
     [TestCase("-0.01")][TestCase("100.01")][TestCase("")]
     public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value)
     {

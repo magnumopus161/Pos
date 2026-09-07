@@ -39,35 +39,9 @@
                                     <Icon Name="chevron-left" />
                                 </Button>
 
-                                <PopoverTrigger Target="history-date-panel" Class="min-w-0 flex-1 justify-between font-normal">
-                                    <span class="truncate">@DateLabel</span>
-                                    <Icon Name="calendar" Class="shrink-0 opacity-60" />
-                                </PopoverTrigger>
-
-                                <PopoverContent Id="history-date-panel" Align="start" Class="w-fit space-y-3 p-3">
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <Select Size="sm" @bind-Value="CalendarMonthValue" aria-label="Chọn tháng">
-                                            @foreach (var option in MonthOptions)
-                                            {
-                                                <SelectItem @key="option.Value" Value="@option.Value">@option.Label</SelectItem>
-                                            }
-                                        </Select>
-                                        <Select Size="sm" @bind-Value="CalendarYearValue" aria-label="Chọn năm">
-                                            @foreach (var option in YearOptions)
-                                            {
-                                                <SelectItem @key="option.Value" Value="@option.Value">@option.Label</SelectItem>
-                                            }
-                                        </Select>
-                                    </div>
-
-                                    <Calendar @key="CalendarRenderKey"
-                                              Name="history-date"
-                                              Month="@_calendarMonth"
-                                              Selected="@_date"
-                                              Today="@Today"
-                                              Disabled="@(date => date > Today)"
-                                              @onchange="CalendarChanged" />
-                                </PopoverContent>
+                                <PosDatePicker Id="history-date" Name="history-date" Value="@HistoryDateValue"
+                                               ValueChanged="SelectHistoryDateAsync" Max="@Today.ToString("yyyy-MM-dd")"
+                                               Text="@DateLabel" Class="min-w-0 flex-1" aria-label="Chọn ngày giao dịch" />
 
                                 <Button Type="button" Variant="outline" Size="icon" Class="shrink-0" OnClick="@(_ => Shift(1))"
                                         disabled="@(_date >= Today)" title="Ngày sau" aria-label="Ngày sau">
@@ -280,7 +254,7 @@
                                     <TableCell Class="max-w-72">
                                         <p class="truncate @(dimmed ? "text-muted-foreground" : null)" title="@Summary(order)">@Summary(order)</p>
                                     </TableCell>
-                                    <TableCell Class="@TotalClass(order, dimmed)">@Money.Format(order.Total)</TableCell>
+                                    <TableCell Class="@TotalClass(order, dimmed)"><div>@Money.Format(order.Total)</div>@if (CorrectionTotal(order.Code) > 0) { <div class="text-[10px] font-medium text-destructive">Adjustment −@Money.Format(CorrectionTotal(order.Code))</div><div class="text-[10px] text-muted-foreground">Net @Money.Format(order.Total - CorrectionTotal(order.Code))</div> }</TableCell>
                                     <TableCell Class="text-center">
                                         <div class="flex flex-col items-center gap-1">
                                             <Badge Variant="outline" Class="@StatusClass(order.Status)">@StatusLabel(order.Status)</Badge>
@@ -346,7 +320,6 @@
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
     private DateOnly _date = Today;
-    private DateOnly _calendarMonth = new(Today.Year, Today.Month, 1);
     private string _search = string.Empty;
     private string _statusFilter = "all";
     private string _shiftFilter = "all";
@@ -357,6 +330,7 @@
     private IReadOnlyList<WorkSessionReport> _workSessions = [];
     private IReadOnlyList<CloseShiftReport> _shiftReports = [];
     private Dictionary<string, OrderCompletionResult> _completionStatuses = [];
+    private IReadOnlyList<FinancialCorrection> _financialCorrections = [];
 
     private string Search
     {
@@ -382,41 +356,8 @@
         set { _cashierFilter = value ?? "all"; _page = 1; }
     }
 
-    private int CalendarFromYear => Today.Year - 10;
-    private int CalendarToYear => Today.Year;
-    private string CalendarRenderKey => $"{_calendarMonth:yyyy-MM}-{_date:yyyy-MM-dd}";
+    private string HistoryDateValue => _date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static IReadOnlyList<SelectOption> MonthOptions { get; } = Enumerable.Range(1, 12)
-        .Select(month => new SelectOption(
-            month.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            $"Tháng {month}"))
-        .ToArray();
-
-    private IReadOnlyList<SelectOption> YearOptions => Enumerable.Range(CalendarFromYear, CalendarToYear - CalendarFromYear + 1)
-        .Select(year => new SelectOption(
-            year.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            year.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-        .ToArray();
-
-    private string CalendarMonthValue
-    {
-        get => _calendarMonth.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        set
-        {
-            if (!int.TryParse(value, out var month) || month is < 1 or > 12) return;
-            SetCalendarMonth(new DateOnly(_calendarMonth.Year, month, 1));
-        }
-    }
-
-    private string CalendarYearValue
-    {
-        get => _calendarMonth.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        set
-        {
-            if (!int.TryParse(value, out var year) || year < CalendarFromYear || year > CalendarToYear) return;
-            SetCalendarMonth(new DateOnly(year, _calendarMonth.Month, 1));
-        }
-    }
 
     private string DateLabel => _date == Today ? $"Hôm nay, {_date:dd/MM}" : _date.ToString("dd/MM/yyyy");
     private string StatusFilterLabel => _statusFilter switch
@@ -453,7 +394,8 @@
     private IReadOnlyList<Order> PagedOrders => Visible.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(Visible.Count / (double)PageSize));
     private bool HasFilters => !string.IsNullOrWhiteSpace(_search) || _statusFilter != "all" || _shiftFilter != "all" || _cashierFilter != "all";
-    private decimal Revenue => _orders.Where(order => order.Status != OrderStatus.Cancelled).Sum(order => order.Total);
+    private decimal Revenue => _orders.Where(order => order.Status != OrderStatus.Cancelled).Sum(order => order.Total) - _financialCorrections.Sum(x => x.Amount);
+    private decimal CorrectionTotal(string orderCode) => _financialCorrections.Where(x => x.OrderCode == orderCode).Sum(x => x.Amount);
 
     private string EmptyMessage => HasFilters
         ? "Không có giao dịch nào khớp nội dung tìm kiếm và bộ lọc."
@@ -469,6 +411,7 @@
             _orders = await Store.ByDateAsync(_date);
             _workSessions = await WorkSessions.ByBusinessDateAsync(_date);
             await LoadShiftReportsAsync();
+            await LoadFinancialCorrectionsAsync();
             await LoadCompletionStatusesAsync();
             if (_cashierFilter != "all" && _workSessions.All(session => session.UserId != _cashierFilter))
                 _cashierFilter = "all";
@@ -488,6 +431,14 @@
         _shiftReports = await closeShifts.ReportsByDateAsync(_date);
     }
 
+    private async Task LoadFinancialCorrectionsAsync()
+    {
+        _financialCorrections = [];
+        var corrections = (IFinancialCorrectionService?)Services.GetService(typeof(IFinancialCorrectionService));
+        if (corrections is not null)
+            _financialCorrections = await corrections.SearchAsync(_date, _date);
+    }
+
     private async Task LoadCompletionStatusesAsync()
     {
         _completionStatuses = [];
@@ -504,33 +455,19 @@
         var next = _date.AddDays(days);
         if (next > Today) return;
         _date = next;
-        _calendarMonth = new DateOnly(next.Year, next.Month, 1);
         _page = 1;
         await LoadAsync();
     }
 
-    private async Task CalendarChanged(ChangeEventArgs eventArgs)
+    private async Task SelectHistoryDateAsync(string value)
     {
-        var value = eventArgs.Value?.ToString();
         if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var next) || next > Today)
-        {
-            return;
-        }
-
+                System.Globalization.DateTimeStyles.None, out var next) || next > Today) return;
         _date = next;
-        _calendarMonth = new DateOnly(next.Year, next.Month, 1);
         _page = 1;
         await LoadAsync();
     }
 
-    private void SetCalendarMonth(DateOnly month)
-    {
-        var safeMonth = month > Today ? new DateOnly(Today.Year, Today.Month, 1) : month;
-        _calendarMonth = safeMonth;
-    }
-
-    private sealed record SelectOption(string Value, string Label);
     private sealed record CashierOption(string UserId, string Label);
 
     private bool MatchesSearch(Order order)

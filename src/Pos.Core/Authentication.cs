@@ -25,6 +25,15 @@ public enum PosPermission
     PromotionsManage,
     CustomersLookup,
     LoyaltyRedeem,
+    InventoryOverride,
+    DataBackupManage,
+    FinancialCorrectionsView,
+    FinancialCorrect,
+    FinancialApprove,
+    CashLedgerView,
+    CashLedgerCreate,
+    CashLedgerReverse,
+    SupportDiagnostics,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -231,6 +240,7 @@ public interface IWorkSessionStore
 {
     Task SaveAsync(WorkSession session);
     Task<WorkSession?> FindAsync(string id) => Task.FromResult<WorkSession?>(null);
+    Task<WorkSession?> FindOpenForUserAsync(string userId) => Task.FromResult<WorkSession?>(null);
     Task MarkClosedAsync(string id, DateTimeOffset closedAt, string closedByUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 public interface IWorkSessionReportStore { Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate); }
@@ -308,6 +318,15 @@ public static class PermissionClaimCatalog
         new(PosPermission.PromotionsManage, "Promotions.Manage", "Khuyến mãi", "Quản lý khuyến mãi", "Cấu hình coupon, promotion, chính sách tích điểm và điều chỉnh điểm."),
         new(PosPermission.CustomersLookup, "Customers.Lookup", "Khuyến mãi", "Tra cứu thành viên", "Tìm và gắn khách hàng thành viên theo số điện thoại."),
         new(PosPermission.LoyaltyRedeem, "Loyalty.Redeem", "Khuyến mãi", "Dùng điểm", "Dùng điểm tích lũy để giảm giá đơn hàng khi khách đồng ý."),
+        new(PosPermission.InventoryOverride, "Inventory.Override", "Bán hàng", "Bán vượt tồn kho", "Cho phép bán khi thiếu nguyên liệu nếu cấu hình tồn âm được bật; movement kho ghi actor và order."),
+        new(PosPermission.DataBackupManage, "Data.BackupManage", "Quản trị", "Sao lưu và khôi phục", "Tạo backup, export dữ liệu và chuẩn bị khôi phục có safety backup."),
+        new(PosPermission.FinancialCorrectionsView, "FinancialCorrections.View", "Tài chính", "Xem void và hoàn tiền", "Xem adjustment, reversal và trạng thái hoàn của giao dịch."),
+        new(PosPermission.FinancialCorrect, "FinancialCorrections.Create", "Tài chính", "Void và hoàn tiền", "Tạo void hoặc hoàn tiền toàn phần/một phần với lý do."),
+        new(PosPermission.FinancialApprove, "FinancialCorrections.Approve", "Tài chính", "Duyệt void và hoàn tiền", "Phê duyệt thao tác sửa giao dịch nhạy cảm."),
+        new(PosPermission.CashLedgerView, "CashLedger.View", "Sổ quỹ", "Xem sổ quỹ", "Xem lịch sử và xuất các movement tiền mặt theo ca."),
+        new(PosPermission.CashLedgerCreate, "CashLedger.Create", "Sổ quỹ", "Tạo phiếu thu/chi", "Ghi nhận paid-in và paid-out ngoài bán hàng."),
+        new(PosPermission.CashLedgerReverse, "CashLedger.Reverse", "Sổ quỹ", "Đảo phiếu quỹ", "Phê duyệt khoản lớn và đảo movement sai bằng bút toán tham chiếu."),
+        new(PosPermission.SupportDiagnostics, "Support.Diagnostics", "Hỗ trợ", "Kiểm tra thiết bị và xuất chẩn đoán", "Chạy kiểm tra phần cứng/network và xuất diagnostic bundle đã che dữ liệu nhạy cảm."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();
@@ -382,7 +401,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
             await users.SaveAsync(account);
         }
         SetIdentity(account);
-        WorkSession = null;
+        WorkSession = await workSessions.FindOpenForUserAsync(account.Id);
         Changed?.Invoke();
         return (true, null);
     }

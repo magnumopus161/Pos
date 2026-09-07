@@ -85,8 +85,8 @@ public sealed class AuthorizedKitchenTicketStore(IKitchenTicketStore inner, Auth
     public Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> tickets)
     {
         RequireAny(PosPermission.SalesAccess, PosPermission.SettingsManage);
-        return inner.SaveTicketsAsync(tickets.Select(ticket => ticket with
-        { ActorId = auth.User!.Id, WorkSessionId = auth.WorkSession?.Id }).ToArray());
+        return inner.SaveTicketsAsync([.. tickets.Select(ticket => ticket with
+        { ActorId = auth.User!.Id, WorkSessionId = auth.WorkSession?.Id })]);
     }
 
     public Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null)
@@ -446,6 +446,7 @@ public sealed class AuthorizedInventoryStore(IInventoryStore inner, AuthSession 
     public Task<IReadOnlyList<IngredientStock>> StockAsync(CancellationToken cancellationToken = default) { RequireRead(); return inner.StockAsync(cancellationToken); }
     public Task<IReadOnlyList<ProductAvailability>> AvailabilityAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken = default) { RequireRead(); return inner.AvailabilityAsync(products, cancellationToken); }
     public Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default) { RequireManage(); return inner.RecordSaleAsync(order, settings, cancellationToken); }
+    public Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default) { RequireManage(); return inner.ReverseSaleAsync(orderCode, reason, auth.User!.Id, auth.WorkSession?.Id, cancellationToken); }
     public Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default) { RequireRead(); return inner.GrossMarginAsync(orders, cancellationToken); }
 }
 

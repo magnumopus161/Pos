@@ -10,8 +10,9 @@
 @inject IOrderStore Orders
 @inject CustomerPurchaseHistoryService CustomerHistory
 @inject Cart Order
+@inject IServiceProvider Services
 
-<div class="flex h-full flex-col bg-background text-foreground">
+<div class="ui-form-surface flex h-full flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
         <div class="mx-auto max-w-7xl">
             <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Cài đặt</h1>
@@ -52,12 +53,12 @@
                     <CardDescription>Bật/tắt các module P1 theo nhu cầu từng quán. Khi tắt, màn bán hàng không cảnh báo hoặc trừ kho.</CardDescription>
                 </CardHeader>
                 <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="_featureInventory" /></label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="_featureRecipe" /></label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="_featurePurchasing" /></label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="_featureStockAlerts" /></label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="_featureHardBlock" /></label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="_featureAllowNegative" /></label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="_featureInventory" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="_featureRecipe" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="_featurePurchasing" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="_featureStockAlerts" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="_featureHardBlock" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="_featureAllowNegative" /></Label></Field>
                     @if (_featureMessage is not null)
                     {
                         <FieldDescription Class="@FeatureMessageClass">@_featureMessage</FieldDescription>
@@ -141,13 +142,13 @@
                         </Select>
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
-                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Tự in sau thanh toán</span><Switch Size="sm" @bind-Checked="_autoPrint" /></label>
+                        <Label Class="w-full justify-between"><span>Tự in sau thanh toán</span><Switch Size="sm" @bind-Checked="_autoPrint" /></Label>
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
-                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Sandbox provider healthy</span><Switch Size="sm" @bind-Checked="_sandboxHealthy" /></label>
+                        <Label Class="w-full justify-between"><span>Sandbox provider healthy</span><Switch Size="sm" @bind-Checked="_sandboxHealthy" /></Label>
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
-                        <label class="inline-flex w-full items-center justify-between gap-2 text-sm font-medium"><span>Bật in tem ly</span><Switch Size="sm" @bind-Checked="_labelEnabled" /></label>
+                        <Label Class="w-full justify-between"><span>Bật in tem ly</span><Switch Size="sm" @bind-Checked="_labelEnabled" /></Label>
                     </Field>
                     <Field>
                         <FieldLabel For="label-copies" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Số bản tem</FieldLabel>
@@ -210,7 +211,7 @@
                             <Field><FieldLabel For="@($"shift-name-{row.Code}")">Tên ca</FieldLabel><Input id="@($"shift-name-{row.Code}")" @bind-Value="row.Name" /></Field>
                             <Field><FieldLabel For="@($"shift-start-{row.Code}")">Bắt đầu</FieldLabel><Input id="@($"shift-start-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.Start" /></Field>
                             <Field><FieldLabel For="@($"shift-end-{row.Code}")">Kết thúc</FieldLabel><Input id="@($"shift-end-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.End" /></Field>
-                            <Field Orientation="horizontal" Class="items-center gap-2 pb-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="row.Active" />Hoạt động</label></Field>
+                            <Field Orientation="horizontal" Class="items-center gap-2 pb-2"><Label><Switch Size="sm" @bind-Checked="row.Active" />Hoạt động</Label></Field>
                         </div>
                     }
                     <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 sẽ dùng ngày kinh doanh là ngày bắt đầu ca.</AlertDescription></Alert>
@@ -260,12 +261,7 @@
                     <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <Field>
                             <FieldLabel For="new-table-area">Khu vực</FieldLabel>
-                            <Select id="new-table-area" @bind-Value="_newTableAreaId">
-                                @foreach (var area in _areaRows)
-                                {
-                                    <SelectItem Value="@area.Id">@area.Name</SelectItem>
-                                }
-                            </Select>
+                            <PosCombobox Id="new-table-area" Items="@AreaChoices" @bind-Value="_newTableAreaId" Placeholder="Chọn khu vực…" Disabled="@(_areaRows.Count == 0)" aria-label="Khu vực" />
                         </Field>
                         <Field>
                             <FieldLabel For="new-table-name">Bàn mới</FieldLabel>
@@ -285,12 +281,7 @@
                                 var row = table;
                                 <div class="grid gap-2 rounded-md border border-border px-3 py-3 md:grid-cols-[1fr_1fr_0.7fr_1fr_auto_auto] md:items-center">
                                     <Input aria-label="Tên bàn" @bind-Value="row.Name" />
-                                    <Select aria-label="Khu vực bàn" @bind-Value="row.AreaId">
-                                        @foreach (var area in _areaRows)
-                                        {
-                                            <SelectItem Value="@area.Id">@area.Name</SelectItem>
-                                        }
-                                    </Select>
+                                    <PosCombobox Id="@($"table-area-{row.Id}")" Items="@AreaChoices" @bind-Value="row.AreaId" aria-label="Khu vực bàn" />
                                     <Input aria-label="Số ghế" type="number" min="0" max="100" @bind-Value="row.Seats" />
                                     <Select aria-label="Trạng thái bàn" @bind-Value="row.Status">
                                         <SelectItem Value="Available">Trống</SelectItem>
@@ -329,7 +320,7 @@
                         <div class="grid gap-2 rounded-md border border-border px-3 py-3 md:grid-cols-[1fr_1.5fr_auto_auto_auto] md:items-center">
                             <Input aria-label="Tên quầy" @bind-Value="row.Name" />
                             <Input aria-label="Nhóm món" @bind-Value="row.CategoryNames" Placeholder="Cách nhau bằng dấu phẩy" />
-                            <Field Orientation="horizontal" Class="items-center gap-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="row.IsDefault" />Mặc định</label></Field>
+                            <Field Orientation="horizontal" Class="items-center gap-2"><Label><Switch Size="sm" @bind-Checked="row.IsDefault" />Mặc định</Label></Field>
                             <Button Variant="outline" OnClick="@(() => SaveStationAsync(row))"><Icon Name="check" />Lưu</Button>
                             <Button Variant="ghost" OnClick="@(() => ArchiveStationAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
                         </div>
@@ -368,7 +359,7 @@
                                     <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" />
                                     <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" />
                                     <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" />
-                                    <Input aria-label="Sinh nhật khách hàng" Type="date" @bind-Value="row.Birthday" />
+                                    <PosDatePicker Id="@($"customer-birthday-{row.Id}")" @bind-Value="row.Birthday" AllowClear="true" Placeholder="Sinh nhật" aria-label="Sinh nhật khách hàng" />
                                     <DialogTrigger Target="customer-history" Type="button" Variant="outline" @onclick="@(() => LoadCustomerHistoryAsync(row))"><Icon Name="history" />Lịch sử</DialogTrigger>
                                     <Button Variant="outline" OnClick="@(() => SaveCustomerAsync(row))"><Icon Name="check" />Lưu</Button>
                                     <Button Variant="ghost" OnClick="@(() => ArchiveCustomerAsync(row.Id))"><Icon Name="archive" />Lưu trữ</Button>
@@ -408,6 +399,23 @@
                             <Card Size="sm" Class="shadow-none"><CardHeader><CardDescription>Số đơn</CardDescription><CardTitle>@_customerHistory.Summary.OrderCount</CardTitle></CardHeader></Card>
                             <Card Size="sm" Class="shadow-none"><CardHeader><CardDescription>Lần mua gần nhất</CardDescription><CardTitle>@(_customerHistory.Summary.LastPurchasedAt?.ToLocalTime().ToString("dd/MM/yyyy") ?? "Chưa có")</CardTitle></CardHeader></Card>
                         </div>
+                        @if (LoyaltyLedger is not null)
+                        {
+                            <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[.6fr_1fr_auto] sm:items-end">
+                                <Field><FieldLabel For="loyalty-adjust-points">Điều chỉnh điểm</FieldLabel><Input id="loyalty-adjust-points" type="number" step="1" @bind-Value="_loyaltyAdjustPoints" /></Field>
+                                <Field><FieldLabel For="loyalty-adjust-reason">Lý do</FieldLabel><Input id="loyalty-adjust-reason" @bind-Value="_loyaltyAdjustReason" /></Field>
+                                <Button Variant="outline" OnClick="AdjustCustomerPointsAsync">Ghi điều chỉnh</Button>
+                            </div>
+                            @if (_customerHistory.Orders.Count > 0)
+                            {
+                                <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                                    <Field><FieldLabel For="loyalty-reverse-order">Đơn hoàn/hủy</FieldLabel><PosCombobox Id="loyalty-reverse-order" Items="@LoyaltyOrderChoices" @bind-Value="_loyaltyReverseOrderCode" aria-label="Đơn hoàn hoặc hủy" /></Field>
+                                    <Field><FieldLabel For="loyalty-reverse-reason">Lý do đảo điểm</FieldLabel><Input id="loyalty-reverse-reason" @bind-Value="_loyaltyReverseReason" /></Field>
+                                    <Button Variant="outline" OnClick="ReverseCustomerOrderPointsAsync">Đảo điểm đơn</Button>
+                                </div>
+                            }
+                            <div class="max-h-40 space-y-1 overflow-y-auto" aria-label="Sổ điểm thành viên">@foreach (var entry in _historyLoyaltyEntries.OrderByDescending(item => item.CreatedAt)) { <p class="rounded border border-border px-2 py-1 text-xs">@entry.Type · @entry.Points.ToString("+0;-0;0") điểm · @entry.Reason · @entry.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</p> }</div>
+                        }
                         @if (_customerHistory.Orders.Count == 0)
                         {
                             <Empty Class="border border-dashed"><EmptyHeader><EmptyTitle>Chưa có giao dịch</EmptyTitle><EmptyDescription>Chỉ đơn đã thanh toán mới được tính vào lịch sử mua.</EmptyDescription></EmptyHeader></Empty>
@@ -470,7 +478,7 @@
                                     <FieldDescription>@item.Hint</FieldDescription>
                                 </div>
                             </div>
-                            <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" Checked="@PaymentEnabled(item.Method)" CheckedChanged="@(value => SetPaymentEnabled(item.Method, value))" />Bật</label>
+                            <Label><Switch Size="sm" Checked="@PaymentEnabled(item.Method)" CheckedChanged="@(value => SetPaymentEnabled(item.Method, value))" />Bật</Label>
                         </Field>
                     }
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
@@ -478,14 +486,14 @@
                             <FieldLabel For="split-enabled">Tiền mặt + QR</FieldLabel>
                             <FieldDescription>Cho phép chia một đơn thành tối đa hai khoản.</FieldDescription>
                         </div>
-                        <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_splitEnabled" />Bật</label>
+                        <Label><Switch Size="sm" @bind-Checked="_splitEnabled" />Bật</Label>
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
                         <div>
                             <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
                             <FieldDescription>Chỉ gọi adapter sau khi order và payment đã lưu thành công.</FieldDescription>
                         </div>
-                        <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</label>
+                        <Label><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
                     </Field>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <Field><FieldLabel For="qr-provider">Nhãn provider QR</FieldLabel><Input id="qr-provider" @bind-Value="_qrProvider" Placeholder="Ví dụ: VietQR thủ công" /></Field>
@@ -625,6 +633,7 @@
     private string _newCustomerTier = "Thành viên";
     private string? _customerMessage;
     private bool _customerError;
+    private LoyaltyPolicy _loyaltyPolicy = new();
     private string _loyaltyEarnBasis = nameof(LoyaltyEarnBasis.NetSpend);
     private string _loyaltyEarnRate = "0.01";
     private string _loyaltyItemPoints = "1";
@@ -637,8 +646,15 @@
     private bool _loyaltyError;
     private CustomerRow? _historyCustomer;
     private CustomerPurchaseHistory? _customerHistory;
+    private IReadOnlyList<Choice> AreaChoices => _areaRows.Select(item => new Choice(item.Id, item.Name)).ToArray();
+    private IReadOnlyList<Choice> LoyaltyOrderChoices => _customerHistory?.Orders.Select(item => new Choice(item.Code, item.Code)).ToArray() ?? [];
     private bool _historyLoading;
     private string? _historyError;
+    private IReadOnlyList<LoyaltyLedgerEntry> _historyLoyaltyEntries = [];
+    private string _loyaltyAdjustPoints = "0";
+    private string _loyaltyAdjustReason = "";
+    private string _loyaltyReverseOrderCode = "";
+    private string _loyaltyReverseReason = "";
     private string? _shiftMessage;
     private bool _shiftError;
     private bool _featureInventory;
@@ -699,6 +715,9 @@
         foreach (var customer in await Customers.AllAsync())
         {
             var summary = await Orders.CustomerSummaryAsync(customer.Id);
+            var periodEarnedPoints = LoyaltyLedger is null
+                ? 0
+                : await LoyaltyLedger.EarnedPointsAsync(customer.Id, DateTimeOffset.Now.AddDays(-_loyaltyPolicy.TierPeriodDays));
             rows.Add(new CustomerRow
             {
                 Id = customer.Id,
@@ -711,7 +730,7 @@
                 OrderCount = summary.OrderCount,
                 TotalSpend = summary.TotalSpend,
                 LastPurchasedAt = summary.LastPurchasedAt,
-                SuggestedTier = LoyaltyTierPolicy.Resolve(summary.TotalSpend, 0),
+                SuggestedTier = LoyaltyTierPolicy.Resolve(summary.TotalSpend, periodEarnedPoints),
             });
         }
         _customerRows = rows;
@@ -874,9 +893,39 @@
         _customerHistory = null;
         _historyError = null;
         _historyLoading = true;
-        try { _customerHistory = await CustomerHistory.LoadAsync(row.Id); }
+        try
+        {
+            _customerHistory = await CustomerHistory.LoadAsync(row.Id);
+            _historyLoyaltyEntries = LoyaltyLedger is null ? [] : await LoyaltyLedger.EntriesAsync(row.Id);
+            _loyaltyReverseOrderCode = _customerHistory.Orders.FirstOrDefault()?.Code ?? "";
+        }
         catch (Exception ex) { _historyError = ex is UnauthorizedAccessException ? "Tài khoản không có quyền xem lịch sử mua." : "Không tải được lịch sử mua. Hãy thử lại."; }
         finally { _historyLoading = false; }
+    }
+
+    private async Task AdjustCustomerPointsAsync()
+    {
+        if (_historyCustomer is null || LoyaltyLedger is null || Auth.User is null) return;
+        try
+        {
+            if (!int.TryParse(_loyaltyAdjustPoints, out var points) || points == 0) throw new InvalidOperationException("Nhập số điểm điều chỉnh khác 0.");
+            await LoyaltyLedger.AdjustAsync(_historyCustomer.Id, points, _loyaltyAdjustReason, Auth.User, Auth.WorkSession?.Id ?? "settings", $"loyalty-adjust:{Guid.NewGuid():N}", DateTimeOffset.Now);
+            _loyaltyAdjustPoints = "0"; _loyaltyAdjustReason = "";
+            await LoadCustomerHistoryAsync(_historyCustomer);
+        }
+        catch (Exception ex) { _historyError = ex.Message; }
+    }
+
+    private async Task ReverseCustomerOrderPointsAsync()
+    {
+        if (_historyCustomer is null || LoyaltyLedger is null || Auth.User is null) return;
+        try
+        {
+            await LoyaltyLedger.ReverseOrderAsync(_historyCustomer.Id, _loyaltyReverseOrderCode, _loyaltyReverseReason, Auth.User, Auth.WorkSession?.Id ?? "settings", $"loyalty-reverse:{_loyaltyReverseOrderCode}", DateTimeOffset.Now);
+            _loyaltyReverseReason = "";
+            await LoadCustomerHistoryAsync(_historyCustomer);
+        }
+        catch (Exception ex) { _historyError = ex.Message; }
     }
 
     private async Task AddCustomerAsync()
@@ -929,8 +978,11 @@
         }
     }
 
+    private ILoyaltyLedgerStore? LoyaltyLedger => Services.GetService(typeof(ILoyaltyLedgerStore)) as ILoyaltyLedgerStore;
+
     private void LoadLoyaltyPolicy(LoyaltyPolicy policy)
     {
+        _loyaltyPolicy = policy;
         _loyaltyEarnBasis = policy.EarnBasis.ToString();
         _loyaltyEarnRate = policy.EarnPointPerVnd.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         _loyaltyItemPoints = policy.EarnPointsPerItem.ToString(System.Globalization.CultureInfo.InvariantCulture);

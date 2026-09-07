@@ -83,12 +83,16 @@
         new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.SalesAccess),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
+        new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
         new("Kết ca", "clock", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
+        new("Void / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
         new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
         new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
         new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
+        new("Sao lưu dữ liệu", "upload", "/data-protection", "data-protection", false, PosPermission.DataBackupManage),
+        new("Hỗ trợ", "settings", "/support", "support", false, PosPermission.SupportDiagnostics),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 

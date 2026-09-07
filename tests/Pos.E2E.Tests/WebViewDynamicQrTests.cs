@@ -24,7 +24,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Pending_qr_has_exact_amount_unknown_poll_does_not_mark_paid_and_manual_confirmation_recovers()
+    public async Task Pending_qr_has_exact_amount_unknown_poll_blocks_leaving_and_manual_confirmation_settles_once()
     {
         await ArrangeQr();
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
@@ -38,13 +38,18 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Button("Kiểm tra lại").ClickAsync();
         await Expect(Page.GetByText("VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công.")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        await Button("Quay lại bán hàng").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
-        await Button("Hoàn tất").ClickAsync();
-        await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
-        await Button("QR").ClickAsync();
-        await Expect(payload).ToHaveTextAsync(originalPayload);
+
+        await App.RestartAsync();
+        await Login();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã khôi phục giao dịch có trạng thái chưa rõ", new() { Exact = false })).ToBeVisibleAsync();
+        payload = Page.Locator("p").Filter(new() { HasText = "VIETQR|ACC=" });
         await Expect(Button("Tạo QR")).ToBeDisabledAsync();
+        await Button("Quay lại bán hàng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "payment attempt" })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
+        await Expect(payload).ToHaveTextAsync(originalPayload);
         await Page.Locator("#payment-reference").FillAsync("BANK-CONFIRMED-E2E");
         await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
         await Button("Xác nhận thanh toán").ClickAsync();
@@ -74,7 +79,8 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Số tiền QR hiện tại không khớp phần còn lại" })).ToBeVisibleAsync();
         await Expect(payload).ToContainTextAsync("|AMT=34000|");
         await Button("Quay lại bán hàng").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "payment attempt" })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
         await Navigate("/orders");
         await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
     }

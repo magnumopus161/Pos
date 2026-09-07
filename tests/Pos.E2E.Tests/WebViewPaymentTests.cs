@@ -98,14 +98,14 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Leaving_unpaid_checkout_recovers_same_session_without_creating_order()
+    public async Task Leaving_empty_payment_session_unlocks_bill_without_creating_order()
     {
         await ArrangeCheckout();
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("Quay lại bán hàng").ClickAsync();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
-        await Expect(Page.GetByText("Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.")).ToHaveCountAsync(0);
         await Button("Quay lại bán hàng").ClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
         await Navigate("/orders");

@@ -69,10 +69,28 @@
             URL.revokeObjectURL(url);
         };
         window.pos.openDialog = (id) => {
-const dialog = document.getElementById(id);
-if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
-};
-window.pos.closeDialog = (id) => document.getElementById(id)?.close();
+            const dialog = document.getElementById(id);
+            if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+        };
+        window.pos.closeDialog = (id) => document.getElementById(id)?.close();
+        // WebView2 may focus <body> after tabbing past a native dialog's final control.
+        // Keep modal focus cyclic; native <dialog> still owns Escape and focus restoration.
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Tab') return;
+            const dialogs = [...document.querySelectorAll('dialog[open]')]
+                .filter(dialog => dialog.dataset.modal !== 'false');
+            const dialog = dialogs.at(-1);
+            if (!dialog) return;
+            const focusable = [...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+                .filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
+            if (!focusable.length) { event.preventDefault(); dialog.focus(); return; }
+            const active = document.activeElement;
+            if (event.shiftKey && (active === focusable[0] || !dialog.contains(active))) {
+                event.preventDefault(); focusable.at(-1).focus();
+            } else if (!event.shiftKey && (active === focusable.at(-1) || !dialog.contains(active))) {
+                event.preventDefault(); focusable[0].focus();
+            }
+        }, true);
     </script>
     <script src="_framework/blazor.webview.js" autostart="false"></script>
 

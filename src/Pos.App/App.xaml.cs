@@ -2,8 +2,11 @@
 
 public partial class App : Application
 {
-	public App()
+	private readonly BackupScheduler _backupScheduler;
+
+	public App(BackupScheduler backupScheduler)
 	{
+		_backupScheduler = backupScheduler;
 		InitializeComponent();
 	}
 

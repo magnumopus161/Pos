@@ -49,17 +49,12 @@
                             @if (!locked)
                             {
                                 <Field><FieldLabel For="bill-transfer-table">Chuyển đến bàn trống</FieldLabel>
-                                    <Select id="bill-transfer-table" @bind-Value="_targetTable"><SelectItem Value="none">Chọn bàn</SelectItem>
-                                        @foreach (var table in _tables.Where(table => table.Status == DiningTableStatus.Available)) { <SelectItem Value="@table.Id">@table.Name</SelectItem> }
-                                    </Select>
+                                    <PosCombobox Id="bill-transfer-table" Items="@TransferTableChoices" @bind-Value="_targetTable" aria-label="Chuyển đến bàn trống" />
                                 </Field>
                                 <Button Variant="outline" Disabled="@(_busy || _targetTable == "none")" OnClick="TransferAsync">Xác nhận chuyển bàn</Button>
                                 <Separator />
                                 <Field><FieldLabel For="bill-merge-target">Gộp bill này vào bill đích</FieldLabel>
-                                    <Select id="bill-merge-target" @bind-Value="_mergeTarget"><SelectItem Value="none">Chọn bill đích</SelectItem>
-                                        @foreach (var bill in _bills.Where(bill => bill.Id != selected.Id && bill.State == OpenBillState.Open))
-                                        { <SelectItem Value="@bill.Id">@bill.OrderCode · @(bill.RestoreCart().DiningTable?.TableName ?? "Mang đi")</SelectItem> }
-                                    </Select>
+                                    <PosCombobox Id="bill-merge-target" Items="@MergeBillChoices" @bind-Value="_mergeTarget" aria-label="Gộp bill này vào bill đích" />
                                 </Field>
                                 <p class="text-xs text-muted-foreground">Bill nguồn đóng, bàn nguồn được trả trống; giữ bàn của bill đích. Có thể gộp tiếp nhiều bill.</p>
                                 <Button Variant="outline" Disabled="@(_busy || _mergeTarget == "none")" OnClick="MergeAsync">Xác nhận gộp bill</Button>
@@ -95,6 +90,11 @@
     private IReadOnlyList<DiningTable> _tables = [];
     private OpenBill? _selected;
     private bool _loading = true, _busy, _canSwitch;
+    private IReadOnlyList<Choice> TransferTableChoices => new[] { new Choice("none", "Chọn bàn") }
+        .Concat(_tables.Where(item => item.Status == DiningTableStatus.Available).Select(item => new Choice(item.Id, item.Name))).ToArray();
+    private IReadOnlyList<Choice> MergeBillChoices => new[] { new Choice("none", "Chọn bill đích") }
+        .Concat(_bills.Where(item => item.Id != _selected?.Id && item.State == OpenBillState.Open)
+            .Select(item => new Choice(item.Id, $"{item.OrderCode} · {item.RestoreCart().DiningTable?.TableName ?? "Mang đi"}"))).ToArray();
     private string? _error, _message;
     private string _targetTable = "none", _mergeTarget = "none";
     private string[] _quantities = [];

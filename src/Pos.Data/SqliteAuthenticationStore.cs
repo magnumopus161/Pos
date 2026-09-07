@@ -323,6 +323,10 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             new HashSet<PosPermission> { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem },
             new HashSet<PosPermission> { PosPermission.DiscountApply, PosPermission.DiscountOverrideLimit, PosPermission.PromotionsManage, PosPermission.CustomersLookup, PosPermission.LoyaltyRedeem },
             new HashSet<PosPermission>());
+        GrantNewClaimsToEligibleRoles(connection, users, "20260906-add-inventory-override-permission",
+            new HashSet<PosPermission> { PosPermission.SettingsManage, PosPermission.InventoryOverride },
+            new HashSet<PosPermission> { PosPermission.InventoryOverride },
+            new HashSet<PosPermission> { PosPermission.SettingsManage });
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,
@@ -427,13 +431,21 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         if (_ready) return;
         await _db.CreateTableAsync<WorkSessionRow>();
         await _db.CreateTableAsync<CloseShiftReportRow>();
+        await SqliteCashLedgerStore.EnsureSchemaAsync(_db);
         _ready = true;
     }
 
     public async Task SaveAsync(WorkSession session)
     {
         await ReadyAsync();
-        await _db.InsertAsync(ToRow(session));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Insert(ToRow(session));
+            SqliteCashLedgerStore.InsertIgnore(connection, new CashMovement(Guid.NewGuid().ToString("N"),
+                CashMovementType.OpeningCash, session.OpeningCash, "Đầu ca", "Tiền mặt đầu ca",
+                session.UserId, session.DisplayName, session.Id, session.OpenedAt,
+                IdempotencyKey: $"cash-opening:{session.Id}"));
+        });
     }
 
     public async Task<WorkSession?> FindAsync(string id)
@@ -441,6 +453,16 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         await ReadyAsync();
         var row = await _db.FindAsync<WorkSessionRow>(id);
         return row is null ? null : ToSession(row);
+    }
+
+    public async Task<WorkSession?> FindOpenForUserAsync(string userId)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<WorkSessionRow>()
+            .Where(row => row.UserId == userId && row.Status == (int)WorkSessionStatus.Open)
+            .OrderByDescending(row => row.OpenedAt)
+            .ToListAsync();
+        return rows.Count == 0 ? null : ToSession(rows[0]);
     }
 
     public async Task MarkClosedAsync(string id, DateTimeOffset closedAt, string closedByUserId, CancellationToken cancellationToken = default)
@@ -496,6 +518,10 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
             }
             if (connection.Table<CloseShiftReportRow>().Any(x => x.WorkSessionId == report.WorkSessionId)) return;
             connection.Insert(ToRow(report));
+            SqliteCashLedgerStore.InsertIgnore(connection, new CashMovement(Guid.NewGuid().ToString("N"),
+                CashMovementType.ClosingCount, report.ActualCash, "Kết ca", "Kiểm đếm tiền mặt khi kết ca",
+                report.ClosedByUserId, report.ClosedByName, report.WorkSessionId, report.ClosedAt,
+                IdempotencyKey: $"cash-closing:{report.WorkSessionId}"));
             session.Status = (int)WorkSessionStatus.Closed;
             session.ClosedAt = report.ClosedAt.ToString("O");
             session.ClosedByUserId = report.ClosedByUserId;

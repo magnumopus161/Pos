@@ -2,6 +2,7 @@
 id: SPEC-fnb-market-gap-roadmap
 companions:
   - stories.md
+  - documentation-plan.md
 sources:
   - README.md
   - src/Pos.App/Components/Pages/OrderScreen.razor
@@ -22,6 +23,7 @@ market_refs:
   - https://www.sapo.vn/
   - https://www.pos365.vn/nganh-nghe/phan-mem-quan-ly-quan-cafe
   - https://ipos.vn/phan-mem-pos/
+  - https://vanban.chinhphu.vn/?docid=213179&pageid=27160
 ---
 
 > **Canonical contract.** SPEC này gom các feature còn thiếu sau khi đối chiếu Beans & Bills với MISA eShop, KiotViet, Sapo FnB, POS365 và iPOS. Size/topping/combo đã được coi là **đã có** qua cơ chế tùy chọn món, không nằm trong gap.
@@ -30,38 +32,40 @@ market_refs:
 
 ## Why
 
-Beans & Bills đã có lõi POS offline-first cho quán cafe: bán hàng, tùy chọn món, checkout, nhiều phương thức thanh toán, khuyến mãi, hóa đơn/receipt, ca làm việc, báo cáo ngày, lịch sử giao dịch và phân quyền. Để tiệm cận nhóm sản phẩm thương mại tại Việt Nam, app cần bổ sung các cụm nghiệp vụ còn thiếu ở vận hành FnB, back-office, giữ chân khách và quản trị từ xa.
+Beans & Bills đã có lõi POS offline-first cho quán cafe: bán hàng, tùy chọn món, checkout, nhiều phương thức thanh toán, khuyến mãi, receipt, ca làm việc, báo cáo, lịch sử giao dịch và phân quyền. US-1 đến US-6 đã đưa sản phẩm tiến gần đáng kể tới vận hành FnB một chi nhánh. Khoảng cách quan trọng nhất hiện nay không chỉ là feature parity, mà là **commercial readiness**: bảo vệ dữ liệu, sửa sai tài chính, phục hồi sau crash, tuân thủ HĐĐT production, cài đặt/nâng cấp và nghiệm thu thiết bị. Các release blockers này phải đứng trước cloud, QR self-order và delivery.
 
 ## Current-state baseline
 
-Có:
+Đã có:
 
-- Bán hàng tại quầy, giỏ hàng và thanh toán.
-- Tùy chọn món phục vụ size/topping/combo/modifier.
-- Quản lý món/menu, VAT, ảnh món.
-- Multi-method payment.
-- Khuyến mãi/discount.
-- Login, role/permission, mở ca/kết ca.
-- Lịch sử giao dịch, đơn hàng, báo cáo doanh thu ngày.
-- Receipt/ESC-POS direction, e-invoice direction.
-- Offline/local-first bằng MAUI Hybrid + SQLite.
+- Bán hàng tại quầy/mang đi, giỏ hàng, checkout và thanh toán nhiều phương thức local/manual.
+- Tùy chọn món phục vụ size/topping/combo; quản lý menu, VAT và ảnh món.
+- Login, role/permission, mở ca/kết ca, lịch sử và báo cáo.
+- US-1 → US-5: bàn/khu vực, chuyển/tách/gộp bill, bar/bếp, tem ly và báo cáo bán chạy/giờ cao điểm.
+- US-6: quản lý khách hàng, tìm/gắn khách và lịch sử mua.
+- Nền tảng loyalty, kho, recipe, supplier/cost và stock alert của US-7 → US-11 đang ở trạng thái in progress.
+- Receipt/ESC-POS, payment attempt và e-invoice workflow abstraction; offline/local-first bằng MAUI Hybrid + SQLite.
 
-Chưa có hoặc chưa đủ:
+Commercial blockers hoặc còn thiếu:
 
-- Bàn/khu vực, trạng thái bàn, chuyển bàn, gộp bàn, tách bill.
-- Phiếu bar/bếp/pha chế và trạng thái chế biến.
-- Tem nhãn dán ly.
-- Khách hàng, tích điểm, hạng thành viên.
-- Kho nguyên vật liệu, công thức trừ kho, nhập hàng, nhà cung cấp, cảnh báo hết hàng.
-- Báo cáo món bán chạy, tùy chọn bán chạy, lãi gộp, theo nhân viên/ca nâng cao.
-- Dashboard quản lý từ xa/cloud sync.
-- QR self-order và tích hợp delivery.
+- Chưa có backup/restore/export dành cho vận hành production và migration rehearsal từ dữ liệu khách hàng cũ.
+- Status `Cancelled/Refunded` tồn tại nhưng chưa có flow UI đầy đủ cho void/refund/partial refund và reversal liên hoàn tiền–kho–điểm–HĐĐT.
+- Chưa có cash ledger cho paid-in/paid-out/refund và đối soát két đầy đủ.
+- Chưa chứng minh crash recovery đầu-cuối cho ca/cart/open bill/payment và fault-point idempotency.
+- E-invoice hiện dùng `SandboxEInvoiceProvider`, chưa có provider production, reconciliation hoặc correction workflow; không được coi bill/sandbox record là HĐĐT hợp pháp.
+- Chưa có installer ký số, safe update/rollback, license/grace period và support diagnostic bundle.
+- Chưa hoàn tất hardware compatibility/certification; còn quality findings về keyboard focus, narrow layout/native resize và lỗi Blazor không ổn định cần đóng trước GA.
+- Chưa có đặt bàn/cọc, bảng giá/phụ thu theo kênh/giờ, payment provider reconciliation và data-import onboarding.
+- Chưa có dashboard/cloud/multi-branch, QR self-order, delivery, mobile waiter và chấm công.
 
 ## Priority model
 
-- **P0 — Must-have để cạnh tranh FnB tại quán:** vận hành bàn, tách/gộp/chuyển bill, bar/bếp, báo cáo bán chạy.
-- **P1 — Back-office và tăng trưởng:** khách hàng/loyalty, kho nguyên liệu, công thức, cảnh báo tồn, nhập hàng/NCC.
-- **P2 — Mở rộng quy mô:** cloud dashboard, QR self-order, delivery, đa chi nhánh.
+- **P0 — Core FnB (US-1 → US-5, done):** vận hành bàn, tách/gộp/chuyển bill, bar/bếp, tem và báo cáo bán chạy.
+- **P0-GATE — Bắt buộc trước general availability (US-15 → US-22, US-30):** backup/restore, void/refund, sổ quỹ, crash recovery, HĐĐT production theo phân khúc, installer/update/license, hardware diagnostics, release quality gate và tài liệu bàn giao.
+- **P1 — Back-office và tăng trưởng (US-6 → US-11, US-23 → US-27):** customer/loyalty, kho/cost, đặt bàn, price book/service charge, payment integration và onboarding/import.
+- **P2 — Mở rộng quy mô (US-12 → US-14, US-28 → US-29):** cloud/multi-branch, QR self-order, delivery, mobile waiter và nhân sự.
+
+**Commercial policy:** paid pilot có hỗ trợ trực tiếp có thể bắt đầu với phân khúc nhỏ và giới hạn được ghi trong hợp đồng. Không công bố general availability trước khi US-15, US-16, US-18, US-20, US-21, US-22 và US-30 hoàn tất; US-19 là gate bắt buộc với khách thuộc phạm vi HĐĐT từ máy tính tiền.
 
 ## Capability roadmap
 
@@ -149,16 +153,113 @@ Chưa có hoặc chưa đủ:
 - **success:** Đơn online có source/channel; mapping món/options; trạng thái nhận/chế biến/hoàn tất; không trộn nhầm payment nội bộ; reconcile doanh thu theo channel.
 - **depends_on:** CAP-3, menu mapping, optional CAP-12.
 
+### CAP-15 — Backup, restore và data portability [P0-GATE]
+
+- **intent:** Bảo vệ toàn bộ dữ liệu khi hỏng máy, update lỗi hoặc chuyển thiết bị.
+- **success:** Backup nhất quán, scheduled/manual backup, checksum/version validation, safety backup trước restore, restore atomically, export phổ biến và test migration database cũ.
+
+### CAP-16 — Financial correction: cancel/void/refund [P0-GATE]
+
+- **intent:** Sửa sai mà không thay đổi snapshot tài chính gốc.
+- **success:** Full/partial reversal có reason/approval/audit, liên kết payment–cash–stock–loyalty–coupon–invoice và báo cáo gross/adjustment/net chính xác.
+
+### CAP-17 — Cash ledger [P0-GATE]
+
+- **intent:** Đối soát mọi dòng tiền mặt trong két, không chỉ sale.
+- **success:** Immutable paid-in/paid-out/refund/change ledger theo ca, reversal thay cho edit/delete và expected-cash giải thích được.
+
+### CAP-18 — Crash recovery và idempotency [P0-GATE]
+
+- **intent:** Mất điện/restart không làm mất việc hoặc tạo giao dịch trùng.
+- **success:** Phục hồi ca/cart/open bill/payment; transaction/outbox/idempotency xuyên order, stock, loyalty, coupon, receipt/invoice; fault-injection tests tại các điểm commit.
+
+### CAP-19 — HĐĐT production và reconciliation [P0-GATE, conditional compliance]
+
+- **intent:** Phát hành hóa đơn hợp pháp qua provider thật cho khách thuộc diện áp dụng.
+- **success:** Production adapter, secret storage, issue/status/retry idempotent, correction flow, delivery, error queue và paid-order/invoice reconciliation. Sandbox chỉ là test evidence.
+
+### CAP-20 — Production distribution [P0-GATE]
+
+- **intent:** Cài đặt, cấp phép và nâng cấp mà không cần môi trường dev hoặc mất dữ liệu.
+- **success:** Signed installer, product identity, safe migration/rollback, stable/pilot channels, offline license grace và CI install/upgrade smoke tests.
+
+### CAP-21 — Hardware deployment và supportability [P0-GATE]
+
+- **intent:** Nghiệm thu thiết bị và chẩn đoán lỗi tại điểm bán.
+- **success:** Test printer/label/drawer/network, compatibility matrix, retry-safe jobs, redacted diagnostic bundle, log rotation và checklist onsite.
+
+### CAP-22 — Release quality/security gate [P0-GATE]
+
+- **intent:** Chỉ phát hành khi có bằng chứng chức năng, recovery, security và thiết bị.
+- **success:** Đóng lỗi nghiêm trọng đã biết; full non-skipped release suite, migration/restore tests, native/hardware smoke, security review và rollback rehearsal.
+
+### CAP-23 — Đặt bàn, waitlist và cọc [P1]
+
+- **intent:** Quản lý khách đặt trước và giảm no-show.
+- **success:** Booking lifecycle, conflict handling, check-in/open bill, waitlist và deposit liability/refund/forfeit có audit.
+
+### CAP-24 — Price book, service charge và scheduled pricing [P1]
+
+- **intent:** Tự động áp giá/phụ thu đúng kênh và thời gian.
+- **success:** Effective-dated rules, deterministic conflict priority, immutable order snapshot, VAT/discount ordering và permissioned override.
+
+### CAP-25 — Integrated payment và provider reconciliation [P1]
+
+- **intent:** Xác minh QR/ví/thẻ và đối soát thay vì chỉ dựa vào mã thủ công.
+- **success:** Production adapter, signed callback/polling, pending/unknown recovery, duplicate protection và reconciliation workbench.
+
+### CAP-26 — Data import và onboarding [P1]
+
+- **intent:** Đưa cửa hàng vào sử dụng nhanh, có thể kiểm tra và rollback.
+- **success:** Versioned CSV templates, dry-run/preview, atomic batch import, duplicate policy, batch rollback và go-live checklist.
+
+### CAP-27 — Loyalty/promotion live lifecycle [P1]
+
+- **intent:** Đóng khoảng trống giữa nền tảng loyalty hiện có và checkout production.
+- **success:** Coupon wiring, automatic live-cart promotion, point concurrency/approval, refund reversal và focused non-skipped E2E.
+
+### CAP-28 — Mobile waiter qua LAN [P2]
+
+- **intent:** Nhân viên order tại bàn bằng thiết bị di động mà quầy vẫn offline-first.
+- **success:** Secure pairing/auth, optimistic open-bill updates, server-side price/permission validation, retry deduplication và device audit.
+
+### CAP-29 — Attendance/workforce [P2]
+
+- **intent:** Theo dõi giờ làm và hiệu suất nhân sự cơ bản.
+- **success:** Clock/break/schedule lifecycle, permissioned corrections, overnight shifts, reporting và privacy controls.
+
+### CAP-30 — Documentation, UAT và deployment enablement [P0-GATE]
+
+- **intent:** QA/triển khai/hỗ trợ có thể kiểm thử, cấu hình và hướng dẫn khách mà không phụ thuộc tác giả tính năng.
+- **success:** Mỗi capability có manual UAT và operator guide; có trainer script, canonical configuration catalog cho UI/env/installer/config/secret/provider, install/update/rollback/backup/hardware/runbook/release guides được version hóa, dry-run trên máy sạch và kiểm tra CI chống tài liệu cấu hình bị lệch code.
+- **canonical deliverables:** `documentation-plan.md` và cây `docs/` được định nghĩa trong US-30.
+
 ## Non-goals for this roadmap
 
 - Không làm lại size/topping/combo vì app đã có tùy chọn món.
-- Không triển khai kế toán/khai thuế đầy đủ như MISA trong roadmap này.
-- Không bắt buộc đa chi nhánh trước khi có cloud sync và domain events ổn định.
-- Không thay đổi lõi payment/receipt đã có nếu không cần cho ticket/label.
+- Không triển khai kế toán/khai thuế đầy đủ như MISA; cash ledger, HĐĐT integration và export phục vụ vận hành POS vẫn nằm trong scope.
+- Không bắt buộc đa chi nhánh trước khi có cloud sync, backup/recovery và domain events ổn định.
+- Không tự xây cổng thanh toán hoặc nhà cung cấp HĐĐT; triển khai adapter theo API/hợp đồng chính thức.
+- Không tuyên bố hỗ trợ mọi printer/driver; chỉ support model/connection đã có compatibility evidence.
 
 ## Parallel implementation lanes
 
-### Wave 1 — P0, ít conflict nếu chia đúng module
+### Wave 0 — P0-GATE commercial readiness
+
+| Lane | Features | Có thể chạy song song với | Dependency |
+|---|---|---|---|
+| R1 | CAP-15 Backup/restore | R3 | Làm trước migration/update production |
+| R2 | CAP-16 Refund → CAP-17 Cash ledger | R3/R4 | Chốt adjustment contract trước HĐĐT correction |
+| R3 | CAP-18 Recovery/idempotency | R1 | Dùng chung transaction/outbox strategy |
+| R4 | CAP-19 HĐĐT production | R5/R6 | CAP-16; provider contract |
+| R5 | CAP-20 Installer/update/license | R4/R6 | CAP-15 + migration strategy |
+| R6 | CAP-21 Hardware/support | R4/R5 | Printer/payment abstractions |
+| R7 | CAP-22 Release gate | Xuyên suốt | Chỉ đóng sau R1–R6 |
+| R8 | CAP-30 Documentation/UAT | Tất cả lane | Bắt đầu ngay; cập nhật cùng từng capability |
+
+Khuyến nghị: **CAP-15 → CAP-16/CAP-18 → CAP-17 → CAP-19/CAP-20/CAP-21 → CAP-22**; CAP-30 chạy xuyên suốt và phải backfill mọi feature Done/Partial trước GA. P0-GATE ưu tiên cao hơn mọi Wave 2/3 chưa hoàn thành.
+
+### Wave 1 — P0 core FnB (đã hoàn thành), ít conflict nếu chia đúng module
 
 | Lane | Features | Có thể chạy song song với | Tránh conflict |
 |---|---|---|---|
@@ -174,24 +275,30 @@ Khuyến nghị Wave 1 order: **CAP-1 → CAP-2**, song song **CAP-3/CAP-4** sau
 
 | Lane | Features | Có thể chạy song song với | Tránh conflict |
 |---|---|---|---|
-| F | CAP-6 Customer | H | Không gắn loyalty ledger trước khi customer id ổn định |
-| G | CAP-7 Loyalty | H/I sau CAP-6 | Phụ thuộc discount/order paid event |
-| H | CAP-8 Inventory base | F | Không trừ kho tự động trước khi movement ledger ổn định |
-| I | CAP-9 Recipe/trừ kho | F/G sau CAP-8 | Phụ thuộc item option model; migration cẩn thận |
+| F | CAP-6 Customer | H | Đã hoàn thành; customer ID là nền tảng loyalty/booking |
+| G | CAP-7 + CAP-27 Loyalty/promotion lifecycle | H/I sau CAP-6 | Phụ thuộc CAP-16 refund và order paid event |
+| H | CAP-8 Inventory base | F/O/Q | Không trừ kho tự động trước khi movement ledger ổn định |
+| I | CAP-9 Recipe/trừ kho | F/G sau CAP-8 | Phụ thuộc option model và CAP-16 reversal |
 | J | CAP-10 Supplier/purchase/cost | F/G | Phụ thuộc inventory transaction model |
 | K | CAP-11 Stock alerts/out-of-stock | F/G/J sau CAP-9 | Phụ thuộc recipe availability calculation |
+| O | CAP-23 Booking/waitlist/deposit | H/Q | Phụ thuộc table/customer và CAP-17 cash/liability ledger |
+| P | CAP-24 Price book/service charge | O/Q | Phụ thuộc stable tax/discount/adjustment snapshot |
+| Q | CAP-25 Integrated payment | H/O | Phụ thuộc CAP-18 recovery/idempotency |
+| R | CAP-26 Import/onboarding | H/O/Q | Phụ thuộc CAP-15 backup/restore |
 
-Khuyến nghị Wave 2 order: song song **CAP-6 Customer** và **CAP-8 Inventory**, sau đó **CAP-7 Loyalty** và **CAP-9 Recipe**, cuối cùng **CAP-10/CAP-11**.
+Khuyến nghị sau P0-GATE: hoàn thiện **CAP-8/9/10/11** song song **CAP-23**, **CAP-25**, **CAP-26**; làm **CAP-27** sau khi reversal của CAP-16 ổn định.
 
 ### Wave 3 — P2 scale
 
 | Lane | Features | Có thể chạy song song với | Tránh conflict |
 |---|---|---|---|
-| L | CAP-12 Cloud dashboard | CAP-13 design discovery | Không làm trước khi event/audit/outbox ổn định |
+| L | CAP-12 Cloud dashboard | CAP-13 design discovery | Không làm trước khi event/audit/outbox và backup/recovery ổn định |
 | M | CAP-13 QR self-order | L sau CAP-1/CAP-3 | Cần security/menu snapshot rõ |
 | N | CAP-14 Delivery channel | L/M | Cần channel mapping và order source model |
+| S | CAP-28 Mobile waiter | L/M | Secure LAN API, auth và open-bill concurrency ổn định |
+| T | CAP-29 Workforce | L/N | Stable user model; optional cloud sync |
 
-Khuyến nghị Wave 3 chỉ bắt đầu sau khi P0 vận hành ổn định và có domain event/outbox đủ chắc.
+Khuyến nghị Wave 3 chỉ bắt đầu sau P0-GATE. Các client/kênh mới không được làm yếu offline counter sales, authorization hoặc recovery.
 
 ## Global acceptance constraints
 
@@ -201,3 +308,7 @@ Khuyến nghị Wave 3 chỉ bắt đầu sau khi P0 vận hành ổn định v�
 - Tất cả thao tác nhạy cảm có permission và audit actor/time/work session.
 - UI dùng `Unpoly.Blazor.Shadcn`, giữ compact flat design theo AGENTS.md.
 - Báo cáo phải dùng snapshot/order đã commit, không tính từ catalog hiện tại nếu làm sai lịch sử.
+- Automated E2E không thay manual UAT, hardware test hoặc deployment rehearsal.
+- Mỗi story chỉ đạt Done khi cập nhật đồng thời: automated tests, manual feature-test guide, operator guide, configuration reference (nếu có key/config mới), deployment/runbook impact và feature matrix.
+- Mọi tài liệu vận hành phải ghi app/schema version áp dụng, owner, ngày xác minh gần nhất và evidence; ví dụ không chứa secret hoặc PII thật.
+- Mọi environment variable/configuration key được code đọc phải có trong canonical `docs/deployment/CONFIGURATION.md`; config thay đổi mà thiếu documentation phải làm release gate thất bại.

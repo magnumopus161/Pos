@@ -56,11 +56,11 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await Navigate("/reports/daily");
         await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("1");
         if (filter == "yesterday")
-            await Page.Locator("#daily-report-date").FillAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+            await PickDate("daily-report-date", DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
         else if (filter == "shift")
-            await Page.Locator("select").Nth(0).SelectOptionAsync("afternoon");
+            await Page.Locator("#daily-report-shift").SelectOptionAsync("afternoon");
         else
-            await Page.Locator("select").Nth(1).SelectOptionAsync(new SelectOptionValue { Label = "Quản trị E2E" });
+            await ChooseCombobox("daily-report-cashier", "Quản trị E2E");
         await Button("Áp dụng bộ lọc").ClickAsync();
         if (filter == "cashier") await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("1");
         else
@@ -69,9 +69,9 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
             await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("0 ₫");
             await Expect(Metric("VAT / thuế")).ToHaveTextAsync("0 ₫");
         }
-        await Page.Locator("#daily-report-date").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
-        await Page.Locator("select").Nth(0).SelectOptionAsync("all");
-        await Page.Locator("select").Nth(1).SelectOptionAsync("all");
+        await PickDate("daily-report-date", DateOnly.FromDateTime(DateTime.Today));
+        await Page.Locator("#daily-report-shift").SelectOptionAsync("all");
+        await ChooseCombobox("daily-report-cashier", "Tất cả nhân viên");
         await Button("Áp dụng bộ lọc").ClickAsync();
         await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("54.000 ₫");
     }
@@ -126,8 +126,8 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         var hours = Page.Locator("[data-slot='card']").Filter(new() { Has = Page.GetByText("Giờ cao điểm", new() { Exact = true }) });
         await Expect(hours.GetByRole(AriaRole.Row).Last.GetByRole(AriaRole.Cell).Nth(1)).ToHaveTextAsync("1");
         await Expect(hours.GetByRole(AriaRole.Row).Last.GetByRole(AriaRole.Cell).Nth(2)).ToHaveTextAsync("59.400 ₫");
-        await Page.Locator("#daily-report-date").FillAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
-        await Page.Locator("#daily-report-end-date").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
+        await PickDate("daily-report-date", DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
+        await PickDate("daily-report-end-date", DateOnly.FromDateTime(DateTime.Today));
         await Button("Áp dụng bộ lọc").ClickAsync();
         await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("59.400 ₫");
         await Page.Locator("#daily-report-product-sort").SelectOptionAsync("revenue");
@@ -136,7 +136,7 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await Page.WaitForFunctionAsync("() => window.__reportCsv?.includes('Topping báo cáo: Trân châu')");
         var csv = await Page.EvaluateAsync<string>("() => window.__reportCsv");
         Assert.That(csv, Does.Contain("Khung giờ").And.Contain("59400").And.Contain("Đến ngày"));
-        await Page.Locator("#daily-report-end-date").FillAsync(DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd"));
+        await PickDate("daily-report-end-date", DateOnly.FromDateTime(DateTime.Today.AddDays(-2)));
         await Button("Áp dụng bộ lọc").ClickAsync();
         await Expect(Page.GetByText("Khoảng báo cáo không hợp lệ", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Button("Xuất CSV")).ToBeDisabledAsync();
@@ -171,17 +171,25 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         Assert.That(csv, Does.Contain("\"Nguồn giảm giá\"").And.Contain("\"Giảm thủ công\",1,5000"));
     }
 
-    [TestCase(false)][TestCase(true)]
-    public async Task Invalid_report_date_shows_error_and_valid_date_recovers(bool future)
+    [Test]
+    public async Task Report_date_picker_changes_the_report_and_prevents_future_selection()
     {
-        await Start(route: "/reports/daily");
-        await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("0");
-        await Page.Locator("#daily-report-date").FillAsync(future ? DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") : "");
+        await ArrangeCheckout();
+        await PayCash();
+        await Navigate("/reports/daily");
+        await PickDate("daily-report-date", DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
         await Button("Áp dụng bộ lọc").ClickAsync();
-        await Expect(Page.GetByText("Ngày báo cáo không hợp lệ.", new() { Exact = false })).ToBeVisibleAsync();
-        await Page.Locator("#daily-report-date").FillAsync(DateTime.Today.ToString("yyyy-MM-dd"));
+        await Expect(Page.GetByText("Chưa có doanh thu", new() { Exact = true })).ToBeVisibleAsync();
+
+        await Page.Locator("#daily-report-date").ClickAsync();
+        var panel = Page.Locator("#daily-report-date-panel");
+        var tomorrow = panel.Locator($"input[value='{DateTime.Today.AddDays(1):yyyy-MM-dd}']");
+        if (await tomorrow.CountAsync() == 1) await Expect(tomorrow).ToBeDisabledAsync();
+        else await Expect(panel.GetByRole(AriaRole.Button, new() { Name = "Tháng sau", Exact = true })).ToBeDisabledAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        await PickDate("daily-report-date", DateOnly.FromDateTime(DateTime.Today));
         await Button("Áp dụng bộ lọc").ClickAsync();
-        await Expect(Page.GetByText("Ngày báo cáo không hợp lệ.", new() { Exact = false })).ToBeHiddenAsync();
-        await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("0");
+        await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("54.000 ₫");
     }
 }
