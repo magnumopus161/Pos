@@ -4,7 +4,7 @@
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <main class="ui-form-surface mx-auto flex max-w-6xl flex-col gap-5">
+        <div class="ui-form-surface mx-auto flex max-w-6xl flex-col gap-5">
             <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div>
                     <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="shield-check" /> An toàn dữ liệu</Badge>
@@ -58,7 +58,7 @@
                 </CardContent>
                 <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@(_busy || _restoreFile is null)"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
             </Card>
-        </main>
+        </div>
     </div>
 </div>
 

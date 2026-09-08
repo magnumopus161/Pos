@@ -54,7 +54,7 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         await Expect(nav).ToBeVisibleAsync();
         var links = nav.Locator("[data-slot='sidebar-content'] a");
         Assert.That(await links.EvaluateAllAsync<string[]>("links => links.map(link => link.getAttribute('href'))"),
-            Is.EquivalentTo(new[] { "/", "/bills", "/kitchen", "/orders", "/history", "/cash-ledger", "/close-shift", "/financial-corrections", "/reports/daily", "/promotions", "/menu-management", "/inventory", "/settings", "/data-protection", "/support", "/users" }));
+            Is.EquivalentTo(new[] { "/", "/bills", "/kitchen", "/orders", "/history", "/cash-ledger", "/close-shift", "/financial-corrections", "/reports/daily", "/promotions", "/pricing", "/menu-management", "/inventory", "/settings", "/hardware-support", "/data-protection", "/data-onboarding", "/support", "/users" }));
         await Expect(links.Filter(new() { HasText = "Bar / bếp" })).ToHaveAttributeAsync("href", "/kitchen");
         foreach (var link in await links.AllAsync())
         {

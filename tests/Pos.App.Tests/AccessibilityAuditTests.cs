@@ -33,6 +33,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         { "daily revenue report", ctx => ctx.Render<Pos.App.Components.Pages.DailyRevenueReport>().Nodes },
         { "close shift", ctx => ctx.Render<CloseShift>().Nodes },
         { "settings", ctx => ctx.Render<Settings>().Nodes },
+        { "hardware support", ctx => ctx.Render<HardwareSupport>().Nodes },
         { "user management", ctx => ctx.Render<UserManagement>().Nodes },
         { "order detail dialog", ctx => ctx.Render<OrderDetailDialog>(p => p.Add(c => c.Id, "detail").Add(c => c.Order, SampleOrder())).Nodes }
     };
@@ -126,6 +127,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
+        Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
         Services.AddSingleton<ICloseShiftService>(new AccessibilityCloseShiftService(auth));
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
@@ -348,6 +350,17 @@ public sealed class AccessibilityAuditTests : BunitContext
     {
         public Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CashDrawerResult(true));
+    }
+
+    private sealed class AccessibilityHardwareSupportService : IHardwareSupportService
+    {
+        public Task<HardwareProbeResult> TestReceiptPrinterAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.ReceiptPrinter);
+        public Task<HardwareProbeResult> TestLabelPrinterAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.LabelPrinter);
+        public Task<HardwareProbeResult> TestCashDrawerAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.CashDrawer);
+        public Task<HardwareProbeResult> TestNetworkEndpointAsync(NetworkEndpoint endpoint, CancellationToken cancellationToken = default) => Result(HardwareProbeKind.NetworkEndpoint);
+        public Task<IReadOnlyList<HardwareProbeResult>> RecentResultsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<HardwareProbeResult>>([]);
+        public Task<DiagnosticBundle> ExportDiagnosticsAsync(CancellationToken cancellationToken = default) => Task.FromResult(new DiagnosticBundle("test.zip", []));
+        private static Task<HardwareProbeResult> Result(HardwareProbeKind kind) => Task.FromResult(new HardwareProbeResult(kind, HardwareProbeStatus.Succeeded, "OK", "a11y", DateTimeOffset.Now, 1));
     }
 
     private sealed class AccessibilityCloseShiftService(AuthSession auth) : ICloseShiftService

@@ -39,12 +39,23 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         var tableName = Page.GetByLabel("Tên bàn").First;
         await tableName.FillAsync("Bàn CRUD 02");
         await Page.GetByLabel("Số ghế").First.FillAsync("6");
-        foreach (var status in new[] { "Occupied", "AwaitingPayment", "NeedsCleaning", "Disabled", "Available" })
+        var statuses = new[]
         {
-            await Page.GetByLabel("Trạng thái bàn").First.SelectOptionAsync(status);
+            (Value: "Occupied", Label: "Đang phục vụ"),
+            (Value: "AwaitingPayment", Label: "Chờ thanh toán"),
+            (Value: "NeedsCleaning", Label: "Cần dọn"),
+            (Value: "Disabled", Label: "Ngưng dùng"),
+            (Value: "Available", Label: "Trống")
+        };
+        foreach (var status in statuses)
+        {
+            var statusSelect = Page.GetByLabel("Trạng thái bàn").First;
+            await statusSelect.Locator("xpath=..").Locator("button[data-slot='select-trigger']").ClickAsync();
+            await Page.Locator("[data-slot='select-content']:visible").GetByRole(AriaRole.Option, new() { Name = status.Label, Exact = true }).ClickAsync();
+            await Expect(statusSelect).ToHaveValueAsync(status.Value);
             await tableName.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
             await Expect(Page.GetByText("Đã lưu bàn.", new() { Exact = true })).ToBeVisibleAsync();
-            await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync(status);
+            await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync(status.Value);
         }
 
         await App.RestartAsync();

@@ -105,6 +105,7 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
         await Button("Quay lại bán hàng").ClickAsync();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Expect(Page.GetByText("Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.")).ToHaveCountAsync(0);
         await Button("Quay lại bán hàng").ClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();

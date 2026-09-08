@@ -68,6 +68,16 @@
             link.click();
             URL.revokeObjectURL(url);
         };
+        window.pos.downloadBase64 = (fileName, content, mimeType) => {
+            const bytes = Uint8Array.from(atob(content), character => character.charCodeAt(0));
+            const blob = new Blob([bytes], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            link.click();
+            URL.revokeObjectURL(url);
+        };
         window.pos.openDialog = (id) => {
             const dialog = document.getElementById(id);
             if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();

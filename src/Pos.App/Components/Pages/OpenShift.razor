@@ -97,24 +97,29 @@
 
                     <CardContent Class="mt-5 space-y-5 px-0">
                         <Field>
-                            <FieldLabel>Ca làm việc <span class="text-primary">*</span></FieldLabel>
+                            <div class="flex items-center justify-between gap-3">
+                                <FieldLabel>Ca làm việc <span class="text-primary">*</span></FieldLabel>
+                                <Button Type="button" Variant="ghost" Size="sm" OnClick="RefreshShiftSuggestionAsync" aria-label="Làm mới đề xuất ca">
+                                    <Icon Name="refresh-cw" />Làm mới
+                                </Button>
+                            </div>
                             @if (_shiftSelectionMessage is not null)
                             {
-                                <FieldDescription Class="@ShiftSelectionMessageClass">
+                                <FieldDescription Class="@ShiftSelectionMessageClass" role="status" aria-live="polite">
                                     <Icon Name="@(_autoSelectionWarning ? "triangle-alert" : "sparkles")" Class="size-3.5" />
                                     @_shiftSelectionMessage
                                 </FieldDescription>
                             }
-                            <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true">
+                            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true" data-selection-source="@_selectionSource">
                                 @foreach (var option in _shiftOptions)
                                 {
                                     var item = option;
-                                    var selected = _shift == item.Value;
-                                    <Button Type="button" Variant="outline" Class="@ShiftButtonClass(item.Value)"
+                                    var selected = _selectedTemplate?.Id == item.Template.Id;
+                                    <Button Type="button" Variant="outline" Class="@ShiftButtonClass(item.Template.Id)"
                                             role="radio" aria-checked="@(selected ? "true" : "false")"
-                                            OnClick="@(() => SelectShift(item.Value))">
+                                            OnClick="@(() => SelectShift(item.Template.Id))">
                                         <Avatar Class="size-8">
-                                            <AvatarFallback Class="@ShiftIconClass(item.Value)">
+                                            <AvatarFallback Class="@ShiftIconClass(item.Template.Id)">
                                                 <Icon Name="@item.Icon" Class="size-4" />
                                             </AvatarFallback>
                                         </Avatar>
@@ -215,16 +220,17 @@
 </div>
 
 @code {
-    private sealed record ShiftOption(WorkShift Value, string Label, string Hours, string Icon, DateOnly BusinessDate);
+    private sealed record ShiftOption(WorkShiftTemplate Template, string Label, string Hours, string Icon, DateOnly BusinessDate);
     private sealed class ShiftFormModel { public string Note { get; set; } = ""; }
 
     private static readonly long[] CashPresets = [500_000, 1_000_000, 2_000_000];
     private readonly ShiftFormModel _model = new();
     private System.Threading.Timer? _clock;
-    private DateTime _now = DateTime.Now;
+    private DateTime _now;
     private IReadOnlyList<ShiftOption> _shiftOptions = [];
-    private WorkShift? _shift;
+    private WorkShiftTemplate? _selectedTemplate;
     private DateOnly? _selectedBusinessDate;
+    private WorkShiftSelectionSource? _selectionSource;
     private string? _shiftSelectionMessage;
     private bool _autoSelectionWarning;
     private string _openingCash = "0";
@@ -243,42 +249,56 @@
         }
     }
 
+    private TimeProvider Clock => (TimeProvider?)Services.GetService(typeof(TimeProvider)) ?? TimeProvider.System;
+
     protected override async Task OnInitializedAsync()
     {
+        _now = Clock.GetLocalNow().LocalDateTime;
         _clock = new System.Threading.Timer(_ =>
             _ = InvokeAsync(() =>
             {
-                _now = DateTime.Now;
+                _now = Clock.GetLocalNow().LocalDateTime;
                 StateHasChanged();
             }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        await LoadShiftSuggestionAsync();
+    }
 
+    private async Task LoadShiftSuggestionAsync()
+    {
+        var now = Clock.GetLocalNow();
+        _now = now.LocalDateTime;
         var settingsStore = (ISettingsStore?)Services.GetService(typeof(ISettingsStore));
-        var templates = settingsStore is null ? WorkShiftTemplate.Defaults : await settingsStore.GetWorkShiftTemplatesAsync();
-        if (settingsStore is null)
-        {
-            _shiftOptions = templates.Select(x => new ShiftOption(x.Shift, x.Name, $"{x.StartsAt:HH:mm} – {x.EndsAt:HH:mm}", ShiftIcon(x.Shift), DateOnly.FromDateTime(DateTime.Now))).ToList();
-            return;
-        }
-        var selection = WorkShiftScheduler.SelectCurrent(templates, DateTimeOffset.Now);
-        var fallbackDate = DateOnly.FromDateTime(DateTime.Now);
+        var templates = WorkShiftScheduler.Validate(settingsStore is null
+            ? WorkShiftTemplate.Defaults
+            : await settingsStore.GetWorkShiftTemplatesAsync());
+        var fallbackDate = DateOnly.FromDateTime(now.LocalDateTime);
         _shiftOptions = templates.Where(x => x.IsActive).OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
-            .Select(x => new ShiftOption(x.Shift, x.Name, $"{x.StartsAt:HH:mm} – {x.EndsAt:HH:mm}", ShiftIcon(x.Shift), x.BusinessDateFor(DateTime.Now)))
+            .Select(x => new ShiftOption(x, x.Name, $"{x.StartsAt:HH:mm} – {x.EndsAt:HH:mm}", ShiftIcon(x.Shift), x.BusinessDateFor(now.LocalDateTime)))
             .ToList();
+        _selectedTemplate = null;
+        _selectedBusinessDate = fallbackDate;
+        _selectionSource = null;
+        _autoSelectionWarning = false;
+        if (settingsStore is null) return;
+
+        var selection = WorkShiftScheduler.SelectCurrent(templates, now);
         if (selection.Template is not null)
         {
-            _shift = selection.Template.Shift;
+            _selectedTemplate = selection.Template;
             _selectedBusinessDate = selection.BusinessDate;
-            _shiftSelectionMessage = $"Đã tự chọn {selection.Template.Name} theo giờ hiện tại {DateTime.Now:HH:mm}.";
+            _selectionSource = WorkShiftSelectionSource.Automatic;
+            _shiftSelectionMessage = $"Đã tự chọn {selection.Template.Name} theo giờ hiện tại {now:HH:mm}.";
             if (selection.BusinessDate != fallbackDate)
                 _shiftSelectionMessage += " Ca này qua ngày mới; ngày kinh doanh được tính là ngày bắt đầu ca.";
         }
         else
         {
-            _selectedBusinessDate = fallbackDate;
-            _shiftSelectionMessage = selection.Warning;
+            _shiftSelectionMessage = selection.Warning + " Vui lòng chọn ca hoặc liên hệ quản trị viên.";
             _autoSelectionWarning = true;
         }
     }
+
+    private Task RefreshShiftSuggestionAsync() => LoadShiftSuggestionAsync();
 
     private static string ShiftIcon(WorkShift shift) => shift switch
     {
@@ -289,21 +309,23 @@
 
     private string ShiftSelectionMessageClass => "flex items-center gap-1.5 " + (_autoSelectionWarning ? "text-warning-text" : "text-positive-text");
 
-    private string ShiftButtonClass(WorkShift shift) =>
+    private string ShiftButtonClass(string templateId) =>
         "group relative h-20 flex-col gap-1 rounded-xl " +
-        (_shift == shift
+        (_selectedTemplate?.Id == templateId
             ? "border-2 border-primary bg-accent/70 text-foreground hover:bg-accent"
             : "border-border bg-muted/40 text-foreground hover:border-primary/40 hover:bg-accent/40");
 
-    private string ShiftIconClass(WorkShift shift) => _shift == shift
+    private string ShiftIconClass(string templateId) => _selectedTemplate?.Id == templateId
         ? "bg-primary text-primary-foreground"
         : "bg-muted text-muted-foreground";
 
-    private void SelectShift(WorkShift shift)
+    private void SelectShift(string templateId)
     {
-        _shift = shift;
-        _selectedBusinessDate = _shiftOptions.FirstOrDefault(x => x.Value == shift)?.BusinessDate ?? DateOnly.FromDateTime(DateTime.Now);
-        _shiftSelectionMessage = $"Chọn thủ công {AccessPolicy.ShiftLabel(shift)}.";
+        var option = _shiftOptions.First(x => x.Template.Id == templateId);
+        _selectedTemplate = option.Template;
+        _selectedBusinessDate = option.BusinessDate;
+        _selectionSource = WorkShiftSelectionSource.Manual;
+        _shiftSelectionMessage = $"Chọn thủ công {option.Label}.";
         _autoSelectionWarning = false;
         _error = null;
     }
@@ -349,7 +371,7 @@
     private async Task Open()
     {
         if (_busy) return;
-        if (_shift is null)
+        if (_selectedTemplate is null)
         {
             _error = "Vui lòng chọn ca làm việc.";
             return;
@@ -365,7 +387,7 @@
         _openingCash = validation.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _busy = true;
         _error = null;
-        var result = await Auth.OpenShiftAsync(_shift.Value, validation.Amount, _selectedBusinessDate);
+        var result = await Auth.OpenShiftAsync(_selectedTemplate, validation.Amount, _selectedBusinessDate);
         _busy = false;
         if (!result.Success)
         {

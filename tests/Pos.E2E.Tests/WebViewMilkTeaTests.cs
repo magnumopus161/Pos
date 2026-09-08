@@ -51,6 +51,10 @@ public sealed class WebViewMilkTeaTests : WebViewFeatureFixture
             await editor.Locator("input[id^='option-value-label-']").Nth(i).FillAsync(values[i].Label);
             await editor.Locator("input[id^='option-value-price-']").Nth(i).FillAsync(values[i].Price);
         }
+        // Fill the controlled name last: adding rows and changing selection mode rerender the
+        // editor, and under a loaded WebView those transitions can otherwise race the input event.
+        await Page.Locator("#option-group-label").FillAsync(name);
+        await Expect(Page.Locator("#option-group-label")).ToHaveValueAsync(name);
         await Button(editor, "Lưu nhóm").ClickAsync();
         await Expect(editor).ToBeHiddenAsync();
     }

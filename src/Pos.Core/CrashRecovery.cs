@@ -27,7 +27,11 @@ public sealed record CartRecoverySnapshot(
     string? OrderCode,
     string? OpenBillId,
     int OpenBillRevision,
-    bool IsPaymentLocked);
+    bool IsPaymentLocked,
+    SalesChannel SalesChannel = SalesChannel.Takeaway,
+    string BranchId = "*",
+    IReadOnlyList<AppliedPriceRuleSnapshot>? AppliedPrices = null,
+    IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null);
 
 public enum OrderCommitFaultPoint { BeforeTransaction, WithinTransaction, AfterCommit }
 

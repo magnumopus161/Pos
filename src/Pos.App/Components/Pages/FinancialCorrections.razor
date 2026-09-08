@@ -6,7 +6,7 @@
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <main class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
+        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
             <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="undo-2" /> Adjustment bất biến</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Void &amp; hoàn tiền</h1><p class="mt-1 text-xs text-muted-foreground">Giao dịch gốc được giữ nguyên; tiền, kho và loyalty được đảo bằng record liên kết.</p></div>
                 @if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo adjustment</DialogTrigger> }
@@ -18,7 +18,7 @@
                 @if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="undo-2" /></EmptyIcon><EmptyTitle>Chưa có void hoặc hoàn tiền</EmptyTitle><EmptyDescription>Adjustment phát sinh sẽ hiển thị riêng, không làm mất giao dịch gốc.</EmptyDescription></EmptyHeader></Empty> }
                 else { <Table aria-label="Lịch sử void và hoàn tiền"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Đơn hàng</TableHead><TableHead>Loại</TableHead><TableHead>Lý do</TableHead><TableHead>Actor / duyệt</TableHead><TableHead Class="text-right">Adjustment</TableHead></TableRow></TableHeader><TableBody>@foreach (var row in _rows) { <TableRow><TableCell>@row.CreatedAt.ToString("dd/MM HH:mm")</TableCell><TableCell Class="font-bold">@row.OrderCode</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge>@if (row.RequiresInvoiceCorrection) { <Badge Variant="outline" Class="ms-1 border-warning/30 bg-warning-light text-warning-text">Chờ xử lý HĐĐT</Badge> }</TableCell><TableCell><div>@row.Reason</div><div class="text-xs text-muted-foreground">@PaymentLabel(row.RefundMethod) · @row.Lines.Sum(x => x.Quantity) món</div></TableCell><TableCell><div>@row.ActorName</div><div class="text-xs text-muted-foreground">@(row.ApprovedByName ?? "Tự phê duyệt theo quyền")</div></TableCell><TableCell Class="text-right font-bold text-destructive">−@Money.Format(row.Amount)</TableCell></TableRow> }</TableBody></Table> }
             </Card>
-        </main>
+        </div>
     </div>
 </div>
 

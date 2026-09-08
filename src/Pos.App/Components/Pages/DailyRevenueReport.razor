@@ -76,12 +76,14 @@
         }
         else if (_report is not null)
         {
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <MetricCard Label="Trung bình / đơn" Value="@Money.Format(_report.AverageOrderValue)" Icon="chart-bar" />
+                <MetricCard Label="Giá niêm yết" Value="@Money.Format(_report.BasePriceTotal)" Icon="receipt" />
                 <MetricCard Label="Gross sale" Value="@Money.Format(_report.NetRevenue + _report.FinancialAdjustmentTotal)" Icon="receipt" />
                 <MetricCard Label="Adjustment" Value="@($"−{Money.Format(_report.FinancialAdjustmentTotal)}")" Icon="undo-2" />
                 <MetricCard Label="Doanh thu thuần" Value="@Money.Format(_report.NetRevenue)" Icon="banknote" />
                 <MetricCard Label="Tổng giảm giá" Value="@Money.Format(_report.DiscountTotal)" Icon="ticket-percent" />
+                <MetricCard Label="Phụ thu dịch vụ" Value="@Money.Format(_report.ServiceChargeTotal)" Icon="banknote" />
                 <MetricCard Label="Đơn hoàn tất" Value="@_report.OrderCount.ToString("N0")" Icon="receipt" />
                 <MetricCard Label="VAT / thuế" Value="@Money.Format(_report.TaxTotal)" Icon="landmark" />
             </div>
@@ -199,7 +201,7 @@
                         <TableBody>
                             @foreach (var row in _report.Employees)
                             {
-                                <TableRow><TableCell class="font-semibold">@row.CashierName</TableCell><TableCell>@row.RoleName</TableCell><TableCell>@ShiftLabel(row.Shift)</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.AverageOrderValue)</TableCell><TableCell class="text-right font-bold tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
+                                <TableRow><TableCell class="font-semibold">@row.CashierName</TableCell><TableCell>@row.RoleName</TableCell><TableCell>@row.ShiftDisplayName</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.AverageOrderValue)</TableCell><TableCell class="text-right font-bold tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
                             }
                         </TableBody>
                     </Table>
@@ -291,9 +293,11 @@
             $"\"Người xuất\",{Csv(Auth.User?.DisplayName ?? "Không xác định")}",
             $"\"Gross sale\",{_report.NetRevenue + _report.FinancialAdjustmentTotal:0}",
             $"\"Adjustment\",{_report.FinancialAdjustmentTotal:0}",
+            $"\"Giá niêm yết\",{_report.BasePriceTotal:0}",
             $"\"Doanh thu thuần\",{_report.NetRevenue:0}",
             $"\"Số đơn\",{_report.OrderCount}",
             $"\"Trung bình đơn\",{_report.AverageOrderValue:0}",
+            $"\"Phụ thu dịch vụ\",{_report.ServiceChargeTotal:0}",
             $"\"VAT / thuế\",{_report.TaxTotal:0}",
             "",
             "\"Món bán chạy\",\"Số lượng\",\"Doanh thu\",\"Tỷ trọng\""
@@ -307,7 +311,7 @@
         lines.AddRange(_report.Hours.Select(row => $"{Csv(HourLabel(row.Hour))},{row.OrderCount},{row.Revenue:0},{row.AverageOrderValue:0}"));
         lines.Add("");
         lines.Add("\"Nhân viên\",\"Ca\",\"Số đơn\",\"Doanh thu\"");
-        lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(ShiftLabel(row.Shift))},{row.OrderCount},{row.Revenue:0}"));
+        lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(row.ShiftDisplayName)},{row.OrderCount},{row.Revenue:0}"));
         lines.Add("");
         lines.Add("\"Phương thức\",\"Lượt\",\"Số tiền\",\"Tỷ lệ\"");
         lines.AddRange(_report.PaymentMethods.Select(row => FormattableString.Invariant($"{Csv(PaymentLabel(row.Method))},{row.PaymentCount},{row.Amount:0},{row.Percentage:0.##}%")));

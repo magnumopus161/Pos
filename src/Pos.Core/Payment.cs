@@ -43,6 +43,24 @@ public interface IPaymentProvider
     Task<PaymentProviderResult> CancelAsync(string providerReference, CancellationToken cancellationToken = default);
 }
 
+public interface IPaymentProviderRegistry
+{
+    IPaymentProvider? ResolveQr(PaymentSettings settings);
+    IPaymentProvider? ResolveEdc(PaymentSettings settings);
+}
+
+public sealed class LocalPaymentProviderRegistry : IPaymentProviderRegistry
+{
+    public IPaymentProvider? ResolveQr(PaymentSettings settings) =>
+        string.Equals(settings.QrProvider, "VietQR", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(settings.QrMerchantAccount)
+            ? new VietQrPaymentProvider(settings)
+            : null;
+
+    // An integrated EDC must be supplied by a deployment-specific adapter. Never fall back to manual success silently.
+    public IPaymentProvider? ResolveEdc(PaymentSettings settings) => null;
+}
+
 public sealed class VietQrPaymentProvider(PaymentSettings settings, Func<DateTimeOffset>? now = null) : IPaymentProvider
 {
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
@@ -69,7 +87,9 @@ public sealed class VietQrPaymentProvider(PaymentSettings settings, Func<DateTim
             FailureMessage: "VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công."));
 
     public Task<PaymentProviderResult> CancelAsync(string providerReference, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new PaymentProviderResult(PaymentAttemptStatus.Cancelled, providerReference));
+        Task.FromResult(new PaymentProviderResult(PaymentAttemptStatus.Unknown, providerReference,
+            FailureCode: "CANCEL_NOT_SUPPORTED",
+            FailureMessage: "VietQR cục bộ không thể xác nhận hủy; phải kiểm tra ngân hàng trước khi tạo giao dịch khác."));
 
     private static string MaskAccount(string account)
     {
@@ -80,9 +100,62 @@ public sealed class VietQrPaymentProvider(PaymentSettings settings, Func<DateTim
 
 public enum CashDrawerReason { Payment, Manual, Test }
 public sealed record CashDrawerResult(bool Success, string Code = "", string Message = "");
+public sealed record CashDrawerEvent(string Id, CashDrawerReason Reason, string OrderCode, string ActorId,
+    string WorkSessionId, DateTimeOffset OccurredAt, bool Success, string ResultCode, string ResultMessage);
+public interface ICashDrawerEventStore
+{
+    Task AppendAsync(CashDrawerEvent drawerEvent, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CashDrawerEvent>> ForWorkSessionAsync(string workSessionId, CancellationToken cancellationToken = default);
+}
 public interface ICashDrawer
 {
     Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default);
+}
+
+public sealed class AuditedCashDrawer(ICashDrawer inner, ICashDrawerEventStore events, Func<DateTimeOffset>? now = null) : ICashDrawer
+{
+    private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
+
+    public async Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default)
+    {
+        CashDrawerResult result;
+        try
+        {
+            result = await inner.OpenAsync(orderCode, actorId, workSessionId, reason, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                await RecordAsync(false, ex is UnauthorizedAccessException ? "UNAUTHORIZED" : "ERROR",
+                    ex is UnauthorizedAccessException ? "Không được phép mở két." : "Adapter két tiền gặp lỗi.", cancellationToken);
+            }
+            catch { /* Preserve the original authorization/device failure. */ }
+            throw;
+        }
+
+        try
+        {
+            await RecordAsync(result.Success, result.Code, result.Message, cancellationToken);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return new CashDrawerResult(false, "AUDIT_FAILED",
+                $"Két có thể đã nhận lệnh nhưng không ghi được audit: {Sanitize(ex.Message)}");
+        }
+
+        Task RecordAsync(bool success, string code, string message, CancellationToken token) =>
+            events.AppendAsync(new CashDrawerEvent(Guid.NewGuid().ToString("N"), reason, orderCode.Trim(), actorId,
+                workSessionId, _now(), success, code.Trim(), Sanitize(message)), token);
+    }
+
+    private static string Sanitize(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return "";
+        var clean = message.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return clean[..Math.Min(clean.Length, 300)];
+    }
 }
 
 public sealed class DisabledCashDrawer : ICashDrawer
@@ -290,8 +363,12 @@ public sealed record PaymentSession(
             throw new InvalidOperationException("Provider không được đưa attempt trở lại trạng thái Created.");
         if (!string.IsNullOrWhiteSpace(result.ProviderReference) && result.ProviderReference != attempt.ProviderReference)
             throw new InvalidOperationException("Tham chiếu provider không khớp payment attempt.");
+        if (result.Status == PaymentAttemptStatus.Succeeded && !result.Amount.HasValue)
+            throw new InvalidOperationException("Provider chưa trả về số tiền để đối chiếu.");
         if (result.Amount.HasValue && result.Amount.Value != line.Amount)
             throw new InvalidOperationException("Số tiền provider trả về không khớp khoản thanh toán.");
+        if (result.Status == PaymentAttemptStatus.Succeeded && string.IsNullOrWhiteSpace(result.ProviderTransactionId))
+            throw new InvalidOperationException("Provider chưa trả về mã giao dịch duy nhất.");
         if (!string.Equals(result.Currency, "VND", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Đơn vị tiền provider trả về không hợp lệ.");
         if (!string.IsNullOrWhiteSpace(result.ProviderTransactionId)
@@ -349,9 +426,10 @@ public sealed record PaymentSession(
             throw new InvalidOperationException("Ca đã kết, vui lòng mở ca mới trước khi thanh toán.");
         if (Status != PaymentSessionStatus.Paid || PaidAmount != Total)
             throw new InvalidOperationException("Tổng các khoản thành công chưa bằng tổng đơn.");
-        if (Lines.Count is < 1 or > 2)
-            throw new InvalidOperationException("Phiên bản hiện tại chỉ hỗ trợ tối đa hai khoản thanh toán.");
-        if (Lines.Count == 2 && !(Lines.Any(x => x.Method == PaymentMethod.Cash) && Lines.Any(x => x.Method == PaymentMethod.QrTransfer)))
+        var succeeded = Lines.Where(line => line.Status == PaymentLineStatus.Succeeded).ToArray();
+        if (succeeded.Length is < 1 or > 2)
+            throw new InvalidOperationException("Phiên bản hiện tại chỉ hỗ trợ tối đa hai khoản thanh toán thành công.");
+        if (succeeded.Length == 2 && !(succeeded.Any(x => x.Method == PaymentMethod.Cash) && succeeded.Any(x => x.Method == PaymentMethod.QrTransfer)))
             throw new InvalidOperationException("Phiên bản hiện tại chỉ hỗ trợ kết hợp tiền mặt và QR.");
     }
 }

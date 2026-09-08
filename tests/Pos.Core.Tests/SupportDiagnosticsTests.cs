@@ -11,12 +11,12 @@ public sealed class SupportDiagnosticsTests
     [Fact]
     public void Release_gate_fails_closed_for_skips_manual_evidence_and_dependencies()
     {
-        var decision = ReleaseGateDecision.Evaluate(new ReleaseGateEvidence(0, 0, 0, 1, true, true, true, true, false, false));
+        var decision = ReleaseReadinessDecision.Evaluate(new ReleaseGateEvidence(0, 0, 0, 1, true, true, true, true, false, false));
         Assert.False(decision.CanRelease);
         Assert.Contains(decision.Blockers, x => x.Contains("skip"));
         Assert.Contains(decision.Blockers, x => x.Contains("thiết bị"));
         Assert.Contains(decision.Blockers, x => x.Contains("phụ thuộc"));
-        Assert.True(ReleaseGateDecision.Evaluate(new(0, 0, 0, 0, true, true, true, true, true, true)).CanRelease);
+        Assert.True(ReleaseReadinessDecision.Evaluate(new(0, 0, 0, 0, true, true, true, true, true, true)).CanRelease);
     }
 
     [Fact]

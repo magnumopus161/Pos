@@ -8,6 +8,40 @@ using Pos.Core;
 
 namespace Pos.App.Tests;
 
+public sealed class HardwareSupportPageTests : BunitContext
+{
+    [Fact]
+    public void Probe_result_is_rendered_with_correlation_id_and_retry_remains_available()
+    {
+        var service = new HardwareSupportServiceFake();
+        Services.AddSingleton<IHardwareSupportService>(service);
+        var cut = Render<HardwareSupport>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("In thử hóa đơn")).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Máy in hóa đơn đã nhận bản in kiểm tra", cut.Markup);
+            Assert.Contains("corr-test-01", cut.Markup);
+            Assert.False(cut.FindAll("button").Single(button => button.TextContent.Contains("In thử hóa đơn")).HasAttribute("disabled"));
+        });
+        Assert.Equal(1, service.ReceiptCalls);
+    }
+
+    private sealed class HardwareSupportServiceFake : IHardwareSupportService
+    {
+        private readonly HardwareProbeResult _result = new(HardwareProbeKind.ReceiptPrinter, HardwareProbeStatus.Succeeded,
+            "Máy in hóa đơn đã nhận bản in kiểm tra.", "corr-test-01", DateTimeOffset.Now, 2);
+        public int ReceiptCalls { get; private set; }
+        public Task<HardwareProbeResult> TestReceiptPrinterAsync(CancellationToken cancellationToken = default) { ReceiptCalls++; return Task.FromResult(_result); }
+        public Task<HardwareProbeResult> TestLabelPrinterAsync(CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.LabelPrinter });
+        public Task<HardwareProbeResult> TestCashDrawerAsync(CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.CashDrawer });
+        public Task<HardwareProbeResult> TestNetworkEndpointAsync(NetworkEndpoint endpoint, CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.NetworkEndpoint });
+        public Task<IReadOnlyList<HardwareProbeResult>> RecentResultsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<HardwareProbeResult>>(ReceiptCalls == 0 ? [] : [_result]);
+        public Task<DiagnosticBundle> ExportDiagnosticsAsync(CancellationToken cancellationToken = default) => Task.FromResult(new DiagnosticBundle("test.zip", []));
+    }
+}
+
 public sealed class PromotionManagementTests : BunitContext
 {
     public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);

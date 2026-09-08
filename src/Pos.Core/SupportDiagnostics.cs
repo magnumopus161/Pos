@@ -41,9 +41,9 @@ public sealed record ReleaseGateEvidence(
     bool HardwareApproved,
     bool DependenciesReady);
 
-public sealed record ReleaseGateDecision(bool CanRelease, IReadOnlyList<string> Blockers)
+public sealed record ReleaseReadinessDecision(bool CanRelease, IReadOnlyList<string> Blockers)
 {
-    public static ReleaseGateDecision Evaluate(ReleaseGateEvidence evidence)
+    public static ReleaseReadinessDecision Evaluate(ReleaseGateEvidence evidence)
     {
         var blockers = new List<string>();
         if (evidence.SeverityOneOpen > 0 || evidence.SeverityTwoOpen > 0) blockers.Add("Còn lỗi severity-1/2 chưa đóng.");

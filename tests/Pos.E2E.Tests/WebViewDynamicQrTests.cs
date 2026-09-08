@@ -38,6 +38,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Button("Kiểm tra lại").ClickAsync();
         await Expect(Page.GetByText("VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công.")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Expect(payload).ToHaveTextAsync(originalPayload);
 
         await App.RestartAsync();
         await Login();
@@ -78,6 +79,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Button("Xác nhận thanh toán").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Số tiền QR hiện tại không khớp phần còn lại" })).ToBeVisibleAsync();
         await Expect(payload).ToContainTextAsync("|AMT=34000|");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/checkout$"));
         await Button("Quay lại bán hàng").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "payment attempt" })).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();

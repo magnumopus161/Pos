@@ -18,16 +18,26 @@ public sealed class WebViewQualityTests
             ("login", "anonymous", "/login", "#password"),
             ("open-shift", "authenticated", "/open-shift", "#opening-cash"),
             ("sales", "open-shift", "/", "input[placeholder='Tìm kiếm sản phẩm...']"),
+            ("open-bills", "open-shift", "/bills", "h1"),
+            ("kitchen", "open-shift", "/kitchen", "h1"),
             ("orders", "open-shift", "/orders", "h1"),
             ("history", "open-shift", "/history", "h1"),
+            ("cash-ledger", "open-shift", "/cash-ledger", "h1"),
+            ("financial-corrections", "open-shift", "/financial-corrections", "h1"),
             ("report", "open-shift", "/reports/daily", "h1"),
+            ("promotions", "open-shift", "/promotions", "h1"),
             ("menu", "open-shift", "/menu-management", "h1"),
+            ("inventory", "open-shift", "/inventory", "h1"),
             ("settings", "open-shift", "/settings", "h1"),
+            ("hardware-support", "open-shift", "/hardware-support", "h1"),
+            ("data-protection", "open-shift", "/data-protection", "h1"),
             ("users", "open-shift", "/users", "h1"),
-            ("close-shift", "open-shift", "/close-shift", "h1")
+            ("close-shift", "open-shift", "/close-shift", "h1"),
+            ("access-denied", "open-shift", "/access-denied", "[data-slot='empty-title']"),
+            ("not-found", "open-shift", "/not-found", "[data-slot='empty-title']")
         };
         foreach (var surface in surfaces)
-        foreach (var width in new[] { 1440, 1024, 390 })
+        foreach (var width in new[] { 1440, 1024, 390, 320 })
             yield return new TestCaseData(surface.Mode, surface.Route, surface.Ready, width)
                 .SetName($"Surface_{surface.Name}_{width}");
     }

@@ -41,7 +41,7 @@
                     <CardContent Class="grid gap-3 md:grid-cols-4">
                         <Metric Label="Thu ngân" Value="@draft.Session.DisplayName" Icon="user" />
                         <Metric Label="Ngày kinh doanh" Value="@draft.Session.BusinessDate.ToString("dd/MM/yyyy")" Icon="calendar-days" />
-                        <Metric Label="Ca" Value="@AccessPolicy.ShiftLabel(draft.Session.Shift)" Icon="clock" />
+                        <Metric Label="Ca" Value="@draft.Session.ShiftDisplayName" Icon="clock" />
                         <Metric Label="Tiền đầu ca" Value="@Money.Format(draft.Session.OpeningCash)" Icon="banknote" />
                     </CardContent>
                 </Card>
@@ -203,7 +203,7 @@
             "BÁO CÁO KẾT CA (NHÁP)",
             $"Thu ngân,{Csv(_draft.Session.DisplayName)}",
             $"Ngày,{_draft.Session.BusinessDate:dd/MM/yyyy}",
-            $"Ca,{AccessPolicy.ShiftLabel(_draft.Session.Shift)}",
+            $"Ca,{Csv(_draft.Session.ShiftDisplayName)}",
             $"Mở ca,{_draft.Session.OpenedAt:dd/MM/yyyy HH:mm}",
             $"Tiền đầu ca,{_draft.Session.OpeningCash}",
             $"Tiền mặt hệ thống,{_draft.SystemCash}",

@@ -10,6 +10,7 @@
 @inject IComboStore Combos
 @inject IServiceProvider Services
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
     <h1 class="sr-only">Bán hàng</h1>
@@ -189,6 +190,10 @@
                     </ItemContent>
 
                     <ItemActions>
+                        @if (Auth?.HasPermission(PosPermission.PriceOverride) == true)
+                        {
+                            <DialogTrigger Target="price-override-editor" Type="button" Variant="ghost" Size="icon-sm" @onclick="@(() => BeginPriceOverride(cartLine))" aria-label="@($"Đổi giá {cartLine.Product.Name}")"><Icon Name="banknote" /></DialogTrigger>
+                        }
                         <DialogTrigger Target="line-note-editor" Type="button" Variant="ghost" Size="icon-sm" @onclick="@(() => BeginEditLineNote(cartLine))" aria-label="@($"Sửa ghi chú {cartLine.Product.Name}")">
                             <Icon Name="sticky-note" />
                         </DialogTrigger>
@@ -228,6 +233,10 @@
                         <span class="text-muted-foreground">Sau giảm</span>
                         <span class="font-semibold tabular-nums">@Money.Format(Order.NetSubtotal)</span>
                     </div>
+                }
+                @foreach (var charge in Order.AppliedServiceCharges)
+                {
+                    <div class="flex justify-between"><span>Phụ thu · @charge.RuleName</span><span class="font-semibold tabular-nums">@Money.Format(charge.Amount)</span></div>
                 }
                 <div class="flex justify-between">
                     <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
@@ -488,6 +497,16 @@
     </DialogFooter>
 </Dialog>
 
+<Dialog Id="price-override-editor" Class="gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-md" CloseLabel="Đóng đổi giá">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12"><DialogTitle>Override giá bán</DialogTitle><DialogDescription>@_overrideLine?.Product.Name · Giá hiện tại @Money.Format(_overrideLine?.UnitPrice ?? 0m)</DialogDescription></DialogHeader>
+    <div class="grid gap-3 px-5 py-4 ui-form-surface">
+        <Field Invalid="@(_overrideError is not null)"><FieldLabel For="override-unit-price">Giá mới (VND)</FieldLabel><Input id="override-unit-price" type="number" min="0" step="1000" @bind-Value="_overridePrice" /></Field>
+        <Field Invalid="@(_overrideError is not null)"><FieldLabel For="override-reason">Lý do bắt buộc</FieldLabel><Textarea id="override-reason" @bind-Value="_overrideReason" /></Field>
+        @if (_overrideError is not null) { <FieldError role="alert">@_overrideError</FieldError> }
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4"><DialogClose Variant="secondary">Hủy</DialogClose><Button Type="button" OnClick="ApplyPriceOverrideAsync">Xác nhận đổi giá</Button></DialogFooter>
+</Dialog>
+
 <Dialog Id="customer-lookup" Class="gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-lg" CloseLabel="Đóng tìm thành viên">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
         <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Khách hàng thân thiết</DialogDescription>
@@ -577,6 +596,7 @@
         <div class="rounded-md border border-border bg-secondary/50 p-3 space-y-1">
             <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Tổng giảm</span><span class="tabular-nums">-@Money.Format(Order.DiscountTotal)</span></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Phụ thu</span><span class="tabular-nums">@Money.Format(Order.ServiceChargeTotal)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">VAT</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <div class="flex justify-between font-bold"><span>Phải trả</span><span class="tabular-nums text-primary">@Money.Format(Order.Total)</span></div>
         </div>
@@ -697,12 +717,19 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         .ThenBy(table => table.Name, StringComparer.CurrentCultureIgnoreCase);
     private IReadOnlyList<Choice> TransferTargetChoices => TransferTargetTables
         .Select(item => new Choice(item.Id, TableDisplayName(item))).ToArray();
+    private CartLine? _overrideLine;
+    private string _overridePrice = "";
+    private string _overrideReason = "";
+    private string? _overrideError;
     private CartRecoveryCoordinator? Recovery => Services.GetService(typeof(CartRecoveryCoordinator)) as CartRecoveryCoordinator;
+    private IPricingStore? Pricing => Services.GetService(typeof(IPricingStore)) as IPricingStore;
 
     protected override async Task OnInitializedAsync()
     {
         if (Recovery is not null) await Recovery.RecoverAsync();
         if (Order.IsPaymentLocked) { Nav.NavigateTo("/checkout"); return; }
+        if (Pricing is not null)
+            Order.ConfigurePricing(await Pricing.PriceBooksAsync(), await Pricing.ServiceChargesAsync());
         if (Order.OpenBillId is null) Order.SetVatRate(await Settings.GetVatRateAsync());
         _products = await Products.SellableAsync();
         _combos = await Combos.SellableAsync();
@@ -726,6 +753,29 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     {
         if (Recovery is not null) await Recovery.DiscardRecoveredDraftAsync();
         StateHasChanged();
+    }
+
+    private void BeginPriceOverride(CartLine line)
+    {
+        _overrideLine = line;
+        _overridePrice = line.UnitPrice.ToString("0");
+        _overrideReason = "";
+        _overrideError = null;
+    }
+
+    private async Task ApplyPriceOverrideAsync()
+    {
+        try
+        {
+            if (_overrideLine is null || Auth?.User is null || !decimal.TryParse(_overridePrice, out var price))
+                throw new InvalidOperationException("Giá override không hợp lệ.");
+            Order.OverridePrice(_overrideLine, price, _overrideReason, Auth.User);
+            await JS.InvokeVoidAsync("pos.closeDialog", "price-override-editor");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _overrideError = ex.Message;
+        }
     }
 
     private async Task LoadDiningTablesAsync()

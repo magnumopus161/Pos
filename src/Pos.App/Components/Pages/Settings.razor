@@ -11,6 +11,7 @@
 @inject CustomerPurchaseHistoryService CustomerHistory
 @inject Cart Order
 @inject IServiceProvider Services
+@inject IJSRuntime JS
 
 <div class="ui-form-surface flex h-full flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
@@ -201,30 +202,65 @@
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
-                    <CardTitle>Ca làm việc</CardTitle>
-                    <CardDescription>Cấu hình khung giờ để màn hình mở ca tự chọn theo giờ hiện tại của máy POS.</CardDescription>
+                    <div>
+                        <CardTitle>Ca làm việc</CardTitle>
+                        <CardDescription>Cấu hình danh sách và khung giờ để tự chọn đúng ca theo giờ địa phương của máy POS.</CardDescription>
+                    </div>
+                    <CardAction><DialogTrigger Target="shift-editor" @onclick="NewShift"><Icon Name="plus" />Thêm ca</DialogTrigger></CardAction>
                 </CardHeader>
                 <CardContent Class="space-y-3 pt-4">
-                    @foreach (var row in _shiftRows)
-                    {
-                        <div class="grid gap-2 rounded-md border border-border px-3 py-3 sm:grid-cols-[1.3fr_0.8fr_0.8fr_auto] sm:items-end">
-                            <Field><FieldLabel For="@($"shift-name-{row.Code}")">Tên ca</FieldLabel><Input id="@($"shift-name-{row.Code}")" @bind-Value="row.Name" /></Field>
-                            <Field><FieldLabel For="@($"shift-start-{row.Code}")">Bắt đầu</FieldLabel><Input id="@($"shift-start-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.Start" /></Field>
-                            <Field><FieldLabel For="@($"shift-end-{row.Code}")">Kết thúc</FieldLabel><Input id="@($"shift-end-{row.Code}")" Type="text" Placeholder="HH:mm" @bind-Value="row.End" /></Field>
-                            <Field Orientation="horizontal" Class="items-center gap-2 pb-2"><Label><Switch Size="sm" @bind-Checked="row.Active" />Hoạt động</Label></Field>
-                        </div>
-                    }
-                    <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 sẽ dùng ngày kinh doanh là ngày bắt đầu ca.</AlertDescription></Alert>
+                    <div class="overflow-x-auto">
+                        <Table aria-label="Danh sách ca làm việc">
+                            <TableHeader><TableRow><TableHead>Ca</TableHead><TableHead>Khung giờ</TableHead><TableHead>Ngày kinh doanh</TableHead><TableHead>Trạng thái</TableHead><TableHead Class="text-right">Thao tác</TableHead></TableRow></TableHeader>
+                            <TableBody>
+                                @foreach (var row in _shiftRows)
+                                {
+                                    <TableRow>
+                                        <TableCell><div class="font-semibold">@row.Name</div><div class="font-mono text-[11px] text-muted-foreground">@row.Code</div></TableCell>
+                                        <TableCell class="font-mono text-xs">@row.Start – @row.End</TableCell>
+                                        <TableCell class="text-xs">@(row.BusinessDatePolicy == nameof(WorkShiftBusinessDatePolicy.ShiftStartDate) ? "Ngày bắt đầu ca" : "Ngày theo lịch")</TableCell>
+                                        <TableCell><Badge Variant="@(row.Active ? "default" : "secondary")">@(row.Active ? "Hoạt động" : "Tạm ngưng")</Badge></TableCell>
+                                        <TableCell Class="text-right">
+                                            <ButtonGroup>
+                                                <Button Type="button" Variant="ghost" Size="sm" Disabled="@(row == _shiftRows.First())" OnClick="@(() => MoveShiftAsync(row, -1))" aria-label="Đưa ca lên"><Icon Name="arrow-up" /></Button>
+                                                <Button Type="button" Variant="ghost" Size="sm" Disabled="@(row == _shiftRows.Last())" OnClick="@(() => MoveShiftAsync(row, 1))" aria-label="Đưa ca xuống"><Icon Name="arrow-down" /></Button>
+                                                <DialogTrigger Target="shift-editor" Variant="ghost" Size="sm" @onclick="@(() => EditShift(row))">Sửa</DialogTrigger>
+                                                <Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => RemoveShiftAsync(row))">Xóa</Button>
+                                            </ButtonGroup>
+                                        </TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody>
+                        </Table>
+                    </div>
+                    <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 mặc định dùng ngày bắt đầu ca.</AlertDescription></Alert>
                     @if (_shiftMessage is not null)
                     {
-                        <FieldDescription Class="@(_shiftError ? "text-destructive-text" : "text-positive-text")">@_shiftMessage</FieldDescription>
+                        <FieldDescription Class="@(_shiftError ? "text-destructive-text" : "text-positive-text")" role="status">@_shiftMessage</FieldDescription>
                     }
                 </CardContent>
-                <CardFooter Class="justify-end gap-2 border-t border-border">
-                    <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Mặc định</Button>
-                    <Button OnClick="SaveShifts"><Icon Name="check" />Lưu ca làm việc</Button>
+                <CardFooter Class="justify-end border-t border-border">
+                    <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Khôi phục mặc định</Button>
                 </CardFooter>
             </Card>
+
+            <Dialog Id="shift-editor" Class="w-[min(94vw,640px)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none" data-density="compact" data-purpose="editor-dialog">
+                <DialogHeader Class="border-b border-border px-5 py-4">
+                    <DialogTitle>@(_editingShiftId is null ? "Thêm ca làm việc" : "Sửa ca làm việc")</DialogTitle>
+                    <DialogDescription>Mã ca là duy nhất. Khung giờ có độ chính xác tới phút và có thể đi qua nửa đêm.</DialogDescription>
+                </DialogHeader>
+                <div class="grid gap-3 px-5 py-4 sm:grid-cols-2">
+                    <Field><FieldLabel For="shift-editor-code">Mã ca</FieldLabel><Input id="shift-editor-code" @bind-Value="_shiftEditor.Code" Placeholder="vi-du: ca-trua" /></Field>
+                    <Field><FieldLabel For="shift-editor-name">Tên hiển thị</FieldLabel><Input id="shift-editor-name" @bind-Value="_shiftEditor.Name" Placeholder="Ví dụ: Ca trưa" /></Field>
+                    <Field><FieldLabel For="shift-editor-start">Bắt đầu</FieldLabel><Input id="shift-editor-start" Type="time" step="60" @bind-Value="_shiftEditor.Start" /></Field>
+                    <Field><FieldLabel For="shift-editor-end">Kết thúc</FieldLabel><Input id="shift-editor-end" Type="time" step="60" @bind-Value="_shiftEditor.End" /></Field>
+                    <Field Class="sm:col-span-2"><FieldLabel For="shift-business-date-policy">Ngày kinh doanh</FieldLabel><Select id="shift-business-date-policy" @bind-Value="_shiftEditor.BusinessDatePolicy"><SelectItem Value="ShiftStartDate">Ngày bắt đầu ca</SelectItem><SelectItem Value="CalendarDate">Ngày theo lịch tại thời điểm mở</SelectItem></Select></Field>
+                    <Field Class="sm:col-span-2"><FieldLabel For="shift-editor-note">Ghi chú</FieldLabel><Input id="shift-editor-note" @bind-Value="_shiftEditor.Note" Placeholder="Không bắt buộc" /></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2"><FieldLabel>Hoạt động</FieldLabel><Switch Size="sm" @bind-Checked="_shiftEditor.Active" aria-label="Ca đang hoạt động" /></Field>
+                    @if (_shiftEditorError is not null) { <FieldError Class="sm:col-span-2" role="alert">@_shiftEditorError</FieldError> }
+                </div>
+                <DialogFooter><DialogClose Variant="outline">Hủy</DialogClose><Button Type="button" OnClick="SaveShiftEditorAsync">Lưu ca làm việc</Button></DialogFooter>
+            </Dialog>
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
@@ -496,10 +532,11 @@
                         <Label><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
                     </Field>
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <Field><FieldLabel For="qr-provider">Nhãn provider QR</FieldLabel><Input id="qr-provider" @bind-Value="_qrProvider" Placeholder="Ví dụ: VietQR thủ công" /></Field>
+                        <Field><FieldLabel For="qr-provider">Nhãn provider QR</FieldLabel><Input id="qr-provider" @bind-Value="_qrProvider" Placeholder="Ví dụ: VietQR" /><FieldDescription>QR động cục bộ chỉ khả dụng khi chọn VietQR và có tài khoản nhận tiền.</FieldDescription></Field>
                         <Field><FieldLabel For="qr-account">Tài khoản nhận tiền</FieldLabel><Input id="qr-account" @bind-Value="_qrAccount" Placeholder="Không lưu secret tại đây" /></Field>
+                        <Field><FieldLabel For="edc-mode">Chế độ máy EDC</FieldLabel><Select id="edc-mode" @bind-Value="_edcMode"><SelectItem Value="Independent">Độc lập — xác nhận thủ công</SelectItem><SelectItem Value="Integrated">Tích hợp — yêu cầu adapter</SelectItem></Select><FieldDescription>Chế độ tích hợp không xuất hiện tại checkout nếu deployment chưa cung cấp adapter.</FieldDescription></Field>
                     </div>
-                    <Alert><AlertDescription>Chưa cấu hình adapter provider/EDC tích hợp. POS không tự tuyên bố giao dịch thành công; thu ngân phải kiểm tra thiết bị và nhập mã tham chiếu.</AlertDescription></Alert>
+                    <Alert><AlertDescription>@(_edcMode == nameof(EdcMode.Integrated) ? "Chưa có adapter EDC tích hợp trong deployment này; phương thức thẻ sẽ không được trình bày như luồng tự động." : "EDC độc lập không nhận lệnh từ POS; thu ngân phải kiểm tra terminal và nhập mã tham chiếu.")</AlertDescription></Alert>
                     @if (_paymentMessage is not null)
                     {
                         <FieldDescription Class="@(_paymentError ? "text-destructive-text" : "text-positive-text")">@_paymentMessage</FieldDescription>
@@ -528,6 +565,17 @@
         public string End { get; set; } = "";
         public bool Active { get; set; }
         public int SortOrder { get; set; }
+        public string Note { get; set; } = "";
+        public string BusinessDatePolicy { get; set; } = nameof(WorkShiftBusinessDatePolicy.ShiftStartDate);
+        public DateTimeOffset? CreatedAt { get; set; }
+        public DateTimeOffset? UpdatedAt { get; set; }
+
+        public ShiftRow Copy() => new()
+        {
+            Id = Id, Shift = Shift, Code = Code, Name = Name, Start = Start, End = End,
+            Active = Active, SortOrder = SortOrder, Note = Note, BusinessDatePolicy = BusinessDatePolicy,
+            CreatedAt = CreatedAt, UpdatedAt = UpdatedAt
+        };
     }
 
     private sealed class AreaRow
@@ -586,6 +634,7 @@
     private bool _autoOpenCashDrawer;
     private string _qrProvider = "Thủ công";
     private string _qrAccount = "";
+    private string _edcMode = nameof(EdcMode.Independent);
     private string? _paymentMessage;
     private bool _paymentError;
     private bool _testingDrawer;
@@ -615,6 +664,9 @@
     private bool _labelError;
     private bool _testingPrint;
     private List<ShiftRow> _shiftRows = [];
+    private ShiftRow _shiftEditor = new();
+    private string? _editingShiftId;
+    private string? _shiftEditorError;
     private List<AreaRow> _areaRows = [];
     private List<TableRow> _tableRows = [];
     private List<StationRow> _stationRows = [];
@@ -680,6 +732,7 @@
         _autoOpenCashDrawer = payments.AutoOpenCashDrawer;
         _qrProvider = payments.QrProvider;
         _qrAccount = payments.QrMerchantAccount;
+        _edcMode = payments.CardMode.ToString();
 
         var settings = await SettingsStore.GetReceiptInvoiceSettingsAsync();
         _sellerName = settings.Seller.DisplayName;
@@ -1072,45 +1125,115 @@
             End = x.EndsAt.ToString("HH:mm"),
             Active = x.IsActive,
             SortOrder = x.SortOrder,
+            Note = x.Note,
+            BusinessDatePolicy = x.BusinessDatePolicy.ToString(),
+            CreatedAt = x.CreatedAt,
+            UpdatedAt = x.UpdatedAt,
         }).ToList();
 
-    private async Task SaveShifts()
+    private void NewShift()
+    {
+        _editingShiftId = null;
+        _shiftEditorError = null;
+        var now = DateTimeOffset.Now;
+        _shiftEditor = new ShiftRow
+        {
+            Id = Guid.NewGuid().ToString("N"), Code = "", Name = "", Start = "08:00", End = "16:00",
+            Active = true, SortOrder = (_shiftRows.Count + 1) * 10, CreatedAt = now, UpdatedAt = now
+        };
+    }
+
+    private void EditShift(ShiftRow row)
+    {
+        _editingShiftId = row.Id;
+        _shiftEditorError = null;
+        _shiftEditor = row.Copy();
+    }
+
+    private async Task SaveShiftEditorAsync()
+    {
+        _shiftEditorError = null;
+        try
+        {
+            var candidate = _shiftRows.Select(row => row.Copy()).ToList();
+            var index = candidate.FindIndex(row => row.Id == _editingShiftId);
+            var edited = _shiftEditor.Copy();
+            edited.Shift = LegacyShiftFor(ParseShiftTime(edited.Start));
+            edited.CreatedAt ??= DateTimeOffset.Now;
+            edited.UpdatedAt = DateTimeOffset.Now;
+            if (index < 0) candidate.Add(edited); else candidate[index] = edited;
+            var templates = ToShiftTemplates(candidate);
+            await SettingsStore.SetWorkShiftTemplatesAsync(templates);
+            LoadShiftRows(templates);
+            _shiftError = false;
+            _shiftMessage = $"Đã lưu ca {edited.Name.Trim()}.";
+            await JS.InvokeVoidAsync("pos.closeDialog", "shift-editor");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
+        {
+            _shiftEditorError = ex.Message;
+        }
+    }
+
+    private async Task MoveShiftAsync(ShiftRow row, int direction)
+    {
+        var index = _shiftRows.IndexOf(row);
+        var target = index + direction;
+        if (index < 0 || target < 0 || target >= _shiftRows.Count) return;
+        (_shiftRows[index], _shiftRows[target]) = (_shiftRows[target], _shiftRows[index]);
+        if (!await SaveShifts("Đã cập nhật thứ tự ca làm việc."))
+            (_shiftRows[index], _shiftRows[target]) = (_shiftRows[target], _shiftRows[index]);
+    }
+
+    private async Task RemoveShiftAsync(ShiftRow row)
+    {
+        var previous = _shiftRows.Select(item => item.Copy()).ToList();
+        _shiftRows.Remove(row);
+        if (!await SaveShifts($"Đã xóa ca {row.Name}.")) _shiftRows = previous;
+    }
+
+    private async Task<bool> SaveShifts(string successMessage = "Đã lưu cấu hình ca làm việc.")
     {
         _shiftMessage = null;
         try
         {
-            var templates = _shiftRows.Select(row => new WorkShiftTemplate(
-                string.IsNullOrWhiteSpace(row.Id) ? Guid.NewGuid().ToString("N") : row.Id,
-                row.Shift,
-                row.Code,
-                row.Name.Trim(),
-                ParseShiftTime(row.Start),
-                ParseShiftTime(row.End),
-                row.Active,
-                row.SortOrder)).ToList();
+            for (var index = 0; index < _shiftRows.Count; index++) _shiftRows[index].SortOrder = (index + 1) * 10;
+            var templates = ToShiftTemplates(_shiftRows);
             await SettingsStore.SetWorkShiftTemplatesAsync(templates);
             LoadShiftRows(templates);
             _shiftError = false;
-            _shiftMessage = "Đã lưu cấu hình ca làm việc.";
+            _shiftMessage = successMessage;
+            return true;
         }
         catch (Exception ex)
         {
             _shiftError = true;
             _shiftMessage = ex.Message;
+            return false;
         }
     }
 
     private async Task ResetShiftDefaults()
     {
+        var previous = _shiftRows.Select(item => item.Copy()).ToList();
         LoadShiftRows(WorkShiftTemplate.Defaults);
-        await SaveShifts();
+        if (!await SaveShifts("Đã khôi phục cấu hình ca mặc định.")) _shiftRows = previous;
     }
+
+    private static List<WorkShiftTemplate> ToShiftTemplates(IEnumerable<ShiftRow> rows) => rows.Select(row => new WorkShiftTemplate(
+        string.IsNullOrWhiteSpace(row.Id) ? Guid.NewGuid().ToString("N") : row.Id,
+        row.Shift, row.Code, row.Name, ParseShiftTime(row.Start), ParseShiftTime(row.End), row.Active, row.SortOrder,
+        row.Note, Enum.TryParse<WorkShiftBusinessDatePolicy>(row.BusinessDatePolicy, out var policy) ? policy : WorkShiftBusinessDatePolicy.ShiftStartDate,
+        row.CreatedAt, row.UpdatedAt)).ToList();
+
+    private static WorkShift LegacyShiftFor(TimeOnly startsAt) => startsAt < new TimeOnly(14, 30)
+        ? WorkShift.Morning : startsAt < new TimeOnly(22, 30) ? WorkShift.Afternoon : WorkShift.Evening;
 
     private static TimeOnly ParseShiftTime(string value)
     {
-        if (!TimeOnly.TryParseExact(value.Trim(), "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
+        if (!TimeOnly.TryParse(value.Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
             throw new InvalidOperationException("Giờ ca phải có định dạng HH:mm.");
-        return time;
+        return new TimeOnly(time.Hour, time.Minute);
     }
 
     private string LoyaltyMessageClass => $"sm:col-span-2 lg:col-span-5 {(_loyaltyError ? "text-destructive-text" : "text-positive-text")}";
@@ -1140,7 +1263,8 @@
         _paymentMessage = null;
         try
         {
-            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(_cashEnabled, _qrEnabled, _cardEnabled, _walletEnabled, _splitEnabled, EdcMode.Independent, _qrProvider.Trim(), _qrAccount.Trim(), _autoOpenCashDrawer));
+            if (!Enum.TryParse<EdcMode>(_edcMode, out var edcMode)) throw new InvalidOperationException("Chế độ EDC không hợp lệ.");
+            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(_cashEnabled, _qrEnabled, _cardEnabled, _walletEnabled, _splitEnabled, edcMode, _qrProvider.Trim(), _qrAccount.Trim(), _autoOpenCashDrawer));
             _paymentError = false;
             _paymentMessage = "Đã lưu cấu hình thanh toán.";
         }

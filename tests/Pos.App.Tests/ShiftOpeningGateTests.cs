@@ -70,6 +70,54 @@ public sealed class ShiftOpeningGateTests : BunitContext
         Assert.Empty(shifts.Saved);
     }
 
+    [Fact]
+    public async Task Configured_shift_is_auto_selected_with_status_and_snapshot()
+    {
+        var shifts = new ShiftWorkSessionStore();
+        var auth = await SignedInSession(shifts);
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+        Services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 9, 7, 11, 30, 0, TimeSpan.FromHours(7))));
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore([
+            new WorkShiftTemplate("lunch", WorkShift.Morning, "lunch", "Ca trưa", new TimeOnly(10, 0), new TimeOnly(14, 0))
+        ]));
+
+        var cut = Render<OpenShift>();
+
+        Assert.Contains("Đã tự chọn Ca trưa theo giờ hiện tại 11:30", cut.Markup);
+        Assert.Equal("Automatic", cut.Find("[role='radiogroup']").GetAttribute("data-selection-source"));
+        Assert.Equal("true", cut.Find("[role='radio']").GetAttribute("aria-checked"));
+        cut.Find("#opening-cash").Change("250000");
+        cut.Find("form").Submit();
+
+        var saved = Assert.Single(shifts.Saved);
+        Assert.Equal("lunch", saved.ShiftTemplateId);
+        Assert.Equal("Ca trưa", saved.ShiftDisplayName);
+    }
+
+    [Fact]
+    public async Task Outside_configured_hours_has_no_selection_and_shows_actionable_warning()
+    {
+        var auth = await SignedInSession();
+        Services.AddSingleton(auth);
+        Services.AddSingleton(new Cart());
+        Services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 9, 7, 18, 0, 0, TimeSpan.FromHours(7))));
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore([
+            new WorkShiftTemplate("lunch", WorkShift.Morning, "lunch", "Ca trưa", new TimeOnly(10, 0), new TimeOnly(14, 0))
+        ]));
+
+        var cut = Render<OpenShift>();
+
+        Assert.Contains("Không có ca phù hợp với giờ hiện tại", cut.Markup);
+        Assert.Contains("liên hệ quản trị viên", cut.Markup);
+        Assert.Equal("false", cut.Find("[role='radio']").GetAttribute("aria-checked"));
+        Assert.Null(cut.Find("[role='radiogroup']").GetAttribute("data-selection-source"));
+
+        await cut.InvokeAsync(() => cut.Find("[role='radio']").Click());
+        Assert.Contains("Chọn thủ công Ca trưa", cut.Markup);
+        Assert.Equal("Manual", cut.Find("[role='radiogroup']").GetAttribute("data-selection-source"));
+    }
+
     [Theory]
     [InlineData("0", 0)]
     [InlineData("1000000", 1_000_000)]
@@ -134,6 +182,19 @@ public sealed class ShiftOpeningGateTests : BunitContext
         return new UserAccount(
             "admin", "admin", "ADMIN", "Quản trị", UserRole.Administrator,
             new ShiftPasswordHasher().Hash("admin-password"), AccessPolicy.Defaults(UserRole.Administrator), true, now, now);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset localNow) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.CreateCustomTimeZone("test-local", localNow.Offset, "test-local", "test-local");
+        public override DateTimeOffset GetUtcNow() => localNow.ToUniversalTime();
+    }
+
+    private sealed class ShiftSettingsStore(IReadOnlyList<WorkShiftTemplate> templates) : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
+        public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync() => Task.FromResult(templates);
     }
 
     private sealed class ShiftPasswordHasher : IPasswordHasher

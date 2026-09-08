@@ -31,7 +31,9 @@ public sealed record OrderItem(
     string ProductId = "",
     decimal BasePrice = 0m,
     IReadOnlyList<OrderItemOption>? Options = null,
-    IReadOnlyList<OrderItemComboComponent>? ComboComponents = null)
+    IReadOnlyList<OrderItemComboComponent>? ComboComponents = null,
+    AppliedPriceRuleSnapshot? AppliedPrice = null,
+    PriceOverrideSnapshot? PriceOverride = null)
 {
     public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
     public IReadOnlyList<OrderItemComboComponent> ComboComponents { get; init; } = ComboComponents ?? [];
@@ -69,10 +71,18 @@ public sealed record Order(
     decimal NetSubtotal = 0m,
     IReadOnlyList<PriceAdjustment>? Adjustments = null,
     CustomerSnapshot? CustomerSnapshot = null,
-    DiningTableSnapshot? DiningTableSnapshot = null)
+    DiningTableSnapshot? DiningTableSnapshot = null,
+    SalesChannel SalesChannel = SalesChannel.Takeaway,
+    string BranchId = "*",
+    decimal ServiceChargeTotal = 0m,
+    decimal TaxableServiceChargeTotal = 0m,
+    IReadOnlyList<AppliedServiceChargeSnapshot>? ServiceCharges = null,
+    string PricingCalculationOrder = "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT")
 {
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
+    public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];
+    public decimal BasePriceSubtotal => Items.Sum(x => x.SnapshotBasePrice * x.Quantity);
     public decimal NetSalesSubtotal => NetSubtotal == 0m && DiscountTotal == 0m ? Subtotal : NetSubtotal;
     public int ItemCount => Items.Sum(i => i.Quantity);
     public string PaymentSummary => Payment.Summary(Payments, Method);
@@ -101,7 +111,9 @@ public sealed record Order(
                     component.SelectedOptions.Select(ToOrderOption).ToList(),
                     component.Note,
                     component.SlotIndex,
-                    component.PriceAdjustment)).ToList()))
+                    component.PriceAdjustment)).ToList(),
+                cart.AppliedPrices.FirstOrDefault(x => x.ProductId == l.Product.Id),
+                l.PriceOverride))
             .ToList();
 
         var change = Payment.ChangeDue(tendered, cart.Total);
@@ -120,7 +132,9 @@ public sealed record Order(
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
             workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
-            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable);
+            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable,
+            cart.SalesChannel, cart.BranchId, cart.ServiceChargeTotal, cart.TaxableServiceChargeTotal,
+            cart.AppliedServiceCharges.ToList());
     }
 
     public static Order FromPaymentSession(

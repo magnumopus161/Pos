@@ -1,8 +1,8 @@
 # E2E coverage and UI quality contract
 
-## Status — full 200-case WebView route suite green; NOT full feature coverage
+## Status — full 273-case release WebView suite green; release candidate remains No-Go
 
-Latest complete real-app gate: `TestResults/repair-all-pages-green.trx` — **200 passed / 0 failed / 0 skipped** in 22m56s. This supersedes older failing full-suite counts below; the explicit feature gaps in this document remain open.
+Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/test-results/webview-tests.trx` — **273 passed / 0 failed / 0 skipped** in 28m51s. Its selected keyboard/page-quality subset is **87 passed / 0 failed / 0 skipped**. This supersedes older failing full-suite counts below; explicit feature gaps and required manual release evidence remain open.
 
 ### Route/action inventory (2026-09-06 repair audit)
 
@@ -20,6 +20,7 @@ Latest complete real-app gate: `TestResults/repair-all-pages-green.trx` — **20
 | Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
 | Inventory `/inventory` | optional inventory FnB test covers ingredient edit/count, supplier fields/receipt, product+option recipes, hard block and override; Core accounting matrix covers reversal/snapshots | Multi-line receipt convenience UI |
 | Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations |
+| Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
 | Users `/users` | `WebViewUserTests` | In-use role deletion |
 | Access denied `/access-denied` | navigation/permission groups | All claim permutations |
 | Not found | surface audit | Back-navigation behavior |
@@ -52,6 +53,17 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 The style inventory is evidence, not yet a full cross-page typography or visual regression assertion. A screenshot without an approved comparison baseline is **not** a visual regression test. Surface audits do not exercise every control on a page. Empty states alone do not cover populated/loading/error states.
 
 ### Execution evidence
+
+#### US-22 release quality and security gate
+- `artifacts/release-gate/us22-automated-final4`: Release build passed with zero warnings/errors; Core **219/219**, App **75/75**, migration/restore **5/5**, real WebView **273/273**, and selected keyboard/page-quality **87/87** passed with zero skips. Online NuGet audit reported zero vulnerable direct or transitive packages.
+- The fail-closed decision is correctly **No-Go**: this local run used a dirty pre-commit worktree, and P0 prerequisite, independent security, rollback rehearsal, native Windows/DPI, physical hardware, known-issue triage, and final release approvals remain missing/unsigned.
+- The complete WebView run covers 320, 390, 1024 and 1440 CSS-width surface audits, mobile navigation icon geometry/routing/focus return, dialog keyboard containment, all functional groups, accessibility checks, overflow checks, and Blazor console/page-error monitoring. CSS viewport evidence does not replace native Windows/DPI sign-off.
+
+#### US-21 hardware support and diagnostics
+- `TestResults/us21-hardware-support.trx`: **3 passed / 0 failed / 0 skipped**. Real WebView flows verify receipt preview success, disabled label and unconfigured drawer states, safe retryable network failure, unique correlation evidence across process restart, cashier navigation/direct-route denial, diagnostic export and 390 × 844 layout.
+- Focused Core hardware-support tests: **4 passed / 0 failed / 0 skipped**. They verify no order mutation, timeout/retry, restart persistence, log rotation, allowlisted ZIP redaction and authorization before I/O.
+- App suite: **74 passed / 0 failed / 0 skipped**; app and E2E project builds succeed with **0 warnings / 0 errors**.
+- This is software evidence only. No physical model is certified; independent onsite hardware/checklist sign-off remains a P0 release gate.
 
 #### Promotions, filters and accounting repair
 - `TestResults/us6-us11-focused-final.trx`: **3 passed / 0 failed / 0 skipped**. Real WebView flows verify customer history after the new ledger controls, persisted item-count earn timing, loyalty adjustment/order reversal, ingredient edit/count, supplier receipt fields, product+option recipe authoring, out-of-stock hard block, and authorized negative-stock override.

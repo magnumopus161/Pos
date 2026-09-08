@@ -57,11 +57,17 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteCouponStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteLoyaltyLedger(databasePath));
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
+		builder.Services.AddSingleton<IPricingStore>(_ => new SqlitePricingStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteInventoryStore(databasePath));
 		builder.Services.AddSingleton<ICashLedgerStore>(_ => new SqliteCashLedgerStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCashDrawerEventStore(databasePath));
+		builder.Services.AddSingleton<ICashDrawerEventStore>(sp => new AuthorizedCashDrawerEventStore(
+			sp.GetRequiredService<SqliteCashDrawerEventStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IFinancialCorrectionStore>(_ => new SqliteFinancialCorrectionStore(databasePath));
 		builder.Services.AddSingleton<IDataProtectionService>(sp => new LocalDataProtectionService(dataDir, databasePath, sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IDataOnboardingService>(sp => new SqliteDataOnboardingService(
+			databasePath, dataDir, sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<SqliteSettingsStore>()));
 		builder.Services.AddSingleton<BackupScheduler>();
 		builder.Services.AddSingleton<ICustomerStore>(sp =>
 			new AuthorizedCustomerStore(sp.GetRequiredService<SqliteCustomerStore>(), sp.GetRequiredService<AuthSession>()));
@@ -131,9 +137,22 @@ public static class MauiProgram
 			_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
 			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));
+		builder.Services.AddSingleton<IPaymentProviderRegistry, LocalPaymentProviderRegistry>();
 		builder.Services.AddSingleton<DisabledCashDrawer>();
-		builder.Services.AddSingleton<ICashDrawer>(sp => new AuthorizedCashDrawer(
-			sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICashDrawer>(sp => new AuditedCashDrawer(
+			new AuthorizedCashDrawer(sp.GetRequiredService<DisabledCashDrawer>(), sp.GetRequiredService<AuthSession>()),
+			sp.GetRequiredService<ICashDrawerEventStore>()));
+		builder.Services.AddSingleton<INetworkEndpointProbe, TcpNetworkEndpointProbe>();
+		builder.Services.AddSingleton<LocalHardwareSupportService>(sp => new LocalHardwareSupportService(
+			dataDir,
+			sp.GetRequiredService<ISettingsStore>(),
+			sp.GetRequiredService<IReceiptPrinter>(),
+			sp.GetRequiredService<ICupLabelPrinter>(),
+			sp.GetRequiredService<ICashDrawer>(),
+			sp.GetRequiredService<INetworkEndpointProbe>(),
+			sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<IHardwareSupportService>(sp => new AuthorizedHardwareSupportService(
+			sp.GetRequiredService<LocalHardwareSupportService>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<IEInvoiceProvider, SandboxEInvoiceProvider>();
 		builder.Services.AddSingleton<IReceiptCompletionService, ReceiptCompletionService>();
 		builder.Services.AddSingleton<ISupportEventLog>(_ => new RotatingSupportEventLog(Path.Combine(dataDir, "logs")));

@@ -121,6 +121,62 @@ public sealed class RoleAuthorizationTests
     }
 
     [Fact]
+    public async Task Permission_migration_grants_pricing_claims_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-pricing-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            foreach (var permission in new[] { PosPermission.PricingManage, PosPermission.PriceOverride })
+            {
+                await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                    AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(permission));
+            }
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260908-add-pricing-permissions");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.PricingManage, administrator.Permissions);
+            Assert.Contains(PosPermission.PriceOverride, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
+    public async Task Permission_migration_grants_data_import_to_previously_full_administrator()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-import-permission-migration-{Guid.NewGuid():N}.db3");
+        try
+        {
+            var originalStore = new SqliteUserStore(path);
+            var originalAuth = new AuthSession(originalStore, new MemoryWorkSessions(), new Pbkdf2PasswordHasher());
+            Assert.True((await originalAuth.SetupAdministratorAsync("Quản trị", "admin", "admin-password")).Success);
+
+            var connection = new SQLiteAsyncConnection(path,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            await connection.ExecuteAsync("DELETE FROM role_claims WHERE RoleId = ? AND ClaimKey = ?",
+                AccessPolicy.AdministratorRoleId, PermissionClaimCatalog.Key(PosPermission.DataImportManage));
+            await connection.ExecuteAsync("DELETE FROM authentication_migrations WHERE Id = ?",
+                "20260908-add-data-import-permission");
+
+            var migratedStore = new SqliteUserStore(path);
+            Assert.Equal(1, await migratedStore.CountAsync());
+            var administrator = Assert.Single(await migratedStore.AllAsync());
+            Assert.Contains(PosPermission.DataImportManage, administrator.Permissions);
+            Assert.Equal(PermissionClaimCatalog.EveryPermission, administrator.Permissions);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
     public async Task Permission_migration_repairs_seed_administrator_when_marker_already_exists()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pos-admin-repair-{Guid.NewGuid():N}.db3");

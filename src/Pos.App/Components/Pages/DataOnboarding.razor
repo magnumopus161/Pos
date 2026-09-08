@@ -1,0 +1,318 @@
+@page "/data-onboarding"
+@using System.Text
+@attribute [RequirePermission(PosPermission.DataImportManage)]
+@inject IDataOnboardingService Onboarding
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <main class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
+            <header class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                    <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="upload" /> Triển khai cửa hàng</Badge>
+                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Nhập dữ liệu &amp; onboarding</h1>
+                    <p class="mt-1 max-w-2xl text-xs text-muted-foreground">Import CSV có preview và rollback theo batch; checklist giúp kiểm tra cấu hình trước go-live.</p>
+                </div>
+                <Button Type="button" Variant="outline" OnClick="DownloadTemplateAsync"><Icon Name="download" />Tải template đang chọn</Button>
+            </header>
+
+            @if (_message is not null)
+            {
+                <Alert Variant="@(_error ? "destructive" : "default")" role="status" aria-live="polite">
+                    <AlertDescription>@_message</AlertDescription>
+                </Alert>
+            }
+
+            <Tabs Value="import" Class="flex flex-col gap-3">
+                <TabsList Class="w-fit">
+                    <TabsTrigger Value="import">Import CSV</TabsTrigger>
+                    <TabsTrigger Value="checklist">Checklist go-live</TabsTrigger>
+                    <TabsTrigger Value="history">Lịch sử batch</TabsTrigger>
+                </TabsList>
+
+                <TabsContent Value="import" Class="space-y-4">
+                    <div class="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+                        <Card Size="sm" Class="shadow-none">
+                            <CardHeader>
+                                <CardTitle>1. Chọn dữ liệu</CardTitle>
+                                <CardDescription>Dùng đúng template v1. Mỗi file chỉ chứa một module.</CardDescription>
+                            </CardHeader>
+                            <CardContent Class="space-y-4">
+                                <Field>
+                                    <FieldLabel For="import-module">Module</FieldLabel>
+                                    <Select id="import-module" @bind-Value="_moduleText" @bind-Value:after="ResetFile">
+                                        @foreach (var module in Enum.GetValues<DataImportModule>())
+                                        {
+                                            <SelectItem Value="@module.ToString()">@ModuleLabel(module)</SelectItem>
+                                        }
+                                    </Select>
+                                </Field>
+                                <Field>
+                                    <FieldLabel For="duplicate-policy">Khi stable key đã tồn tại</FieldLabel>
+                                    <Select id="duplicate-policy" @bind-Value="_policyText" @bind-Value:after="ResetPreview">
+                                        <SelectItem Value="Reject">Từ chối toàn bộ file</SelectItem>
+                                        <SelectItem Value="Skip">Bỏ qua dòng trùng</SelectItem>
+                                        <SelectItem Value="Update">Cập nhật theo stable key</SelectItem>
+                                    </Select>
+                                    <FieldDescription>Chính sách luôn được khóa cùng fingerprint của preview.</FieldDescription>
+                                </Field>
+                                <Field>
+                                    <FieldLabel For="import-file">File CSV UTF-8</FieldLabel>
+                                    <InputFile id="import-file" OnChange="SelectFileAsync" accept=".csv,text/csv" />
+                                    <FieldDescription>Tối đa 10 MB. Dry-run không thay đổi dữ liệu.</FieldDescription>
+                                </Field>
+                                @if (_fileName is not null)
+                                {
+                                    <div class="rounded-md border border-border bg-muted/30 p-3 text-xs">
+                                        <p class="font-semibold">@_fileName</p>
+                                        <p class="mt-1 text-muted-foreground">@_fileSizeLabel · @ModuleLabel(Module)</p>
+                                    </div>
+                                }
+                            </CardContent>
+                            <CardFooter Class="justify-end border-t pt-3">
+                                <Button Type="button" OnClick="PreviewAsync" Disabled="@(_busy || _csv is null)">
+                                    <Icon Name="search" />@(_busy ? "Đang kiểm tra…" : "Preview / dry-run")
+                                </Button>
+                            </CardFooter>
+                        </Card>
+
+                        <Card Size="sm" Class="shadow-none">
+                            <CardHeader>
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div><CardTitle>2. Kiểm tra trước khi ghi</CardTitle><CardDescription>Mọi dòng phải hợp lệ; lỗi ở một dòng sẽ chặn toàn bộ commit.</CardDescription></div>
+                                    @if (_preview is not null)
+                                    {
+                                        <Badge Variant="@(_preview.CanCommit ? "default" : "destructive")">@(_preview.CanCommit ? "Sẵn sàng" : "Cần sửa file")</Badge>
+                                    }
+                                </div>
+                            </CardHeader>
+                            <CardContent Class="space-y-3">
+                                @if (_preview is null)
+                                {
+                                    <Empty Class="border border-dashed py-10"><EmptyHeader><EmptyIcon><Icon Name="search" /></EmptyIcon><EmptyTitle>Chưa có preview</EmptyTitle><EmptyDescription>Chọn file CSV rồi chạy preview để xem hành động và lỗi từng dòng.</EmptyDescription></EmptyHeader></Empty>
+                                }
+                                else
+                                {
+                                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                        <Metric Label="Tạo mới" Value="@_preview.CreateCount.ToString()" Icon="plus" />
+                                        <Metric Label="Cập nhật" Value="@_preview.UpdateCount.ToString()" Icon="pencil" />
+                                        <Metric Label="Bỏ qua" Value="@_preview.SkipCount.ToString()" Icon="minus" />
+                                        <Metric Label="Lỗi" Value="@_preview.ErrorCount.ToString()" Icon="triangle-alert" />
+                                    </div>
+                                    @foreach (var globalError in _preview.GlobalErrors)
+                                    {
+                                        <Alert Variant="destructive"><AlertDescription>@globalError</AlertDescription></Alert>
+                                    }
+                                    @if (_preview.Rows.Count > 0)
+                                    {
+                                        <div class="max-h-[22rem] overflow-auto rounded-md border border-border">
+                                            <Table>
+                                                <TableHeader><TableRow><TableHead>Dòng</TableHead><TableHead>Stable key</TableHead><TableHead>Hành động</TableHead><TableHead>Kết quả</TableHead></TableRow></TableHeader>
+                                                <TableBody>
+                                                    @foreach (var row in _preview.Rows)
+                                                    {
+                                                        <TableRow>
+                                                            <TableCell>@row.RowNumber</TableCell>
+                                                            <TableCell Class="font-mono text-xs">@row.StableKey</TableCell>
+                                                            <TableCell><Badge Variant="@ActionVariant(row.Action)">@ActionLabel(row.Action)</Badge></TableCell>
+                                                            <TableCell Class="text-xs text-muted-foreground">@row.Message</TableCell>
+                                                        </TableRow>
+                                                    }
+                                                </TableBody>
+                                            </Table>
+                                        </div>
+                                    }
+                                }
+                            </CardContent>
+                            <CardFooter Class="justify-between gap-3 border-t pt-3">
+                                <p class="text-[11px] text-muted-foreground">Commit chạy trong một SQLite transaction.</p>
+                                <Button Type="button" OnClick="CommitAsync" Disabled="@(_busy || _preview?.CanCommit != true)">
+                                    <Icon Name="check" />Ghi toàn bộ batch
+                                </Button>
+                            </CardFooter>
+                        </Card>
+                    </div>
+                </TabsContent>
+
+                <TabsContent Value="checklist" Hidden Class="space-y-4">
+                    <Card Size="sm" Class="shadow-none">
+                        <CardHeader>
+                            <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                                <div><CardTitle>Checklist trước go-live</CardTitle><CardDescription>Mỗi mục bắt buộc phải đạt và có đường dẫn xử lý rõ ràng.</CardDescription></div>
+                                <Button Type="button" Variant="outline" OnClick="LoadChecklistAsync" Disabled="@_busy"><Icon Name="refresh-cw" />Kiểm tra lại</Button>
+                            </div>
+                        </CardHeader>
+                        <CardContent Class="space-y-2">
+                            @if (_checklist is null)
+                            {
+                                <Empty Class="border border-dashed py-10"><EmptyHeader><EmptyIcon><Icon Name="check-circle" /></EmptyIcon><EmptyTitle>Đang tải checklist</EmptyTitle><EmptyDescription>Hệ thống đang kiểm tra cấu hình local.</EmptyDescription></EmptyHeader></Empty>
+                            }
+                            else
+                            {
+                                @foreach (var check in _checklist.Checks)
+                                {
+                                    <div class="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2"><p class="text-sm font-semibold">@check.Label</p><Badge Variant="@CheckVariant(check.State)">@CheckLabel(check.State)</Badge></div>
+                                            <p class="mt-1 text-xs text-muted-foreground">@check.Detail</p>
+                                        </div>
+                                        <Button Type="button" Size="sm" Variant="ghost" OnClick="@(() => Navigation.NavigateTo(check.ActionPath))">Mở cấu hình</Button>
+                                    </div>
+                                }
+                            }
+                        </CardContent>
+                        <CardFooter Class="justify-between gap-3 border-t pt-3">
+                            <p class="text-xs text-muted-foreground">@(ConfirmationText)</p>
+                            <Button Type="button" OnClick="ConfirmGoLiveAsync" Disabled="@(_busy || _checklist?.CanGoLive != true)"><Icon Name="check-circle" />Xác nhận sẵn sàng</Button>
+                        </CardFooter>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent Value="history" Hidden>
+                    <Card Size="sm" Class="shadow-none">
+                        <CardHeader><CardTitle>Lịch sử import</CardTitle><CardDescription>Rollback chỉ khả dụng khi chưa có giao dịch hoặc dữ liệu phụ thuộc.</CardDescription></CardHeader>
+                        <CardContent>
+                            @if (_batches.Count == 0)
+                            {
+                                <Empty Class="border border-dashed py-10"><EmptyHeader><EmptyIcon><Icon Name="history" /></EmptyIcon><EmptyTitle>Chưa có batch import</EmptyTitle><EmptyDescription>Batch đã commit sẽ xuất hiện ở đây cùng người thực hiện và trạng thái rollback.</EmptyDescription></EmptyHeader></Empty>
+                            }
+                            else
+                            {
+                                <div class="overflow-auto rounded-md border border-border">
+                                    <Table>
+                                        <TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Module / file</TableHead><TableHead>Kết quả</TableHead><TableHead>Người thực hiện</TableHead><TableHead>Trạng thái</TableHead><TableHead></TableHead></TableRow></TableHeader>
+                                        <TableBody>
+                                            @foreach (var batch in _batches)
+                                            {
+                                                <TableRow>
+                                                    <TableCell Class="whitespace-nowrap text-xs">@batch.CreatedAt.ToString("dd/MM/yyyy HH:mm")</TableCell>
+                                                    <TableCell><p class="text-sm font-medium">@ModuleLabel(batch.Module)</p><p class="text-[11px] text-muted-foreground">@batch.FileName · @batch.Id[..8]</p></TableCell>
+                                                    <TableCell Class="whitespace-nowrap text-xs">+@batch.CreatedCount · ↻@batch.UpdatedCount · −@batch.SkippedCount</TableCell>
+                                                    <TableCell Class="text-xs">@batch.ActorName</TableCell>
+                                                    <TableCell><Badge Variant="@BatchVariant(batch.Status)">@BatchLabel(batch.Status)</Badge>@if (!string.IsNullOrWhiteSpace(batch.RollbackMessage)){<p class="mt-1 max-w-xs text-[11px] text-muted-foreground">@batch.RollbackMessage</p>}</TableCell>
+                                                    <TableCell><Button Type="button" Size="sm" Variant="outline" Disabled="@(_busy || batch.Status == ImportBatchStatus.RolledBack)" OnClick="@(() => RollbackAsync(batch.Id))">Rollback</Button></TableCell>
+                                                </TableRow>
+                                            }
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            }
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+        </main>
+    </div>
+</div>
+
+@code {
+    private string _moduleText = nameof(DataImportModule.Category);
+    private string _policyText = nameof(ImportDuplicatePolicy.Reject);
+    private string? _csv;
+    private string? _fileName;
+    private string _fileSizeLabel = "";
+    private DataImportPreview? _preview;
+    private IReadOnlyList<DataImportBatch> _batches = [];
+    private OnboardingChecklist? _checklist;
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+    private DataImportModule Module => Enum.Parse<DataImportModule>(_moduleText);
+    private ImportDuplicatePolicy Policy => Enum.Parse<ImportDuplicatePolicy>(_policyText);
+    private string ConfirmationText => _checklist?.ConfirmedAt is { } time
+        ? $"Đã xác nhận bởi {_checklist.ConfirmedBy} lúc {time:dd/MM/yyyy HH:mm}."
+        : _checklist?.CanGoLive == true ? "Tất cả mục bắt buộc đã đạt." : "Chưa đủ điều kiện xác nhận go-live.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBatchesAsync();
+        await LoadChecklistAsync();
+    }
+
+    private async Task SelectFileAsync(InputFileChangeEventArgs args)
+    {
+        ResetPreview();
+        var file = args.File;
+        _fileName = file.Name;
+        _fileSizeLabel = file.Size < 1024 ? $"{file.Size} B" : $"{file.Size / 1024m:0.#} KB";
+        try
+        {
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            using var reader = new StreamReader(stream, Encoding.UTF8, true);
+            _csv = await reader.ReadToEndAsync();
+            _message = "Đã đọc file. Chạy preview để kiểm tra từng dòng.";
+            _error = false;
+        }
+        catch (Exception exception) { _csv = null; ShowError(exception.Message); }
+    }
+
+    private async Task PreviewAsync()
+    {
+        if (_csv is null) return;
+        await RunAsync(async () =>
+        {
+            _preview = await Onboarding.PreviewAsync(Module, Policy, _csv);
+            _message = _preview.CanCommit ? "Preview hợp lệ. Chưa có dữ liệu nào được ghi." : "Preview còn lỗi; toàn bộ commit đang bị chặn.";
+            _error = !_preview.CanCommit;
+        });
+    }
+
+    private async Task CommitAsync()
+    {
+        if (_csv is null || _preview is null) return;
+        await RunAsync(async () =>
+        {
+            var batch = await Onboarding.CommitAsync(Module, Policy, _fileName ?? "import.csv", _csv, _preview.Fingerprint);
+            _message = $"Đã commit batch {batch.Id[..8]}: tạo {batch.CreatedCount}, cập nhật {batch.UpdatedCount}, bỏ qua {batch.SkippedCount}.";
+            _error = false;
+            _preview = null;
+            await LoadBatchesAsync();
+            await LoadChecklistAsync();
+        });
+    }
+
+    private async Task RollbackAsync(string id)
+    {
+        await RunAsync(async () =>
+        {
+            var result = await Onboarding.RollbackAsync(id);
+            _message = result.Message;
+            _error = !result.Success;
+            await LoadBatchesAsync();
+            await LoadChecklistAsync();
+        });
+    }
+
+    private async Task ConfirmGoLiveAsync()
+    {
+        await RunAsync(async () =>
+        {
+            _checklist = await Onboarding.ConfirmGoLiveAsync();
+            _message = "Đã lưu xác nhận checklist go-live.";
+            _error = false;
+        });
+    }
+
+    private Task DownloadTemplateAsync() => Js.InvokeVoidAsync("pos.downloadText", $"beans-bills-{Module.ToString().ToLowerInvariant()}-v1.csv", Onboarding.Template(Module), "text/csv;charset=utf-8").AsTask();
+    private async Task LoadBatchesAsync() => _batches = await Onboarding.BatchesAsync();
+    private async Task LoadChecklistAsync() => _checklist = await Onboarding.ChecklistAsync();
+    private void ResetFile() { _csv = null; _fileName = null; _fileSizeLabel = ""; ResetPreview(); }
+    private void ResetPreview() { _preview = null; _message = null; _error = false; }
+    private void ShowError(string message) { _message = message; _error = true; }
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        try { await action(); }
+        catch (Exception exception) { ShowError(exception.Message); }
+        finally { _busy = false; }
+    }
+
+    private static string ModuleLabel(DataImportModule module) => module switch { DataImportModule.Category => "Danh mục", DataImportModule.Product => "Món", DataImportModule.Option => "Option", DataImportModule.Customer => "Khách hàng", DataImportModule.Ingredient => "Nguyên liệu", DataImportModule.OpeningStock => "Tồn đầu kỳ", DataImportModule.Supplier => "Nhà cung cấp", _ => module.ToString() };
+    private static string ActionLabel(ImportRowAction action) => action switch { ImportRowAction.Create => "Tạo", ImportRowAction.Update => "Cập nhật", ImportRowAction.Skip => "Bỏ qua", _ => "Lỗi" };
+    private static string ActionVariant(ImportRowAction action) => action switch { ImportRowAction.Invalid => "destructive", ImportRowAction.Skip => "outline", ImportRowAction.Update => "secondary", _ => "default" };
+    private static string CheckLabel(OnboardingCheckState state) => state switch { OnboardingCheckState.Ready => "Đạt", OnboardingCheckState.Optional => "Không bắt buộc", _ => "Cần xử lý" };
+    private static string CheckVariant(OnboardingCheckState state) => state switch { OnboardingCheckState.NeedsAttention => "destructive", OnboardingCheckState.Optional => "outline", _ => "default" };
+    private static string BatchLabel(ImportBatchStatus status) => status switch { ImportBatchStatus.Committed => "Đã commit", ImportBatchStatus.RolledBack => "Đã rollback", _ => "Rollback bị chặn" };
+    private static string BatchVariant(ImportBatchStatus status) => status switch { ImportBatchStatus.RollbackBlocked => "destructive", ImportBatchStatus.RolledBack => "outline", _ => "default" };
+}

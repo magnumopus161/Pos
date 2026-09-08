@@ -6,7 +6,7 @@
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <main class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
+        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
             <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="landmark" /> Đối soát két</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Sổ quỹ</h1><p class="mt-1 text-xs text-muted-foreground">Mọi movement tiền mặt là bất biến; sửa sai bằng bút toán đảo.</p></div>
                 <div class="flex gap-2"><Button Variant="outline" OnClick="ExportAsync"><Icon Name="download" />CSV</Button>@if (Auth.HasPermission(PosPermission.CashLedgerCreate)) { <DialogTrigger Target="cash-movement-editor"><Icon Name="plus" />Thu / chi</DialogTrigger> }</div>
@@ -28,12 +28,12 @@
                 else if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="landmark" /></EmptyIcon><EmptyTitle>Chưa có movement</EmptyTitle><EmptyDescription>Mở ca sẽ tạo bút toán tiền đầu ca.</EmptyDescription></EmptyHeader></Empty> }
                 else
                 {
-                    <Table aria-label="Sổ quỹ trong ca"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Loại</TableHead><TableHead>Lý do / tham chiếu</TableHead><TableHead>Người tạo</TableHead><TableHead Class="text-right">Tác động két</TableHead><TableHead></TableHead></TableRow></TableHeader>
+                    <Table tabindex="0" aria-label="Sổ quỹ trong ca"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Loại</TableHead><TableHead>Lý do / tham chiếu</TableHead><TableHead>Người tạo</TableHead><TableHead Class="text-right">Tác động két</TableHead><TableHead><span class="sr-only">Thao tác</span></TableHead></TableRow></TableHeader>
                         <TableBody>@foreach (var row in _rows) { <TableRow><TableCell Class="tabular-nums">@row.CreatedAt.ToString("HH:mm:ss")</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge></TableCell><TableCell><div class="font-medium">@row.Category</div><div class="text-xs text-muted-foreground">@row.Reason @(row.OrderCode is null ? "" : "· " + row.OrderCode)</div></TableCell><TableCell><div>@row.ActorName</div>@if (!string.IsNullOrWhiteSpace(row.ApprovedByName)) { <div class="text-xs text-muted-foreground">Duyệt: @row.ApprovedByName</div> }</TableCell><TableCell Class="@($"text-right font-bold tabular-nums {DeltaClass(row)}")">@Signed(row.ExpectedCashDelta)</TableCell><TableCell>@if (CanReverse(row)) { <DialogTrigger Target="cash-reversal-editor" Variant="ghost" Size="sm" @onclick="@(() => BeginReverse(row))">Đảo</DialogTrigger> }</TableCell></TableRow> }</TableBody>
                     </Table>
                 }
             </Card>
-        </main>
+        </div>
     </div>
 </div>
 

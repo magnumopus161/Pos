@@ -74,8 +74,13 @@ public sealed record ReceiptSnapshot(
     int PaperWidth,
     string Customer = "",
     string Note = "",
-    string ContactQrPayload = "")
+    string ContactQrPayload = "",
+    decimal BasePriceSubtotal = 0m,
+    IReadOnlyList<AppliedServiceChargeSnapshot>? ServiceCharges = null,
+    SalesChannel SalesChannel = SalesChannel.Takeaway)
 {
+    public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];
+
     public static ReceiptSnapshot FromOrder(Order order, ReceiptInvoiceSettings settings) => new(
         order.Code,
         order.PlacedAt,
@@ -94,7 +99,10 @@ public sealed record ReceiptSnapshot(
         settings.Printer.PaperWidth,
         order.Customer,
         order.Note,
-        settings.Footer.ContactQrPayload);
+        settings.Footer.ContactQrPayload,
+        order.BasePriceSubtotal,
+        order.ServiceCharges,
+        order.SalesChannel);
 
     private static IReadOnlyList<ReceiptPaymentLine> PaymentLines(Order order)
     {

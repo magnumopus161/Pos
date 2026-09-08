@@ -41,7 +41,15 @@ public sealed record CloseShiftReport(
     IReadOnlyList<CloseShiftOrderLine> Lines,
     string Note,
     DateTimeOffset CreatedAt,
-    int CalculationVersion = 1);
+    int CalculationVersion = 1,
+    string ShiftTemplateId = "",
+    string ShiftCode = "",
+    string ShiftName = "",
+    TimeOnly? ShiftStartsAt = null,
+    TimeOnly? ShiftEndsAt = null)
+{
+    public string ShiftDisplayName => string.IsNullOrWhiteSpace(ShiftName) ? AccessPolicy.ShiftLabel(Shift) : ShiftName;
+}
 
 public sealed record CloseShiftDraft(
     WorkSession Session,
@@ -117,7 +125,8 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
             session.UserId, session.DisplayName, session.RoleId, session.RoleName, session.OpenedAt, now,
             user.Id, user.DisplayName, session.OpeningCash, draft.SystemCash, actualCash, difference,
             draft.PaidOrderCount, draft.CancelledOrderCount, draft.RefundedOrderCount, draft.GrossRevenue,
-            draft.NetRevenue, draft.PaymentTotals, draft.Lines, cleanNote, now, 2);
+            draft.NetRevenue, draft.PaymentTotals, draft.Lines, cleanNote, now, 2,
+            session.ShiftTemplateId, session.ShiftCode, session.ShiftName, session.ShiftStartsAt, session.ShiftEndsAt);
 
         try
         {

@@ -51,6 +51,18 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("dialog:visible")).ToHaveCountAsync(0);
     }
 
+    [Test]
+    public async Task Opening_shift_auto_selects_exactly_one_configured_shift_and_marks_source()
+    {
+        await Start("authenticated", "/open-shift");
+
+        await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("Đã tự chọn .* theo giờ hiện tại"))).ToBeVisibleAsync();
+        await Expect(Page.Locator("[role='radio'][aria-checked='true']")).ToHaveCountAsync(1);
+        await Expect(Page.Locator("[role='radiogroup']")).ToHaveAttributeAsync("data-selection-source", "Automatic");
+        await Page.GetByLabel("Làm mới đề xuất ca", new() { Exact = true }).ClickAsync();
+        await Expect(Page.Locator("[role='radio'][aria-checked='true']")).ToHaveCountAsync(1);
+    }
+
     [TestCase("")][TestCase("-1")][TestCase("12.5")][TestCase("abc")]
     public async Task Opening_cash_invalid_input_cannot_open_shift(string cash)
     {

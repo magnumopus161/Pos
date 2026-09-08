@@ -88,10 +88,13 @@
         new("Void / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
         new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
         new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
+        new("Bảng giá", "receipt", "/pricing", "pricing", false, PosPermission.PricingManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
         new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
+        new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
         new("Sao lưu dữ liệu", "upload", "/data-protection", "data-protection", false, PosPermission.DataBackupManage),
+        new("Nhập dữ liệu", "download", "/data-onboarding", "data-onboarding", false, PosPermission.DataImportManage),
         new("Hỗ trợ", "settings", "/support", "support", false, PosPermission.SupportDiagnostics),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
@@ -104,7 +107,7 @@
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
 
     private string AccountDescription => Auth.User is null ? "" :
-        $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : AccessPolicy.ShiftLabel(Auth.WorkSession.Shift))}";
+        $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : Auth.WorkSession.ShiftDisplayName)}";
 
     protected override void OnInitialized()
     {

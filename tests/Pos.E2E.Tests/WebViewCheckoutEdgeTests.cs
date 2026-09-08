@@ -99,7 +99,8 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Page.Locator("#note").FillAsync("Giao tầng 2 <không đá>");
         await Button(method).ClickAsync();
         await Page.Locator("#payment-reference").FillAsync("REF-PRIVATE");
-        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
+        await Expect(Page.Locator("#payment-reference")).ToHaveValueAsync("REF-PRIVATE");
+        await Page.Locator("#payment-reference-confirmed").CheckAsync(new() { Force = true });
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
         await Button("Tiền mặt").ClickAsync();
         await Button(method).ClickAsync();

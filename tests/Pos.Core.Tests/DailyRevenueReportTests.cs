@@ -137,13 +137,34 @@ public sealed class DailyRevenueReportTests
     }
 
     [Fact]
+    public void Overnight_order_uses_session_business_date_and_snapshot_shift_name()
+    {
+        var order = Order("#night", "cashier-a", "Ca A", "session-night", OrderStatus.Paid,
+            [new OrderItem("Trà", 40_000m, 1, ProductId: "tea")], 40_000m, 0m) with
+        {
+            PlacedAt = new DateTimeOffset(2026, 9, 6, 1, 0, 0, TimeSpan.FromHours(7))
+        };
+        var session = new WorkSessionReport("session-night", "cashier-a", "Ca A", "cashier", "Thu ngân",
+            BusinessDate, WorkShift.Evening, 0, Now)
+        {
+            ShiftTemplateId = "night", ShiftCode = "night", ShiftName = "Ca đêm tùy chỉnh",
+            ShiftStartsAt = new TimeOnly(22, 0), ShiftEndsAt = new TimeOnly(6, 0)
+        };
+
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), [order], [session], Now);
+
+        Assert.Equal(40_000m, report.NetRevenue);
+        Assert.Equal("Ca đêm tùy chỉnh", Assert.Single(report.Employees).ShiftDisplayName);
+    }
+
+    [Fact]
     public void Range_and_hourly_rows_use_historical_local_date_and_reconcile_filtered_totals()
     {
         var first = Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
             [new OrderItem("A", 100m, 1)], 108m, 8m) with
         { PlacedAt = new DateTimeOffset(2026, 9, 5, 23, 30, 0, TimeSpan.FromHours(7)) };
         var second = first with { Code = "#2", PlacedAt = first.PlacedAt.AddDays(1) };
-        var excluded = first with { Code = "#3", PlacedAt = first.PlacedAt.AddDays(2) };
+        var excluded = first with { Code = "#3", PlacedAt = first.PlacedAt.AddDays(2), WorkSessionId = null };
         var otherCashier = second with { Code = "#4", CashierId = "cashier-b" };
         var cancelled = second with { Code = "#5", Status = OrderStatus.Cancelled };
         var report = DailyRevenueReportBuilder.Build(

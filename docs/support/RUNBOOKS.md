@@ -1,35 +1,42 @@
 # Support runbooks
 
+**Owner:** Support · **Schema:** 1
+
+For every incident, record app version, Windows build, device model/firmware/driver, safe status, timestamp and correlation ID. Never request or attach a database, backup, password, token, customer contact, tax detail or private endpoint through an unsecured channel.
+
 ## Collect diagnostics
 
 1. Sign in with `Support.Diagnostics` permission and open **Hỗ trợ**.
 2. Reproduce only with a `TEST-*` job; do not create a customer order to probe hardware.
 3. Copy the short correlation ID shown by the test.
-4. Export the diagnostic bundle and attach it to the support case through the approved channel.
+4. Export the redacted diagnostic bundle and attach it through the approved support channel.
 5. Do not attach `pos.db3`, backup files or raw customer exports unless the data owner explicitly authorizes the transfer.
 
 The bundle contains app/runtime/OS version, database schema and integrity status, redacted device configuration and rotated support events. It excludes the database, credentials, provider tokens and full customer data.
 
-## Printer/label result is Failed
+## Receipt or label does not print
 
-- Verify power, paper, driver/profile, host and port.
-- For TCP, run network endpoint test before another print.
-- A failed result may be retried at most once by the diagnostic action.
-- If state is **Unknown**, inspect the physical output before retrying to prevent duplicate receipts/labels.
-- Never replay payment to repair printing. Use the persisted print/reprint job flow.
+Confirm the paid order exists, then check paper/media, power, cable/network and the saved profile. For TCP, run the network endpoint test before another print. Run one marked test; a failed diagnostic may retry at most once. If status is **Unknown**, inspect physical output or the device queue before retrying to prevent duplicates. Stop after two uncertain attempts, export a redacted bundle and escalate. Never replay payment to repair printing; use the persisted print/reprint flow. Confirm recovery with one test and one supervised reprint.
 
-## Cash drawer failure
+## Cash drawer does not open
 
-- Drawer test requires an authenticated user, open shift and support/settings permission.
-- Verify the drawer is connected through the certified printer/adapter.
-- Never create or replay a cash payment to test the drawer.
-- An unconfigured adapter must return a safe failure; it is not a successful hardware test.
+Confirm an authorized user and open shift, then verify adapter/wiring and printer power. Run the drawer test once. Never force the drawer or create/replay a cash payment to test it. An unconfigured adapter must return a safe failure; it is not a successful hardware test. If status remains uncertain after one controlled retry, escalate and record the exact model/configuration.
 
-## Network endpoint failure
+## Network endpoint unavailable
 
-- Enter only `host:port`, `tcp://`, `http://` or `https://` endpoints. Never include user info, token or password.
-- The test opens TCP only and sends no sale/customer payload.
-- Check DNS/routing/firewall/VLAN locally. Escalate after two bounded failures with the correlation ID.
+Enter only `host:port`, `tcp://`, `http://` or `https://` endpoints without user info, token or password. The test opens TCP only and sends no sale/customer payload. Test once, check DNS/routing/firewall/VLAN and device power locally, then retry once. Reachability does not prove printer output or provider success. Stop if firewall/routing changes need authorization and escalate with the correlation ID.
+
+## Payment or invoice Pending/Unknown
+
+Do not charge or issue again. Search the provider/device using the existing safe reference, then use the product status/recovery flow. Escalate if state remains unknown; include only allowed correlation/reference data, never credentials.
+
+## Crash, power loss, database/migration/restore or disk failure
+
+Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports and backup.
+
+## End-of-shift discrepancy
+
+Do not rewrite paid orders or ledger entries. Recount cash, inspect authorized immutable movements and record the approved correction/reason. Escalate unresolved differences to the manager and confirm the close-shift report afterward.
 
 ## Diagnostic/log storage
 
@@ -37,4 +44,4 @@ Support logs are JSONL, redacted before write/export, rotate at 2 MiB and retain
 
 ## Escalation minimum
 
-Include location, app version, Windows build, device model/firmware/driver, connection, timestamp, correlation ID, expected/actual result and redacted bundle. Never paste passwords, API keys, full phone numbers, customer email or raw database content into a ticket.
+Include location, app version, Windows build, exact device model/firmware/driver, connection, timestamp, correlation ID, expected/actual result and redacted bundle. Never paste passwords, API keys, full phone numbers, customer email or raw database content into a ticket.

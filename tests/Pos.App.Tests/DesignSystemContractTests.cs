@@ -79,7 +79,8 @@ public sealed partial class DesignSystemContractTests
         {
             "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
             "Lọc theo trạng thái", "promotion-kind", "paper-width", "invoice-mode", "label-transport",
-            "Trạng thái bàn", "loyalty-basis"
+            "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
+"import-module", "duplicate-policy"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => SelectOpenRegex().Matches(File.ReadAllText(path))

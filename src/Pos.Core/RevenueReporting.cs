@@ -41,7 +41,13 @@ public sealed record EmployeeSalesRow(
     WorkShift? Shift,
     int OrderCount,
     decimal Revenue,
-    decimal AverageOrderValue);
+    decimal AverageOrderValue,
+    string ShiftName = "")
+{
+    public string ShiftDisplayName => string.IsNullOrWhiteSpace(ShiftName)
+        ? Shift is null ? "Không xác định" : AccessPolicy.ShiftLabel(Shift.Value)
+        : ShiftName;
+}
 
 public sealed record PaymentMethodRow(
     PaymentMethod Method,
@@ -70,7 +76,9 @@ public sealed record DailyRevenueReport(
     IReadOnlyList<PaymentMethodRow> PaymentMethods,
     IReadOnlyList<DiscountSourceRow>? DiscountSources = null,
     bool InventoryAvailable = false,
-    decimal FinancialAdjustmentTotal = 0m)
+    decimal FinancialAdjustmentTotal = 0m,
+    decimal ServiceChargeTotal = 0m,
+    decimal BasePriceTotal = 0m)
 {
     public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
@@ -107,6 +115,10 @@ public sealed class DailyRevenueReportService(
             sessions.AddRange(await workSessions.ByBusinessDateAsync(day));
             if (day == filter.ThroughDate) break;
         }
+        // Overnight shifts can place orders after midnight while retaining the previous business date.
+        if (filter.ThroughDate < DateOnly.MaxValue)
+            dayOrders.AddRange(await orders.ByDateAsync(filter.ThroughDate.AddDays(1)));
+        dayOrders = dayOrders.DistinctBy(order => order.Code).ToList();
         var financialCorrections = corrections is null ? [] : await corrections.SearchAsync(filter.BusinessDate, filter.ThroughDate);
         return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now(), financialCorrections);
     }
@@ -125,8 +137,8 @@ public static class DailyRevenueReportBuilder
         var sessionById = sessions.DistinctBy(session => session.Id).ToDictionary(session => session.Id, StringComparer.Ordinal);
         var paidOrders = orders
             .Where(order => order.Status == OrderStatus.Paid)
-            .Where(order => DateOnly.FromDateTime(order.PlacedAt.DateTime) >= filter.BusinessDate
-                && DateOnly.FromDateTime(order.PlacedAt.DateTime) <= filter.ThroughDate)
+            .Where(order => BusinessDate(order, sessionById) >= filter.BusinessDate
+                && BusinessDate(order, sessionById) <= filter.ThroughDate)
             .Where(order => MatchesCashier(order, filter.CashierId))
             .Where(order => MatchesShift(order, filter.Shift, sessionById))
             .ToList();
@@ -155,7 +167,9 @@ public static class DailyRevenueReportBuilder
             employees,
             paymentMethods,
             discountSources,
-            FinancialAdjustmentTotal: correctionTotal)
+            FinancialAdjustmentTotal: correctionTotal,
+            ServiceChargeTotal: paidOrders.Sum(order => order.ServiceChargeTotal),
+            BasePriceTotal: paidOrders.Sum(order => order.BasePriceSubtotal))
         {
             // Use the historical local offset, matching the persisted order date.
             Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)
@@ -164,6 +178,11 @@ public static class DailyRevenueReportBuilder
                     group.Sum(order => order.Total), group.Average(order => order.Total)))]
         };
     }
+
+    private static DateOnly BusinessDate(Order order, IReadOnlyDictionary<string, WorkSessionReport> sessions) =>
+        !string.IsNullOrWhiteSpace(order.WorkSessionId) && sessions.TryGetValue(order.WorkSessionId, out var session)
+            ? session.BusinessDate
+            : DateOnly.FromDateTime(order.PlacedAt.LocalDateTime);
 
     private static bool MatchesCashier(Order order, string? cashierId) =>
         string.IsNullOrWhiteSpace(cashierId) || string.Equals(order.CashierId, cashierId, StringComparison.Ordinal);
@@ -263,7 +282,8 @@ public static class DailyRevenueReportBuilder
                     session?.Shift,
                     group.Count(),
                     revenue,
-                    revenue / group.Count());
+                    revenue / group.Count(),
+                    session?.ShiftDisplayName ?? "");
             })
             .OrderByDescending(row => row.Revenue)
             .ThenBy(row => row.CashierName, StringComparer.CurrentCultureIgnoreCase)];

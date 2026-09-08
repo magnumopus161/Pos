@@ -30,6 +30,12 @@ internal sealed class OrderRow
     [Indexed] public string CustomerId { get; set; } = "";
     public string CustomerSnapshotJson { get; set; } = "";
     public string DiningTableSnapshotJson { get; set; } = "";
+    public int SalesChannel { get; set; }
+    public string BranchId { get; set; } = "*";
+    public decimal ServiceChargeTotal { get; set; }
+    public decimal TaxableServiceChargeTotal { get; set; }
+    public string ServiceChargesJson { get; set; } = "[]";
+    public string PricingCalculationOrder { get; set; } = "";
 
     public int Method { get; set; }
     public decimal Tendered { get; set; }
@@ -101,6 +107,12 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<OrderRow>();
         await EnsureColumnAsync("orders", "DiningTableSnapshotJson", "TEXT NOT NULL DEFAULT ''");
         await EnsureColumnAsync("orders", "CustomerId", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("orders", "SalesChannel", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("orders", "BranchId", "TEXT NOT NULL DEFAULT '*'");
+        await EnsureColumnAsync("orders", "ServiceChargeTotal", "DECIMAL NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("orders", "TaxableServiceChargeTotal", "DECIMAL NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("orders", "ServiceChargesJson", "TEXT NOT NULL DEFAULT '[]'");
+        await EnsureColumnAsync("orders", "PricingCalculationOrder", "TEXT NOT NULL DEFAULT ''");
         await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_CustomerId ON orders (CustomerId)");
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<OpenBillRow>();
@@ -111,6 +123,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<CouponConsumptionRow>();
         await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
         await _db.CreateTableAsync<DiscountAuditEventRow>();
+        await _db.CreateTableAsync<PricingAuditRow>();
         await SqliteCashLedgerStore.EnsureSchemaAsync(_db);
         _ready = true;
     }
@@ -195,6 +208,7 @@ public sealed class SqliteOrderStore : IOrderStore
                 connection.Insert(ToRow(order));
                 SaveSession(connection, session);
                 FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
+                RecordPriceOverrides(connection, order, now);
                 SqliteCashLedgerStore.RecordPayment(connection, order);
                 SqliteInventoryStore.RecordSale(connection, order, featureToggles);
                 _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.WithinTransaction);
@@ -305,6 +319,12 @@ public sealed class SqliteOrderStore : IOrderStore
         CustomerId = o.CustomerSnapshot?.Id ?? "",
         CustomerSnapshotJson = o.CustomerSnapshot is null ? "" : JsonSerializer.Serialize(o.CustomerSnapshot),
         DiningTableSnapshotJson = o.DiningTableSnapshot is null ? "" : JsonSerializer.Serialize(o.DiningTableSnapshot),
+        SalesChannel = (int)o.SalesChannel,
+        BranchId = o.BranchId,
+        ServiceChargeTotal = o.ServiceChargeTotal,
+        TaxableServiceChargeTotal = o.TaxableServiceChargeTotal,
+        ServiceChargesJson = JsonSerializer.Serialize(o.ServiceCharges),
+        PricingCalculationOrder = o.PricingCalculationOrder,
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -325,7 +345,11 @@ public sealed class SqliteOrderStore : IOrderStore
         StoredPayments(r), r.DiscountTotal, r.NetSubtotal == 0m && r.DiscountTotal == 0m ? r.Subtotal : r.NetSubtotal,
         JsonSerializer.Deserialize<List<PriceAdjustment>>(r.AdjustmentsJson ?? "[]") ?? [],
         string.IsNullOrWhiteSpace(r.CustomerSnapshotJson) ? null : JsonSerializer.Deserialize<CustomerSnapshot>(r.CustomerSnapshotJson),
-        string.IsNullOrWhiteSpace(r.DiningTableSnapshotJson) ? null : JsonSerializer.Deserialize<DiningTableSnapshot>(r.DiningTableSnapshotJson));
+        string.IsNullOrWhiteSpace(r.DiningTableSnapshotJson) ? null : JsonSerializer.Deserialize<DiningTableSnapshot>(r.DiningTableSnapshotJson),
+        (SalesChannel)r.SalesChannel, string.IsNullOrWhiteSpace(r.BranchId) ? "*" : r.BranchId,
+        r.ServiceChargeTotal, r.TaxableServiceChargeTotal,
+        JsonSerializer.Deserialize<List<AppliedServiceChargeSnapshot>>(r.ServiceChargesJson ?? "[]") ?? [],
+        string.IsNullOrWhiteSpace(r.PricingCalculationOrder) ? "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT" : r.PricingCalculationOrder);
 
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {
@@ -346,6 +370,23 @@ public sealed class SqliteOrderStore : IOrderStore
             row.Tendered, row.Change, PaymentLineStatus.Succeeded,
             (PaymentMethod)row.Method == PaymentMethod.Cash ? PaymentConfirmationSource.Cash : PaymentConfirmationSource.Manual,
             DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
+    }
+
+    private static void RecordPriceOverrides(SQLiteConnection connection, Order order, DateTimeOffset now)
+    {
+        foreach (var item in order.Items.Where(x => x.PriceOverride is not null))
+        {
+            var priceOverride = item.PriceOverride!;
+            var id = $"price-override:{priceOverride.Id}:{order.Code}";
+            if (connection.Find<PricingAuditRow>(id) is not null) continue;
+            connection.Insert(new PricingAuditRow
+            {
+                Id = id, Action = "PriceOverride", RuleType = "OrderLine", RuleId = item.ProductId,
+                RuleVersion = 1, ActorId = priceOverride.ActorId, ActorName = priceOverride.ActorName,
+                Timestamp = now.ToString("O"), Reason = priceOverride.Reason,
+                SafeSummary = $"{order.Code} · {priceOverride.BeforeUnitPrice:0} -> {priceOverride.AfterUnitPrice:0} VND"
+            });
+        }
     }
 
     private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy)

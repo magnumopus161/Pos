@@ -9,4 +9,7 @@
     <Project Path="tests/Pos.Core.Tests/Pos.Core.Tests.csproj" />
     <Project Path="tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Pos.ReleaseGate/Pos.ReleaseGate.csproj" />
+  </Folder>
 </Solution>

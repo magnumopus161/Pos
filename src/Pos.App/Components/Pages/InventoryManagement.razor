@@ -54,7 +54,7 @@
                         <Field><FieldLabel For="movement-reason">Lý do</FieldLabel><Input id="movement-reason" @bind-Value="_movementReason" Placeholder="Bắt buộc" /></Field>
                         <Button OnClick="SaveMovementAsync" Disabled="@(!_features.InventoryEnabled)">Lưu phiếu</Button>
                     </div>
-                    <div class="max-h-48 space-y-1 overflow-y-auto" aria-label="Sổ biến động kho">@foreach (var movement in _movements) { <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>@MovementLabel(movement.Type)</strong> · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") · @movement.Reason · @movement.CreatedAt.ToString("dd/MM HH:mm")</p> }</div>
+                    <section class="max-h-48 space-y-1 overflow-y-auto" aria-label="Sổ biến động kho">@foreach (var movement in _movements) { <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>@MovementLabel(movement.Type)</strong> · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") · @movement.Reason · @movement.CreatedAt.ToString("dd/MM HH:mm")</p> }</section>
                 </CardContent>
             </Card>
 

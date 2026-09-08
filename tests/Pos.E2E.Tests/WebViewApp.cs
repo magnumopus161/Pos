@@ -87,7 +87,7 @@ public sealed class WebViewApp : IAsyncDisposable
         Page.Console += (_, message) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} console.{message.Type}: {message.Text}");
         Page.PageError += (_, error) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
         Page.SetDefaultTimeout(15_000);
-        await Page.Locator("form, h1, [data-slot='card-title']").First.WaitForAsync();
+        await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync();
     }
 
     public async Task CaptureAsync(string name)

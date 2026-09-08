@@ -1,6 +1,6 @@
-#if DEBUG
 using Pos.Core;
 
+#if DEBUG
 namespace Pos.App;
 
 internal sealed class E2eStartupOptions
@@ -64,5 +64,6 @@ internal sealed class E2eStartupOptions
     public string Route => "/";
     public string? Dialog => null;
     public bool Applied => true;
+    public Task ApplyAsync(AuthSession auth) => Task.CompletedTask;
 }
 #endif

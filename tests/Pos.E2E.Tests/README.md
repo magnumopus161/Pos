@@ -14,10 +14,11 @@ dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebV
 Feature flows only: `--filter 'TestCategory=WebView&TestCategory=Functional'`.
 Surface audits only: `--filter 'Name~Surface_'`.
 
-Full functional + keyboard selection: **112 cases, latest complete run 111 passed / 1 failed / 0 skipped** (14m15s). The failure is the existing paper-width persistence defect. Evidence: `TestResults/webview-functional-112-complete.trx`. Allow more than 15 minutes for slower runs; interrupted runs without final counts are not passing evidence.
+Latest complete release selection: **273 passed / 0 failed / 0 skipped** (28m51s). Evidence: `artifacts/release-gate/us22-automated-final4/test-results/webview-tests.trx`. The selected keyboard/page-quality subset is **87/87**. Allow at least 45 minutes on slower runners; interrupted runs without final counts are not passing evidence. This automated success does not replace native DPI, physical hardware, security, rollback, P0 prerequisite, or final approval evidence.
 
 ```powershell
-dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebView&TestCategory=Functional|Name=Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape' --logger 'trx;LogFileName=webview-functional-expanded.trx'
+powershell -ExecutionPolicy Bypass -File scripts/run-release-gate.ps1 `
+  -Evidence C:\secure\pos-release-evidence.json
 ```
 
 Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table, bar/kitchen ticket and cup-label roadmap flows. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.

@@ -552,3 +552,26 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
         if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
     }
 }
+
+public sealed class AuthorizedHardwareSupportService(IHardwareSupportService inner, AuthSession auth) : IHardwareSupportService
+{
+    public Task<HardwareProbeResult> TestReceiptPrinterAsync(CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.TestReceiptPrinterAsync(cancellationToken));
+    public Task<HardwareProbeResult> TestLabelPrinterAsync(CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.TestLabelPrinterAsync(cancellationToken));
+    public Task<HardwareProbeResult> TestCashDrawerAsync(CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.TestCashDrawerAsync(cancellationToken));
+    public Task<HardwareProbeResult> TestNetworkEndpointAsync(NetworkEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.TestNetworkEndpointAsync(endpoint, cancellationToken));
+    public Task<IReadOnlyList<HardwareProbeResult>> RecentResultsAsync(CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.RecentResultsAsync(cancellationToken));
+    public Task<DiagnosticBundle> ExportDiagnosticsAsync(CancellationToken cancellationToken = default) =>
+        Authorized(() => inner.ExportDiagnosticsAsync(cancellationToken));
+
+    private Task<T> Authorized<T>(Func<Task<T>> operation)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền kiểm tra thiết bị và xuất chẩn đoán.");
+        return operation();
+    }
+}

@@ -59,6 +59,11 @@ internal sealed class WorkSessionRow
     public string RoleName { get; set; } = "";
     [Indexed] public string BusinessDate { get; set; } = "";
     [Indexed] public int Shift { get; set; }
+    [Indexed] public string ShiftTemplateId { get; set; } = "";
+    [Indexed] public string ShiftCode { get; set; } = "";
+    public string ShiftName { get; set; } = "";
+    public string ShiftStartsAt { get; set; } = "";
+    public string ShiftEndsAt { get; set; } = "";
     public long OpeningCash { get; set; }
     public string OpenedAt { get; set; } = "";
     public int Status { get; set; }
@@ -73,6 +78,11 @@ internal sealed class CloseShiftReportRow
     [Indexed(Unique = true)] public string WorkSessionId { get; set; } = "";
     [Indexed] public string BusinessDate { get; set; } = "";
     public int Shift { get; set; }
+    public string ShiftTemplateId { get; set; } = "";
+    public string ShiftCode { get; set; } = "";
+    public string ShiftName { get; set; } = "";
+    public string ShiftStartsAt { get; set; } = "";
+    public string ShiftEndsAt { get; set; } = "";
     public string CashierId { get; set; } = "";
     public string CashierName { get; set; } = "";
     public string RoleId { get; set; } = "";
@@ -327,6 +337,14 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             new HashSet<PosPermission> { PosPermission.SettingsManage, PosPermission.InventoryOverride },
             new HashSet<PosPermission> { PosPermission.InventoryOverride },
             new HashSet<PosPermission> { PosPermission.SettingsManage });
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-pricing-permissions",
+            new HashSet<PosPermission> { PosPermission.PricingManage, PosPermission.PriceOverride },
+            new HashSet<PosPermission> { PosPermission.PricingManage, PosPermission.PriceOverride },
+            new HashSet<PosPermission>());
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-data-import-permission",
+            new HashSet<PosPermission> { PosPermission.DataImportManage },
+            new HashSet<PosPermission> { PosPermission.DataImportManage },
+            new HashSet<PosPermission>());
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,
@@ -487,7 +505,8 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
             Enum.IsDefined(typeof(WorkShift), x.Shift) ? (WorkShift)x.Shift : WorkShift.Morning, x.OpeningCash, DateTimeOffset.Parse(x.OpenedAt),
             Enum.IsDefined(typeof(WorkSessionStatus), x.Status) ? (WorkSessionStatus)x.Status : WorkSessionStatus.Open,
             DateTimeOffset.TryParse(x.ClosedAt, out var closedAt) ? closedAt : null,
-            x.ClosedByUserId))];
+            x.ClosedByUserId, x.ShiftTemplateId, x.ShiftCode, x.ShiftName,
+            ParseTime(x.ShiftStartsAt), ParseTime(x.ShiftEndsAt)))];
     }
 
     public async Task<CloseShiftReport?> FindBySessionAsync(string workSessionId, CancellationToken cancellationToken = default)
@@ -539,6 +558,11 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         RoleName = session.RoleName,
         BusinessDate = session.BusinessDate.ToString("yyyy-MM-dd"),
         Shift = (int)session.Shift,
+        ShiftTemplateId = session.ShiftTemplateId,
+        ShiftCode = session.ShiftCode,
+        ShiftName = session.ShiftName,
+        ShiftStartsAt = FormatTime(session.ShiftStartsAt),
+        ShiftEndsAt = FormatTime(session.ShiftEndsAt),
         OpeningCash = session.OpeningCash,
         OpenedAt = session.OpenedAt.ToString("O"),
         Status = (int)session.Status,
@@ -552,7 +576,8 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         Enum.IsDefined(typeof(WorkShift), x.Shift) ? (WorkShift)x.Shift : WorkShift.Morning, x.OpeningCash, DateTimeOffset.Parse(x.OpenedAt),
         Enum.IsDefined(typeof(WorkSessionStatus), x.Status) ? (WorkSessionStatus)x.Status : WorkSessionStatus.Open,
         DateTimeOffset.TryParse(x.ClosedAt, out var closedAt) ? closedAt : null,
-        x.ClosedByUserId);
+        x.ClosedByUserId, x.ShiftTemplateId, x.ShiftCode, x.ShiftName,
+        ParseTime(x.ShiftStartsAt), ParseTime(x.ShiftEndsAt));
 
     private static CloseShiftReportRow ToRow(CloseShiftReport report) => new()
     {
@@ -560,6 +585,11 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         WorkSessionId = report.WorkSessionId,
         BusinessDate = report.BusinessDate.ToString("yyyy-MM-dd"),
         Shift = (int)report.Shift,
+        ShiftTemplateId = report.ShiftTemplateId,
+        ShiftCode = report.ShiftCode,
+        ShiftName = report.ShiftName,
+        ShiftStartsAt = FormatTime(report.ShiftStartsAt),
+        ShiftEndsAt = FormatTime(report.ShiftEndsAt),
         CashierId = report.CashierId,
         CashierName = report.CashierName,
         RoleId = report.RoleId,
@@ -591,7 +621,12 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         row.ClosedByUserId, row.ClosedByName, row.OpeningCash, row.SystemCash, row.ActualCash, row.CashDifference,
         row.PaidOrderCount, row.CancelledOrderCount, row.RefundedOrderCount, row.GrossRevenue, row.NetRevenue,
         JsonSerializer.Deserialize<ShiftPaymentTotals>(row.PaymentTotalsJson) ?? new ShiftPaymentTotals(0, 0, 0, 0, 0),
-        JsonSerializer.Deserialize<List<CloseShiftOrderLine>>(row.LinesJson) ?? [], row.Note, DateTimeOffset.Parse(row.CreatedAt), row.CalculationVersion);
+        JsonSerializer.Deserialize<List<CloseShiftOrderLine>>(row.LinesJson) ?? [], row.Note, DateTimeOffset.Parse(row.CreatedAt), row.CalculationVersion,
+        row.ShiftTemplateId, row.ShiftCode, row.ShiftName, ParseTime(row.ShiftStartsAt), ParseTime(row.ShiftEndsAt));
+
+    private static string FormatTime(TimeOnly? value) => value?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private static TimeOnly? ParseTime(string value) => TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var parsed) ? parsed : null;
 }
 
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher

@@ -5,7 +5,7 @@
 <Empty Class="h-full">
     <EmptyHeader>
         <EmptyIcon Class="bg-destructive-light text-destructive-text"><Icon Name="triangle-alert" /></EmptyIcon>
-        <EmptyTitle>Không có quyền truy cập</EmptyTitle>
+        <h1 data-slot="empty-title" class="font-display text-lg font-semibold tracking-tight">Không có quyền truy cập</h1>
         <EmptyDescription>Tài khoản của bạn không được phép sử dụng chức năng này.</EmptyDescription>
     </EmptyHeader>
     <Button OnClick="@(() => Navigation.NavigateTo(Auth.HomePath))">Về trang được phép</Button>

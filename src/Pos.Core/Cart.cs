@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Pos.Core;
 
@@ -40,10 +41,12 @@ public sealed class CartLine
     public string Note { get; set; } = "";
     public PreparationLineStatus PreparationStatus { get; set; } = PreparationLineStatus.New;
     public decimal? OverrideUnitPrice { get; init; }
+    [JsonInclude] public decimal? ScheduledUnitPrice { get; internal set; }
+    [JsonInclude] public PriceOverrideSnapshot? PriceOverride { get; internal set; }
     public bool IsCombo => ComboComponents.Count > 0;
-    public decimal UnitPrice => OverrideUnitPrice.HasValue
-        ? OverrideUnitPrice.Value + ComboComponents.Sum(component => component.PriceAdjustment)
-        : Product.Price + SelectedOptions.Sum(option => option.PriceAdjustment);
+    public decimal UnitPrice => PriceOverride?.AfterUnitPrice
+        ?? (ScheduledUnitPrice ?? OverrideUnitPrice ?? Product.Price)
+            + (IsCombo ? ComboComponents.Sum(component => component.PriceAdjustment) : SelectedOptions.Sum(option => option.PriceAdjustment));
     public decimal LineTotal => UnitPrice * Quantity;
 }
 
@@ -56,9 +59,15 @@ public sealed class Cart
     private readonly List<CartLine> _lines = [];
     private readonly List<PriceAdjustment> _adjustments = [];
     private decimal _vatRate = Vat.DefaultRate;
+    private IReadOnlyList<PriceBook> _priceBooks = [];
+    private IReadOnlyList<ServiceChargeRule> _serviceChargeRules = [];
+    private IReadOnlyList<AppliedPriceRuleSnapshot> _appliedPrices = [];
+    private IReadOnlyList<AppliedServiceChargeSnapshot> _appliedServiceCharges = [];
+    private TimeProvider _pricingClock = TimeProvider.System;
+    private string _branchId = "*";
 
     public event Action? Changed;
-    private void NotifyChanged() => Changed?.Invoke();
+    private void NotifyChanged() { Reprice(); Changed?.Invoke(); }
 
     public IReadOnlyList<CartLine> Lines => _lines;
     public IReadOnlyList<PriceAdjustment> Adjustments => _adjustments;
@@ -68,6 +77,11 @@ public sealed class Cart
     public string? OpenBillId { get; private set; }
     public int OpenBillRevision { get; private set; }
     public bool IsPaymentLocked { get; private set; }
+    public SalesChannel SalesChannel { get; private set; } = SalesChannel.Takeaway;
+    public string BranchId => _branchId;
+    public IReadOnlyList<AppliedPriceRuleSnapshot> AppliedPrices => _appliedPrices;
+    public IReadOnlyList<AppliedServiceChargeSnapshot> AppliedServiceCharges => _appliedServiceCharges;
+    public IReadOnlyList<PriceOverrideSnapshot> PriceOverrides => _lines.Where(x => x.PriceOverride is not null).Select(x => x.PriceOverride!).ToList();
 
     public void LoadBill(OpenBill bill)
     {
@@ -90,14 +104,74 @@ public sealed class Cart
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
     public decimal DiscountTotal => _adjustments.Sum(adjustment => adjustment.Amount);
     public decimal NetSubtotal => Math.Max(Subtotal - DiscountTotal, 0m);
-    public decimal Tax => Vat.On(NetSubtotal, _vatRate);
-    public decimal Total => Vat.Total(NetSubtotal, _vatRate);
+    public decimal ServiceChargeTotal => _appliedServiceCharges.Sum(x => x.Amount);
+    public decimal TaxableServiceChargeTotal => _appliedServiceCharges.Where(x => x.VatTreatment == ServiceChargeVatTreatment.Taxable).Sum(x => x.Amount);
+    public decimal Tax => Vat.On(NetSubtotal + TaxableServiceChargeTotal, _vatRate);
+    public decimal Total => NetSubtotal + ServiceChargeTotal + Tax;
+
+    public void ConfigurePricing(IReadOnlyList<PriceBook> priceBooks, IReadOnlyList<ServiceChargeRule> serviceCharges,
+        string branchId = "*", TimeProvider? clock = null)
+    {
+        _priceBooks = priceBooks.Select(PricingRules.Validate).ToList();
+        _serviceChargeRules = serviceCharges.Select(PricingRules.Validate).ToList();
+        _branchId = string.IsNullOrWhiteSpace(branchId) ? "*" : branchId.Trim();
+        _pricingClock = clock ?? TimeProvider.System;
+        NotifyChanged();
+    }
+
+    public void SetSalesChannel(SalesChannel channel)
+    {
+        if (SalesChannel == channel) return;
+        SalesChannel = channel;
+        _adjustments.Clear(); // contextual base changed; stale discount allocations must be explicitly re-evaluated
+        NotifyChanged();
+    }
+
+    public void OverridePrice(CartLine line, decimal unitPrice, string reason, UserAccount actor)
+    {
+        if (!actor.Permissions.Contains(PosPermission.PriceOverride))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền đổi giá bán.");
+        if (!_lines.Contains(line)) throw new InvalidOperationException("Dòng hàng không còn trong giỏ.");
+        if (unitPrice < 0m || decimal.Truncate(unitPrice) != unitPrice) throw new InvalidOperationException("Giá override phải là VND nguyên không âm.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Lý do đổi giá là bắt buộc.");
+        line.PriceOverride = new(Guid.NewGuid().ToString("N"), line.Product.Id, line.UnitPrice, unitPrice,
+            reason.Trim(), actor.Id, actor.DisplayName, _pricingClock.GetUtcNow());
+        NotifyChanged();
+    }
+
+    public void ClearPriceOverride(CartLine line)
+    {
+        if (!_lines.Contains(line)) return;
+        line.PriceOverride = null;
+        NotifyChanged();
+    }
+
+    private void Reprice()
+    {
+        if (_priceBooks.Count == 0 && _serviceChargeRules.Count == 0)
+        {
+            foreach (var line in _lines) line.ScheduledUnitPrice = null;
+            _appliedPrices = [];
+            _appliedServiceCharges = [];
+            return;
+        }
+        var preview = PricingEngine.Evaluate(this, _priceBooks, _serviceChargeRules, SalesChannel, _branchId, _pricingClock.GetUtcNow());
+        _appliedPrices = preview.Prices;
+        _appliedServiceCharges = preview.ServiceCharges;
+        foreach (var line in _lines)
+            line.ScheduledUnitPrice = _appliedPrices.FirstOrDefault(x => x.ProductId == line.Product.Id)?.AppliedUnitPrice;
+    }
 
     public string PaymentSnapshotKey()
     {
         var snapshot = new
         {
             VatRate,
+            SalesChannel,
+            BranchId,
+            AppliedPrices = _appliedPrices,
+            AppliedServiceCharges = _appliedServiceCharges,
+            PriceOverrides,
             Customer = CustomerSnapshot,
             DiningTable,
             Adjustments = _adjustments.Select(adjustment => new
@@ -148,12 +222,14 @@ public sealed class Cart
         _adjustments.AddRange(snapshot.Adjustments);
         CustomerSnapshot = snapshot.Customer;
         DiningTable = snapshot.Table;
+        SalesChannel = snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn;
         NotifyChanged();
     }
 
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
         Lines.ToList(), Adjustments.ToList(), VatRate, CustomerSnapshot, DiningTable,
-        OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked);
+        OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked, SalesChannel, BranchId,
+        AppliedPrices, AppliedServiceCharges);
 
     public void RestoreRecoverySnapshot(CartRecoverySnapshot snapshot)
     {
@@ -172,7 +248,11 @@ public sealed class Cart
         OpenBillId = snapshot.OpenBillId;
         OpenBillRevision = snapshot.OpenBillRevision;
         IsPaymentLocked = snapshot.IsPaymentLocked;
-        NotifyChanged();
+        SalesChannel = snapshot.SalesChannel;
+        _branchId = string.IsNullOrWhiteSpace(snapshot.BranchId) ? "*" : snapshot.BranchId;
+        _appliedPrices = snapshot.AppliedPrices ?? [];
+        _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
+        if (IsPaymentLocked) Changed?.Invoke(); else NotifyChanged();
     }
 
     public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
@@ -186,8 +266,16 @@ public sealed class Cart
 
     public void AttachCustomer(CustomerSnapshot customer) { CustomerSnapshot = customer; NotifyChanged(); }
     public void DetachCustomer() { CustomerSnapshot = null; NotifyChanged(); }
-    public void AttachDiningTable(DiningTableSnapshot table) { DiningTable = table; NotifyChanged(); }
-    public void DetachDiningTable() { DiningTable = null; NotifyChanged(); }
+    public void AttachDiningTable(DiningTableSnapshot table)
+    {
+        DiningTable = table;
+        if (SalesChannel == SalesChannel.DineIn) NotifyChanged(); else SetSalesChannel(SalesChannel.DineIn);
+    }
+    public void DetachDiningTable()
+    {
+        DiningTable = null;
+        if (SalesChannel == SalesChannel.Takeaway) NotifyChanged(); else SetSalesChannel(SalesChannel.Takeaway);
+    }
 
     public void ApplyAdjustment(PriceAdjustment adjustment)
     {
@@ -313,6 +401,7 @@ public sealed class Cart
         OpenBillId = null;
         OpenBillRevision = 0;
         IsPaymentLocked = false;
+        SalesChannel = SalesChannel.Takeaway;
         NotifyChanged();
     }
 
