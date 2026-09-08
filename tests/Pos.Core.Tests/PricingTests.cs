@@ -34,6 +34,25 @@ public sealed class PricingTests
     }
 
     [Fact]
+    public void Isolated_recovery_copy_cannot_clear_live_cart_scheduled_price()
+    {
+        var live = new Cart();
+        live.ConfigurePricing(
+            [Book("book", "BOOK", 80_000m, 10)],
+            [Charge("service", "SERVICE", 10m, ServiceChargeVatTreatment.Taxable)],
+            clock: new FixedTimeProvider(Now));
+        live.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
+
+        var evaluation = new Cart();
+        evaluation.RestoreRecoverySnapshot(live.CaptureRecoverySnapshot());
+        evaluation.RemoveAdjustments(PriceAdjustmentSource.Promotion);
+
+        Assert.Equal(80_000m, live.Subtotal);
+        Assert.Equal(8_000m, live.ServiceChargeTotal);
+        Assert.Equal(100_000m, evaluation.Subtotal);
+    }
+
+    [Fact]
     public void Non_taxable_fixed_service_charge_is_excluded_from_vat()
     {
         var cart = new Cart();

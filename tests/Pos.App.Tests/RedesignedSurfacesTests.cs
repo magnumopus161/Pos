@@ -51,6 +51,7 @@ public sealed class PromotionManagementTests : BunitContext
     {
         var store = new PromotionStoreFake();
         Services.AddSingleton<IPromotionStore>(store);
+        Services.AddSingleton<ICouponStore>(new InMemoryCouponStore());
         var cut = Render<PromotionManagement>();
 
         Assert.Contains("Chưa có promotion nào", cut.Markup);
@@ -69,6 +70,23 @@ public sealed class PromotionManagementTests : BunitContext
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Tắt").Click();
         Assert.False(store.Rules.Single().IsActive);
         Assert.Equal(2, store.Rules.Single().Version);
+    }
+
+    [Fact]
+    public async Task Promotion_page_creates_coupon_for_live_checkout()
+    {
+        var coupons = new InMemoryCouponStore();
+        Services.AddSingleton<IPromotionStore>(new PromotionStoreFake());
+        Services.AddSingleton<ICouponStore>(coupons);
+        var cut = Render<PromotionManagement>();
+
+        cut.Find("#coupon-admin-code").Change("LIVE10");
+        cut.Find("#coupon-admin-label").Change("Giảm tại quầy");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu coupon")).Click();
+
+        var coupon = Assert.Single(await coupons.AllAsync());
+        Assert.Equal("LIVE10", coupon.Code);
+        Assert.Contains("Đã lưu coupon LIVE10", cut.Markup);
     }
 }
 
@@ -475,7 +493,8 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         cut.Find("#discount-reason").Change("Khách VIP");
         cut.Find("#approval-username").Change("manager");
         cut.Find("#approval-password").Change("StrongPass!1");
-        await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Áp dụng").ClickAsync(new());
+        await cut.FindAll("#discounts-promotions button").Single(button => button.TextContent.Trim() == "Áp dụng"
+            && button.GetAttribute("data-variant") == "default").ClickAsync(new());
         Assert.True(cart.Adjustments.Count > 0, cut.Find("[id='discounts-promotions']").TextContent);
 
         var adjustment = Assert.Single(cart.Adjustments);

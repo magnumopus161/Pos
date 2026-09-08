@@ -277,7 +277,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
-        await PayCash();
+        var earnedOrderCode = await PayCash();
 
         await App.RestartAsync();
         await Login();
@@ -287,11 +287,25 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Page.Locator("#customer-phone-search").FillAsync(phone);
         await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
         await Expect(Dialog("customer-lookup").GetByText("7 điểm", new() { Exact = false })).ToBeVisibleAsync();
+        await Button(Dialog("customer-lookup"), "Gắn").ClickAsync();
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
+        await AddToCart();
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        var discounts = Dialog("discounts-promotions");
+        await Expect(discounts).ToContainTextAsync("Khả dụng: 7 điểm");
+        await Page.Locator("#loyalty-points").FillAsync("7");
+        var redeem = Button(discounts, "Đổi điểm");
+        await Expect(redeem).ToBeEnabledAsync();
+        await redeem.ClickAsync(new() { Force = true });
+        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" })).ToContainTextAsync("Dùng điểm");
+        await Button(discounts, "Đóng").ClickAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await PayCash();
 
         await Navigate("/settings");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Lịch sử", Exact = true }).First.ClickAsync();
         var history = Dialog("customer-history");
+        await ChooseCombobox("loyalty-reverse-order", earnedOrderCode);
         await Page.Locator("#loyalty-adjust-points").FillAsync("3");
         await Page.Locator("#loyalty-adjust-reason").FillAsync("Bù điểm chăm sóc");
         await Button(history, "Ghi điều chỉnh").ClickAsync();

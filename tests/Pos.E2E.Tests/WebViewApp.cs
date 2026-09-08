@@ -14,17 +14,19 @@ public sealed class WebViewApp : IAsyncDisposable
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+    private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
     public IPage Page { get; private set; } = null!;
     public string DataDirectory => Path.Combine(_directory, "data");
     public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null)
+    public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null,
+        IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
             Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 to launch the real Windows app and audit WebView2.");
 
-        var app = new WebViewApp();
+        var app = new WebViewApp { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(mode, route, dialog); return app; }
         catch { await app.DisposeAsync(); throw; }
     }
@@ -52,6 +54,7 @@ public sealed class WebViewApp : IAsyncDisposable
         // Only this child process exposes a loopback debug endpoint, never the production app.
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
         start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        foreach (var item in _childEnvironment) start.Environment[item.Key] = item.Value;
         _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start POS.");
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var endpoint = $"http://127.0.0.1:{port}";

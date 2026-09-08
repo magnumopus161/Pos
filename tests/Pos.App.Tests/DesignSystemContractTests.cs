@@ -78,9 +78,10 @@ public sealed partial class DesignSystemContractTests
         var approved = new[]
         {
             "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
-            "Lọc theo trạng thái", "promotion-kind", "paper-width", "invoice-mode", "label-transport",
+            "Lọc theo trạng thái", "promotion-kind", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
             "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
-"import-module", "duplicate-policy"
+            "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
+            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => SelectOpenRegex().Matches(File.ReadAllText(path))
@@ -140,6 +141,16 @@ public sealed partial class DesignSystemContractTests
             .ToList();
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+
+        Assert.Contains("new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
+        Assert.Contains("AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>()", source);
+        Assert.Contains("AddSingleton<IPaymentReconciliationStore>", source);
     }
 
     private static IEnumerable<string> RazorFiles() =>

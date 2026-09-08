@@ -112,7 +112,23 @@ public sealed class DailyRevenueReportTests
         Assert.Equal(10_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Coupon).Amount);
         Assert.Equal(15_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Promotion).Amount);
         Assert.Equal(5_000m, Assert.Single(report.DiscountSources!, row => row.Source == PriceAdjustmentSource.Loyalty).Amount);
+        Assert.Equal(1, report.CouponRedemptionCount);
+        Assert.Equal(1, report.LoyaltyRedemptionCount);
+        Assert.Equal(15_000m, report.PromotionCost);
         Assert.Equal(100m, report.DiscountSources!.Sum(row => row.Percentage));
+    }
+
+    [Fact]
+    public void Repeat_customer_rate_uses_safe_customer_ids_without_pii()
+    {
+        var first = Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+            [new OrderItem("A", 10_000m, 1)], 10_000m, 0m) with { CustomerSnapshot = new("c1", "Ẩn", "***678", "Gold") };
+        var repeated = first with { Code = "#2" };
+        var other = first with { Code = "#3", CustomerSnapshot = new("c2", "Ẩn", "***999", "Silver") };
+
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), [first, repeated, other], Sessions(), Now);
+
+        Assert.Equal(50m, report.RepeatCustomerRate);
     }
 
     [Fact]

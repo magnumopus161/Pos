@@ -159,8 +159,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Navigate("/settings");
         var cash = Page.Locator("[data-slot='field']").Filter(new() { Has = Page.Locator("label[for='payment-Cash']") }).GetByRole(AriaRole.Switch);
         await cash.UncheckAsync();
-        await Page.Locator("#qr-provider").FillAsync("VietQR E2E");
-        await Page.Locator("#qr-account").FillAsync("123456789");
+        await Page.Locator("#qr-provider").SelectOptionAsync("Thủ công");
         await Button("Lưu thanh toán").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
         await Navigate("/");

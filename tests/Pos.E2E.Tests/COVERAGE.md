@@ -11,16 +11,20 @@ Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/tes
 | Setup `/setup` | `WebViewBoundaryTests`, design audits | Concurrent setup |
 | Login/logout `/login`, `/logout` | `WebViewInteractionTests`, `WebViewBoundaryTests` | Throttling/expiry |
 | Open/close shift `/open-shift`, `/close-shift` | `WebViewBoundaryTests` | Crash resume |
+| Reservations `/reservations` | `WebViewReservationTests` create/search/edit, conflict override/audit, waitlist/check-in, deposit receive/refund/forfeit/application, paid checkout and restart; `WebViewUserTests` cashier denial; responsive axe surface audits | Physical front-desk UAT |
+| Table QR self-order `/self-orders` + LAN guest API | `WebViewSelfOrderTests` issue/encode QR, guest menu/server price, submit, source/table queue and automatic kitchen routing; `SelfOrderTests` expiry/rotate/idempotency/options/audit; role denial and surface audit | Physical phone scan and trusted-LAN/firewall UAT |
 | Sales `/` | cart, option, combo, discount, FnB and inventory groups; hard stock block and authorized override | Automatic refund transition remains outside sales page |
-| Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, QR | External providers/devices |
+| Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, local QR, and `WebViewPaymentReconciliationTests` verified SePay simulation | Live merchant/provider certification |
 | Orders `/orders` | `WebViewHistoryTests` search/reset/pagination | UI cancel/refund actions |
 | History `/history` | `WebViewHistoryTests` combined reset/date/snapshot | Refund reversal workflow |
 | Report `/reports/daily` | `WebViewReportTests` | Inventory margin drill-down |
-| Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart | Coupon editor UI |
+| Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart plus live promotion and coupon reserve/release/consume; loyalty earn/redeem/reversal in `WebViewFnbRoadmapTests` | Cross-device coupon-limit synchronization |
 | Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
 | Inventory `/inventory` | optional inventory FnB test covers ingredient edit/count, supplier fields/receipt, product+option recipes, hard block and override; Core accounting matrix covers reversal/snapshots | Multi-line receipt convenience UI |
 | Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations |
 | Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
+| Payment reconciliation `/payment-reconciliation` | `WebViewPaymentReconciliationTests` covers verified settlement, matched/missing classification, reasoned resolution and restart persistence; `WebViewQualityTests` audits 320/390/1024/1440 widths | Live SePay merchant/account certification and external callback-relay deployment |
+| E-invoice reconciliation `/einvoices` | `WebViewEInvoiceTests` covers non-legal sandbox warning, paid-order issuance/reconciliation, refund correction queue, adjustment and restart; quality cases cover 320/390/1024/1440 | Live SePay tenant/tax-authority issuance, email, adjustment/replacement and legal acceptance remain onsite evidence |
 | Users `/users` | `WebViewUserTests` | In-use role deletion |
 | Access denied `/access-denied` | navigation/permission groups | All claim permutations |
 | Not found | surface audit | Back-navigation behavior |
@@ -53,6 +57,28 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 The style inventory is evidence, not yet a full cross-page typography or visual regression assertion. A screenshot without an approved comparison baseline is **not** a visual regression test. Surface audits do not exercise every control on a page. Empty states alone do not cover populated/loading/error states.
 
 ### Execution evidence
+
+#### US-19 SePay production eInvoice
+- `TestResults/us19-related-final.trx`: **20 passed / 0 failed / 0 skipped** across the HĐĐT, Settings and Navigation groups.
+- `TestResults/us19-einvoice-navigation-final.trx`: final **6 passed / 0 failed / 0 skipped** US-19 and navigation rerun.
+- `TestResults/us19-einvoice-quality.trx`: **4 passed / 0 failed / 0 skipped** at 320/390/1024/1440 widths with axe/overflow/shared-surface checks.
+- `TestResults/us19-einvoice-confirm-final.trx`: final correction-confirmation workflow **1 passed / 0 failed / 0 skipped**.
+- Deterministic sandbox/WebView and HTTP contract tests are software evidence only. Live SePay tenant and legal/provider acceptance are not claimed.
+
+#### US-25 integrated SePay payments and reconciliation
+- `TestResults/us25-payment-reconciliation-reviewed.trx`: **2 passed / 0 failed / 0 skipped** against the real Windows MAUI WebView. A DEBUG-only child-process adapter drives one provider-verified paid checkout plus matched reconciliation, and one missing-provider discrepancy with mandatory reason and restart-persistent audit. This is deterministic workflow evidence, not live merchant certification.
+- `TestResults/us25-page-quality.trx`: **93 passed / 0 failed / 0 skipped** across all current page-quality cases, including `/payment-reconciliation` at 320, 390, 1024 and 1440 CSS pixels with axe, overflow, font and shared-surface checks.
+- `TestResults/us25-dynamic-qr-final.trx`: **1 passed / 0 failed / 0 skipped** verifies legacy local VietQR unknown-state restart recovery and manual settlement after the provider-funded atomic-commit repair. The surrounding payment/settings/navigation regression run passed 16 cases and exposed unsupported reservation/reconciliation icon names; those names were replaced. `us25-navigation-final.trx` then passed 4/5 with one transient 320px trigger-readiness timeout, and the focused `us25-mobile-navigation-rerun.trx` passed both 320px and 390px cases with zero failures/skips.
+- Focused Core tests cover authenticated API polling, unique exact account/reference/amount matching, timeout/duplicate fail-closed behavior, HMAC freshness/signature checks, no secret persistence, provider-funded open-bill atomic commit, all reconciliation classes, idempotent reruns, restart audit and authorization before provider I/O.
+
+#### US-13 table QR self-order
+- `TestResults/us13-focused-complete.trx`: **11 passed / 0 failed / 0 skipped** against the real Windows MAUI WebView and loopback LAN HTTP host. It covers QR issue, guest menu retrieval, server-authoritative total, idempotent submit, QR source/table visibility, automatic bar/kitchen ticket routing, navigation, cashier route denial and the self-order surface audit.
+- `SelfOrderTests`: token rotate, expiry and forgery fail closed; product/options are revalidated against current POS data; DineIn pricing/service charge/VAT are calculated locally; staff and automatic routing persist open bill/table/kitchen/audit state.
+
+#### US-23 reservations, waitlist, and deposits
+- `TestResults/us23-focused-final.trx`: **3 passed / 0 failed / 0 skipped** against the real Windows MAUI WebView, including cashier route denial. The flows cover booking creation, masked phone search, conflict block and reasoned override audit, waitlist creation, cash deposit receipt/refund/forfeit, process restart, table check-in, customer/table context on checkout, deposit-credit application, paid order, and zero remaining liability.
+- `ReservationTests`: focused Core/SQLite coverage verifies legal transitions, atomic table occupation, unauthorized rejection before mutation, conflict audit, masked restart search, idempotent liability entries, cash-drawer deltas, full sales revenue, atomic paid application, and over-application rollback.
+- `TestResults/us23-responsive-a11y.trx`: **4 passed / 0 failed / 0 skipped** for the reservations route at 320, 390, 1024, and 1440 CSS pixels, including axe, overflow, font, and shared-surface checks.
 
 #### US-22 release quality and security gate
 - `artifacts/release-gate/us22-automated-final4`: Release build passed with zero warnings/errors; Core **219/219**, App **75/75**, migration/restore **5/5**, real WebView **273/273**, and selected keyboard/page-quality **87/87** passed with zero skips. Online NuGet audit reported zero vulnerable direct or transitive packages.

@@ -126,6 +126,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
         Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
+        Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));

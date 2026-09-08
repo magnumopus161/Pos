@@ -72,6 +72,7 @@ public sealed class Cart
     public IReadOnlyList<CartLine> Lines => _lines;
     public IReadOnlyList<PriceAdjustment> Adjustments => _adjustments;
     public CustomerSnapshot? CustomerSnapshot { get; private set; }
+    public ReservationSnapshot? Reservation { get; private set; }
     public DiningTableSnapshot? DiningTable { get; private set; }
     public string? OrderCode { get; private set; }
     public string? OpenBillId { get; private set; }
@@ -86,7 +87,7 @@ public sealed class Cart
     public void LoadBill(OpenBill bill)
     {
         var restored = bill.RestoreCart();
-        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable), bill.OrderCode);
+        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable, restored.Reservation), bill.OrderCode);
         TrackBill(bill);
     }
 
@@ -173,6 +174,7 @@ public sealed class Cart
             AppliedServiceCharges = _appliedServiceCharges,
             PriceOverrides,
             Customer = CustomerSnapshot,
+            Reservation,
             DiningTable,
             Adjustments = _adjustments.Select(adjustment => new
             {
@@ -221,6 +223,7 @@ public sealed class Cart
         _lines.AddRange(snapshot.Lines);
         _adjustments.AddRange(snapshot.Adjustments);
         CustomerSnapshot = snapshot.Customer;
+        Reservation = snapshot.Reservation;
         DiningTable = snapshot.Table;
         SalesChannel = snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn;
         NotifyChanged();
@@ -229,7 +232,7 @@ public sealed class Cart
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
         Lines.ToList(), Adjustments.ToList(), VatRate, CustomerSnapshot, DiningTable,
         OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked, SalesChannel, BranchId,
-        AppliedPrices, AppliedServiceCharges);
+        AppliedPrices, AppliedServiceCharges, Reservation);
 
     public void RestoreRecoverySnapshot(CartRecoverySnapshot snapshot)
     {
@@ -240,9 +243,12 @@ public sealed class Cart
         _lines.Clear();
         _adjustments.Clear();
         _vatRate = Vat.ValidateRate(snapshot.VatRate);
-        _lines.AddRange(snapshot.Lines);
+        // Recovery snapshots may also be used to build an isolated evaluation cart in-process.
+        // Clone mutable lines so repricing that copy cannot clear scheduled prices on the live cart.
+        _lines.AddRange(snapshot.Lines.Select(CloneLine));
         _adjustments.AddRange(snapshot.Adjustments);
         CustomerSnapshot = snapshot.Customer;
+        Reservation = snapshot.Reservation;
         DiningTable = snapshot.Table;
         OrderCode = snapshot.OrderCode;
         OpenBillId = snapshot.OpenBillId;
@@ -255,6 +261,19 @@ public sealed class Cart
         if (IsPaymentLocked) Changed?.Invoke(); else NotifyChanged();
     }
 
+    private static CartLine CloneLine(CartLine line) => new()
+    {
+        Product = line.Product,
+        Quantity = line.Quantity,
+        SelectedOptions = line.SelectedOptions.ToList(),
+        ComboComponents = line.ComboComponents.ToList(),
+        Note = line.Note,
+        PreparationStatus = line.PreparationStatus,
+        OverrideUnitPrice = line.OverrideUnitPrice,
+        ScheduledUnitPrice = line.ScheduledUnitPrice,
+        PriceOverride = line.PriceOverride
+    };
+
     public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
 
     public void AssignOrderCode(string orderCode)
@@ -266,6 +285,8 @@ public sealed class Cart
 
     public void AttachCustomer(CustomerSnapshot customer) { CustomerSnapshot = customer; NotifyChanged(); }
     public void DetachCustomer() { CustomerSnapshot = null; NotifyChanged(); }
+    public void AttachReservation(ReservationSnapshot reservation) { Reservation = reservation; NotifyChanged(); }
+    public void DetachReservation() { Reservation = null; NotifyChanged(); }
     public void AttachDiningTable(DiningTableSnapshot table)
     {
         DiningTable = table;
@@ -292,6 +313,16 @@ public sealed class Cart
     }
 
     public void RemoveAdjustments(PriceAdjustmentSource source) { _adjustments.RemoveAll(item => item.Source == source); NotifyChanged(); }
+    public void ReplaceAdjustments(PriceAdjustmentSource source, IReadOnlyList<PriceAdjustment> replacements)
+    {
+        var current = _adjustments.Where(item => item.Source == source)
+            .Select(item => (item.RuleId, item.RuleVersion, item.Amount)).ToArray();
+        var next = replacements.Select(item => (item.RuleId, item.RuleVersion, item.Amount)).ToArray();
+        if (current.SequenceEqual(next)) return;
+        _adjustments.RemoveAll(item => item.Source == source);
+        _adjustments.AddRange(replacements);
+        NotifyChanged();
+    }
     public void ClearAdjustments() { _adjustments.Clear(); NotifyChanged(); }
 
     public void Add(Product product) => AddConfigured(product, [], quantity: 1);
@@ -396,6 +427,7 @@ public sealed class Cart
         _lines.Clear();
         _adjustments.Clear();
         CustomerSnapshot = null;
+        Reservation = null;
         DiningTable = null;
         OrderCode = null;
         OpenBillId = null;

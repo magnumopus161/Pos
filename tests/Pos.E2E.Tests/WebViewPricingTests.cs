@@ -21,6 +21,8 @@ public sealed class WebViewPricingTests : WebViewFeatureFixture
         await ChooseCombobox("pricing-book-product", Product);
         await Page.Locator("#pricing-book-price").FillAsync("40000");
         await Button(book, "Thêm/cập nhật món").ClickAsync();
+        await Expect(book).ToContainTextAsync(Product);
+        await Expect(book).ToContainTextAsync("40.000 ₫");
         await Page.Locator("#pricing-book-reason").FillAsync("Kiểm thử US-24");
         await Button(book, "Xem xung đột").ClickAsync();
         await Button(book, "Phát hành").ClickAsync();

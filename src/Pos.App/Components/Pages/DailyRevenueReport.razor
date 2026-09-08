@@ -83,9 +83,13 @@
                 <MetricCard Label="Adjustment" Value="@($"−{Money.Format(_report.FinancialAdjustmentTotal)}")" Icon="undo-2" />
                 <MetricCard Label="Doanh thu thuần" Value="@Money.Format(_report.NetRevenue)" Icon="banknote" />
                 <MetricCard Label="Tổng giảm giá" Value="@Money.Format(_report.DiscountTotal)" Icon="ticket-percent" />
+                <MetricCard Label="Coupon / đổi điểm" Value="@($"{_report.CouponRedemptionCount:N0} / {_report.LoyaltyRedemptionCount:N0} lượt")" Icon="ticket-percent" />
+                <MetricCard Label="Chi phí promotion" Value="@Money.Format(_report.PromotionCost)" Icon="ticket-percent" />
                 <MetricCard Label="Phụ thu dịch vụ" Value="@Money.Format(_report.ServiceChargeTotal)" Icon="banknote" />
                 <MetricCard Label="Đơn hoàn tất" Value="@_report.OrderCount.ToString("N0")" Icon="receipt" />
                 <MetricCard Label="VAT / thuế" Value="@Money.Format(_report.TaxTotal)" Icon="landmark" />
+                <MetricCard Label="Tỷ lệ khách quay lại" Value="@Percent(_report.RepeatCustomerRate)" Icon="users" />
+                <MetricCard Label="Nợ điểm loyalty" Value="@($"{_report.LoyaltyPointsLiability:N0} điểm · {Money.Format(_report.LoyaltyValueLiability)}")" Icon="coins" />
             </div>
 
             @if (_report.OrderCount == 0)
@@ -299,6 +303,12 @@
             $"\"Trung bình đơn\",{_report.AverageOrderValue:0}",
             $"\"Phụ thu dịch vụ\",{_report.ServiceChargeTotal:0}",
             $"\"VAT / thuế\",{_report.TaxTotal:0}",
+            $"\"Lượt coupon\",{_report.CouponRedemptionCount}",
+            $"\"Lượt đổi điểm\",{_report.LoyaltyRedemptionCount}",
+            $"\"Chi phí promotion\",{_report.PromotionCost:0}",
+            $"\"Tỷ lệ khách quay lại\",{_report.RepeatCustomerRate:0.##}%",
+            $"\"Nợ điểm loyalty\",{_report.LoyaltyPointsLiability}",
+            $"\"Giá trị nợ điểm\",{_report.LoyaltyValueLiability:0}",
             "",
             "\"Món bán chạy\",\"Số lượng\",\"Doanh thu\",\"Tỷ trọng\""
         };
@@ -323,7 +333,7 @@
 
     private static WorkShift? ParseShift(string value) => value switch { "morning" => WorkShift.Morning, "afternoon" => WorkShift.Afternoon, "evening" => WorkShift.Evening, _ => null };
     private static string ShiftLabel(WorkShift? shift) => shift is null ? "Không xác định" : AccessPolicy.ShiftLabel(shift.Value);
-    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.DepositCredit => "Tiền cọc booking", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
     private static string DiscountSourceLabel(PriceAdjustmentSource source) => source switch { PriceAdjustmentSource.Manual => "Giảm thủ công", PriceAdjustmentSource.Coupon => "Coupon", PriceAdjustmentSource.Promotion => "Promotion", PriceAdjustmentSource.Loyalty => "Dùng điểm", _ => source.ToString() };
     private static string Percent(decimal value) => $"{value:0.##}%";
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";

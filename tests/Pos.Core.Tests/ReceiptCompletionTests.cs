@@ -59,6 +59,33 @@ public sealed class ReceiptCompletionTests : IDisposable
     }
 
     [Fact]
+    public async Task Provider_timeout_persists_tracking_and_reconciles_without_creating_duplicate_invoice()
+    {
+        var invoice = new EInvoiceConfiguration(
+            EInvoiceMode.Mandatory, "SePay", "0101234567", "SEPAY_EINVOICE_SECRET",
+            EInvoiceSigningMode.ProviderManaged, "1", "C26TSE", SandboxHealthy: true,
+            ClientIdReference: "SEPAY_EINVOICE_CLIENT", ProviderAccountId: "account-1");
+        await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with
+        {
+            Printer = new PrinterProfile(AutoPrint: false),
+            Invoice = invoice with { VerifiedConfigurationFingerprint = invoice.ConfigurationFingerprint() }
+        });
+        var provider = new TrackingProvider();
+        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills"), provider: provider);
+        var order = SampleOrder("ORD-TRACKING");
+
+        var unknown = await service.CompleteAfterPaymentAsync(order);
+        var reconciled = await service.CompleteAfterPaymentAsync(order);
+
+        Assert.Equal(EInvoiceState.Unknown, unknown.InvoiceRequest!.State);
+        Assert.Equal("tracking-1", unknown.InvoiceRequest.ProviderTrackingCode);
+        Assert.Equal(EInvoiceState.Issued, reconciled.InvoiceRequest!.State);
+        Assert.Equal("INV-1", reconciled.InvoiceRecord!.InvoiceNumber);
+        Assert.Equal(1, provider.IssueCalls);
+        Assert.Equal(2, provider.StatusCalls);
+    }
+
+    [Fact]
     public async Task Printer_failure_keeps_paid_order_status_visible_and_records_failed_job()
     {
         var service = NewService(new ThrowingPrinter());
@@ -99,7 +126,7 @@ public sealed class ReceiptCompletionTests : IDisposable
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ReprintAsync(SampleOrder("ORD-NO-PERM"), "actor", "session"));
     }
 
-    private ReceiptCompletionService NewService(IReceiptPrinter printer, bool authenticated = false)
+    private ReceiptCompletionService NewService(IReceiptPrinter printer, bool authenticated = false, IEInvoiceProvider? provider = null)
     {
         var userStore = new MemoryUserStore();
         var auth = new AuthSession(userStore, new MemoryWorkSessionStore(), new PlainHasher());
@@ -109,7 +136,7 @@ public sealed class ReceiptCompletionTests : IDisposable
             auth.LoginAsync("adminuser", "StrongPass!1").GetAwaiter().GetResult();
             auth.OpenShiftAsync(WorkShift.Morning, 0).GetAwaiter().GetResult();
         }
-        return new ReceiptCompletionService(_completionStore, _settingsStore, printer, new SandboxEInvoiceProvider(), auth);
+        return new ReceiptCompletionService(_completionStore, _settingsStore, printer, provider ?? new SandboxEInvoiceProvider(), auth);
     }
 
     private static Order SampleOrder(string code)
@@ -122,6 +149,35 @@ public sealed class ReceiptCompletionTests : IDisposable
     private sealed class ThrowingPrinter : IReceiptPrinter
     {
         public Task PrintAsync(Order order) => throw new InvalidOperationException("hết giấy");
+    }
+
+    private sealed class TrackingProvider : IEInvoiceProvider
+    {
+        public int IssueCalls { get; private set; }
+        public int StatusCalls { get; private set; }
+
+        public Task<EInvoiceProviderResult> IssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default)
+        {
+            IssueCalls++;
+            return Task.FromResult(new EInvoiceProviderResult(EInvoiceState.Submitting, "tracking-1"));
+        }
+
+        public Task<EInvoiceProviderResult> GetStatusAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default)
+        {
+            StatusCalls++;
+            if (StatusCalls == 1) throw new OperationCanceledException();
+            return Task.FromResult(new EInvoiceProviderResult(EInvoiceState.Issued, request.ProviderTrackingCode,
+                new EInvoiceRecord(request.Id, "reference-1", "INV-1", "1", "C26TSE", DateTimeOffset.Now)));
+        }
+
+        public Task<EInvoiceDelivery> SendToBuyerAsync(EInvoiceRecord record, EInvoiceDeliveryChannel channel, string destination, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new EInvoiceDelivery(record.RequestId, channel, "***", EInvoiceDeliveryState.Delivered, 1, DateTimeOffset.Now));
+
+        public Task<EInvoiceCorrectionProviderResult> CorrectAsync(EInvoiceCorrectionWork correction, EInvoiceRecord original, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<EInvoiceCorrectionProviderResult> GetCorrectionStatusAsync(EInvoiceCorrectionWork correction, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<EInvoiceProviderHealth> TestConfigurationAsync(ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new EInvoiceProviderHealth(true, "OK"));
     }
 
     private sealed class MemoryWorkSessionStore : IWorkSessionStore

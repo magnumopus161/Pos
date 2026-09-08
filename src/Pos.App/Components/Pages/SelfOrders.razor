@@ -1,0 +1,154 @@
+@page "/self-orders"
+@using System.Text.Json
+@attribute [RequirePermission(PosPermission.SettingsManage)]
+@inject SelfOrderService SelfOrderWorkflow
+@inject SelfOrderLanHost LanHost
+@inject IDiningTableStore DiningTables
+@inject AuthSession Auth
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
+            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="qr-code" /> LAN tại quầy</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">QR tự gọi món</h1><p class="mt-1 text-xs text-muted-foreground">QR có hạn dùng, giá được POS tính lại và mọi yêu cầu phải đi qua hàng chờ.</p></div>
+                <div class="flex flex-wrap gap-2"><Button Variant="outline" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button><DialogTrigger Target="self-order-session" Disabled="@(!LanHost.IsRunning)" @onclick="BeginIssue"><Icon Name="plus" />Tạo QR cho bàn</DialogTrigger></div>
+            </section>
+
+            @if (!LanHost.Enabled)
+            {
+                <Alert Variant="destructive"><AlertDescription>LAN self-order đang tắt. Đặt <code>POS_SELF_ORDER_ENABLED=1</code>, cấu hình <code>POS_SELF_ORDER_PUBLIC_URL</code> theo IP LAN rồi khởi động lại ứng dụng.</AlertDescription></Alert>
+            }
+            else if (!LanHost.IsRunning)
+            {
+                <Alert Variant="destructive"><AlertDescription>@(LanHost.StartError ?? "LAN host chưa sẵn sàng. Kiểm tra port và khởi động lại ứng dụng.")</AlertDescription></Alert>
+            }
+            else
+            {
+                <Alert><AlertDescription>Máy chủ LAN: <strong>@LanHost.PublicBaseUrl</strong>. Chỉ chia sẻ trong mạng cửa hàng tin cậy; không mở port trực tiếp ra Internet.</AlertDescription></Alert>
+            }
+            @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
+
+            <div class="grid gap-4 lg:grid-cols-[.8fr_1.2fr]">
+                <Card Class="gap-0 overflow-hidden shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>QR theo bàn</CardTitle><CardDescription>Mỗi bàn chỉ có một phiên còn hiệu lực; tạo mới sẽ rotate phiên cũ.</CardDescription></CardHeader>
+                    @if (_sessions.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="qr-code" /></EmptyIcon><EmptyTitle>Chưa phát hành QR</EmptyTitle><EmptyDescription>Bật LAN host và tạo QR cho bàn đang hoạt động.</EmptyDescription></EmptyHeader></Empty> }
+                    else
+                    {
+                        <CardContent Class="space-y-2 pt-4">
+                            @foreach (var session in _sessions)
+                            {
+                                var table = _tables.FirstOrDefault(item => item.Id == session.TableId);
+                                <article class="rounded-lg border border-border bg-card p-3" data-self-order-session="@session.Id">
+                                    <div class="flex items-start justify-between gap-2"><div><p class="font-semibold">@(table?.Name ?? "Bàn không còn tồn tại")</p><p class="text-xs text-muted-foreground">Hết hạn @session.ExpiresAt.ToLocalTime().ToString("dd/MM HH:mm") · @RoutingLabel(session.RoutingMode)</p></div><Badge Variant="outline">@SessionLabel(session)</Badge></div>
+                                    @if (session.RevokedAt is null && session.ExpiresAt > DateTimeOffset.UtcNow) { <div class="mt-3"><Button Size="sm" Variant="outline" OnClick="@(() => RevokeAsync(session.Id))"><Icon Name="circle-x" />Thu hồi</Button></div> }
+                                </article>
+                            }
+                        </CardContent>
+                    }
+                </Card>
+
+                <Card Class="gap-0 overflow-hidden shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>Yêu cầu từ khách</CardTitle><CardDescription>Yêu cầu mới nhất trước; nguồn và bàn được giữ trong snapshot.</CardDescription></CardHeader>
+                    @if (_requests.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="inbox" /></EmptyIcon><EmptyTitle>Hàng chờ trống</EmptyTitle><EmptyDescription>Yêu cầu khách gửi từ QR hợp lệ sẽ xuất hiện tại đây.</EmptyDescription></EmptyHeader></Empty> }
+                    else
+                    {
+                        <CardContent Class="space-y-2 pt-4">
+                            @foreach (var request in _requests)
+                            {
+                                <article class="rounded-lg border border-border bg-card p-3" data-self-order-request="@request.Id">
+                                    <div class="flex flex-wrap items-start justify-between gap-2"><div><p class="font-semibold">@request.OrderCode · @request.TableName</p><p class="text-xs text-muted-foreground">@request.Source · @request.CreatedAt.ToLocalTime().ToString("HH:mm dd/MM")</p></div><Badge Variant="outline">@RequestLabel(request.Status)</Badge></div>
+                                    <div class="mt-2 space-y-1 border-y border-border py-2 text-xs">
+                                        @foreach (var line in RequestLines(request))
+                                        {
+                                            <p><strong>@line.Quantity × @line.Product.Name</strong>@if (line.SelectedOptions.Count > 0) { <span class="text-muted-foreground"> · @string.Join(" · ", line.SelectedOptions.Select(option => option.ValueLabel))</span> }@if (!string.IsNullOrWhiteSpace(line.Note)) { <span> · “@line.Note”</span> }</p>
+                                        }
+                                    </div>
+                                    <div class="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Tạm tính <strong>@Money.Format(request.Subtotal)</strong></span><span>Giảm <strong>@Money.Format(request.DiscountTotal)</strong></span><span>VAT <strong>@Money.Format(request.Tax)</strong></span><span>Tổng <strong>@Money.Format(request.Total)</strong></span></div>
+                                    @if (request.Status == SelfOrderRequestStatus.Pending)
+                                    {
+                                        <div class="mt-3 flex flex-wrap gap-2"><Button Size="sm" OnClick="@(() => AcceptAsync(request.Id))"><Icon Name="check" />Xác nhận</Button><DialogTrigger Target="self-order-reject" Size="sm" Variant="outline" @onclick="@(() => BeginReject(request.Id))"><Icon Name="x" />Từ chối</DialogTrigger></div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(request.RejectionReason)) { <p class="mt-2 text-xs text-destructive">Lý do: @request.RejectionReason</p> }
+                                </article>
+                            }
+                        </CardContent>
+                    }
+                </Card>
+            </div>
+        </div>
+    </div>
+</div>
+
+<Dialog Id="self-order-session" Class="ui-editor-dialog">
+    <DialogHeader><DialogTitle>@(_issued is null ? "Tạo QR cho bàn" : "QR đã sẵn sàng")</DialogTitle><DialogDescription>@(_issued is null ? "Token 256-bit chỉ hiển thị một lần. Tạo lại sẽ vô hiệu QR cũ của bàn." : "In hoặc đặt QR tại đúng bàn. URL/token sẽ không được lưu dạng rõ.")</DialogDescription></DialogHeader>
+    @if (_issued is null && _error && _message is not null) { <Alert Variant="destructive" Class="mx-5"><AlertDescription>@_message</AlertDescription></Alert> }
+    @if (_issued is null)
+    {
+        <div class="grid gap-4 px-5 py-4">
+            <Field><FieldLabel For="self-order-table">Bàn</FieldLabel><PosCombobox Id="self-order-table" Items="@TableChoices" @bind-Value="_tableId" Placeholder="Chọn bàn…" aria-label="Bàn phát hành QR" /></Field>
+            <Field><FieldLabel For="self-order-lifetime">Thời hạn (giờ)</FieldLabel><Input id="self-order-lifetime" Type="number" min="1" max="720" @bind-Value="_lifetimeHours" /></Field>
+            <Field><FieldLabel>Luồng xử lý</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_routing == SelfOrderRoutingMode.StaffApproval ? "default" : "outline")" OnClick="@(() => _routing = SelfOrderRoutingMode.StaffApproval)">Nhân viên xác nhận</Button><Button Type="button" Variant="@(_routing == SelfOrderRoutingMode.AutoSendToKitchen ? "default" : "outline")" OnClick="@(() => _routing = SelfOrderRoutingMode.AutoSendToKitchen)">Tự gửi bar/bếp</Button></ButtonGroup></Field>
+        </div>
+        <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="IssueAsync">Phát hành QR</Button></DialogFooter>
+    }
+    else
+    {
+        <div class="flex flex-col items-center gap-4 px-5 py-4"><QrCode Value="@_issued.Url" Size="220" AriaLabel="QR tự gọi món cho bàn đã chọn" BackgroundColor="hsl(var(--card))" /><p class="break-all text-center text-xs text-muted-foreground">@_issued.Url</p></div>
+        <DialogFooter><DialogClose>Đã lưu QR</DialogClose></DialogFooter>
+    }
+</Dialog>
+
+<Dialog Id="self-order-reject" Class="ui-editor-dialog">
+    <DialogHeader><DialogTitle>Từ chối yêu cầu</DialogTitle><DialogDescription>Lý do được lưu trong audit và hiển thị cho vận hành.</DialogDescription></DialogHeader>
+    @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")" Class="mx-5"><AlertDescription>@_message</AlertDescription></Alert> }
+    <div class="px-5 py-4"><Field><FieldLabel For="self-order-reject-reason">Lý do</FieldLabel><Textarea id="self-order-reject-reason" @bind-Value="_rejectReason" /></Field></div>
+    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button Variant="destructive" OnClick="RejectAsync">Xác nhận từ chối</Button></DialogFooter>
+</Dialog>
+
+@code {
+    private IReadOnlyList<DiningTable> _tables = [];
+    private IReadOnlyList<SelfOrderSession> _sessions = [];
+    private IReadOnlyList<SelfOrderRequest> _requests = [];
+    private string? _message;
+    private bool _error;
+    private string? _tableId;
+    private string _lifetimeHours = "12";
+    private SelfOrderRoutingMode _routing = SelfOrderRoutingMode.StaffApproval;
+    private SelfOrderSessionIssue? _issued;
+    private string? _rejectId;
+    private string _rejectReason = "";
+    private IReadOnlyList<Choice> TableChoices => _tables.Where(item => !item.IsArchived && item.Status != DiningTableStatus.Disabled).Select(item => new Choice(item.Id, item.Name)).ToList();
+
+    protected override async Task OnInitializedAsync() { await LanHost.StartAsync(); await ReloadAsync(); }
+    private async Task ReloadAsync() { _tables = await DiningTables.TablesAsync(); _sessions = await SelfOrderWorkflow.SessionsAsync(); _requests = await SelfOrderWorkflow.RequestsAsync(); }
+    private void BeginIssue() { _issued = null; _message = null; _error = false; }
+    private async Task IssueAsync()
+    {
+        try
+        {
+            _issued = await SelfOrderWorkflow.IssueAsync(_tableId ?? "", TimeSpan.FromHours(int.TryParse(_lifetimeHours, out var hours) ? hours : 0), _routing, LanHost.PublicBaseUrl);
+            _message = "Đã rotate và phát hành QR mới."; _error = false; await ReloadAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { _message = ex.Message; _error = true; }
+    }
+    private async Task RevokeAsync(string id) { await SelfOrderWorkflow.RevokeAsync(id); _message = "Đã thu hồi QR."; _error = false; await ReloadAsync(); }
+    private async Task AcceptAsync(string id)
+    {
+        try { await SelfOrderWorkflow.AcceptAsync(id, Auth.User!.Id, Auth.WorkSession?.Id); _message = "Đã xác nhận yêu cầu QR."; _error = false; await ReloadAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { _message = ex.Message; _error = true; await ReloadAsync(); }
+    }
+    private void BeginReject(string id) { _rejectId = id; _rejectReason = ""; _message = null; _error = false; }
+    private async Task RejectAsync()
+    {
+        try { await SelfOrderWorkflow.RejectAsync(_rejectId ?? "", Auth.User!.Id, _rejectReason); _message = "Đã từ chối yêu cầu QR."; _error = false; await ReloadAsync(); }
+        catch (InvalidOperationException ex) { _message = ex.Message; _error = true; }
+    }
+    private static IReadOnlyList<CartLine> RequestLines(SelfOrderRequest request)
+    {
+        try { return JsonSerializer.Deserialize<OpenBillCartSnapshot>(request.CartJson)?.Lines ?? []; }
+        catch (JsonException) { return []; }
+    }
+    private static string RoutingLabel(SelfOrderRoutingMode value) => value == SelfOrderRoutingMode.StaffApproval ? "Nhân viên xác nhận" : "Tự gửi bar/bếp";
+    private static string SessionLabel(SelfOrderSession value) => value.RevokedAt is not null ? "Đã thu hồi" : value.ExpiresAt <= DateTimeOffset.UtcNow ? "Hết hạn" : "Đang dùng";
+    private static string RequestLabel(SelfOrderRequestStatus value) => value switch { SelfOrderRequestStatus.Pending => "Chờ xác nhận", SelfOrderRequestStatus.Processing => "Đang xử lý", SelfOrderRequestStatus.Accepted => "Đã vào bill", SelfOrderRequestStatus.SentToKitchen => "Đã gửi bếp", _ => "Đã từ chối" };
+}

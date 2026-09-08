@@ -107,6 +107,7 @@ public sealed class CommercialSafetyTests
                 db.Insert(new TestInventoryMovementRow { Id = "sale-stock", IngredientId = "beans", Type = (int)InventoryMovementType.Sale, QuantityDelta = -2m, ReferenceId = order.Code, ActorId = ctx.Auth.User!.Id, WorkSessionId = ctx.Session.Id, IdempotencyKey = $"stock-sale:{order.Code}:line:0:recipe", CreatedAt = DateTimeOffset.Now.ToString("O") });
                 db.CreateTable<TestLoyaltyRow>();
                 db.Insert(new TestLoyaltyRow { Id = "earn", CustomerId = "customer-1", OrderId = order.Code, Type = (int)LoyaltyLedgerEntryType.Earn, Points = 10, MonetaryValue = order.Total, IdempotencyKey = "earn-order", ActorId = ctx.Auth.User.Id, WorkSessionId = ctx.Session.Id, CreatedAt = DateTimeOffset.Now.ToString("O") });
+                db.Insert(new TestLoyaltyRow { Id = "redeem-reserve", CustomerId = "customer-1", OrderId = order.Code, Type = (int)LoyaltyLedgerEntryType.Reserve, Points = -10, MonetaryValue = 10_000m, IdempotencyKey = "redeem-order", ActorId = ctx.Auth.User.Id, WorkSessionId = ctx.Session.Id, CreatedAt = DateTimeOffset.Now.ToString("O") });
                 db.CreateTable<TestCouponConsumptionRow>();
                 db.Insert(new TestCouponConsumptionRow { Id = "coupon-use", CouponId = "coupon", CouponVersion = 1, OrderCode = order.Code, ReservationId = "reservation", IdempotencyKey = "coupon-use-order", ConsumedAt = DateTimeOffset.Now.ToString("O") });
             }
@@ -127,7 +128,10 @@ public sealed class CommercialSafetyTests
             using (var db = new SQLiteConnection(dbPath))
             {
                 Assert.Equal(0m, db.Table<TestInventoryMovementRow>().Where(x => x.ReferenceId == order.Code).ToList().Sum(x => x.QuantityDelta));
-                Assert.Equal(0, db.Table<TestLoyaltyRow>().Where(x => x.OrderId == order.Code).ToList().Sum(x => x.Points));
+                var loyalty = db.Table<TestLoyaltyRow>().Where(x => x.OrderId == order.Code).ToList();
+                Assert.Equal(0, loyalty.Sum(x => x.Points));
+                Assert.Equal(4, loyalty.Count(x => x.Type == (int)LoyaltyLedgerEntryType.Reverse));
+                Assert.Equal(20, loyalty.Where(x => x.Type == (int)LoyaltyLedgerEntryType.Reverse).Sum(x => Math.Abs(x.Points)));
                 Assert.Single(db.Table<TestCouponReversalRow>().Where(x => x.OrderCode == order.Code).ToList());
             }
 

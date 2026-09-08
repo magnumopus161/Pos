@@ -11,8 +11,9 @@ public abstract class WebViewFeatureFixture
     protected IPage Page => App.Page;
     protected const string Product = "Trà ô long E2E";
     protected const string Password = "E2e-secure-123!";
-    protected Task Start(string? mode = "open-shift", string route = "/menu-management") => StartOwned(mode, route);
-    private async Task StartOwned(string? mode, string route) => App = await WebViewApp.StartAsync(mode, route);
+    protected Task Start(string? mode = "open-shift", string route = "/menu-management") => StartOwned(mode, route, null);
+    protected Task StartWithEnvironment(string route, IReadOnlyDictionary<string, string> environment, string? mode = "open-shift") => StartOwned(mode, route, environment);
+    private async Task StartOwned(string? mode, string route, IReadOnlyDictionary<string, string>? environment) => App = await WebViewApp.StartAsync(mode, route, childEnvironment: environment);
     protected ILocator Button(string name) => Page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
     protected ILocator Dialog(string id) => Page.Locator("dialog#" + id);
     protected static ILocator Button(ILocator scope, string name) => scope.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
@@ -71,7 +72,7 @@ public abstract class WebViewFeatureFixture
         await Page.Locator("#category-name").FillAsync("Trà E2E");
         await Button("Lưu danh mục").ClickAsync();
         await Expect(Page.Locator("#category-name")).ToBeHiddenAsync();
-        await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
+        await Page.Locator("button[data-target='menu-product-editor']:visible").First.ClickAsync();
         await Page.Locator("#product-name").FillAsync(name);
         await Page.Locator("#product-price").FillAsync(price);
         await Page.GetByLabel("Chọn danh mục món", new() { Exact = true }).ClickAsync();

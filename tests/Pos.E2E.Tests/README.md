@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-release-gate.ps1 `
   -Evidence C:\secure\pos-release-evidence.json
 ```
 
-Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table, bar/kitchen ticket and cup-label roadmap flows. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
+Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewPaymentReconciliationTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, `WebViewSelfOrderTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table, bar/kitchen ticket and cup-label roadmap flows. `WebViewPaymentReconciliationTests` uses the DEBUG-only `POS_E2E_SEPAY` child-process simulation; it proves the real UI/process/persistence workflow but is not live merchant certification. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
 
 ## Affected-test selection rule for agents
 
@@ -36,7 +36,7 @@ Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set 
 | Menu/products/categories/catalog persistence | `CatalogCategoryTests`, `SqliteProductStoreTests` | `FullyQualifiedName~WebViewSalesTests` plus specific catalog flow names if present |
 | Options/topping/size/modifier | option-related core/store tests | `FullyQualifiedName~WebViewOptionTests` |
 | Combo behavior | combo-related core/store tests | `FullyQualifiedName~WebViewComboTests` |
-| Checkout/payment/cash/card/QR/wallet/split | `PaymentTests`, `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewPaymentTests` and, for QR, `FullyQualifiedName~WebViewDynamicQrTests` |
+| Checkout/payment/cash/card/QR/wallet/split/provider reconciliation | `PaymentTests`, `PaymentProviderReconciliationTests`, `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewPaymentTests`; for local QR `FullyQualifiedName~WebViewDynamicQrTests`; for SePay/reconciliation `FullyQualifiedName~WebViewPaymentReconciliationTests` |
 | Receipt, printer, e-invoice, cash drawer settings | `ReceiptTests`, `ReceiptCompletionTests`, settings/store tests | `FullyQualifiedName~WebViewSettingsTests` plus payment/history tests only if checkout/history UI changed |
 | Order history/orders search/export/pagination | `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewHistoryTests` |
 | Reports/revenue/close shift | `DailyRevenueReportTests`, `CloseShiftTests` | `FullyQualifiedName~WebViewReportTests` and/or close-shift boundary tests |

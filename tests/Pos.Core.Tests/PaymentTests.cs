@@ -89,7 +89,7 @@ public class PaymentTests
         var attempt = Assert.Single(Assert.Single(pending.Lines).Attempts);
         Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
 
-        var result = new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "BANK-TXN-1", Amount: 100_000m);
+        var result = new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "BANK-TXN-1", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi);
         var paid = pending.ApplyProviderResult(attempt.Id, result, at.AddSeconds(10));
         var repeated = paid.ApplyProviderResult(attempt.Id, result, at.AddSeconds(20));
 
@@ -177,7 +177,7 @@ public class PaymentTests
         var unknown = pending.ApplyProviderResult(attemptId,
             new PaymentProviderResult(PaymentAttemptStatus.Unknown, "EDC-REF"), at.AddSeconds(10));
         var paid = unknown.ApplyProviderResult(attemptId,
-            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "EDC-TXN", Amount: 100_000m), at.AddSeconds(20));
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "EDC-TXN", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(20));
 
         Assert.Equal(PaymentLineStatus.Unknown, unknown.Lines[0].Status);
         Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
@@ -206,7 +206,7 @@ public class PaymentTests
         var attemptId = pending.Lines[0].Attempts[0].Id;
 
         Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,
-            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "TXN", Amount: 99_000m), at.AddSeconds(5)));
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "TXN", Amount: 99_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(5)));
         Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
     }
 
@@ -222,7 +222,7 @@ public class PaymentTests
             new PaymentProviderResult(PaymentAttemptStatus.Cancelled, "REF-1"), at.AddSeconds(1));
         var retried = cancelled.AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "Provider", "REF-2", "key-2", at.AddSeconds(2));
         var paid = retried.ApplyProviderResult(retried.Lines[^1].Attempts[0].Id,
-            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "REF-2", "TXN-2", Amount: 100_000m), at.AddSeconds(3));
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "REF-2", "TXN-2", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(3));
 
         paid.EnsurePayableBy(cashier, shift);
         Assert.Equal(2, paid.Lines.Count);

@@ -37,6 +37,12 @@ public enum PosPermission
     CashLedgerCreate,
     CashLedgerReverse,
     SupportDiagnostics,
+    ReservationsView,
+    ReservationsManage,
+    ReservationsOverride,
+    ReservationsDeposits,
+    PaymentReconciliationView,
+    PaymentReconciliationResolve,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -363,6 +369,12 @@ public static class PermissionClaimCatalog
         new(PosPermission.CashLedgerCreate, "CashLedger.Create", "Sổ quỹ", "Tạo phiếu thu/chi", "Ghi nhận paid-in và paid-out ngoài bán hàng."),
         new(PosPermission.CashLedgerReverse, "CashLedger.Reverse", "Sổ quỹ", "Đảo phiếu quỹ", "Phê duyệt khoản lớn và đảo movement sai bằng bút toán tham chiếu."),
         new(PosPermission.SupportDiagnostics, "Support.Diagnostics", "Hỗ trợ", "Kiểm tra thiết bị và xuất chẩn đoán", "Chạy kiểm tra phần cứng/network và xuất diagnostic bundle đã che dữ liệu nhạy cảm."),
+        new(PosPermission.ReservationsView, "Reservations.View", "Đặt bàn", "Xem booking", "Xem timeline, waitlist và dữ liệu khách đã che số điện thoại."),
+        new(PosPermission.ReservationsManage, "Reservations.Manage", "Đặt bàn", "Quản lý booking", "Tạo, sửa, chuyển trạng thái, check-in và gán bàn cho booking/waitlist."),
+        new(PosPermission.ReservationsOverride, "Reservations.Override", "Đặt bàn", "Ghi đè xung đột", "Ghi đè booking chồng bàn/giờ với lý do và audit bắt buộc."),
+        new(PosPermission.ReservationsDeposits, "Reservations.Deposits", "Đặt bàn", "Quản lý tiền cọc", "Thu, hoàn, áp dụng hoặc khấu trừ tiền cọc booking theo sổ liability."),
+    new(PosPermission.PaymentReconciliationView, "Payments.Reconciliation.View", "Thanh toán", "Xem đối soát provider", "Xem tổng hợp và sai lệch thanh toán theo ngày từ provider."),
+    new(PosPermission.PaymentReconciliationResolve, "Payments.Reconciliation.Resolve", "Thanh toán", "Xử lý sai lệch đối soát", "Ghi nhận kết quả điều tra sai lệch với lý do và audit bắt buộc."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();

@@ -4,6 +4,7 @@
 @inject ICashDrawer CashDrawer
 @inject AuthSession Auth
 @inject IReceiptPrinter Printer
+@inject IEInvoiceProvider EInvoiceProvider
 @inject IDiningTableStore DiningTables
 @inject IKitchenTicketStore KitchenTickets
 @inject ICustomerStore Customers
@@ -108,7 +109,7 @@
                 <CardHeader Class="border-b border-border">
                     <div>
                         <CardTitle>Máy in &amp; hóa đơn</CardTitle>
-                        <CardDescription>Cấu hình seller snapshot, file preview máy in và chế độ HĐĐT sandbox.</CardDescription>
+                        <CardDescription>Cấu hình seller snapshot, máy in và HĐĐT SePay production hoặc sandbox kiểm thử.</CardDescription>
                     </div>
                     <CardAction>
                         <Badge Variant="outline">File preview: dev/test</Badge>
@@ -145,9 +146,36 @@
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
                         <Label Class="w-full justify-between"><span>Tự in sau thanh toán</span><Switch Size="sm" @bind-Checked="_autoPrint" /></Label>
                     </Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
-                        <Label Class="w-full justify-between"><span>Sandbox provider healthy</span><Switch Size="sm" @bind-Checked="_sandboxHealthy" /></Label>
-                    </Field>
+                    @if (_invoiceMode != nameof(EInvoiceMode.Disabled))
+                    {
+                        <Field>
+                            <FieldLabel For="einvoice-provider">Provider HĐĐT</FieldLabel>
+                            <Select id="einvoice-provider" @bind-Value="_invoiceProvider">
+                                <SelectItem Value="SePay">SePay eInvoice</SelectItem>
+                                <SelectItem Value="Sandbox">Sandbox · không hợp pháp</SelectItem>
+                            </Select>
+                        </Field>
+                        @if (_invoiceProvider == "SePay")
+                        {
+                            <Field>
+                                <FieldLabel For="einvoice-api">Môi trường API</FieldLabel>
+                                <Select id="einvoice-api" @bind-Value="_invoiceApiBaseUrl">
+                                    <SelectItem Value="https://einvoice-api-sandbox.sepay.vn">SePay sandbox</SelectItem>
+                                    <SelectItem Value="https://einvoice-api.sepay.vn">SePay production</SelectItem>
+                                </Select>
+                            </Field>
+                            <Field><FieldLabel For="einvoice-account">Provider account ID</FieldLabel><Input id="einvoice-account" @bind-Value="_invoiceProviderAccountId" /></Field>
+                            <Field><FieldLabel For="einvoice-template">Mẫu số</FieldLabel><Input id="einvoice-template" @bind-Value="_invoiceTemplateCode" /></Field>
+                            <Field><FieldLabel For="einvoice-series">Ký hiệu</FieldLabel><Input id="einvoice-series" @bind-Value="_invoiceSerial" /></Field>
+                            <Field><FieldLabel For="einvoice-client-id-ref">Biến môi trường client ID</FieldLabel><Input id="einvoice-client-id-ref" @bind-Value="_invoiceClientIdReference" Placeholder="SEPAY_EINVOICE_CLIENT_ID" /></Field>
+                            <Field><FieldLabel For="einvoice-secret-ref">Biến môi trường client secret</FieldLabel><Input id="einvoice-secret-ref" @bind-Value="_invoiceSecretReference" Placeholder="SEPAY_EINVOICE_CLIENT_SECRET" /></Field>
+                            <Alert Class="sm:col-span-2"><AlertDescription>Chỉ lưu tên biến môi trường; credential thật không được lưu trong SQLite, backup hoặc diagnostic bundle.</AlertDescription></Alert>
+                        }
+                        else
+                        {
+                            <Alert Class="sm:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Sandbox chỉ tạo record kiểm thử và không phải hóa đơn hợp pháp.</AlertDescription></Alert>
+                        }
+                    }
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
                         <Label Class="w-full justify-between"><span>Bật in tem ly</span><Switch Size="sm" @bind-Checked="_labelEnabled" /></Label>
                     </Field>
@@ -192,6 +220,12 @@
                             <Icon Name="printer" />
                             @(_testingPrint ? "Đang in thử..." : "In thử")
                         </Button>
+                        @if (_invoiceMode != nameof(EInvoiceMode.Disabled))
+                        {
+                            <Button Variant="outline" OnClick="TestEInvoiceAsync" Disabled="@_testingEInvoice">
+                                @(_testingEInvoice ? "Đang kiểm tra..." : "Kiểm tra HĐĐT")
+                            </Button>
+                        }
                         <Button OnClick="SaveReceiptInvoiceSettings">
                             <Icon Name="check" />
                             Lưu máy in &amp; HĐĐT
@@ -532,10 +566,25 @@
                         <Label><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
                     </Field>
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <Field><FieldLabel For="qr-provider">Nhãn provider QR</FieldLabel><Input id="qr-provider" @bind-Value="_qrProvider" Placeholder="Ví dụ: VietQR" /><FieldDescription>QR động cục bộ chỉ khả dụng khi chọn VietQR và có tài khoản nhận tiền.</FieldDescription></Field>
-                        <Field><FieldLabel For="qr-account">Tài khoản nhận tiền</FieldLabel><Input id="qr-account" @bind-Value="_qrAccount" Placeholder="Không lưu secret tại đây" /></Field>
+                        <Field><FieldLabel For="qr-provider">Provider QR</FieldLabel><Select id="qr-provider" @bind-Value="_qrProvider"><SelectItem Value="Thủ công">Thủ công</SelectItem><SelectItem Value="VietQR">VietQR cục bộ — xác nhận thủ công</SelectItem><SelectItem Value="SePay">SePay — xác minh tự động</SelectItem></Select><FieldDescription>SePay chỉ xác nhận khi API trả đúng tài khoản, tham chiếu, chiều tiền vào và số tiền.</FieldDescription></Field>
+                        @if (_qrProvider == "VietQR")
+                        {
+                            <Field><FieldLabel For="qr-account">Tài khoản nhận tiền VietQR cục bộ</FieldLabel><Input id="qr-account" @bind-Value="_qrAccount" /><FieldDescription>Luồng cũ lưu tài khoản cục bộ và luôn yêu cầu xác nhận thủ công.</FieldDescription></Field>
+                        }
                         <Field><FieldLabel For="edc-mode">Chế độ máy EDC</FieldLabel><Select id="edc-mode" @bind-Value="_edcMode"><SelectItem Value="Independent">Độc lập — xác nhận thủ công</SelectItem><SelectItem Value="Integrated">Tích hợp — yêu cầu adapter</SelectItem></Select><FieldDescription>Chế độ tích hợp không xuất hiện tại checkout nếu deployment chưa cung cấp adapter.</FieldDescription></Field>
                     </div>
+                    @if (_qrProvider == "SePay")
+                    {
+                        <div class="grid gap-3 rounded-md border border-border bg-secondary/40 p-3 sm:grid-cols-2">
+                            <Field><FieldLabel For="sepay-api-base">SePay API base URL</FieldLabel><Input id="sepay-api-base" @bind-Value="_providerApiBaseUrl" /></Field>
+                            <Field><FieldLabel For="sepay-bank-account-id">Bank account UUID</FieldLabel><Input id="sepay-bank-account-id" @bind-Value="_providerBankAccountId" /></Field>
+                            <Field><FieldLabel For="sepay-bank-code">Mã ngân hàng VietQR</FieldLabel><Input id="sepay-bank-code" @bind-Value="_providerBankCode" Placeholder="Ví dụ: VCB" /></Field>
+                            <Field><FieldLabel For="sepay-token-ref">Biến môi trường API token</FieldLabel><Input id="sepay-token-ref" @bind-Value="_providerApiTokenReference" Placeholder="POS_SEPAY_API_TOKEN" /></Field>
+                            <Field><FieldLabel For="sepay-account-ref">Biến môi trường số tài khoản</FieldLabel><Input id="sepay-account-ref" @bind-Value="_providerMerchantAccountReference" Placeholder="POS_SEPAY_ACCOUNT_NUMBER" /></Field>
+                            <Field><FieldLabel For="sepay-webhook-ref">Biến môi trường webhook secret</FieldLabel><Input id="sepay-webhook-ref" @bind-Value="_providerWebhookSecretReference" Placeholder="POS_SEPAY_WEBHOOK_SECRET" /></Field>
+                            <FieldDescription Class="sm:col-span-2">Chỉ lưu tên biến môi trường. Giá trị token, số tài khoản và webhook secret không được lưu trong cơ sở dữ liệu hoặc log.</FieldDescription>
+                        </div>
+                    }
                     <Alert><AlertDescription>@(_edcMode == nameof(EdcMode.Integrated) ? "Chưa có adapter EDC tích hợp trong deployment này; phương thức thẻ sẽ không được trình bày như luồng tự động." : "EDC độc lập không nhận lệnh từ POS; thu ngân phải kiểm tra terminal và nhập mã tham chiếu.")</AlertDescription></Alert>
                     @if (_paymentMessage is not null)
                     {
@@ -634,6 +683,12 @@
     private bool _autoOpenCashDrawer;
     private string _qrProvider = "Thủ công";
     private string _qrAccount = "";
+    private string _providerApiBaseUrl = "https://userapi.sepay.vn";
+    private string _providerApiTokenReference = "";
+    private string _providerBankAccountId = "";
+    private string _providerMerchantAccountReference = "";
+    private string _providerBankCode = "";
+    private string _providerWebhookSecretReference = "";
     private string _edcMode = nameof(EdcMode.Independent);
     private string? _paymentMessage;
     private bool _paymentError;
@@ -648,7 +703,16 @@
     private string _paperWidth = "58";
     private string _invoiceMode = "Disabled";
     private bool _autoPrint = true;
+    private string _invoiceProvider = "Sandbox";
+    private string _invoiceApiBaseUrl = "https://einvoice-api-sandbox.sepay.vn";
+    private string _invoiceClientIdReference = "";
+    private string _invoiceSecretReference = "";
+    private string _invoiceProviderAccountId = "";
+    private string _invoiceTemplateCode = "";
+    private string _invoiceSerial = "";
+    private string _invoiceVerifiedFingerprint = "";
     private bool _sandboxHealthy;
+    private bool _testingEInvoice;
     private bool _labelEnabled;
     private string _labelCopies = "1";
     private LabelPrinterSettings _labelProfile = new();
@@ -732,6 +796,12 @@
         _autoOpenCashDrawer = payments.AutoOpenCashDrawer;
         _qrProvider = payments.QrProvider;
         _qrAccount = payments.QrMerchantAccount;
+        _providerApiBaseUrl = payments.ProviderApiBaseUrl;
+        _providerApiTokenReference = payments.ProviderApiTokenReference;
+        _providerBankAccountId = payments.ProviderBankAccountId;
+        _providerMerchantAccountReference = payments.ProviderMerchantAccountReference;
+        _providerBankCode = payments.ProviderBankCode;
+        _providerWebhookSecretReference = payments.ProviderWebhookSecretReference;
         _edcMode = payments.CardMode.ToString();
 
         var settings = await SettingsStore.GetReceiptInvoiceSettingsAsync();
@@ -742,6 +812,14 @@
         _paperWidth = settings.Printer.PaperWidth <= Receipt.Width58 ? "58" : "80";
         _invoiceMode = settings.Invoice.Mode.ToString();
         _autoPrint = settings.Printer.AutoPrint;
+        _invoiceProvider = settings.Invoice.Provider;
+        _invoiceApiBaseUrl = settings.Invoice.ApiBaseUrl;
+        _invoiceClientIdReference = settings.Invoice.ClientIdReference;
+        _invoiceSecretReference = settings.Invoice.SecretReference;
+        _invoiceProviderAccountId = settings.Invoice.ProviderAccountId;
+        _invoiceTemplateCode = settings.Invoice.TemplateCode;
+        _invoiceSerial = settings.Invoice.Serial;
+        _invoiceVerifiedFingerprint = settings.Invoice.VerifiedConfigurationFingerprint;
         _sandboxHealthy = settings.Invoice.SandboxHealthy;
         var labelSettings = await SettingsStore.GetLabelPrinterSettingsAsync();
         _labelEnabled = labelSettings.Enabled;
@@ -1264,7 +1342,16 @@
         try
         {
             if (!Enum.TryParse<EdcMode>(_edcMode, out var edcMode)) throw new InvalidOperationException("Chế độ EDC không hợp lệ.");
-            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(_cashEnabled, _qrEnabled, _cardEnabled, _walletEnabled, _splitEnabled, edcMode, _qrProvider.Trim(), _qrAccount.Trim(), _autoOpenCashDrawer));
+            if (_qrProvider == "SePay" && (string.IsNullOrWhiteSpace(_providerApiTokenReference) || string.IsNullOrWhiteSpace(_providerBankAccountId)
+                || string.IsNullOrWhiteSpace(_providerMerchantAccountReference) || string.IsNullOrWhiteSpace(_providerBankCode)))
+                throw new InvalidOperationException("Cấu hình SePay chưa đầy đủ.");
+            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(
+                CashEnabled: _cashEnabled, QrEnabled: _qrEnabled, CardEnabled: _cardEnabled, EWalletEnabled: _walletEnabled,
+                SplitCashQrEnabled: _splitEnabled, CardMode: edcMode, QrProvider: _qrProvider.Trim(), QrMerchantAccount: _qrAccount.Trim(),
+                AutoOpenCashDrawer: _autoOpenCashDrawer, ProviderApiBaseUrl: _providerApiBaseUrl.Trim(),
+                ProviderApiTokenReference: _providerApiTokenReference.Trim(), ProviderBankAccountId: _providerBankAccountId.Trim(),
+                ProviderMerchantAccountReference: _providerMerchantAccountReference.Trim(), ProviderBankCode: _providerBankCode.Trim(),
+                ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()));
             _paymentError = false;
             _paymentMessage = "Đã lưu cấu hình thanh toán.";
         }
@@ -1305,21 +1392,48 @@
             return;
         }
 
-        await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
         try
         {
+            await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
             await SettingsStore.SetLabelPrinterSettingsAsync(CurrentLabelPrinterSettings());
             _labelError = false;
             _labelMessage = "Đã lưu cấu hình in tem ly.";
+            _receiptError = false;
+            _receiptMessage = "Đã lưu cấu hình máy in & HĐĐT.";
         }
         catch (Exception ex)
         {
-            _labelError = true;
-            _labelMessage = ex.Message;
-            return;
+            _receiptError = true;
+            _receiptMessage = ex.Message;
         }
-        _receiptError = false;
-        _receiptMessage = "Đã lưu cấu hình máy in & HĐĐT.";
+    }
+
+    private async Task TestEInvoiceAsync()
+    {
+        if (_testingEInvoice) return;
+        _testingEInvoice = true;
+        _receiptMessage = null;
+        try
+        {
+            var settings = CurrentReceiptInvoiceSettings();
+            var result = await EInvoiceProvider.TestConfigurationAsync(settings);
+            _sandboxHealthy = result.Healthy;
+            _invoiceVerifiedFingerprint = result.Healthy ? settings.Invoice.ConfigurationFingerprint() : "";
+            _receiptError = !result.Healthy;
+            _receiptMessage = result.SafeMessage;
+            if (result.Healthy)
+                await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
+        }
+        catch (Exception ex)
+        {
+            _sandboxHealthy = false;
+            _receiptError = true;
+            _receiptMessage = ex.Message;
+        }
+        finally
+        {
+            _testingEInvoice = false;
+        }
     }
 
     private async Task TestPrintAsync()
@@ -1371,7 +1485,19 @@
             new SellerSnapshot(_sellerName.Trim(), _sellerAddress.Trim(), _sellerTaxCode.Trim()),
             new ReceiptFooterSettings(),
             new PrinterProfile(PaperWidth: paperWidth, AutoPrint: _autoPrint),
-            new EInvoiceConfiguration(Mode: mode, SellerTaxCode: _sellerTaxCode.Trim(), SandboxHealthy: _sandboxHealthy));
+            new EInvoiceConfiguration(
+                Mode: mode,
+                Provider: _invoiceProvider,
+                SellerTaxCode: _sellerTaxCode.Trim(),
+                SecretReference: _invoiceSecretReference.Trim(),
+                SigningMode: _invoiceProvider == "SePay" ? EInvoiceSigningMode.ProviderManaged : EInvoiceSigningMode.NotRequired,
+                TemplateCode: _invoiceTemplateCode.Trim(),
+                Serial: _invoiceSerial.Trim(),
+                SandboxHealthy: _sandboxHealthy,
+                ApiBaseUrl: _invoiceApiBaseUrl.Trim(),
+                ClientIdReference: _invoiceClientIdReference.Trim(),
+                ProviderAccountId: _invoiceProviderAccountId.Trim(),
+                VerifiedConfigurationFingerprint: _invoiceVerifiedFingerprint));
     }
 
     private LabelPrinterSettings CurrentLabelPrinterSettings()

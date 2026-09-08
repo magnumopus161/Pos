@@ -85,6 +85,8 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     }
 
     [TestCase("/orders", "Đơn hàng")]
+    [TestCase("/reservations", "Đặt bàn")]
+    [TestCase("/self-orders", "QR tự gọi món")]
     [TestCase("/history", "Lịch sử")]
     [TestCase("/reports/daily", "Báo cáo")]
     [TestCase("/menu-management", "Quản lý món")]

@@ -1,4 +1,5 @@
 @page "/"
+@implements IDisposable
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
 @inject IOrderStore Orders
@@ -276,9 +277,9 @@
             </DialogTrigger>
 
             <Button Size="lg" Class="w-full font-semibold shadow-none hover:bg-primary-hover"
-                    Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
+                    Disabled="@(Order.IsEmpty || _preparingCheckout)" OnClick="BeginCheckoutAsync">
                 <Icon Name="shopping-cart" />
-                Hoàn tất
+                @(_preparingCheckout ? "Đang kiểm tra ưu đãi" : "Hoàn tất")
             </Button>
         </CardFooter>
     </aside>
@@ -586,10 +587,31 @@
         <Field><FieldLabel For="discount-reason">Lý do</FieldLabel><Input id="discount-reason" @bind-Value="_discountReason" Placeholder="Bắt buộc khi giảm thủ công" /></Field>
         <Separator />
         <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field Invalid="@(_couponError is not null)">
+                <FieldLabel For="coupon-code">Mã coupon</FieldLabel>
+                <Input id="coupon-code" @bind-Value="_couponCode" Placeholder="Nhập hoặc quét mã" autocomplete="off" />
+                <FieldDescription>Coupon chỉ giữ lượt khi mở thanh toán và chỉ consume khi đơn Paid.</FieldDescription>
+            </Field>
+            <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(_couponValidating || Order.IsEmpty)" OnClick="ApplyCouponAsync"><Icon Name="ticket-percent" />@(_couponValidating ? "Đang kiểm tra" : "Áp dụng")</Button>
+        </div>
+        @if (_couponError is not null) { <Alert Variant="destructive"><AlertDescription>@_couponError</AlertDescription></Alert> }
+        @if (_couponStatus is not null) { <Alert><AlertDescription>@_couponStatus</AlertDescription></Alert> }
+        @if (_promotionNotes.Count > 0)
+        {
+            <div class="space-y-2 rounded-md border border-border bg-secondary/50 p-3" aria-live="polite">
+                <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khuyến mãi tự động</div>
+                @foreach (var note in _promotionNotes)
+                {
+                    <div class="flex items-start justify-between gap-3 text-xs"><span class="font-medium">@note.Label</span><span class="text-right text-muted-foreground">@note.Reason</span></div>
+                }
+            </div>
+        }
+        <Separator />
+        <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <Field Invalid="@(_discountError is not null)">
                 <FieldLabel For="loyalty-points">Đổi điểm thành viên</FieldLabel>
                 <Input id="loyalty-points" type="number" min="1" step="1" @bind-Value="_loyaltyPointsText" Placeholder="Số điểm" Disabled="@(Order.CustomerSnapshot is null)" />
-                <FieldDescription>@(Order.CustomerSnapshot is null ? "Gắn thành viên trước khi đổi điểm." : $"Khả dụng: {_attachedCustomerPoints} điểm. Bước đổi: {_loyaltyPolicy.RedemptionStepPoints}.")</FieldDescription>
+                <FieldDescription>@(Order.CustomerSnapshot is null ? "Gắn thành viên trước khi đổi điểm." : $"Khả dụng: {_attachedCustomerPoints} điểm · sẽ tích khoảng {EstimatedEarnPoints} điểm · bước đổi {_loyaltyPolicy.RedemptionStepPoints}.")</FieldDescription>
             </Field>
             <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(!CanApplyLoyalty)" OnClick="ApplyLoyaltyRedemptionAsync"><Icon Name="coins" />Đổi điểm</Button>
         </div>
@@ -600,10 +622,10 @@
             <div class="flex justify-between"><span class="text-muted-foreground">VAT</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <div class="flex justify-between font-bold"><span>Phải trả</span><span class="tabular-nums text-primary">@Money.Format(Order.Total)</span></div>
         </div>
-        @if (!CurrentUserCanApplyDiscount)
+        @if (!CurrentUserCanApplyDiscount || LoyaltyRequiresApproval)
         {
             <div class="grid gap-3 rounded-md border border-border bg-secondary/50 p-3 sm:grid-cols-2">
-                <div class="sm:col-span-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quản lý duyệt giảm giá</div>
+                <div class="sm:col-span-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quản lý duyệt @(LoyaltyRequiresApproval ? "đổi điểm vượt policy" : "giảm giá")</div>
                 <Field><FieldLabel For="approval-username">Tài khoản quản lý</FieldLabel><Input id="approval-username" @bind-Value="_approvalUsername" autocomplete="username" /></Field>
                 <Field><FieldLabel For="approval-password">Mật khẩu</FieldLabel><Input id="approval-password" type="password" @bind-Value="_approvalPassword" autocomplete="current-password" /></Field>
             </div>
@@ -680,6 +702,15 @@
     private string _approvalUsername = "";
     private string _approvalPassword = "";
     private string? _discountError;
+    private string _couponCode = "";
+    private string? _couponError;
+    private string? _couponStatus;
+    private bool _couponValidating;
+    private bool _preparingCheckout;
+    private IReadOnlyList<PromotionEvaluationNote> _promotionNotes = [];
+    private bool _refreshingPromotions;
+    private bool _promotionRefreshRequested;
+    private bool _disposed;
     private string _loyaltyPointsText = "";
     private LoyaltyPolicy _loyaltyPolicy = new();
     private FeatureToggleSettings _featureToggles = new();
@@ -704,12 +735,19 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private ICupLabelPrinter? CupLabels => (ICupLabelPrinter?)Services.GetService(typeof(ICupLabelPrinter));
     private ILoyaltyBalanceReader? LoyaltyBalance => (ILoyaltyBalanceReader?)Services.GetService(typeof(ILoyaltyBalanceReader));
     private ILoyaltyLedgerStore? LoyaltyLedger => (ILoyaltyLedgerStore?)Services.GetService(typeof(ILoyaltyLedgerStore));
+    private CouponService? Coupons => (CouponService?)Services.GetService(typeof(CouponService));
+    private PromotionEvaluationService? PromotionEvaluation => (PromotionEvaluationService?)Services.GetService(typeof(PromotionEvaluationService));
+    private IDiscountAuditStore? DiscountAudit => (IDiscountAuditStore?)Services.GetService(typeof(IDiscountAuditStore));
     private IInventoryStore? Inventory => (IInventoryStore?)Services.GetService(typeof(IInventoryStore));
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
-    private bool CanApplyLoyalty => Order.CustomerSnapshot is not null && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true
-        && LoyaltyLedger is not null && int.TryParse(_loyaltyPointsText, out var points) && points > 0 && points <= _attachedCustomerPoints;
+    private bool CanApplyLoyalty => Order.CustomerSnapshot is not null
+        && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true
+        && LoyaltyLedger is not null;
+    private bool LoyaltyRequiresApproval => int.TryParse(_loyaltyPointsText, out var points)
+        && _loyaltyPolicy.MaximumRedemptionPoints > 0 && points > _loyaltyPolicy.MaximumRedemptionPoints;
+    private int EstimatedEarnPoints => _loyaltyPolicy.EarnPoints(Order.NetSubtotal, Order.ItemCount);
     private IEnumerable<DiningTable> TransferTargetTables => _diningTables
         .Where(table => table.Status == DiningTableStatus.Available && table.Id != Order.DiningTable?.TableId)
         .OrderBy(table => _diningAreas.FirstOrDefault(area => area.Id == table.AreaId)?.SortOrder ?? 0)
@@ -747,6 +785,129 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _categoryFilters = [new(AllCategories, "Tất cả"), .. activeCategories.Select(category => new CategoryFilter(category.Id, category.Name))];
         if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
             _activeCategoryId = AllCategories;
+        Order.Changed += OrderChanged;
+        await RefreshAutomaticPromotionsAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Order.Changed -= OrderChanged;
+    }
+
+    private async void OrderChanged()
+    {
+        _promotionRefreshRequested = true;
+        if (_refreshingPromotions || _disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_loyaltyReservation is not null && Order.Adjustments.All(item => item.Source != PriceAdjustmentSource.Loyalty))
+                    await ReleaseLoyaltyReservationAsync();
+                await RefreshAutomaticPromotionsAsync();
+            });
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            _promotionNotes = [new("system", "Khuyến mãi", false, $"Không thể tính khuyến mãi: {ex.Message}")];
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RefreshAutomaticPromotionsAsync()
+    {
+        var evaluator = PromotionEvaluation;
+        var actor = Auth?.User;
+        if (evaluator is null || actor is null || Order.IsPaymentLocked) return;
+        if (Order.IsEmpty)
+        {
+            _promotionNotes = [];
+            _couponStatus = null;
+            return;
+        }
+        _refreshingPromotions = true;
+        try
+        {
+            do
+            {
+                _promotionRefreshRequested = false;
+                var evaluationCart = new Cart();
+                evaluationCart.RestoreRecoverySnapshot(Order.CaptureRecoverySnapshot());
+                evaluationCart.RemoveAdjustments(PriceAdjustmentSource.Promotion);
+                evaluationCart.RemoveAdjustments(PriceAdjustmentSource.Coupon);
+                var result = await evaluator.ExplainAsync(evaluationCart, actor, DateTimeOffset.Now);
+
+                IReadOnlyList<PriceAdjustment> coupons = [];
+                var currentCoupon = Order.Adjustments.FirstOrDefault(item => item.Source == PriceAdjustmentSource.Coupon);
+                if (currentCoupon?.RuleId is not null && Coupons is not null)
+                {
+                    try
+                    {
+                        var validated = await Coupons.ValidateByIdAsync(evaluationCart, currentCoupon.RuleId, DateTimeOffset.Now);
+                        _couponError = null;
+                        if (!validated.Coupon.Combinable && result.Applied.Count > 0)
+                        {
+                            var suppressed = result.Applied.Select(item => new PromotionEvaluationNote(item.RuleId ?? item.Id,
+                                item.Label, false, $"Không cộng dồn với coupon {currentCoupon.CouponCodeMasked}.", item.Amount));
+                            result = result with { Applied = [], Notes = [.. result.Notes.Where(note => !note.Applied), .. suppressed] };
+                        }
+                        evaluationCart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                        coupons = [(await Coupons.ValidateByIdAsync(evaluationCart, currentCoupon.RuleId, DateTimeOffset.Now)).Adjustment];
+                    }
+                    catch (InvalidOperationException ex) { _couponError = ex.Message; _couponStatus = null; }
+                }
+                else evaluationCart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                var previousRules = Order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Promotion)
+                    .Select(item => $"{item.RuleId}:{item.RuleVersion}").ToHashSet(StringComparer.Ordinal);
+                Order.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                Order.ReplaceAdjustments(PriceAdjustmentSource.Coupon, coupons);
+                _promotionNotes = result.Notes;
+                if (DiscountAudit is not null)
+                {
+                    foreach (var adjustment in result.Applied.Where(item => !previousRules.Contains($"{item.RuleId}:{item.RuleVersion}")))
+                        await DiscountAudit.AppendAsync(new(Guid.NewGuid().ToString("N"), "PromotionApply", Order.PaymentSnapshotKey(), actor.Id,
+                            actor.RoleId, Auth?.WorkSession?.Id ?? "", DateTimeOffset.Now, "Khuyến mãi tự động", Order.OrderCode,
+                            Source: PriceAdjustmentSource.Promotion, RuleId: adjustment.RuleId, RuleVersion: adjustment.RuleVersion,
+                            AfterAmount: adjustment.Amount, SafeReference: adjustment.Label));
+                }
+            }
+            while (_promotionRefreshRequested && !_disposed);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _promotionNotes = [new("system", "Khuyến mãi", false, ex.Message)];
+        }
+        finally { _refreshingPromotions = false; }
+    }
+
+    private async Task ApplyCouponAsync()
+    {
+        _couponError = null;
+        _couponStatus = null;
+        var coupons = Coupons;
+        var actor = Auth?.User;
+        if (coupons is null || actor is null) { _couponError = "Chưa cấu hình dịch vụ coupon."; return; }
+        _couponValidating = true;
+        try
+        {
+            await RefreshAutomaticPromotionsAsync();
+            var validated = await coupons.ValidateAsync(Order, _couponCode, DateTimeOffset.Now);
+            Order.ApplyAdjustment(validated.Adjustment);
+            _couponStatus = $"Coupon {validated.Adjustment.CouponCodeMasked} hợp lệ · giảm {Money.Format(validated.Adjustment.Amount)}. Sẽ giữ lượt khi mở thanh toán.";
+            _couponCode = "";
+            if (DiscountAudit is not null)
+                await DiscountAudit.AppendAsync(new(Guid.NewGuid().ToString("N"), "CouponValidate", Order.PaymentSnapshotKey(), actor.Id,
+                    actor.RoleId, Auth?.WorkSession?.Id ?? "", DateTimeOffset.Now, "Coupon hợp lệ", Order.OrderCode,
+                    Source: PriceAdjustmentSource.Coupon, RuleId: validated.Coupon.Id, RuleVersion: validated.Coupon.Version,
+                    AfterAmount: validated.Adjustment.Amount, SafeReference: validated.Adjustment.CouponCodeMasked ?? "***"));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _couponError = ex.Message;
+        }
+        finally { _couponValidating = false; }
     }
 
     private async Task DiscardRecoveryAsync()
@@ -813,6 +974,25 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         await LoadDiningTablesAsync();
     }
 
+    private async Task BeginCheckoutAsync()
+    {
+        if (Order.IsEmpty || _preparingCheckout) return;
+        _preparingCheckout = true;
+        try
+        {
+            for (var attempt = 0; _refreshingPromotions && attempt < 100; attempt++)
+                await Task.Delay(10);
+            if (_refreshingPromotions) throw new InvalidOperationException("Khuyến mãi vẫn đang được tính; vui lòng thử lại.");
+            await RefreshAutomaticPromotionsAsync();
+            Nav.NavigateTo("checkout");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _discountError = ex.Message;
+        }
+        finally { _preparingCheckout = false; }
+    }
+
     private async Task ClearOrderAsync()
     {
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
@@ -834,7 +1014,11 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
             catch (Exception ex) { _kitchenTicketMessage = "Chưa hủy phiếu; giữ nguyên giỏ: " + ex.Message; return; }
         }
         var previousTableId = Order.DiningTable?.TableId;
+        await ReleaseLoyaltyReservationAsync();
         Order.Clear();
+        _couponStatus = null;
+        _couponError = null;
+        _promotionNotes = [];
         if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
         {
             await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
@@ -1070,10 +1254,18 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         {
             if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
             await ReleaseLoyaltyReservationAsync();
+            var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;
             var idempotencyKey = $"loyalty-reserve:{Order.OrderCode}:{customer.Id}:{points}:{Order.PaymentSnapshotKey()}";
-            _loyaltyReservation = await ledger.ReserveRedemptionAsync(customer.Id, Order.OrderCode!, points, _loyaltyPolicy, auth.User, auth.WorkSession.Id, idempotencyKey, DateTimeOffset.Now);
-            Order.ApplyAdjustment(DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User));
+            _loyaltyReservation = await ledger.ReserveRedemptionAsync(customer.Id, Order.OrderCode!, points, _loyaltyPolicy, auth.User, auth.WorkSession.Id, idempotencyKey, DateTimeOffset.Now, approver);
+            var adjustment = DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User, approver);
+            Order.ApplyAdjustment(adjustment);
+            if (DiscountAudit is not null)
+                await DiscountAudit.AppendAsync(new($"loyalty-reserve:{_loyaltyReservation.Id}", "LoyaltyReserve", Order.PaymentSnapshotKey(),
+                    auth.User.Id, auth.User.RoleId, auth.WorkSession.Id, DateTimeOffset.Now, "Khách chủ động dùng điểm", Order.OrderCode,
+                    approver?.Id, PriceAdjustmentSource.Loyalty, BeforeAmount: _attachedCustomerPoints,
+                    AfterAmount: _attachedCustomerPoints - points, SafeReference: customer.MaskedPhone));
             _loyaltyPointsText = "";
+            _approvalPassword = "";
             await RefreshAttachedCustomerPointsAsync();
         }
         catch (Exception ex) { _discountError = ex.Message; }
@@ -1083,6 +1275,8 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     {
         await ReleaseLoyaltyReservationAsync();
         Order.ClearAdjustments();
+        _couponStatus = null;
+        _couponError = null;
         _discountError = null;
     }
 

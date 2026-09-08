@@ -78,10 +78,16 @@ public sealed record DailyRevenueReport(
     bool InventoryAvailable = false,
     decimal FinancialAdjustmentTotal = 0m,
     decimal ServiceChargeTotal = 0m,
-    decimal BasePriceTotal = 0m)
+    decimal BasePriceTotal = 0m,
+    decimal RepeatCustomerRate = 0m,
+    int LoyaltyPointsLiability = 0,
+    decimal LoyaltyValueLiability = 0m)
 {
     public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
+    public int CouponRedemptionCount => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Coupon)?.AdjustmentCount ?? 0;
+    public int LoyaltyRedemptionCount => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Loyalty)?.AdjustmentCount ?? 0;
+    public decimal PromotionCost => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Promotion)?.Amount ?? 0m;
 
     public static DailyRevenueReport Empty(DailyRevenueFilter filter, DateTimeOffset generatedAt) =>
         new(filter, generatedAt, 0m, 0m, 0, 0m, 0m, [], [], [], [], []);
@@ -97,7 +103,9 @@ public sealed class DailyRevenueReportService(
     IWorkSessionReportStore workSessions,
     AuthSession auth,
     Func<DateTimeOffset>? now = null,
-    IFinancialCorrectionStore? corrections = null) : IDailyRevenueReportService
+    IFinancialCorrectionStore? corrections = null,
+    ILoyaltyBalanceReader? loyalty = null,
+    ISettingsStore? settings = null) : IDailyRevenueReportService
 {
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
 
@@ -120,7 +128,11 @@ public sealed class DailyRevenueReportService(
             dayOrders.AddRange(await orders.ByDateAsync(filter.ThroughDate.AddDays(1)));
         dayOrders = dayOrders.DistinctBy(order => order.Code).ToList();
         var financialCorrections = corrections is null ? [] : await corrections.SearchAsync(filter.BusinessDate, filter.ThroughDate);
-        return DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now(), financialCorrections);
+        var report = DailyRevenueReportBuilder.Build(filter, dayOrders, sessions, _now(), financialCorrections);
+        if (loyalty is null || settings is null) return report;
+        var points = Math.Max(0, await loyalty.TotalAvailablePointsAsync());
+        var policy = await settings.GetLoyaltyPolicyAsync();
+        return report with { LoyaltyPointsLiability = points, LoyaltyValueLiability = points * policy.RedemptionVndPerPoint };
     }
 }
 
@@ -169,7 +181,8 @@ public static class DailyRevenueReportBuilder
             discountSources,
             FinancialAdjustmentTotal: correctionTotal,
             ServiceChargeTotal: paidOrders.Sum(order => order.ServiceChargeTotal),
-            BasePriceTotal: paidOrders.Sum(order => order.BasePriceSubtotal))
+            BasePriceTotal: paidOrders.Sum(order => order.BasePriceSubtotal),
+            RepeatCustomerRate: RepeatCustomerRate(paidOrders))
         {
             // Use the historical local offset, matching the persisted order date.
             Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)
@@ -287,6 +300,13 @@ public static class DailyRevenueReportBuilder
             })
             .OrderByDescending(row => row.Revenue)
             .ThenBy(row => row.CashierName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private static decimal RepeatCustomerRate(IReadOnlyList<Order> orders)
+    {
+        var members = orders.Where(order => order.CustomerSnapshot is not null)
+            .GroupBy(order => order.CustomerSnapshot!.Id, StringComparer.Ordinal).ToList();
+        return members.Count == 0 ? 0m : members.Count(group => group.Count() > 1) * 100m / members.Count;
+    }
 
     private static IReadOnlyList<DiscountSourceRow> DiscountRows(IReadOnlyList<Order> orders)
     {

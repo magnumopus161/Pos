@@ -43,7 +43,52 @@ public sealed record EInvoiceConfiguration(
     string TemplateCode = "",
     string Serial = "",
     EInvoiceDeliveryChannel DefaultDeliveryChannel = EInvoiceDeliveryChannel.None,
-    bool SandboxHealthy = false);
+    bool SandboxHealthy = false,
+    string ApiBaseUrl = "https://einvoice-api-sandbox.sepay.vn",
+    string ClientIdReference = "",
+    string ProviderAccountId = "",
+    string VerifiedConfigurationFingerprint = "")
+{
+    public EInvoiceConfiguration Validate(bool requireHealthy = false)
+    {
+        if (Mode == EInvoiceMode.Disabled) return this;
+        if (string.Equals(Provider, "Sandbox", StringComparison.OrdinalIgnoreCase)) return this;
+        if (string.IsNullOrWhiteSpace(SellerTaxCode))
+            throw new InvalidOperationException("Mã số thuế người bán là bắt buộc khi bật HĐĐT.");
+        if (!string.Equals(Provider, "SePay", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Deployment production hiện chỉ hỗ trợ provider HĐĐT SePay.");
+        if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !(string.Equals(uri.Host, "sepay.vn", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".sepay.vn", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("SePay eInvoice API phải dùng HTTPS trên miền sepay.vn.");
+        if (!IsCredentialReference(ClientIdReference) || !IsCredentialReference(SecretReference))
+            throw new InvalidOperationException("Credential HĐĐT phải là tên biến môi trường hợp lệ.");
+        if (string.IsNullOrWhiteSpace(ProviderAccountId)
+            || string.IsNullOrWhiteSpace(TemplateCode)
+            || string.IsNullOrWhiteSpace(Serial))
+            throw new InvalidOperationException("Thiếu provider account, mẫu số hoặc ký hiệu HĐĐT SePay.");
+        if (requireHealthy && (!SandboxHealthy || !string.Equals(VerifiedConfigurationFingerprint, ConfigurationFingerprint(), StringComparison.Ordinal)))
+            throw new InvalidOperationException("Cấu hình SePay đã thay đổi hoặc chưa vượt qua kiểm tra kết nối.");
+        return this;
+    }
+
+    public string ConfigurationFingerprint()
+    {
+        var canonical = string.Join('|', Provider.Trim().ToUpperInvariant(), ApiBaseUrl.Trim().TrimEnd('/').ToLowerInvariant(),
+            ClientIdReference.Trim().ToUpperInvariant(), SecretReference.Trim().ToUpperInvariant(), ProviderAccountId.Trim(),
+            TemplateCode.Trim(), Serial.Trim(), SellerTaxCode.Trim());
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+    }
+
+    private static bool IsCredentialReference(string value)
+    {
+        var clean = value.Trim();
+        return clean.Length is >= 3 and <= 128
+            && clean[0] is >= 'A' and <= 'Z'
+            && clean.All(character => character is >= 'A' and <= 'Z' || char.IsAsciiDigit(character) || character == '_');
+    }
+}
 
 public sealed record ReceiptInvoiceSettings(
     SellerSnapshot Seller,
@@ -161,7 +206,8 @@ public sealed record EInvoiceRequest(
     BuyerInfo Buyer,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string SafeError = "");
+    string SafeError = "",
+    string ProviderTrackingCode = "");
 
 public sealed record EInvoiceRecord(
     string RequestId,
@@ -172,7 +218,9 @@ public sealed record EInvoiceRecord(
     DateTimeOffset IssuedAt,
     string LookupUrl = "",
     string LookupQrPayload = "",
-    string TaxAuthorityStatus = "");
+    string TaxAuthorityStatus = "",
+    string PdfUrl = "",
+    string XmlUrl = "");
 
 public sealed record EInvoiceDelivery(
     string RequestId,
@@ -205,11 +253,22 @@ public interface IReceiptCompletionStore
     Task AddAuditAsync(PosAuditEntry entry);
 }
 
+public sealed record EInvoiceProviderResult(
+    EInvoiceState State,
+    string ProviderTrackingCode = "",
+    EInvoiceRecord? Record = null,
+    string SafeMessage = "");
+
+public sealed record EInvoiceProviderHealth(bool Healthy, string SafeMessage, string ProviderAccountId = "");
+
 public interface IEInvoiceProvider
 {
-    Task<EInvoiceRecord> IssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
-    Task<EInvoiceState> GetStatusAsync(EInvoiceRequest request, CancellationToken cancellationToken = default);
-    Task<EInvoiceDelivery> SendToBuyerAsync(EInvoiceRecord record, EInvoiceDeliveryChannel channel, string destination, CancellationToken cancellationToken = default);
+    Task<EInvoiceProviderResult> IssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
+    Task<EInvoiceProviderResult> GetStatusAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
+    Task<EInvoiceDelivery> SendToBuyerAsync(EInvoiceRecord record, EInvoiceDeliveryChannel channel, string destination, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
+    Task<EInvoiceCorrectionProviderResult> CorrectAsync(EInvoiceCorrectionWork correction, EInvoiceRecord original, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
+    Task<EInvoiceCorrectionProviderResult> GetCorrectionStatusAsync(EInvoiceCorrectionWork correction, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
+    Task<EInvoiceProviderHealth> TestConfigurationAsync(ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default);
 }
 
 public interface IReceiptCompletionService

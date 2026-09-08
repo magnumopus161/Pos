@@ -1,10 +1,10 @@
 ---
-status: in-progress
+status: done
 feature: Discounts, coupons, promotions, and loyalty
 source:
   - _bmad-output/specs/spec-discounts-coupons-promotions/SPEC.md
   - _bmad-output/specs/spec-discounts-coupons-promotions/stories.md
-updated: 2026-09-06
+updated: 2026-09-08
 baseline_commit: 039f81b68741beb47864922c947284940f455722
 ---
 
@@ -51,8 +51,8 @@ Implemented the first local pricing-adjustment foundation for discounts/promotio
 - Manager credential approval now validates active account/role, password and override permission without changing the cashier session. Core rejection tests and a cashier/approver attribution UI test pass. The UI test explicitly seeds a cart because selecting a product alone only opens its configurator.
 - Preset discount actions now await approval rather than starting a fire-and-forget operation.
 
-## Remaining scope
+## Completion update — US-27
 
-Local review completed in the main session (not independent subagents). Credential approval and source-specific daily reporting are implemented. SQLite loyalty terminal rows now uniquely identify reservations, making release/commit mutually exclusive and same-outcome retries idempotent across different request keys; paid-save rejects released or mismatched reservations. Coupon audit fallback no longer writes an unmasked code.
+The remaining live lifecycle was completed in `_bmad-output/implementation-artifacts/fnb-us-27-live-loyalty-coupon-promotions.md`: live automatic promotion evaluation and explanations, cashier coupon entry, idempotent checkout reservation/release/paid consumption, policy-based loyalty manager approval, source-specific correction ledgers, PII-safe growth reporting, coupon administration, and focused non-skipped WebView acceptance are implemented.
 
-The broader feature remains in progress: promotion evaluation is registered but not invoked by the live cart; coupon/redemption services still need cashier checkout integration; lifecycle and approval audit emission is incomplete. Non-skipped E2E acceptance remains pending. Do not interpret passing unit/component tests or this slice's commit as full feature completion.
+Production-wide or cross-device coupon limits still require a synchronization design and are not claimed by this local offline implementation.

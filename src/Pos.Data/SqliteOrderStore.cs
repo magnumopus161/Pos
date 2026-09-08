@@ -36,6 +36,7 @@ internal sealed class OrderRow
     public decimal TaxableServiceChargeTotal { get; set; }
     public string ServiceChargesJson { get; set; } = "[]";
     public string PricingCalculationOrder { get; set; } = "";
+    public string ReservationSnapshotJson { get; set; } = "";
 
     public int Method { get; set; }
     public decimal Tendered { get; set; }
@@ -68,6 +69,8 @@ internal sealed class PaymentAttemptIndexRow
     [PrimaryKey] public string Id { get; set; } = "";
     [Indexed(Unique = true)] public string IdempotencyKey { get; set; } = "";
     [Indexed(Unique = true)] public string? ProviderTransactionId { get; set; }
+    [Indexed("IX_payment_attempt_provider_reference", 1)] public string Provider { get; set; } = "";
+    [Indexed("IX_payment_attempt_provider_reference", 2)] public string ProviderReference { get; set; } = "";
     [Indexed] public string SessionId { get; set; } = "";
 }
 
@@ -106,6 +109,7 @@ public sealed class SqliteOrderStore : IOrderStore
         if (_ready) return;
         await _db.CreateTableAsync<OrderRow>();
         await EnsureColumnAsync("orders", "DiningTableSnapshotJson", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("orders", "ReservationSnapshotJson", "TEXT NOT NULL DEFAULT ''");
         await EnsureColumnAsync("orders", "CustomerId", "TEXT NOT NULL DEFAULT ''");
         await EnsureColumnAsync("orders", "SalesChannel", "INTEGER NOT NULL DEFAULT 0");
         await EnsureColumnAsync("orders", "BranchId", "TEXT NOT NULL DEFAULT '*'");
@@ -118,6 +122,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<OpenBillRow>();
         await _db.CreateTableAsync<OpenBillAuditRow>();
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
+        await BackfillPaymentAttemptProviderIndexAsync();
         await _db.CreateTableAsync<CouponRow>();
         await _db.CreateTableAsync<CouponReservationRow>();
         await _db.CreateTableAsync<CouponConsumptionRow>();
@@ -125,6 +130,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<DiscountAuditEventRow>();
         await _db.CreateTableAsync<PricingAuditRow>();
         await SqliteCashLedgerStore.EnsureSchemaAsync(_db);
+        await SqliteReservationStore.EnsureSchemaAsync(_db);
         _ready = true;
     }
 
@@ -145,7 +151,8 @@ public sealed class SqliteOrderStore : IOrderStore
             var orderCodes = (await _db.Table<OrderRow>().Where(row => row.PlacedDate == placedDate).ToListAsync()).Select(row => row.Code);
             var sessionCodes = (await _db.Table<PaymentSessionRow>().ToListAsync()).Select(row => row.OrderCode);
             var billCodes = (await _db.Table<OpenBillRow>().ToListAsync()).Select(row => row.OrderCode);
-            var last = orderCodes.Concat(sessionCodes).Concat(billCodes)
+            var reservationCodes = (await _db.Table<ReservationRow>().Where(row => row.OrderCode != null).ToListAsync()).Select(row => row.OrderCode!);
+            var last = orderCodes.Concat(sessionCodes).Concat(billCodes).Concat(reservationCodes)
                 .Where(code => code.StartsWith(prefix, StringComparison.Ordinal))
                 .Select(code => int.TryParse(code[prefix.Length..], out var sequence) ? sequence : 0)
                 .DefaultIfEmpty(0).Max();
@@ -166,7 +173,7 @@ public sealed class SqliteOrderStore : IOrderStore
     public async Task SavePaymentSessionAsync(PaymentSession session)
     {
         await ReadyAsync();
-        await _db.RunInTransactionAsync(connection => SaveSession(connection, session));
+        await _db.RunInTransactionAsync(connection => SaveSession(connection, session, committingOrder: false));
     }
 
     public async Task<PaymentSession?> FindPaymentSessionAsync(string orderCode)
@@ -206,9 +213,10 @@ public sealed class SqliteOrderStore : IOrderStore
             {
                 if (IsAlreadyCommitted(connection, order, session)) return;
                 connection.Insert(ToRow(order));
-                SaveSession(connection, session);
+                SaveSession(connection, session, committingOrder: true);
                 FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
                 RecordPriceOverrides(connection, order, now);
+                SqliteReservationStore.ApplyDeposits(connection, order, session, now);
                 SqliteCashLedgerStore.RecordPayment(connection, order);
                 SqliteInventoryStore.RecordSale(connection, order, featureToggles);
                 _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.WithinTransaction);
@@ -262,7 +270,8 @@ public sealed class SqliteOrderStore : IOrderStore
         if (orderRow is null)
         {
             if (sessionRow is null) return false;
-            if (sessionRow.Id == session.Id && sessionRow.Status != (int)PaymentSessionStatus.Paid) return false;
+            if (sessionRow.Id == session.Id && (sessionRow.Status != (int)PaymentSessionStatus.Paid
+                || sessionRow.SessionJson == JsonSerializer.Serialize(session))) return false;
             throw new InvalidOperationException("Phiên thanh toán đã được commit với dữ liệu khác.");
         }
         if (sessionRow is null || sessionRow.Id != session.Id
@@ -325,6 +334,7 @@ public sealed class SqliteOrderStore : IOrderStore
         TaxableServiceChargeTotal = o.TaxableServiceChargeTotal,
         ServiceChargesJson = JsonSerializer.Serialize(o.ServiceCharges),
         PricingCalculationOrder = o.PricingCalculationOrder,
+        ReservationSnapshotJson = o.ReservationSnapshot is null ? "" : JsonSerializer.Serialize(o.ReservationSnapshot),
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -349,7 +359,8 @@ public sealed class SqliteOrderStore : IOrderStore
         (SalesChannel)r.SalesChannel, string.IsNullOrWhiteSpace(r.BranchId) ? "*" : r.BranchId,
         r.ServiceChargeTotal, r.TaxableServiceChargeTotal,
         JsonSerializer.Deserialize<List<AppliedServiceChargeSnapshot>>(r.ServiceChargesJson ?? "[]") ?? [],
-        string.IsNullOrWhiteSpace(r.PricingCalculationOrder) ? "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT" : r.PricingCalculationOrder);
+        string.IsNullOrWhiteSpace(r.PricingCalculationOrder) ? "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT" : r.PricingCalculationOrder,
+        string.IsNullOrWhiteSpace(r.ReservationSnapshotJson) ? null : JsonSerializer.Deserialize<ReservationSnapshot>(r.ReservationSnapshotJson));
 
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {
@@ -528,7 +539,29 @@ public sealed class SqliteOrderStore : IOrderStore
         });
     }
 
-    private static void SaveSession(SQLiteConnection connection, PaymentSession session)
+    private async Task BackfillPaymentAttemptProviderIndexAsync()
+    {
+        var incomplete = await _db.Table<PaymentAttemptIndexRow>().Where(row => row.Provider == "").ToListAsync();
+        if (incomplete.Count == 0) return;
+        var attempts = (await _db.Table<PaymentSessionRow>().ToListAsync())
+            .Select(row => JsonSerializer.Deserialize<PaymentSession>(row.SessionJson))
+            .Where(session => session is not null)
+            .Cast<PaymentSession>()
+            .SelectMany(session => session.Lines.SelectMany(line => line.Attempts))
+            .ToDictionary(attempt => attempt.Id);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            foreach (var row in incomplete)
+                if (attempts.TryGetValue(row.Id, out var attempt))
+                {
+                    row.Provider = attempt.Provider;
+                    row.ProviderReference = attempt.ProviderReference;
+                    connection.Update(row);
+                }
+        });
+    }
+
+    internal static void SaveSession(SQLiteConnection connection, PaymentSession session, bool committingOrder)
     {
         var billRow = connection.Table<OpenBillRow>().FirstOrDefault(row => row.OrderCode == session.OrderCode);
         if (billRow is not null)
@@ -538,7 +571,11 @@ public sealed class SqliteOrderStore : IOrderStore
             if (bill.State is not (OpenBillState.Open or OpenBillState.PaymentInProgress)
                 || cart.PaymentSnapshotKey() != session.SnapshotKey || cart.Total != session.Total)
                 throw new InvalidOperationException("Bill đã thay đổi hoặc đóng. Không thể thanh toán snapshot cũ.");
-            var state = session.Status == PaymentSessionStatus.Paid ? OpenBillState.Paid : OpenBillState.PaymentInProgress;
+            // Provider polling may fully fund the payment session before the paid order transaction starts.
+            // Keep the bill locked until SavePaidAsync commits the order and all financial side effects atomically.
+            var state = committingOrder && session.Status == PaymentSessionStatus.Paid
+                ? OpenBillState.Paid
+                : OpenBillState.PaymentInProgress;
             if (state != bill.State)
             {
                 var locked = bill with { State = state, Revision = bill.Revision + 1 };
@@ -572,6 +609,8 @@ public sealed class SqliteOrderStore : IOrderStore
                 Id = attempt.Id,
                 IdempotencyKey = attempt.IdempotencyKey,
                 ProviderTransactionId = transactionId,
+                Provider = attempt.Provider,
+                ProviderReference = attempt.ProviderReference,
                 SessionId = session.Id
             });
         }

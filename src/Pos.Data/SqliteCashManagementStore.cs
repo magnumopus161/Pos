@@ -54,6 +54,12 @@ internal sealed class EInvoiceCorrectionQueueRow
     public string Operation { get; set; } = "";
     public string Status { get; set; } = "PendingLegalProcessing";
     public string Reason { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string ProviderTrackingCode { get; set; } = "";
+    public string ProviderReference { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public string SafeError { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
     public string CreatedAt { get; set; } = "";
 }
 
@@ -217,12 +223,29 @@ public sealed class SqliteFinancialCorrectionStore(string databasePath) : IFinan
                 ApproverId = corrected.ApprovedById, BeforeAmount = original.Total, AfterAmount = original.Total - corrected.Amount,
                 SafeReference = corrected.Id
             });
+            foreach (var adjustment in original.Adjustments.Where(item => item.Amount > 0m))
+            {
+                var reversedAmount = corrected.Type is FinancialCorrectionType.FullRefund or FinancialCorrectionType.Void
+                    ? adjustment.Amount
+                    : decimal.Round(adjustment.Amount * corrected.Amount / original.Total, 0, MidpointRounding.AwayFromZero);
+                if (reversedAmount <= 0m) continue;
+                connection.Insert(new DiscountAuditEventRow
+                {
+                    Id = $"discount-correction:{corrected.Id}:{adjustment.Id}", Action = $"{adjustment.Source}Reverse",
+                    QuoteKey = corrected.IdempotencyKey, ActorId = corrected.ActorId, ActorRoleId = "",
+                    WorkSessionId = corrected.WorkSessionId, Timestamp = corrected.CreatedAt.ToString("O"),
+                    Reason = corrected.Reason, OrderCode = corrected.OrderCode, ApproverId = corrected.ApprovedById,
+                    Source = (int)adjustment.Source, RuleId = adjustment.RuleId, RuleVersion = adjustment.RuleVersion,
+                    BeforeAmount = adjustment.Amount, AfterAmount = adjustment.Amount - reversedAmount,
+                    SafeReference = adjustment.CouponCodeMasked ?? adjustment.Label
+                });
+            }
             if (corrected.RequiresInvoiceCorrection)
                 connection.Insert(new EInvoiceCorrectionQueueRow
                 {
                     Id = Guid.NewGuid().ToString("N"), OrderCode = original.Code, FinancialCorrectionId = corrected.Id,
                     Operation = corrected.Type == FinancialCorrectionType.Void ? "Cancel" : "AdjustOrReplace",
-                    Reason = corrected.Reason, CreatedAt = corrected.CreatedAt.ToString("O")
+                    Reason = corrected.Reason, CreatedAt = corrected.CreatedAt.ToString("O"), UpdatedAt = corrected.CreatedAt.ToString("O")
                 });
         });
         return (await _db.Table<FinancialCorrectionRow>().Where(x => x.IdempotencyKey == correction.IdempotencyKey).FirstAsync()) is { } saved ? FromRow(saved) : correction;
@@ -254,20 +277,27 @@ public sealed class SqliteFinancialCorrectionStore(string databasePath) : IFinan
     private static void ReverseLoyalty(SQLiteConnection connection, Order order, FinancialCorrection correction)
     {
         if (order.CustomerSnapshot is null || order.Total <= 0) return;
-        var originalPoints = connection.Table<LoyaltyLedgerEntryRow>().Where(x => x.OrderId == order.Code).ToList()
-            .Where(x => x.Type != (int)LoyaltyLedgerEntryType.Reverse).Sum(x => x.Points);
-        var already = connection.Table<LoyaltyLedgerEntryRow>().Where(x => x.OrderId == order.Code && x.Type == (int)LoyaltyLedgerEntryType.Reverse).ToList().Sum(x => x.Points);
-        var target = correction.Type is FinancialCorrectionType.FullRefund or FinancialCorrectionType.Void
-            ? -originalPoints - already
-            : -decimal.ToInt32(decimal.Round(originalPoints * correction.Amount / order.Total, 0, MidpointRounding.AwayFromZero));
-        if (target == 0) return;
-        connection.Insert(new LoyaltyLedgerEntryRow
+        var originals = connection.Table<LoyaltyLedgerEntryRow>().Where(x => x.OrderId == order.Code).ToList()
+            .Where(x => (x.Type == (int)LoyaltyLedgerEntryType.Earn || x.Type == (int)LoyaltyLedgerEntryType.Reserve) && x.Points != 0)
+            .ToList();
+        var correctedTotal = connection.Table<FinancialCorrectionRow>().Where(x => x.OrderCode == order.Code).ToList().Sum(x => x.Amount);
+        var full = correction.Type is FinancialCorrectionType.FullRefund or FinancialCorrectionType.Void || correctedTotal >= order.Total;
+        var reversals = connection.Table<LoyaltyLedgerEntryRow>().Where(x => x.OrderId == order.Code && x.Type == (int)LoyaltyLedgerEntryType.Reverse).ToList();
+        foreach (var original in originals)
         {
-            Id = Guid.NewGuid().ToString("N"), CustomerId = order.CustomerSnapshot.Id, OrderId = order.Code,
-            Type = (int)LoyaltyLedgerEntryType.Reverse, Points = target, MonetaryValue = correction.Amount,
-            IdempotencyKey = $"loyalty-correction:{correction.Id}", ActorId = correction.ActorId,
-            WorkSessionId = correction.WorkSessionId, Reason = correction.Reason, CreatedAt = correction.CreatedAt.ToString("O")
-        });
+            var suffix = $":{original.Id}";
+            var already = reversals.Where(x => x.IdempotencyKey.EndsWith(suffix, StringComparison.Ordinal)).Sum(x => x.Points);
+            var cumulativeTarget = full ? -original.Points : -decimal.ToInt32(decimal.Round(original.Points * correctedTotal / order.Total, 0, MidpointRounding.AwayFromZero));
+            var delta = cumulativeTarget - already;
+            if (delta == 0) continue;
+            connection.Insert(new LoyaltyLedgerEntryRow
+            {
+                Id = Guid.NewGuid().ToString("N"), CustomerId = order.CustomerSnapshot.Id, OrderId = order.Code,
+                Type = (int)LoyaltyLedgerEntryType.Reverse, Points = delta, MonetaryValue = correction.Amount,
+                IdempotencyKey = $"loyalty-correction:{correction.Id}:{original.Id}", ActorId = correction.ActorId,
+                WorkSessionId = correction.WorkSessionId, Reason = correction.Reason, CreatedAt = correction.CreatedAt.ToString("O")
+            });
+        }
     }
 
     private static void ReverseCoupon(SQLiteConnection connection, FinancialCorrection correction)

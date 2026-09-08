@@ -3,11 +3,14 @@
 public partial class App : Application
 {
 	private readonly BackupScheduler _backupScheduler;
+	private readonly SelfOrderLanHost _selfOrderLanHost;
 
-	public App(BackupScheduler backupScheduler)
+	public App(BackupScheduler backupScheduler, SelfOrderLanHost selfOrderLanHost)
 	{
 		_backupScheduler = backupScheduler;
+		_selfOrderLanHost = selfOrderLanHost;
 		InitializeComponent();
+		_ = _selfOrderLanHost.StartAsync();
 	}
 
 	protected override Window CreateWindow(IActivationState? activationState)

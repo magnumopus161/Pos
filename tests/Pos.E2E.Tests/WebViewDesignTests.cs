@@ -65,7 +65,7 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         await Start();
         await CreateProduct();
         await Navigate("/settings");
-        await Page.Locator("#qr-provider").FillAsync("VietQR");
+        await Page.Locator("#qr-provider").SelectOptionAsync("VietQR");
         await Page.Locator("#qr-account").FillAsync("123456789");
         await Button("Lưu thanh toán").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();

@@ -121,8 +121,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     public async Task SetPaymentSettingsAsync(PaymentSettings settings)
     {
-        if (!settings.CashEnabled && !settings.QrEnabled && !settings.CardEnabled && !settings.EWalletEnabled)
-            throw new InvalidOperationException("Phải bật ít nhất một phương thức thanh toán.");
+        settings.Validate();
         await _db.CreateTableAsync<SettingRow>();
         await _db.InsertOrReplaceAsync(new SettingRow { Key = PaymentKey, TextValue = JsonSerializer.Serialize(settings) });
     }
@@ -144,6 +143,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     public async Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings)
     {
+        settings.Invoice.Validate();
         await _db.CreateTableAsync<SettingRow>();
         await _db.InsertOrReplaceAsync(new SettingRow
         {

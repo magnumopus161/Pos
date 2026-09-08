@@ -499,6 +499,9 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth) : 
         RequireCurrentOrder(order);
         RequireCurrentSession(session);
         session.EnsurePayableBy(auth.User, auth.WorkSession);
+        if (session.Lines.Any(line => line.Method == PaymentMethod.DepositCredit)
+            && !auth.HasPermission(PosPermission.ReservationsDeposits))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền áp dụng tiền cọc booking.");
         return inner.SavePaidAsync(order, session);
     }
 

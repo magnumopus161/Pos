@@ -249,10 +249,29 @@ public sealed class SqliteCouponStore(string databasePath) : ICouponStore
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
     private bool _ready;
 
+    public async Task<IReadOnlyList<Coupon>> AllAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<CouponRow>().OrderBy(row => row.Label).ToListAsync();
+        var reversals = (await _db.Table<CouponReversalRow>().ToListAsync()).Select(row => row.ConsumptionId).ToHashSet(StringComparer.Ordinal);
+        var consumptions = await _db.Table<CouponConsumptionRow>().ToListAsync();
+        return rows.Select(FromRow).Select(coupon => coupon with
+        {
+            Used = consumptions.Count(row => row.CouponId == coupon.Id && !reversals.Contains(row.Id))
+        }).ToList();
+    }
+
     public async Task SaveAsync(Coupon coupon, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
-        await _db.InsertOrReplaceAsync(ToRow(coupon));
+        if (string.IsNullOrWhiteSpace(coupon.NormalizedCode) || coupon.NormalizedCode.Length < 3)
+            throw new InvalidOperationException("Mã coupon phải có ít nhất 3 ký tự.");
+        await _db.RunInTransactionAsync(connection =>
+        {
+            if (connection.Table<CouponRow>().Any(row => row.NormalizedCode == coupon.NormalizedCode && row.Id != coupon.Id))
+                throw new InvalidOperationException("Mã coupon đã tồn tại.");
+            connection.InsertOrReplace(ToRow(coupon));
+        });
     }
 
     public async Task<Coupon?> FindActiveByCodeAsync(string normalizedCode, CancellationToken cancellationToken = default)
@@ -272,8 +291,16 @@ public sealed class SqliteCouponStore(string databasePath) : ICouponStore
         CouponReservation? reservation = null;
         await _db.RunInTransactionAsync(connection =>
         {
-            reservation = connection.Table<CouponReservationRow>().FirstOrDefault(row => row.IdempotencyKey == idempotencyKey)?.Let(FromRow);
+            reservation = connection.Table<CouponReservationRow>().ToList()
+                .Where(row => row.CouponId == coupon.Id && row.CouponVersion == coupon.Version && row.OrderCode == orderCode
+                    && row.PaymentSessionId == paymentSessionId && row.Status == (int)CouponReservationStatus.Reserved
+                    && DateTimeOffset.Parse(row.ExpiresAt) > now)
+                .OrderByDescending(row => row.ReservedAt).FirstOrDefault()?.Let(FromRow);
             if (reservation is not null) return;
+            var sameRequest = connection.Table<CouponReservationRow>().FirstOrDefault(row => row.IdempotencyKey == idempotencyKey);
+            if (sameRequest is not null && sameRequest.Status == (int)CouponReservationStatus.Reserved && DateTimeOffset.Parse(sameRequest.ExpiresAt) > now)
+            { reservation = FromRow(sameRequest); return; }
+            if (sameRequest is not null) idempotencyKey += $":retry:{Guid.NewGuid():N}";
             var storedCoupon = connection.Find<CouponRow>(coupon.Id)?.Let(FromRow)
                 ?? throw new InvalidOperationException("Không tìm thấy coupon hợp lệ.");
             if (!storedCoupon.IsActive || now < storedCoupon.StartsAt || now > storedCoupon.EndsAt) throw new InvalidOperationException("Coupon không còn hiệu lực.");
@@ -422,7 +449,10 @@ public sealed class SqliteDiscountAuditStore(string databasePath) : IDiscountAud
     public async Task AppendAsync(DiscountAuditEvent auditEvent, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
-        await _db.InsertAsync(ToRow(auditEvent));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            if (connection.Find<DiscountAuditEventRow>(auditEvent.Id) is null) connection.Insert(ToRow(auditEvent));
+        });
     }
 
     public async Task<IReadOnlyList<DiscountAuditEvent>> ByQuoteAsync(string quoteKey, CancellationToken cancellationToken = default)
@@ -555,6 +585,13 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerSto
         return entries.Sum(entry => entry.Points);
     }
 
+    public async Task<int> TotalAvailablePointsAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<LoyaltyLedgerEntryRow>().ToListAsync();
+        return rows.Sum(row => row.Points);
+    }
+
     public async Task<int> EarnedPointsAsync(string customerId, DateTimeOffset since, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
@@ -589,7 +626,7 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerSto
     }
 
     public async Task<LoyaltyLedgerEntry> ReserveRedemptionAsync(string customerId, string orderId, int points, LoyaltyPolicy policy,
-        UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken = default)
+        UserAccount actor, string workSessionId, string idempotencyKey, DateTimeOffset now, UserAccount? approver = null, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
         LoyaltyLedgerEntry? saved = null;
@@ -602,8 +639,9 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerSto
                 throw new UnauthorizedAccessException("Tài khoản không có quyền dùng điểm.");
             if (points < policy.MinimumRedemptionPoints || points % policy.RedemptionStepPoints != 0)
                 throw new ArgumentOutOfRangeException(nameof(points), "Số điểm dùng không hợp lệ theo chính sách.");
-            if (policy.MaximumRedemptionPoints > 0 && points > policy.MaximumRedemptionPoints)
-                throw new ArgumentOutOfRangeException(nameof(points), "Số điểm dùng vượt giới hạn.");
+            if (policy.MaximumRedemptionPoints > 0 && points > policy.MaximumRedemptionPoints
+                && (approver?.Id == actor.Id || approver?.Permissions.Contains(PosPermission.DiscountOverrideLimit) != true))
+                throw new ArgumentOutOfRangeException(nameof(points), "Số điểm dùng vượt giới hạn và cần quản lý khác duyệt.");
             var balance = connection.Table<LoyaltyLedgerEntryRow>().Where(row => row.CustomerId == customerId).ToList().Sum(row => row.Points);
             if (points > balance) throw new InvalidOperationException("Không đủ điểm khả dụng.");
             saved = new LoyaltyLedgerEntry(Guid.NewGuid().ToString("N"), customerId, orderId, LoyaltyLedgerEntryType.Reserve,
@@ -638,10 +676,33 @@ public sealed class SqliteLoyaltyLedger(string databasePath) : ILoyaltyLedgerSto
     public async Task<LoyaltyLedgerEntry> ReverseOrderAsync(string customerId, string orderId, string reason, UserAccount actor,
         string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default)
     {
-        var entries = await EntriesAsync(customerId, cancellationToken);
-        var originalPoints = entries.Where(entry => entry.OrderId == orderId && entry.Type is LoyaltyLedgerEntryType.Earn or LoyaltyLedgerEntryType.Reserve).Sum(entry => entry.Points);
-        if (originalPoints == 0) throw new InvalidOperationException("Đơn hàng không có điểm cần đảo.");
-        return await AddCorrectionAsync(customerId, orderId, LoyaltyLedgerEntryType.Reverse, -originalPoints, reason, actor, workSessionId, idempotencyKey, now, allowNegativeBalance, cancellationToken);
+        if (!actor.Permissions.Contains(PosPermission.PromotionsManage) && !actor.Permissions.Contains(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException("Tài khoản không có quyền điều chỉnh điểm.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Nhập lý do điều chỉnh điểm.");
+        cancellationToken.ThrowIfCancellationRequested();
+        await ReadyAsync();
+        LoyaltyLedgerEntry? saved = null;
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var prefix = idempotencyKey + ":";
+            var customerRows = connection.Table<LoyaltyLedgerEntryRow>().Where(row => row.CustomerId == customerId).ToList();
+            saved = customerRows.FirstOrDefault(row => row.IdempotencyKey.StartsWith(prefix, StringComparison.Ordinal))?.Let(FromRow);
+            if (saved is not null) return;
+            var originals = customerRows.Where(row => row.OrderId == orderId
+                && (row.Type == (int)LoyaltyLedgerEntryType.Earn || row.Type == (int)LoyaltyLedgerEntryType.Reserve) && row.Points != 0).ToList();
+            if (originals.Count == 0) throw new InvalidOperationException("Đơn hàng không có điểm cần đảo.");
+            var net = -originals.Sum(row => row.Points);
+            if (!allowNegativeBalance && customerRows.Sum(row => row.Points) + net < 0)
+                throw new InvalidOperationException("Điều chỉnh làm số dư điểm âm.");
+            foreach (var original in originals)
+            {
+                var reversal = new LoyaltyLedgerEntry(Guid.NewGuid().ToString("N"), customerId, orderId, LoyaltyLedgerEntryType.Reverse,
+                    -original.Points, original.MonetaryValue, prefix + original.Id, actor.Id, workSessionId, reason.Trim(), now);
+                connection.Insert(ToRow(reversal));
+                saved ??= reversal;
+            }
+        });
+        return saved!;
     }
 
     private async Task<LoyaltyLedgerEntry> AddCorrectionAsync(string customerId, string orderId, LoyaltyLedgerEntryType type, int points, string reason,

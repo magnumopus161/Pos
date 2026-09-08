@@ -345,6 +345,17 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
             new HashSet<PosPermission> { PosPermission.DataImportManage },
             new HashSet<PosPermission> { PosPermission.DataImportManage },
             new HashSet<PosPermission>());
+        // Upgrade persisted full-access and SettingsManage roles. Cashier defaults deliberately remain sales-only.
+        var reservationClaims = new HashSet<PosPermission> { PosPermission.ReservationsView, PosPermission.ReservationsManage, PosPermission.ReservationsOverride, PosPermission.ReservationsDeposits };
+        var reservationManagers = new HashSet<PosPermission> { PosPermission.SettingsManage };
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-reservation-permissions",
+            reservationClaims, reservationClaims, reservationManagers);
+        // Correct development databases that may have recorded an earlier malformed eligibility migration.
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-repair-reservation-permissions",
+            reservationClaims, reservationClaims, reservationManagers);
+        var reconciliationClaims = new HashSet<PosPermission> { PosPermission.PaymentReconciliationView, PosPermission.PaymentReconciliationResolve };
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-payment-reconciliation-permissions",
+            reconciliationClaims, reconciliationClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,

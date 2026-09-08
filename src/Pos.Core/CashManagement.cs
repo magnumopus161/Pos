@@ -8,6 +8,8 @@ public enum CashMovementType
     PaidIn,
     PaidOut,
     CashRefund,
+    CustomerDeposit,
+    CustomerDepositRefund,
     ClosingCount,
     Reversal
 }
@@ -30,8 +32,8 @@ public sealed record CashMovement(
 {
     public decimal ExpectedCashDelta => Type switch
     {
-        CashMovementType.OpeningCash or CashMovementType.CashSale or CashMovementType.PaidIn => Amount,
-        CashMovementType.Change or CashMovementType.PaidOut or CashMovementType.CashRefund => -Amount,
+        CashMovementType.OpeningCash or CashMovementType.CashSale or CashMovementType.PaidIn or CashMovementType.CustomerDeposit => Amount,
+        CashMovementType.Change or CashMovementType.PaidOut or CashMovementType.CashRefund or CashMovementType.CustomerDepositRefund => -Amount,
         CashMovementType.Reversal => Amount,
         _ => 0m
     };
