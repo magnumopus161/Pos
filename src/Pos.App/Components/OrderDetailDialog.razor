@@ -18,6 +18,7 @@
             <div><dt class="text-xs text-muted-foreground">Thu ngân</dt><dd class="mt-0.5 font-medium">@CashierLabel</dd></div>
             <div><dt class="text-xs text-muted-foreground">Thanh toán</dt><dd class="mt-0.5 font-medium">@Order.PaymentSummary</dd></div>
             <div><dt class="text-xs text-muted-foreground">Khách hàng</dt><dd class="mt-0.5 break-words font-medium">@(string.IsNullOrWhiteSpace(Order.Customer) ? "Khách lẻ" : Order.Customer)</dd></div>
+            @if (Order.ReservationSnapshot is { } reservation) { <div class="sm:col-span-2"><dt class="text-xs text-muted-foreground">Booking</dt><dd class="mt-0.5 break-words font-medium">@reservation.CustomerName · @reservation.MaskedPhone · @(reservation.TableName ?? "Chưa gán bàn")</dd></div> }
         </dl>
 
         <section class="mt-4" aria-label="Các món trong hóa đơn">
@@ -95,9 +96,23 @@
             {
                 <div class="flex justify-between gap-4 text-muted-foreground"><span>Sau giảm</span><span class="tabular-nums">@Money.Format(Order.NetSalesSubtotal)</span></div>
             }
-            <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
+            @if (Order.BasePriceSubtotal != Order.Subtotal)
+        {
+            <div class="flex justify-between gap-4 text-muted-foreground"><span>Giá niêm yết</span><span class="tabular-nums">@Money.Format(Order.BasePriceSubtotal)</span></div>
+        }
+        @foreach (var charge in Order.ServiceCharges)
+        {
+            <div class="flex justify-between gap-4"><span>Phụ thu · @charge.RuleName</span><span class="tabular-nums">@Money.Format(charge.Amount)</span></div>
+        }
+        <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <Separator />
-            <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Tổng cộng</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Gross sale</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
+            @if (_corrections.Count > 0)
+            {
+                @foreach (var correction in _corrections) { <div class="flex justify-between gap-4 text-destructive"><span>@CorrectionLabel(correction.Type) · @correction.Reason</span><span class="tabular-nums">−@Money.Format(correction.Amount)</span></div> }
+                <Separator />
+                <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Net sale</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total - _corrections.Sum(x => x.Amount))</span></div>
+            }
         </section>
 
         <section class="mt-4" aria-label="Chi tiết thanh toán">
@@ -125,6 +140,8 @@
                     <FieldLabel Class="text-xs text-muted-foreground">MST người mua</FieldLabel>
                     <Input @bind-Value="_buyerTaxCode" Placeholder="Không bắt buộc" />
                 </Field>
+                <Field><FieldLabel Class="text-xs text-muted-foreground">Địa chỉ người mua</FieldLabel><Input @bind-Value="_buyerAddress" Placeholder="Không bắt buộc" /></Field>
+                <Field><FieldLabel Class="text-xs text-muted-foreground">Số điện thoại</FieldLabel><Input @bind-Value="_buyerPhone" Placeholder="Không bắt buộc" /></Field>
                 <Field Class="sm:col-span-2">
                     <FieldLabel Class="text-xs text-muted-foreground">Email nhận HĐĐT</FieldLabel>
                     <Input @bind-Value="_buyerEmail" Placeholder="Không bắt buộc" />
@@ -145,6 +162,14 @@
                 <AlertDescription>@_invoiceMessage</AlertDescription>
             </Alert>
         }
+        @if (_invoiceRecord is not null)
+        {
+            <div class="mt-3 flex flex-wrap gap-2">
+                @if (!string.IsNullOrWhiteSpace(_invoiceRecord.PdfUrl)) { <Button Variant="outline" Size="sm" OnClick="@(() => OpenInvoiceDocumentAsync(_invoiceRecord.PdfUrl))">Mở PDF HĐĐT</Button> }
+                @if (!string.IsNullOrWhiteSpace(_invoiceRecord.XmlUrl)) { <Button Variant="outline" Size="sm" OnClick="@(() => OpenInvoiceDocumentAsync(_invoiceRecord.XmlUrl))">Mở XML HĐĐT</Button> }
+                @if (!string.IsNullOrWhiteSpace(_buyerEmail)) { <Button Variant="outline" Size="sm" OnClick="CheckDeliveryAsync">Kiểm tra email</Button> }
+            </div>
+        }
     </div>
 
     <DialogFooter Class="shrink-0 border-t border-border bg-card px-5 py-4">
@@ -152,7 +177,7 @@
         @if (CanIssueInvoice)
         {
             <Button Variant="outline" OnClick="IssueInvoiceAsync" Disabled="@_invoicing">
-                <Icon Name="file-text" />@(_invoicing ? "Đang xử lý..." : "Phát hành HĐĐT")
+                <Icon Name="file-text" />@(_invoicing ? "Đang xử lý..." : (_invoiceState is EInvoiceState.Submitting or EInvoiceState.Unknown or EInvoiceState.Failed ? "Kiểm tra lại HĐĐT" : "Phát hành HĐĐT"))
             </Button>
         }
         @if (CanReprint)
@@ -180,7 +205,12 @@
     private string? _invoiceMessage;
     private string _buyerName = "";
     private string _buyerTaxCode = "";
+    private string _buyerAddress = "";
+    private string _buyerPhone = "";
     private string _buyerEmail = "";
+    private EInvoiceState? _invoiceState;
+    private EInvoiceRecord? _invoiceRecord;
+    private IReadOnlyList<FinancialCorrection> _corrections = [];
     private string VatLabel => $"{Vat.ToPercentage(Order.VatRate):0.##}%";
     private string CashierLabel => string.IsNullOrWhiteSpace(Order.CashierName) ? "Dữ liệu cũ" : Order.CashierName;
     private string PrintAlertClass => _printFailed
@@ -190,6 +220,11 @@
     protected override async Task OnParametersSetAsync()
     {
         _buyerName = string.IsNullOrWhiteSpace(Order.Customer) ? _buyerName : Order.Customer;
+        var corrections = (IFinancialCorrectionService?)Services.GetService(typeof(IFinancialCorrectionService));
+        _corrections = corrections is null || CurrentAuth is not { } current
+            || (!current.HasPermission(PosPermission.FinancialCorrectionsView) && !current.HasPermission(PosPermission.FinancialCorrect)
+                && !current.HasPermission(PosPermission.ReportsHistory) && !current.HasPermission(PosPermission.ReportsOrders))
+            ? [] : await corrections.ByOrderAsync(Order.Code);
         var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
         if (completion is null) return;
 
@@ -197,6 +232,8 @@
         _printFailed = status.PrintJob?.State is PrintJobState.Failed or PrintJobState.Unknown;
         _printMessage = status.PrintJob is null ? null : status.PrintStatus;
         _invoiceMessage = status.InvoiceRequest is null ? null : status.InvoiceStatus;
+        _invoiceState = status.InvoiceRequest?.State;
+        _invoiceRecord = status.InvoiceRecord;
     }
 
     private async Task ReprintAsync()
@@ -244,11 +281,13 @@
                 _invoiceMessage = "Chưa cấu hình dịch vụ HĐĐT.";
                 return;
             }
-            var buyer = string.IsNullOrWhiteSpace(_buyerName + _buyerTaxCode + _buyerEmail)
+            var buyer = string.IsNullOrWhiteSpace(_buyerName + _buyerTaxCode + _buyerAddress + _buyerEmail + _buyerPhone)
                 ? new BuyerInfo(Declined: true)
-                : new BuyerInfo(_buyerName.Trim(), _buyerTaxCode.Trim(), Email: _buyerEmail.Trim());
+                : new BuyerInfo(_buyerName.Trim(), _buyerTaxCode.Trim(), _buyerAddress.Trim(), _buyerEmail.Trim(), _buyerPhone.Trim());
             var result = await completion.IssueInvoiceAsync(Order, buyer);
             _invoiceMessage = result.InvoiceStatus;
+            _invoiceState = result.InvoiceRequest?.State;
+            _invoiceRecord = result.InvoiceRecord;
         }
         catch (Exception ex)
         {
@@ -260,15 +299,47 @@
         }
     }
 
+    private async Task CheckDeliveryAsync()
+    {
+        try
+        {
+            var completion = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService)) ?? throw new InvalidOperationException("Chưa cấu hình dịch vụ HĐĐT.");
+            var result = await completion.SendInvoiceAsync(Order, EInvoiceDeliveryChannel.Email, _buyerEmail.Trim());
+            _invoiceMessage = result.Delivery?.State switch
+            {
+                EInvoiceDeliveryState.Delivered => "SePay đã ghi nhận email HĐĐT được gửi.",
+                EInvoiceDeliveryState.Pending => "Email HĐĐT đang được SePay xử lý.",
+                _ => result.Delivery?.SafeError ?? "Chưa xác định trạng thái email."
+            };
+        }
+        catch (Exception ex) { _invoiceMessage = $"Không kiểm tra được email: {ex.Message}"; }
+    }
+
+    private async Task OpenInvoiceDocumentAsync(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
+        var js = (IJSRuntime?)Services.GetService(typeof(IJSRuntime));
+        if (js is not null) await js.InvokeVoidAsync("open", uri.ToString(), "_blank", "noopener,noreferrer");
+    }
+
     private AuthSession? CurrentAuth => (AuthSession?)Services.GetService(typeof(AuthSession));
     private bool CanReprint => CurrentAuth?.HasPermission(PosPermission.ReceiptsReprint) ?? true;
     private bool CanIssueInvoice => CurrentAuth?.HasPermission(PosPermission.InvoicesIssue) ?? false;
+
+    private static string CorrectionLabel(FinancialCorrectionType type) => type switch
+    {
+        FinancialCorrectionType.Void => "Void",
+        FinancialCorrectionType.FullRefund => "Hoàn toàn bộ",
+        _ => "Hoàn một phần"
+    };
 
     private static string PaymentIcon(PaymentMethod method) => method switch
     {
         PaymentMethod.Card => "credit-card",
         PaymentMethod.QrTransfer => "qr-code",
         PaymentMethod.EWallet => "wallet",
+        PaymentMethod.DepositCredit => "calendar-check",
+        PaymentMethod.ExternalOnline => "receipt",
         _ => "banknote"
     };
 

@@ -1,6 +1,8 @@
 @page "/"
+@implements IDisposable
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
+@inject IOrderStore Orders
 @inject IProductStore Products
 @inject ISettingsStore Settings
 @inject IOptionGroupStore OptionGroups
@@ -9,14 +11,34 @@
 @inject IComboStore Combos
 @inject IServiceProvider Services
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
-<div class="flex h-full min-h-0">
+<div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
     <h1 class="sr-only">Bán hàng</h1>
 
     @* ---------- Cột giữa: tìm kiếm + danh mục + lưới sản phẩm ---------- *@
-    <section class="flex-1 min-w-0 flex flex-col min-h-0 bg-background">
+    <section class="flex min-h-[28rem] min-w-0 flex-none flex-col bg-background lg:min-h-0 lg:flex-1">
+        <h2 class="sr-only">Thực đơn</h2>
 
-        <header class="px-6 pt-6 pb-4 flex flex-col gap-4 shrink-0 border-b border-border bg-card/80 backdrop-blur">
+        <header class="flex shrink-0 flex-col gap-4 border-b border-border bg-card/80 px-4 pb-4 pt-4 backdrop-blur sm:px-6 sm:pt-6">
+            @if (!_licenseAllowsNewSale)
+            {
+                <Alert Variant="destructive" id="license-sale-blocked">
+                    <AlertDescription>Bản quyền hoặc thời gian dùng thử đã hết. Bạn vẫn có thể mở Hỗ trợ để backup và kích hoạt lại.</AlertDescription>
+                </Alert>
+            }
+            @if (Recovery?.HasRecoveredDraft == true)
+            {
+                <Alert aria-live="polite">
+                    <AlertDescription Class="flex flex-wrap items-center justify-between gap-2">
+                        <span>@Recovery.RecoveryMessage</span>
+                        <span class="flex gap-2">
+                            <Button Type="button" Size="sm" OnClick="Recovery.AcknowledgeRecovery">Tiếp tục</Button>
+                            <Button Type="button" Size="sm" Variant="outline" OnClick="DiscardRecoveryAsync">Hủy draft</Button>
+                        </span>
+                    </AlertDescription>
+                </Alert>
+            }
             <div class="relative max-w-md">
                 <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2
                              text-muted-foreground [&_svg]:size-4">
@@ -24,6 +46,27 @@
                 </span>
                 <DebouncedInput @bind-Value="_search" Delay="200" Placeholder="Tìm kiếm sản phẩm..."
                                 Class="pl-10 shadow-none" data-icon-start />
+            </div>
+
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm" aria-label="Chọn bàn hoặc mang đi">
+                <Button Type="button" Variant="@(Order.DiningTable is null ? "default" : "outline")" Class="@(Order.DiningTable is null ? ActivePill : InactivePill)" OnClick="SelectTakeawayAsync">
+                    <Icon Name="shopping-bag" /> Mang đi
+                </Button>
+                @foreach (var area in _diningAreas)
+                {
+                    var areaTables = _diningTables.Where(table => table.AreaId == area.Id).ToList();
+                    @foreach (var table in areaTables)
+                    {
+                        var diningTable = table;
+                        var selected = Order.DiningTable?.TableId == diningTable.Id;
+                        var busy = diningTable.Status is DiningTableStatus.Disabled or DiningTableStatus.Occupied or DiningTableStatus.AwaitingPayment or DiningTableStatus.NeedsCleaning;
+                        var disabled = busy && !selected;
+                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Disabled="@disabled" Class="@(selected ? ActivePill : InactivePill)" OnClick="@(() => SelectDiningTableAsync(diningTable, area))">
+                            <Icon Name="armchair" /> @diningTable.Name
+                            <span class="text-[10px] uppercase tracking-wider">@TableStatusText(diningTable.Status)</span>
+                        </Button>
+                    }
+                }
             </div>
 
             <div class="flex items-center gap-2 overflow-x-auto pb-1 text-sm">
@@ -42,12 +85,12 @@
         </header>
 
         @* Lưới sản phẩm: thẻ trắng, ảnh món, tên + giá terracotta. *@
-        <div class="flex-1 min-h-0 overflow-y-auto p-6">
-            <div class="grid grid-cols-3 gap-4">
+        <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6" tabindex="0" aria-label="Danh sách sản phẩm">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                 @foreach (var combo in VisibleCombos)
                 {
                     var comboProduct = combo;
-                    <DialogTrigger Target="combo-configurator" Type="button" Variant="ghost" @onclick="@(() => BeginConfigureCombo(comboProduct))"
+                    <DialogTrigger Target="combo-configurator" Type="button" Variant="ghost" disabled="@(!_licenseAllowsNewSale ? "disabled" : null)" @onclick="@(() => BeginConfigureCombo(comboProduct))"
                                    Class="group h-auto p-3 bg-accent/40 hover:bg-accent border border-primary/20 rounded-xl shadow-none text-foreground text-center flex flex-col items-center cursor-pointer transition-all">
                         <div class="w-full h-36 rounded-lg bg-primary/10 mb-3 flex items-center justify-center text-primary [&_svg]:size-8">
                             <Icon Name="package-plus" />
@@ -60,7 +103,7 @@
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <DialogTrigger Target="product-configurator" Type="button" Variant="ghost" @onclick="@(() => BeginConfigure(product))"
+                    <DialogTrigger Target="product-configurator" Type="button" Variant="ghost" disabled="@(IsHardBlocked(product) || !_licenseAllowsNewSale ? "disabled" : null)" @onclick="@(() => BeginConfigure(product))"
                                    Class="group h-auto p-3 bg-card hover:bg-accent border border-border rounded-xl shadow-none
                                    hover:border-primary/60 text-foreground text-center flex flex-col items-center
                                    cursor-pointer transition-all">
@@ -82,6 +125,10 @@
                             </div>
                         }
                         <h3 class="mb-1 line-clamp-2 min-h-10 max-w-full overflow-hidden break-words whitespace-normal text-sm font-semibold leading-snug text-ellipsis transition-colors group-hover:text-primary" title="@product.Name">@product.Name</h3>
+                        @if (StockBadge(product) is { } badge)
+                        {
+                            <Badge Class="@badge.Class">@badge.Label</Badge>
+                        }
                         <p class="text-sm font-bold text-primary tabular-nums mt-auto">@Money.Format(product.Price)</p>
                     </DialogTrigger>
                 }
@@ -95,12 +142,15 @@
     </section>
 
     @* ---------- Cột phải: giỏ hàng ---------- *@
-    <aside class="w-96 shrink-0 h-full bg-card border-l border-border flex flex-col min-h-0" aria-label="Current Order Cart">
+    <aside class="flex min-h-[38rem] w-full flex-none flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0" aria-label="Current Order Cart">
 
         <CardHeader Class="border-b border-border shrink-0 p-5">
             <div class="min-w-0">
                 <CardTitle Class="font-display text-[20px] font-bold tracking-tight truncate">Đơn hàng #@_orderNumber</CardTitle>
-                <CardDescription Class="mt-0.5 flex items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
+                <CardDescription Class="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
+                    <Icon Name="@(Order.DiningTable is null ? "shopping-bag" : "armchair")" />
+                    <span class="text-xs font-semibold uppercase tracking-wider text-accent-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span>
+                    <span class="text-xs">·</span>
                     <Icon Name="user" />
                     <span class="text-xs font-semibold uppercase tracking-wider text-accent-foreground">@(Order.CustomerSnapshot?.DisplayName ?? "Khách lẻ")</span>
                     @if (Order.CustomerSnapshot is not null)
@@ -112,7 +162,7 @@
             <CardAction>
                 <Button Variant="ghost"
                         Class="size-8 p-0 rounded-md text-muted-foreground hover:bg-destructive-light hover:text-destructive-text [&_svg]:size-4"
-                        OnClick="@(() => Order.Clear())" aria-label="Xóa toàn bộ giỏ hàng">
+                        OnClick="ClearOrderAsync" aria-label="Xóa toàn bộ giỏ hàng">
                     <Icon Name="trash-2" />
                 </Button>
             </CardAction>
@@ -139,9 +189,18 @@
                     <ItemContent>
                         <ItemTitle Class="text-sm font-semibold truncate">@cartLine.Product.Name</ItemTitle>
                         <ItemDescription Class="tabular-nums mt-0.5">@LineNote(cartLine)</ItemDescription>
+                        <Badge Variant="outline" Class="mt-2 w-fit rounded-md px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wider">@PreparationStatusText(cartLine.PreparationStatus)</Badge>
+                        <div class="flex flex-wrap gap-1">
+                            <Button Type="button" Variant="ghost" Size="sm" Disabled="@_printingLabels" OnClick="@(() => PrintLabelsAsync(cartLine, false))" aria-label="@($"In tem {cartLine.Product.Name}")"><Icon Name="tag" />In tem</Button>
+                            <Button Type="button" Variant="ghost" Size="sm" Disabled="@_printingLabels" OnClick="@(() => PrintLabelsAsync(cartLine, true))" aria-label="@($"In lại tem {cartLine.Product.Name}")"><Icon Name="rotate-ccw" />In lại</Button>
+                        </div>
                     </ItemContent>
 
                     <ItemActions>
+                        @if (Auth?.HasPermission(PosPermission.PriceOverride) == true)
+                        {
+                            <DialogTrigger Target="price-override-editor" Type="button" Variant="ghost" Size="icon-sm" @onclick="@(() => BeginPriceOverride(cartLine))" aria-label="@($"Đổi giá {cartLine.Product.Name}")"><Icon Name="banknote" /></DialogTrigger>
+                        }
                         <DialogTrigger Target="line-note-editor" Type="button" Variant="ghost" Size="icon-sm" @onclick="@(() => BeginEditLineNote(cartLine))" aria-label="@($"Sửa ghi chú {cartLine.Product.Name}")">
                             <Icon Name="sticky-note" />
                         </DialogTrigger>
@@ -182,6 +241,10 @@
                         <span class="font-semibold tabular-nums">@Money.Format(Order.NetSubtotal)</span>
                     </div>
                 }
+                @foreach (var charge in Order.AppliedServiceCharges)
+                {
+                    <div class="flex justify-between"><span>Phụ thu · @charge.RuleName</span><span class="font-semibold tabular-nums">@Money.Format(charge.Amount)</span></div>
+                }
                 <div class="flex justify-between">
                     <span class="text-muted-foreground">Thuế (VAT @VatLabel)</span>
                     <span class="font-semibold tabular-nums">@Money.Format(Order.Tax)</span>
@@ -203,14 +266,59 @@
                 <span class="tabular-nums">@(Order.DiscountTotal > 0m ? $"-{Money.Format(Order.DiscountTotal)}" : "Chưa áp dụng")</span>
             </DialogTrigger>
 
+            <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(_sendingKitchen || (Order.IsEmpty && string.IsNullOrWhiteSpace(Order.OrderCode)))" OnClick="SendKitchenTicketsAsync">
+                <span class="inline-flex items-center gap-2"><Icon Name="chef-hat" />Gửi bar/bếp</span>
+                <span class="tabular-nums">@_kitchenTicketMessage</span>
+            </Button>
+
+            <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.IsEmpty || _printingLabels)" OnClick="PrintCupLabelsAsync">
+                <span class="inline-flex items-center gap-2"><Icon Name="tag" />In tem ly</span>
+                <span class="tabular-nums">@_labelPrintMessage</span>
+            </Button>
+
+            <Button Type="button" Variant="outline" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở · Lưu / gộp / tách</Button>
+            <DialogTrigger Target="transfer-table" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.DiningTable is null)">
+                <span class="inline-flex items-center gap-2"><Icon Name="arrow-left-right" />Chuyển bàn</span>
+                <span class="tabular-nums">@(Order.DiningTable?.TableName ?? "Chưa chọn bàn")</span>
+            </DialogTrigger>
+
             <Button Size="lg" Class="w-full font-semibold shadow-none hover:bg-primary-hover"
-                    Disabled="@Order.IsEmpty" OnClick="@(() => Nav.NavigateTo("checkout"))">
+                    Disabled="@(Order.IsEmpty || _preparingCheckout)" OnClick="BeginCheckoutAsync">
                 <Icon Name="shopping-cart" />
-                Hoàn tất
+                @(_preparingCheckout ? "Đang kiểm tra ưu đãi" : "Hoàn tất")
             </Button>
         </CardFooter>
     </aside>
 </div>
+
+<Dialog Id="transfer-table" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-lg" CloseLabel="Đóng chuyển bàn">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
+        <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Thao tác bàn</DialogDescription>
+        <DialogTitle Class="mt-1 font-display text-xl font-bold tracking-tight text-foreground">Chuyển bàn</DialogTitle>
+        <p class="text-sm text-muted-foreground">Chuyển đơn chưa thanh toán từ @(Order.DiningTable?.TableName ?? "bàn hiện tại") sang một bàn đang trống.</p>
+    </DialogHeader>
+    <div class="space-y-4 px-5 py-4">
+        @if (_tableActionError is not null)
+        {
+            <Alert Variant="destructive"><AlertDescription>@_tableActionError</AlertDescription></Alert>
+        }
+        @if (_tableActionMessage is not null)
+        {
+            <Alert><AlertDescription>@_tableActionMessage</AlertDescription></Alert>
+        }
+        <Field Invalid="@(_tableActionError is not null)">
+            <FieldLabel For="transfer-target-table">Bàn đích</FieldLabel>
+            <PosCombobox Id="transfer-target-table" Items="@TransferTargetChoices" @bind-Value="_transferTargetTableId" Placeholder="Chọn bàn trống" aria-label="Bàn đích" />
+            <FieldDescription>Gộp bàn sẽ dùng thao tác riêng để tránh nhập nhằng totals/discount.</FieldDescription>
+        </Field>
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4">
+        <DialogClose Variant="secondary">Đóng</DialogClose>
+        <Button Type="button" Disabled="@(Order.DiningTable is null || string.IsNullOrWhiteSpace(_transferTargetTableId))" OnClick="TransferCurrentTableAsync">
+            <Icon Name="arrow-left-right" />Chuyển bàn
+        </Button>
+    </DialogFooter>
+</Dialog>
 
 <Dialog Id="product-configurator" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-xl" CloseLabel="Đóng cấu hình món">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
@@ -244,7 +352,7 @@
                                 Variant="@(selected ? "default" : "outline")"
                                 Size="sm"
                                 OnClick="@(() => ToggleConfigValue(group, value))"
-                                aria-pressed="@selected">
+                                aria-pressed="@(selected ? "true" : "false")">
                             @value.Label
                             @if (value.PriceAdjustment != 0)
                             {
@@ -313,7 +421,7 @@
                                     @foreach (var product in EligibleProducts(slot))
                                     {
                                         var selected = ComboSlotProduct(slotKey)?.Id == product.Id;
-                                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => SelectComboProduct(slotKey, product))" aria-pressed="@selected" data-combo-slot="@slotKey" data-product-id="@product.Id">
+                                        <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => SelectComboProduct(slotKey, product))" aria-pressed="@(selected ? "true" : "false")" data-combo-slot="@slotKey" data-product-id="@product.Id">
                                             @product.Name
                                             @if (slot.AllowProductSurcharge && slot.ProductSurcharge != 0)
                                             {
@@ -333,7 +441,7 @@
                                                 @foreach (var value in group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder))
                                                 {
                                                     var selected = IsComboValueSelected(slotKey, group.Id, value.Id);
-                                                    <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => ToggleComboValue(slotKey, group, value))" aria-pressed="@selected" data-combo-slot="@slotKey" data-option-value-id="@value.Id">
+                                                    <Button Type="button" Variant="@(selected ? "default" : "outline")" Size="sm" OnClick="@(() => ToggleComboValue(slotKey, group, value))" aria-pressed="@(selected ? "true" : "false")" data-combo-slot="@slotKey" data-option-value-id="@value.Id">
                                                         @value.Label
                                                         @if (slot.AllowOptionSurcharges && value.PriceAdjustment != 0)
                                                         {
@@ -396,6 +504,16 @@
     </DialogFooter>
 </Dialog>
 
+<Dialog Id="price-override-editor" Class="gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-md" CloseLabel="Đóng đổi giá">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12"><DialogTitle>Override giá bán</DialogTitle><DialogDescription>@_overrideLine?.Product.Name · Giá hiện tại @Money.Format(_overrideLine?.UnitPrice ?? 0m)</DialogDescription></DialogHeader>
+    <div class="grid gap-3 px-5 py-4 ui-form-surface">
+        <Field Invalid="@(_overrideError is not null)"><FieldLabel For="override-unit-price">Giá mới (VND)</FieldLabel><Input id="override-unit-price" type="number" min="0" step="1000" @bind-Value="_overridePrice" /></Field>
+        <Field Invalid="@(_overrideError is not null)"><FieldLabel For="override-reason">Lý do bắt buộc</FieldLabel><Textarea id="override-reason" @bind-Value="_overrideReason" /></Field>
+        @if (_overrideError is not null) { <FieldError role="alert">@_overrideError</FieldError> }
+    </div>
+    <DialogFooter Class="border-t border-border bg-card px-5 py-4"><DialogClose Variant="secondary">Hủy</DialogClose><Button Type="button" OnClick="ApplyPriceOverrideAsync">Xác nhận đổi giá</Button></DialogFooter>
+</Dialog>
+
 <Dialog Id="customer-lookup" Class="gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-lg" CloseLabel="Đóng tìm thành viên">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12">
         <DialogDescription Class="text-[11px] font-semibold uppercase tracking-wider">Khách hàng thân thiết</DialogDescription>
@@ -403,12 +521,12 @@
     </DialogHeader>
     <div class="space-y-4 px-5 py-4 text-sm">
         <Field Invalid="@(_customerError is not null)">
-            <FieldLabel For="customer-phone-search">Số điện thoại</FieldLabel>
+            <FieldLabel For="customer-phone-search">Số điện thoại hoặc tên</FieldLabel>
             <div class="flex gap-2">
-                <Input id="customer-phone-search" @bind-Value="_customerPhoneSearch" Placeholder="Nhập ít nhất 3 số cuối" autocomplete="off" />
+                <Input id="customer-phone-search" @bind-Value="_customerPhoneSearch" Placeholder="Nhập tên hoặc ít nhất 3 số cuối" autocomplete="off" />
                 <Button Type="button" Variant="outline" Class="shrink-0 shadow-none" Disabled="@_customerSearching" OnClick="SearchCustomersAsync">Tìm</Button>
             </div>
-            <FieldDescription>Chỉ hiển thị số đã che để bảo vệ thông tin khách hàng.</FieldDescription>
+            <FieldDescription>Chỉ hiển thị số đã che khi gắn vào order để bảo vệ thông tin khách hàng.</FieldDescription>
         </Field>
 
         @if (Order.CustomerSnapshot is not null)
@@ -418,7 +536,7 @@
                 <div class="mt-1 flex items-center justify-between gap-3">
                     <div class="min-w-0">
                         <div class="truncate font-semibold">@Order.CustomerSnapshot.DisplayName</div>
-                        <div class="text-xs text-muted-foreground tabular-nums">@Order.CustomerSnapshot.MaskedPhone · @Order.CustomerSnapshot.TierName</div>
+                        <div class="text-xs text-muted-foreground tabular-nums">@Order.CustomerSnapshot.MaskedPhone · @Order.CustomerSnapshot.TierName · @_attachedCustomerPoints điểm</div>
                     </div>
                     <Button Type="button" Variant="ghost" Size="sm" OnClick="DetachCustomer">Gỡ</Button>
                 </div>
@@ -445,6 +563,13 @@
                 <Button Type="button" Size="sm" OnClick="@(() => AttachCustomer(customer.Snapshot))">Gắn</Button>
             </div>
         }
+
+        <Separator />
+        <div class="grid gap-3 sm:grid-cols-2">
+            <Field><FieldLabel For="new-order-customer-name">Tạo nhanh tên</FieldLabel><Input id="new-order-customer-name" @bind-Value="_newCustomerName" Placeholder="Tên khách" /></Field>
+            <Field><FieldLabel For="new-order-customer-phone">Số điện thoại</FieldLabel><Input id="new-order-customer-phone" @bind-Value="_newCustomerPhone" Placeholder="0912345678" /></Field>
+        </div>
+        <Button Type="button" Variant="outline" Class="w-full shadow-none" OnClick="CreateAndAttachCustomerAsync"><Icon Name="user-plus" />Tạo và gắn khách hàng</Button>
     </div>
     <DialogFooter Class="border-t border-border bg-card px-5 py-4">
         <DialogClose Variant="secondary">Đóng</DialogClose>
@@ -466,16 +591,47 @@
             <Field Invalid="@(_discountError is not null)"><FieldLabel For="discount-amount">Giảm tiền</FieldLabel><Input id="discount-amount" type="number" min="0" step="1000" @bind-Value="_discountAmountText" Placeholder="VD: 30000" /></Field>
         </div>
         <Field><FieldLabel For="discount-reason">Lý do</FieldLabel><Input id="discount-reason" @bind-Value="_discountReason" Placeholder="Bắt buộc khi giảm thủ công" /></Field>
+        <Separator />
+        <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field Invalid="@(_couponError is not null)">
+                <FieldLabel For="coupon-code">Mã coupon</FieldLabel>
+                <Input id="coupon-code" @bind-Value="_couponCode" Placeholder="Nhập hoặc quét mã" autocomplete="off" />
+                <FieldDescription>Coupon chỉ giữ lượt khi mở thanh toán và chỉ consume khi đơn Paid.</FieldDescription>
+            </Field>
+            <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(_couponValidating || Order.IsEmpty)" OnClick="ApplyCouponAsync"><Icon Name="ticket-percent" />@(_couponValidating ? "Đang kiểm tra" : "Áp dụng")</Button>
+        </div>
+        @if (_couponError is not null) { <Alert Variant="destructive"><AlertDescription>@_couponError</AlertDescription></Alert> }
+        @if (_couponStatus is not null) { <Alert><AlertDescription>@_couponStatus</AlertDescription></Alert> }
+        @if (_promotionNotes.Count > 0)
+        {
+            <div class="space-y-2 rounded-md border border-border bg-secondary/50 p-3" aria-live="polite">
+                <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khuyến mãi tự động</div>
+                @foreach (var note in _promotionNotes)
+                {
+                    <div class="flex items-start justify-between gap-3 text-xs"><span class="font-medium">@note.Label</span><span class="text-right text-muted-foreground">@note.Reason</span></div>
+                }
+            </div>
+        }
+        <Separator />
+        <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field Invalid="@(_discountError is not null)">
+                <FieldLabel For="loyalty-points">Đổi điểm thành viên</FieldLabel>
+                <Input id="loyalty-points" type="number" min="1" step="1" @bind-Value="_loyaltyPointsText" Placeholder="Số điểm" Disabled="@(Order.CustomerSnapshot is null)" />
+                <FieldDescription>@(Order.CustomerSnapshot is null ? "Gắn thành viên trước khi đổi điểm." : $"Khả dụng: {_attachedCustomerPoints} điểm · sẽ tích khoảng {EstimatedEarnPoints} điểm · bước đổi {_loyaltyPolicy.RedemptionStepPoints}.")</FieldDescription>
+            </Field>
+            <Button Type="button" Variant="outline" Class="shadow-none" Disabled="@(!CanApplyLoyalty)" OnClick="ApplyLoyaltyRedemptionAsync"><Icon Name="coins" />Đổi điểm</Button>
+        </div>
         <div class="rounded-md border border-border bg-secondary/50 p-3 space-y-1">
             <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Tổng giảm</span><span class="tabular-nums">-@Money.Format(Order.DiscountTotal)</span></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Phụ thu</span><span class="tabular-nums">@Money.Format(Order.ServiceChargeTotal)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">VAT</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
             <div class="flex justify-between font-bold"><span>Phải trả</span><span class="tabular-nums text-primary">@Money.Format(Order.Total)</span></div>
         </div>
-        @if (!CurrentUserCanApplyDiscount)
+        @if (!CurrentUserCanApplyDiscount || LoyaltyRequiresApproval)
         {
             <div class="grid gap-3 rounded-md border border-border bg-secondary/50 p-3 sm:grid-cols-2">
-                <div class="sm:col-span-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quản lý duyệt giảm giá</div>
+                <div class="sm:col-span-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quản lý duyệt @(LoyaltyRequiresApproval ? "đổi điểm vượt policy" : "giảm giá")</div>
                 <Field><FieldLabel For="approval-username">Tài khoản quản lý</FieldLabel><Input id="approval-username" @bind-Value="_approvalUsername" autocomplete="username" /></Field>
                 <Field><FieldLabel For="approval-password">Mật khẩu</FieldLabel><Input id="approval-password" type="password" @bind-Value="_approvalPassword" autocomplete="current-password" /></Field>
             </div>
@@ -484,7 +640,7 @@
         @if (!CurrentUserCanApplyDiscount) { <Alert><AlertDescription>Tài khoản hiện tại chưa có quyền Discount.Apply. Quản lý có quyền Discount.OverrideLimit phải duyệt bằng tài khoản riêng.</AlertDescription></Alert> }
     </div>
     <DialogFooter Class="border-t border-border bg-card px-5 py-4">
-        <Button Type="button" Variant="ghost" Disabled="@(Order.DiscountTotal <= 0m)" OnClick="ClearDiscounts">Xóa giảm</Button>
+        <Button Type="button" Variant="ghost" Disabled="@(Order.DiscountTotal <= 0m)" OnClick="ClearDiscountsAsync">Xóa giảm</Button>
         <DialogClose Variant="secondary">Đóng</DialogClose>
         <Button Type="button" Disabled="@(!CanAttemptDiscount)" OnClick="ApplyCustomDiscountAsync">Áp dụng</Button>
     </DialogFooter>
@@ -525,6 +681,14 @@
     private IReadOnlyList<ComboProduct> _combos = [];
     private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
     private IReadOnlyList<ProductOptionAssignment> _assignments = [];
+    private IReadOnlyList<DiningArea> _diningAreas = [];
+    private IReadOnlyList<DiningTable> _diningTables = [];
+    private string _transferTargetTableId = "";
+    private string? _tableActionError;
+    private string? _tableActionMessage;
+    private string _kitchenTicketMessage = "Chưa gửi";
+    private string _labelPrintMessage = "Chưa in";
+    private string _ticketOrderCode = "";
     private Product? _configProduct;
     private readonly Dictionary<string, HashSet<string>> _configSelections = [];
     private string _configNote = "";
@@ -544,31 +708,460 @@
     private string _approvalUsername = "";
     private string _approvalPassword = "";
     private string? _discountError;
+    private string _couponCode = "";
+    private string? _couponError;
+    private string? _couponStatus;
+    private bool _couponValidating;
+    private bool _preparingCheckout;
+    private IReadOnlyList<PromotionEvaluationNote> _promotionNotes = [];
+    private bool _refreshingPromotions;
+    private bool _promotionRefreshRequested;
+    private bool _disposed;
+    private string _loyaltyPointsText = "";
+    private LoyaltyPolicy _loyaltyPolicy = new();
+    private FeatureToggleSettings _featureToggles = new();
+    private IReadOnlyList<ProductAvailability> _availability = [];
+    private LoyaltyLedgerEntry? _loyaltyReservation;
+    private int _attachedCustomerPoints;
     private string _customerPhoneSearch = "";
     private string? _customerError;
     private bool _customerSearching;
     private bool _customerSearched;
     private IReadOnlyList<CustomerLookupResult> _customerResults = [];
+    private string _newCustomerName = "";
+    private string _newCustomerPhone = "";
     private AuthSession? Auth => (AuthSession?)Services.GetService(typeof(AuthSession));
     private CustomerLookupService? CustomerLookup => (CustomerLookupService?)Services.GetService(typeof(CustomerLookupService));
+    private ICustomerStore? CustomerStore => (ICustomerStore?)Services.GetService(typeof(ICustomerStore));
+    private IDiningTableStore? DiningTables => (IDiningTableStore?)Services.GetService(typeof(IDiningTableStore));
+    private IKitchenTicketStore? KitchenTickets => (IKitchenTicketStore?)Services.GetService(typeof(IKitchenTicketStore));
+private KitchenTicketDispatchService? KitchenDispatch => KitchenTickets is null ? null : new(KitchenTickets);
+private IOpenBillStore? OpenBills => (IOpenBillStore?)Services.GetService(typeof(IOpenBillStore));
+private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetService(typeof(OpenBillWorkspace));
+    private ICupLabelPrinter? CupLabels => (ICupLabelPrinter?)Services.GetService(typeof(ICupLabelPrinter));
+    private ILoyaltyBalanceReader? LoyaltyBalance => (ILoyaltyBalanceReader?)Services.GetService(typeof(ILoyaltyBalanceReader));
+    private ILoyaltyLedgerStore? LoyaltyLedger => (ILoyaltyLedgerStore?)Services.GetService(typeof(ILoyaltyLedgerStore));
+    private CouponService? Coupons => (CouponService?)Services.GetService(typeof(CouponService));
+    private PromotionEvaluationService? PromotionEvaluation => (PromotionEvaluationService?)Services.GetService(typeof(PromotionEvaluationService));
+    private IDiscountAuditStore? DiscountAudit => (IDiscountAuditStore?)Services.GetService(typeof(IDiscountAuditStore));
+    private IInventoryStore? Inventory => (IInventoryStore?)Services.GetService(typeof(IInventoryStore));
+    private IDistributionService? Distribution => (IDistributionService?)Services.GetService(typeof(IDistributionService));
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
+    private bool CanApplyLoyalty => Order.CustomerSnapshot is not null
+        && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true
+        && LoyaltyLedger is not null;
+    private bool LoyaltyRequiresApproval => int.TryParse(_loyaltyPointsText, out var points)
+        && _loyaltyPolicy.MaximumRedemptionPoints > 0 && points > _loyaltyPolicy.MaximumRedemptionPoints;
+    private int EstimatedEarnPoints => _loyaltyPolicy.EarnPoints(Order.NetSubtotal, Order.ItemCount);
+    private IEnumerable<DiningTable> TransferTargetTables => _diningTables
+        .Where(table => table.Status == DiningTableStatus.Available && table.Id != Order.DiningTable?.TableId)
+        .OrderBy(table => _diningAreas.FirstOrDefault(area => area.Id == table.AreaId)?.SortOrder ?? 0)
+        .ThenBy(table => table.SortOrder)
+        .ThenBy(table => table.Name, StringComparer.CurrentCultureIgnoreCase);
+    private IReadOnlyList<Choice> TransferTargetChoices => TransferTargetTables
+        .Select(item => new Choice(item.Id, TableDisplayName(item))).ToArray();
+    private CartLine? _overrideLine;
+    private string _overridePrice = "";
+    private string _overrideReason = "";
+    private string? _overrideError;
+    private CartRecoveryCoordinator? Recovery => Services.GetService(typeof(CartRecoveryCoordinator)) as CartRecoveryCoordinator;
+    private IPricingStore? Pricing => Services.GetService(typeof(IPricingStore)) as IPricingStore;
+    private bool _licenseAllowsNewSale = true;
 
     protected override async Task OnInitializedAsync()
     {
-        Order.SetVatRate(await Settings.GetVatRateAsync());
+        if (Recovery is not null) await Recovery.RecoverAsync();
+        if (Distribution is not null)
+        {
+            try
+            {
+                var distributionStatus = await Distribution.GetStatusAsync();
+                _licenseAllowsNewSale = distributionStatus.License.CanStartSale || Order.ItemCount > 0;
+            }
+            catch
+            {
+                // Corrupt or foreign protected state fails closed for new sales, but a recovered cart may finish safely.
+                _licenseAllowsNewSale = Order.ItemCount > 0;
+            }
+        }
+        if (Order.IsPaymentLocked) { Nav.NavigateTo("/checkout"); return; }
+        if (Pricing is not null)
+            Order.ConfigurePricing(await Pricing.PriceBooksAsync(), await Pricing.ServiceChargesAsync());
+        if (Order.OpenBillId is null) Order.SetVatRate(await Settings.GetVatRateAsync());
         _products = await Products.SellableAsync();
         _combos = await Combos.SellableAsync();
         _optionGroups = await OptionGroups.AllAsync();
         _assignments = await ProductOptionAssignments.AllAsync();
+        await LoadDiningTablesAsync();
+        _loyaltyPolicy = await Settings.GetLoyaltyPolicyAsync();
+        _featureToggles = await Settings.GetFeatureToggleSettingsAsync();
+        if (_featureToggles.InventoryEnabled && _featureToggles.RecipeEnabled && _featureToggles.StockAlertsEnabled && Inventory is not null)
+            _availability = await Inventory.AvailabilityAsync(_products);
+        if (Order.CustomerSnapshot is not null) await RefreshAttachedCustomerPointsAsync();
         var activeCategories = Category.OrderAlphabetically((await Categories.AllAsync())
             .Where(category => category.IsActive && !category.IsArchived))
             .ToList();
         _categoryFilters = [new(AllCategories, "Tất cả"), .. activeCategories.Select(category => new CategoryFilter(category.Id, category.Name))];
         if (_activeCategoryId != AllCategories && activeCategories.All(category => category.Id != _activeCategoryId))
             _activeCategoryId = AllCategories;
+        Order.Changed += OrderChanged;
+        await RefreshAutomaticPromotionsAsync();
     }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Order.Changed -= OrderChanged;
+    }
+
+    private async void OrderChanged()
+    {
+        _promotionRefreshRequested = true;
+        if (_refreshingPromotions || _disposed) return;
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_loyaltyReservation is not null && Order.Adjustments.All(item => item.Source != PriceAdjustmentSource.Loyalty))
+                    await ReleaseLoyaltyReservationAsync();
+                await RefreshAutomaticPromotionsAsync();
+            });
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            _promotionNotes = [new("system", "Khuyến mãi", false, $"Không thể tính khuyến mãi: {ex.Message}")];
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RefreshAutomaticPromotionsAsync()
+    {
+        var evaluator = PromotionEvaluation;
+        var actor = Auth?.User;
+        if (evaluator is null || actor is null || Order.IsPaymentLocked) return;
+        if (Order.IsEmpty)
+        {
+            _promotionNotes = [];
+            _couponStatus = null;
+            return;
+        }
+        _refreshingPromotions = true;
+        try
+        {
+            do
+            {
+                _promotionRefreshRequested = false;
+                var evaluationCart = new Cart();
+                evaluationCart.RestoreRecoverySnapshot(Order.CaptureRecoverySnapshot());
+                evaluationCart.RemoveAdjustments(PriceAdjustmentSource.Promotion);
+                evaluationCart.RemoveAdjustments(PriceAdjustmentSource.Coupon);
+                var result = await evaluator.ExplainAsync(evaluationCart, actor, DateTimeOffset.Now);
+
+                IReadOnlyList<PriceAdjustment> coupons = [];
+                var currentCoupon = Order.Adjustments.FirstOrDefault(item => item.Source == PriceAdjustmentSource.Coupon);
+                if (currentCoupon?.RuleId is not null && Coupons is not null)
+                {
+                    try
+                    {
+                        var validated = await Coupons.ValidateByIdAsync(evaluationCart, currentCoupon.RuleId, DateTimeOffset.Now);
+                        _couponError = null;
+                        if (!validated.Coupon.Combinable && result.Applied.Count > 0)
+                        {
+                            var suppressed = result.Applied.Select(item => new PromotionEvaluationNote(item.RuleId ?? item.Id,
+                                item.Label, false, $"Không cộng dồn với coupon {currentCoupon.CouponCodeMasked}.", item.Amount));
+                            result = result with { Applied = [], Notes = [.. result.Notes.Where(note => !note.Applied), .. suppressed] };
+                        }
+                        evaluationCart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                        coupons = [(await Coupons.ValidateByIdAsync(evaluationCart, currentCoupon.RuleId, DateTimeOffset.Now)).Adjustment];
+                    }
+                    catch (InvalidOperationException ex) { _couponError = ex.Message; _couponStatus = null; }
+                }
+                else evaluationCart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                var previousRules = Order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Promotion)
+                    .Select(item => $"{item.RuleId}:{item.RuleVersion}").ToHashSet(StringComparer.Ordinal);
+                Order.ReplaceAdjustments(PriceAdjustmentSource.Promotion, result.Applied);
+                Order.ReplaceAdjustments(PriceAdjustmentSource.Coupon, coupons);
+                _promotionNotes = result.Notes;
+                if (DiscountAudit is not null)
+                {
+                    foreach (var adjustment in result.Applied.Where(item => !previousRules.Contains($"{item.RuleId}:{item.RuleVersion}")))
+                        await DiscountAudit.AppendAsync(new(Guid.NewGuid().ToString("N"), "PromotionApply", Order.PaymentSnapshotKey(), actor.Id,
+                            actor.RoleId, Auth?.WorkSession?.Id ?? "", DateTimeOffset.Now, "Khuyến mãi tự động", Order.OrderCode,
+                            Source: PriceAdjustmentSource.Promotion, RuleId: adjustment.RuleId, RuleVersion: adjustment.RuleVersion,
+                            AfterAmount: adjustment.Amount, SafeReference: adjustment.Label));
+                }
+            }
+            while (_promotionRefreshRequested && !_disposed);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _promotionNotes = [new("system", "Khuyến mãi", false, ex.Message)];
+        }
+        finally { _refreshingPromotions = false; }
+    }
+
+    private async Task ApplyCouponAsync()
+    {
+        _couponError = null;
+        _couponStatus = null;
+        var coupons = Coupons;
+        var actor = Auth?.User;
+        if (coupons is null || actor is null) { _couponError = "Chưa cấu hình dịch vụ coupon."; return; }
+        _couponValidating = true;
+        try
+        {
+            await RefreshAutomaticPromotionsAsync();
+            var validated = await coupons.ValidateAsync(Order, _couponCode, DateTimeOffset.Now);
+            Order.ApplyAdjustment(validated.Adjustment);
+            _couponStatus = $"Coupon {validated.Adjustment.CouponCodeMasked} hợp lệ · giảm {Money.Format(validated.Adjustment.Amount)}. Sẽ giữ lượt khi mở thanh toán.";
+            _couponCode = "";
+            if (DiscountAudit is not null)
+                await DiscountAudit.AppendAsync(new(Guid.NewGuid().ToString("N"), "CouponValidate", Order.PaymentSnapshotKey(), actor.Id,
+                    actor.RoleId, Auth?.WorkSession?.Id ?? "", DateTimeOffset.Now, "Coupon hợp lệ", Order.OrderCode,
+                    Source: PriceAdjustmentSource.Coupon, RuleId: validated.Coupon.Id, RuleVersion: validated.Coupon.Version,
+                    AfterAmount: validated.Adjustment.Amount, SafeReference: validated.Adjustment.CouponCodeMasked ?? "***"));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _couponError = ex.Message;
+        }
+        finally { _couponValidating = false; }
+    }
+
+    private async Task DiscardRecoveryAsync()
+    {
+        if (Recovery is not null) await Recovery.DiscardRecoveredDraftAsync();
+        StateHasChanged();
+    }
+
+    private void BeginPriceOverride(CartLine line)
+    {
+        _overrideLine = line;
+        _overridePrice = line.UnitPrice.ToString("0");
+        _overrideReason = "";
+        _overrideError = null;
+    }
+
+    private async Task ApplyPriceOverrideAsync()
+    {
+        try
+        {
+            if (_overrideLine is null || Auth?.User is null || !decimal.TryParse(_overridePrice, out var price))
+                throw new InvalidOperationException("Giá override không hợp lệ.");
+            Order.OverridePrice(_overrideLine, price, _overrideReason, Auth.User);
+            await JS.InvokeVoidAsync("pos.closeDialog", "price-override-editor");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _overrideError = ex.Message;
+        }
+    }
+
+    private async Task LoadDiningTablesAsync()
+    {
+        if (DiningTables is null)
+        {
+            _diningAreas = [];
+            _diningTables = [];
+            return;
+        }
+        _diningAreas = await DiningTables.AreasAsync();
+        _diningTables = await DiningTables.TablesAsync();
+    }
+
+    private async Task SelectTakeawayAsync()
+    {
+        if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
+        var previousTableId = Order.DiningTable?.TableId;
+        Order.DetachDiningTable();
+        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+        await LoadDiningTablesAsync();
+    }
+
+    private async Task SelectDiningTableAsync(DiningTable table, DiningArea area)
+    {
+        if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
+        if (table.Status is DiningTableStatus.Disabled) return;
+        var previousTableId = Order.DiningTable?.TableId;
+        if (!string.IsNullOrWhiteSpace(previousTableId) && previousTableId != table.Id && DiningTables is not null)
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+        Order.AttachDiningTable(new DiningTableSnapshot(table.Id, table.Name, area.Id, area.Name));
+        if (DiningTables is not null)
+            await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied);
+        await LoadDiningTablesAsync();
+    }
+
+    private async Task BeginCheckoutAsync()
+    {
+        if (Order.IsEmpty || _preparingCheckout) return;
+        _preparingCheckout = true;
+        try
+        {
+            for (var attempt = 0; _refreshingPromotions && attempt < 100; attempt++)
+                await Task.Delay(10);
+            if (_refreshingPromotions) throw new InvalidOperationException("Khuyến mãi vẫn đang được tính; vui lòng thử lại.");
+            await RefreshAutomaticPromotionsAsync();
+            Nav.NavigateTo("checkout");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _discountError = ex.Message;
+        }
+        finally { _preparingCheckout = false; }
+    }
+
+    private async Task ClearOrderAsync()
+    {
+        if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
+        if (_sendingKitchen) return;
+        if (!string.IsNullOrWhiteSpace(Order.OrderCode) && KitchenTickets is not null)
+        {
+            try
+            {
+                var history = await KitchenTickets.TicketsByOrderAsync(Order.OrderCode);
+                if (history.Count > 0)
+                {
+                    var empty = new Cart();
+                    if (Order.DiningTable is not null) empty.AttachDiningTable(Order.DiningTable);
+                    var cancellations = KitchenTicket.FromCart(empty, await KitchenTickets.StationsAsync(), Order.OrderCode,
+                        Auth?.User?.Id ?? throw new UnauthorizedAccessException("Thiếu người hủy phiếu."), Auth?.WorkSession?.Id, history);
+                    await KitchenTickets.SaveTicketsAsync(cancellations);
+                }
+            }
+            catch (Exception ex) { _kitchenTicketMessage = "Chưa hủy phiếu; giữ nguyên giỏ: " + ex.Message; return; }
+        }
+        var previousTableId = Order.DiningTable?.TableId;
+        await ReleaseLoyaltyReservationAsync();
+        Order.Clear();
+        _couponStatus = null;
+        _couponError = null;
+        _promotionNotes = [];
+        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
+        {
+            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
+            await LoadDiningTablesAsync();
+        }
+        _transferTargetTableId = "";
+    }
+
+    private bool _printingLabels;
+    private Task PrintCupLabelsAsync() => PrintLabelsAsync(null, false);
+
+    private async Task PrintLabelsAsync(CartLine? line, bool reprint)
+    {
+        if (_printingLabels) return;
+        _printingLabels = true;
+        try
+        {
+            var settings = await Settings.GetLabelPrinterSettingsAsync();
+            if (!settings.Enabled)
+            {
+                _labelPrintMessage = "Tem đang tắt";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            if (CupLabels is null) throw new InvalidOperationException("Chưa cấu hình máy in tem.");
+            var labels = line is null ? CupLabel.FromCart(Order, Order.OrderCode!, DateTimeOffset.Now)
+                : CupLabel.ForLine(Order, line, Order.OrderCode!, DateTimeOffset.Now, reprint);
+            await CupLabels.PrintAsync(labels, settings);
+            _labelPrintMessage = settings.Transport == LabelPrinterTransport.FilePreview
+                ? $"Đã in {labels.Count} tem · File preview{(reprint ? " · IN LẠI" : "")}"
+                : $"Đã gửi {labels.Count} tem · Kiểm tra máy in{(reprint ? " · IN LẠI" : "")}";
+        }
+        catch (Exception ex)
+        {
+            _labelPrintMessage = ex.Message;
+        }
+        finally { _printingLabels = false; }
+    }
+
+    private bool _sendingKitchen;
+    private async Task SendKitchenTicketsAsync()
+    {
+        if (_sendingKitchen) return;
+        _sendingKitchen = true;
+        try
+        {
+            if (KitchenTickets is null) throw new InvalidOperationException("Chưa cấu hình quầy bar/bếp.");
+            var actorId = Auth?.User?.Id ?? "system";
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            _ticketOrderCode = Order.OrderCode!;
+            var tickets = await KitchenDispatch!.SendChangesAsync(Order, _ticketOrderCode, actorId, Auth?.WorkSession?.Id);
+            _kitchenTicketMessage = tickets.Count == 0 ? "Không có món mới" : $"Đã gửi {tickets.Count} phiếu";
+        }
+        catch (Exception ex)
+        {
+            _kitchenTicketMessage = "Chưa gửi được; giỏ vẫn giữ nguyên. Bấm gửi để thử lại. " + ex.Message;
+        }
+        finally { _sendingKitchen = false; }
+    }
+
+    private async Task TransferCurrentTableAsync()
+    {
+        _tableActionError = null;
+        _tableActionMessage = null;
+        var source = Order.DiningTable;
+        if (source is null) { _tableActionError = "Vui lòng chọn bàn cần chuyển."; return; }
+        var target = _diningTables.FirstOrDefault(table => table.Id == _transferTargetTableId);
+        if (target is null) { _tableActionError = "Vui lòng chọn bàn đích."; return; }
+        var targetArea = _diningAreas.FirstOrDefault(area => area.Id == target.AreaId);
+        if (targetArea is null) { _tableActionError = "Khu vực của bàn đích không tồn tại."; return; }
+
+        try
+        {
+            if (DiningTables is null) throw new InvalidOperationException("Chưa cấu hình dữ liệu bàn.");
+            var actorId = Auth?.User?.Id ?? "system";
+            if (!Order.IsEmpty)
+            {
+                if (BillsWorkspace is null || OpenBills is null) throw new InvalidOperationException("Chưa cấu hình bill đang mở.");
+                var bill = await BillsWorkspace.SaveCurrentAsync() ?? throw new InvalidOperationException("Chưa lưu bill.");
+                Order.LoadBill(await OpenBills.TransferAsync(new(bill.Id, bill.Revision), target.Id, actorId));
+            }
+            else
+            {
+                await DiningTables.TransferTableAsync(source.TableId, target.Id, null, actorId, Auth?.WorkSession?.Id);
+                Order.AttachDiningTable(new DiningTableSnapshot(target.Id, target.Name, targetArea.Id, targetArea.Name));
+            }
+            _tableActionMessage = $"Đã chuyển từ {source.TableName} sang {target.Name}.";
+            _transferTargetTableId = "";
+            await LoadDiningTablesAsync();
+        }
+        catch (Exception ex)
+        {
+            _tableActionError = ex.Message;
+        }
+    }
+
+    private string TableDisplayName(DiningTable table)
+    {
+        var area = _diningAreas.FirstOrDefault(item => item.Id == table.AreaId)?.Name ?? "Không khu vực";
+        return $"{area} · {table.Name}";
+    }
+
+    private static string PreparationStatusText(PreparationLineStatus status) => status switch
+    {
+        PreparationLineStatus.New => "Mới",
+        PreparationLineStatus.Sent => "Đã gửi",
+        PreparationLineStatus.InProgress => "Đang làm",
+        PreparationLineStatus.Ready => "Xong",
+        PreparationLineStatus.Served => "Đã phục vụ",
+        PreparationLineStatus.Cancelled => "Đã hủy",
+        _ => status.ToString(),
+    };
+
+    private static string TableStatusText(DiningTableStatus status) => status switch
+    {
+        DiningTableStatus.Available => "Trống",
+        DiningTableStatus.Occupied => "Đang phục vụ",
+        DiningTableStatus.AwaitingPayment => "Chờ TT",
+        DiningTableStatus.NeedsCleaning => "Cần dọn",
+        DiningTableStatus.Disabled => "Ngưng",
+        _ => status.ToString()
+    };
 
     private async Task SearchCustomersAsync()
     {
@@ -588,19 +1181,48 @@
         finally { _customerSearching = false; }
     }
 
-    private void AttachCustomer(CustomerSnapshot customer)
+    private async Task CreateAndAttachCustomerAsync()
     {
+        _customerError = null;
+        var auth = Auth;
+        var store = CustomerStore;
+        if (auth?.User is null) { _customerError = "Chưa đăng nhập."; return; }
+        if (!auth.User.Permissions.Contains(PosPermission.CustomersLookup)) { _customerError = "Tài khoản không có quyền tạo/gắn khách hàng."; return; }
+        if (store is null) { _customerError = "Chưa cấu hình dữ liệu khách hàng."; return; }
+        try
+        {
+            var customer = new Customer(Guid.NewGuid().ToString("N"), _newCustomerPhone, _newCustomerName.Trim(), "Thành viên");
+            await store.SaveAsync(customer);
+            var saved = (await store.SearchByPhoneAsync(CustomerPrivacy.NormalizePhone(_newCustomerPhone), 1)).First();
+            await AttachCustomer(saved.ToSnapshot());
+            _newCustomerName = "";
+            _newCustomerPhone = "";
+        }
+        catch (Exception ex)
+        {
+            _customerError = ex.Message;
+        }
+    }
+
+    private async Task AttachCustomer(CustomerSnapshot customer)
+    {
+        await ReleaseLoyaltyReservationAsync();
         Order.AttachCustomer(customer);
         _customerResults = [];
         _customerPhoneSearch = "";
         _customerError = null;
         _customerSearched = false;
+        await RefreshAttachedCustomerPointsAsync();
+        StateHasChanged();
     }
 
-    private void DetachCustomer()
+    private async Task DetachCustomer()
     {
+        await ReleaseLoyaltyReservationAsync();
         Order.DetachCustomer();
+        _attachedCustomerPoints = 0;
         _customerError = null;
+        StateHasChanged();
     }
 
     private async Task ApplyPresetDiscount(decimal percent)
@@ -639,16 +1261,82 @@
         return await approval.ApproveAsync(_approvalUsername, _approvalPassword, PosPermission.DiscountOverrideLimit);
     }
 
-    private void ClearDiscounts()
+    private async Task ApplyLoyaltyRedemptionAsync()
     {
-        Order.ClearAdjustments();
         _discountError = null;
+        var customer = Order.CustomerSnapshot;
+        var auth = Auth;
+        var ledger = LoyaltyLedger;
+        if (customer is null) { _discountError = "Vui lòng gắn thành viên trước khi đổi điểm."; return; }
+        if (auth?.User is null || auth.WorkSession is null) { _discountError = "Chưa có phiên làm việc để đổi điểm."; return; }
+        if (ledger is null) { _discountError = "Chưa cấu hình ledger loyalty."; return; }
+        if (!int.TryParse(_loyaltyPointsText, out var points) || points <= 0) { _discountError = "Nhập số điểm hợp lệ."; return; }
+        try
+        {
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            await ReleaseLoyaltyReservationAsync();
+            var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;
+            var idempotencyKey = $"loyalty-reserve:{Order.OrderCode}:{customer.Id}:{points}:{Order.PaymentSnapshotKey()}";
+            _loyaltyReservation = await ledger.ReserveRedemptionAsync(customer.Id, Order.OrderCode!, points, _loyaltyPolicy, auth.User, auth.WorkSession.Id, idempotencyKey, DateTimeOffset.Now, approver);
+            var adjustment = DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User, approver);
+            Order.ApplyAdjustment(adjustment);
+            if (DiscountAudit is not null)
+                await DiscountAudit.AppendAsync(new($"loyalty-reserve:{_loyaltyReservation.Id}", "LoyaltyReserve", Order.PaymentSnapshotKey(),
+                    auth.User.Id, auth.User.RoleId, auth.WorkSession.Id, DateTimeOffset.Now, "Khách chủ động dùng điểm", Order.OrderCode,
+                    approver?.Id, PriceAdjustmentSource.Loyalty, BeforeAmount: _attachedCustomerPoints,
+                    AfterAmount: _attachedCustomerPoints - points, SafeReference: customer.MaskedPhone));
+            _loyaltyPointsText = "";
+            _approvalPassword = "";
+            await RefreshAttachedCustomerPointsAsync();
+        }
+        catch (Exception ex) { _discountError = ex.Message; }
+    }
+
+    private async Task ClearDiscountsAsync()
+    {
+        await ReleaseLoyaltyReservationAsync();
+        Order.ClearAdjustments();
+        _couponStatus = null;
+        _couponError = null;
+        _discountError = null;
+    }
+
+    private async Task ReleaseLoyaltyReservationAsync()
+    {
+        if (_loyaltyReservation is null || LoyaltyLedger is null) return;
+        try
+        {
+            await LoyaltyLedger.ReleaseRedemptionAsync(_loyaltyReservation, $"loyalty-release:{_loyaltyReservation.Id}:{Guid.NewGuid():N}", DateTimeOffset.Now);
+        }
+        finally
+        {
+            _loyaltyReservation = null;
+            Order.RemoveAdjustments(PriceAdjustmentSource.Loyalty);
+        }
+    }
+
+    private async Task RefreshAttachedCustomerPointsAsync()
+    {
+        _attachedCustomerPoints = Order.CustomerSnapshot is null || LoyaltyBalance is null ? 0 : await LoyaltyBalance.AvailablePointsAsync(Order.CustomerSnapshot.Id);
     }
 
     private IEnumerable<Product> VisibleProducts =>
         _products.Where(p => _activeCategoryId == AllCategories || p.CategoryId == _activeCategoryId)
                  .Where(p => string.IsNullOrWhiteSpace(_search)
                              || p.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
+
+    private ProductAvailability? AvailabilityFor(string productId) => _availability.FirstOrDefault(item => item.ProductId == productId);
+
+    private bool IsHardBlocked(Product product) => _featureToggles.HardBlockOutOfStock
+        && AvailabilityFor(product.Id)?.State == ProductStockState.OutOfStock
+        && !(_featureToggles.AllowNegativeStock && Auth?.HasPermission(PosPermission.InventoryOverride) == true);
+
+    private (string Label, string Class)? StockBadge(Product product) => !_featureToggles.StockAlertsEnabled ? null : AvailabilityFor(product.Id) switch
+    {
+        { State: ProductStockState.OutOfStock } => ("Hết món", "bg-destructive-light text-destructive-text border-destructive/20"),
+        { State: ProductStockState.LowStock } => ("Sắp hết", "bg-warning-light text-warning-text border-warning/20"),
+        _ => null,
+    };
 
     private IEnumerable<ComboProduct> VisibleCombos =>
         _activeCategoryId == AllCategories
@@ -673,6 +1361,7 @@
 
     private void BeginConfigure(Product product)
     {
+        if (!_licenseAllowsNewSale) return;
         _configProduct = product;
         _configSelections.Clear();
         _configNote = "";
@@ -721,6 +1410,13 @@
     private void ConfirmConfiguration()
     {
         if (_configProduct is null || _configQuantity <= 0 || !ValidateConfiguration(setError: true)) return;
+        if (IsHardBlocked(_configProduct))
+        {
+            _configError = "Món đã hết nguyên liệu theo công thức kho.";
+            return;
+        }
+        if (_featureToggles.HardBlockOutOfStock && AvailabilityFor(_configProduct.Id)?.State == ProductStockState.OutOfStock)
+            _configError = "Đã dùng quyền bán vượt tồn; movement kho sẽ lưu actor và order.";
         Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote, _configQuantity);
         CancelConfigure();
     }
@@ -737,6 +1433,7 @@
 
     private void BeginConfigureCombo(ComboProduct combo)
     {
+        if (!_licenseAllowsNewSale) return;
         _configCombo = combo;
         _comboProducts.Clear();
         _comboSelections.Clear();

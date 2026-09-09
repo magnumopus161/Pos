@@ -1,291 +1,109 @@
+using Microsoft.Playwright;
 using NUnit.Framework;
-using OpenQA.Selenium;
-using OpenQA.Selenium.Appium;
-using OpenQA.Selenium.Appium.Windows;
+using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
 
-[TestFixture]
-[NonParallelizable]
-public sealed class PosDesktopFlows
+// These scenarios originally used WinAppDriver. Pos.App is a MAUI BlazorWebView app,
+// and WinAppDriver 1.2.1 cannot reliably inspect Chromium WebView2 content. Keep the
+// end-to-end intent while driving the real Windows WebView through Playwright/CDP.
+[TestFixture, NonParallelizable, Category("WebView"), Category("Functional")]
+public sealed class PosDesktopFlows : WebViewFeatureFixture
 {
-    private WindowsDriver? _app;
-    private string _dataDirectory = string.Empty;
-    private int _stepDelay;
-
-    [SetUp]
-    public void StartApplication()
+    [Test]
+    public async Task Menu_option_group_is_available_in_product_editor()
     {
-        if (Environment.GetEnvironmentVariable("POS_RUN_E2E") != "1")
-            Assert.Ignore("Set POS_RUN_E2E=1 and start Appium/WinAppDriver to run visible desktop tests.");
+        await Start();
+        await Page.Locator("[data-slot='collapsible-trigger']").Filter(new() { HasText = "Nhóm tùy chọn" }).ClickAsync();
+        await Page.Locator("button[data-target='menu-option-group-editor']").First.ClickAsync();
 
-        _stepDelay = int.TryParse(Environment.GetEnvironmentVariable("POS_E2E_STEP_DELAY_MS"), out var delay)
-            ? Math.Max(0, delay)
-            : 500;
-        _dataDirectory = Path.Combine(Path.GetTempPath(), "pos-e2e", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dataDirectory);
+        var optionEditor = Dialog("menu-option-group-editor");
+        await Page.Locator("#option-group-label").FillAsync("Độ ngọt");
+        await optionEditor.Locator("input[id^='option-value-label-']").First.FillAsync("100%");
+        await Button(optionEditor, "Lưu nhóm").ClickAsync();
+        await Expect(optionEditor).ToBeHiddenAsync();
 
-        var appPath = Environment.GetEnvironmentVariable("POS_E2E_APP_PATH") ?? DefaultAppPath();
-        if (!File.Exists(appPath)) Assert.Fail($"Không tìm thấy ứng dụng tại {appPath}. Hãy build Pos.App trước.");
+        await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
+        var productEditor = Dialog("menu-product-editor");
+        await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+        await Expect(Page.Locator("#product-option-group-list [data-slot='combobox-item']")
+            .Filter(new() { HasText = "Độ ngọt" })).ToBeVisibleAsync();
+        await Expect(productEditor).ToBeVisibleAsync();
+    }
 
-        var options = new AppiumOptions
+    [Test]
+    public async Task Sales_card_with_long_name_wraps_and_opens_configurator()
+    {
+        const string longName = "Trà sữa ô long kem cheese trân châu đường đen đặc biệt";
+        await Start();
+        await CreateProduct(longName, "55000");
+        await Navigate("/");
+
+        var card = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = longName });
+        await Expect(card).ToBeVisibleAsync();
+        Assert.That(await card.EvaluateAsync<bool>("""
+            (element, name) => {
+                const text = [...element.querySelectorAll('*')].find(node => node.textContent?.trim() === name);
+                const style = getComputedStyle(text || element);
+                return style.whiteSpace !== 'nowrap' && element.scrollWidth <= element.clientWidth + 1;
+            }
+            """, longName), Is.True, "Tên món dài phải xuống dòng mà không tràn thẻ.");
+        await card.ClickAsync();
+        await Expect(Button(Dialog("product-configurator"), "Thêm vào giỏ")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task History_date_and_status_filters_do_not_overlap_and_are_clickable()
+    {
+        await Start("open-shift", "/history");
+        await Page.SetViewportSizeAsync(1024, 900);
+        var filters = Page.Locator("[data-purpose='history-filters']");
+        var date = filters.Locator("[data-slot='field']").Nth(0);
+        var status = filters.Locator("[data-slot='field']").Nth(1);
+        Assert.That(await date.EvaluateAsync<bool>("""
+            (date, status) => {
+                const a = date.getBoundingClientRect(), b = status.getBoundingClientRect();
+                return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+            }
+            """, await status.ElementHandleAsync()), Is.True, "Bộ lọc ngày và trạng thái không được đè lên nhau.");
+
+        await Page.GetByLabel("Lọc theo trạng thái", new() { Exact = true }).ClickAsync();
+        await Page.Locator("#history-status-list [data-slot='combobox-item']").Filter(new() { HasText = "Đã hủy" }).ClickAsync();
+        await Expect(Page.Locator("input[name='history-status']")).ToHaveValueAsync("cancelled");
+        await Button("Ngày trước").ClickAsync();
+        await Expect(Button("Ngày sau")).ToBeEnabledAsync();
+    }
+
+    [Test, Category("DesignSystem")]
+    public async Task Capture_design_review_screenshots_for_main_surfaces()
+    {
+        var surfaces = new (string Name, string? Mode, string Route, string Ready)[]
         {
-            AutomationName = "Windows",
-            PlatformName = "Windows"
+            ("01-first-run-setup", null, "/setup", "#display-name"),
+            ("02-login", "anonymous", "/login", "#password"),
+            ("03-open-shift", "authenticated", "/open-shift", "#opening-cash"),
+            ("04-sales-empty", "open-shift", "/", "input[placeholder='Tìm kiếm sản phẩm...']"),
+            ("05-orders", "open-shift", "/orders", "h1"),
+            ("06-transaction-history", "open-shift", "/history", "h1"),
+            ("07-daily-revenue-report", "open-shift", "/reports/daily", "h1"),
+            ("08-menu-management", "open-shift", "/menu-management", "h1"),
+            ("10-settings", "open-shift", "/settings", "h1"),
+            ("11-user-management", "open-shift", "/users", "h1"),
+            ("12-close-shift", "open-shift", "/close-shift", "h1")
         };
-        options.App = appPath;
-        options.AddAdditionalAppiumOption("appArguments", $"--e2e-data=\"{_dataDirectory}\"");
-        options.AddAdditionalAppiumOption("appWorkingDir", Path.GetDirectoryName(appPath)!);
-        options.AddAdditionalAppiumOption("createSessionTimeout", 60_000);
-        options.AddAdditionalAppiumOption("wadUrl", Environment.GetEnvironmentVariable("POS_WAD_URL") ?? "http://127.0.0.1:4724");
 
-        var server = new Uri(Environment.GetEnvironmentVariable("POS_APPIUM_URL") ?? "http://127.0.0.1:4723");
-        _app = new WindowsDriver(server, options, TimeSpan.FromMinutes(2));
-        Thread.Sleep(int.TryParse(Environment.GetEnvironmentVariable("POS_E2E_STARTUP_DELAY_MS"), out var startupDelay) ? Math.Max(0, startupDelay) : 4_000);
-        _app.Manage().Timeouts().ImplicitWait = TimeSpan.FromMilliseconds(250);
-    }
-
-    [TearDown]
-    public void StopApplication()
-    {
-        if (_app is not null && TestContext.CurrentContext.Result.Outcome.Status == NUnit.Framework.Interfaces.TestStatus.Failed)
+        foreach (var (Name, Mode, Route, Ready) in surfaces)
         {
-            var directory = Path.Combine(TestContext.CurrentContext.WorkDirectory, "screenshots");
-            Directory.CreateDirectory(directory);
-            _app.GetScreenshot().SaveAsFile(Path.Combine(directory, $"{TestContext.CurrentContext.Test.Name}.png"));
+            await using var app = await WebViewApp.StartAsync(Mode, Route);
+            await app.Page.SetViewportSizeAsync(1440, 900);
+            await Expect(app.Page.Locator(Ready).First).ToBeVisibleAsync();
+            await app.CaptureAsync(Name);
         }
 
-        _app?.Quit();
-        _app?.Dispose();
-        if (Directory.Exists(_dataDirectory)) Directory.Delete(_dataDirectory, true);
-    }
-
-    [Test]
-    public void Menu_option_group_is_available_in_product_editor()
-    {
-        BootstrapAdministrator();
-        OpenNavigation("Quản lý món");
-
-        ClickName("Danh mục");
-        TypeById("category-name", "Trà");
-        ClickName("Lưu danh mục");
-
-        ClickName("Nhóm tùy chọn");
-        TypeById("option-group-label", "Độ ngọt");
-        TypeByPlaceholder("Ví dụ: L", "100%");
-        ClickName("Lưu nhóm");
-
-        ClickName("Thêm món");
-        var selector = WaitForName("Chọn nhóm tùy chọn để gán");
-        selector.Click();
-        Assert.That(WaitForName("Độ ngọt").Displayed, Is.True,
-            "Nhóm vừa tạo phải xuất hiện ngay trong dialog thêm món.");
-        Pause();
-    }
-
-    [Test]
-    public void Sales_card_with_long_name_wraps_and_opens_configurator()
-    {
-        BootstrapAdministrator();
-        CreateLongNamedProduct();
-        OpenNavigation("Bán hàng");
-
-        var card = WaitForNameContaining("Trà sữa ô long kem cheese trân châu đường đen đặc biệt");
-        Assert.That(card.Displayed, Is.True);
-        card.Click();
-        Assert.That(WaitForName("Thêm vào giỏ").Displayed, Is.True);
-        Pause();
-    }
-
-    [Test]
-    public void Capture_design_review_screenshots_for_main_surfaces()
-    {
-        if (Environment.GetEnvironmentVariable("POS_CAPTURE_UI_SCREENSHOTS") != "1")
-            Assert.Ignore("Set POS_CAPTURE_UI_SCREENSHOTS=1 with POS_RUN_E2E=1 to capture the visible design-review screenshot pack.");
-
-        WaitForId("display-name");
-        SaveScreenshot("01-first-run-setup");
-        TypeById("display-name", "Quản trị E2E");
-        TypeById("username", "admin-e2e");
-        TypeById("password", "E2e-secure-123!");
-        TypeById("confirm-password", "E2e-secure-123!");
-        ClickName("Tạo tài khoản quản trị");
-
-        WaitForId("username");
-        SaveScreenshot("02-login");
-        TypeById("username", "admin-e2e");
-        TypeById("password", "E2e-secure-123!");
-        ClickName("Đăng nhập");
-
-        WaitForId("opening-cash");
-        SaveScreenshot("03-open-shift");
-        ClickNameContaining("Ca sáng");
-        TypeById("opening-cash", "1000000");
-        ClickName("Bắt đầu ca");
-        WaitForName("Bán hàng");
-        SaveScreenshot("04-sales-empty");
-
-        OpenNavigation("Đơn hàng");
-        SaveScreenshot("05-orders");
-        OpenNavigation("Lịch sử");
-        SaveScreenshot("06-transaction-history");
-        OpenNavigation("Báo cáo");
-        SaveScreenshot("07-daily-revenue-report");
-        OpenNavigation("Quản lý món");
-        SaveScreenshot("08-menu-management");
-        ClickName("Thêm món");
-        SaveScreenshot("09-menu-product-editor");
-        OpenNavigation("Cài đặt");
-        SaveScreenshot("10-settings");
-        OpenNavigation("Tài khoản");
-        SaveScreenshot("11-user-management");
-        OpenNavigation("Kết ca");
-        SaveScreenshot("12-close-shift");
-    }
-
-    [Test]
-    public void History_date_and_status_filters_do_not_overlap_and_are_clickable()
-    {
-        BootstrapAdministrator();
-        OpenNavigation("Lịch sử");
-
-        var date = WaitForNameContaining("Hôm nay");
-        var status = WaitForName("Lọc theo trạng thái");
-        Assert.That(Intersects(ElementBounds(date), ElementBounds(status)), Is.False,
-            "Bộ lọc ngày và trạng thái không được đè lên nhau.");
-
-        status.Click();
-        ClickName("Đã hủy");
-        ClickName("Ngày trước");
-        Assert.That(WaitForName("Ngày sau").Enabled, Is.True);
-        Pause();
-    }
-
-    private void BootstrapAdministrator()
-    {
-        TypeById("display-name", "Quản trị E2E");
-        TypeById("username", "admin-e2e");
-        TypeById("password", "E2e-secure-123!");
-        TypeById("confirm-password", "E2e-secure-123!");
-        ClickName("Tạo tài khoản quản trị");
-
-        TypeById("username", "admin-e2e");
-        TypeById("password", "E2e-secure-123!");
-        ClickName("Đăng nhập");
-
-        ClickNameContaining("Ca sáng");
-        TypeById("opening-cash", "1000000");
-        ClickName("Bắt đầu ca");
-        WaitForName("Bán hàng");
-    }
-
-    private void CreateLongNamedProduct()
-    {
-        OpenNavigation("Quản lý món");
-        ClickName("Danh mục");
-        TypeById("category-name", "Trà");
-        ClickName("Lưu danh mục");
-
-        ClickName("Thêm món");
-        TypeById("product-name", "Trà sữa ô long kem cheese trân châu đường đen đặc biệt");
-        TypeById("product-price", "55000");
-        ClickName("Chọn danh mục món");
-        ClickName("Trà");
-        ClickName("Thêm món");
-    }
-
-    private void OpenNavigation(string name)
-    {
-        ClickName(name);
-        Pause();
-    }
-
-    private IWebElement WaitForId(string automationId) => WaitFor(() =>
-        _app!.FindElements(MobileBy.AccessibilityId(automationId)).FirstOrDefault(element => element.Displayed), automationId);
-
-    private IWebElement WaitForName(string name) => WaitFor(() =>
-        _app!.FindElements(MobileBy.Name(name)).FirstOrDefault(element => element.Displayed), name);
-
-    private IWebElement WaitForNameContaining(string text) => WaitFor(() =>
-        _app!.FindElements(By.XPath($"//*[contains(@Name, {XPathLiteral(text)})]")).FirstOrDefault(element => element.Displayed), text);
-
-    private IWebElement WaitFor(Func<IWebElement?> find, string description)
-    {
-        var until = DateTime.UtcNow.AddSeconds(15);
-        Exception? last = null;
-        while (DateTime.UtcNow < until)
-        {
-            try
-            {
-                var element = find();
-                if (element is not null) return element;
-            }
-            catch (WebDriverException exception)
-            {
-                last = exception;
-            }
-            Thread.Sleep(150);
-        }
-        throw new WebDriverTimeoutException($"Không tìm thấy '{description}'.", last);
-    }
-
-    private void TypeById(string automationId, string value)
-    {
-        var input = WaitForId(automationId);
-        input.Click();
-        input.SendKeys(Keys.Control + "a");
-        input.SendKeys(value);
-        Pause();
-    }
-
-    private void TypeByPlaceholder(string placeholder, string value)
-    {
-        var input = WaitForName(placeholder);
-        input.Click();
-        input.SendKeys(value);
-        Pause();
-    }
-
-    private void ClickName(string name)
-    {
-        WaitForName(name).Click();
-        Pause();
-    }
-
-    private void ClickNameContaining(string name)
-    {
-        WaitForNameContaining(name).Click();
-        Pause();
-    }
-
-    private void Pause()
-    {
-        if (_stepDelay > 0) Thread.Sleep(_stepDelay);
-    }
-
-    private void SaveScreenshot(string name)
-    {
-        var directory = Environment.GetEnvironmentVariable("POS_E2E_SCREENSHOT_DIR")
-            ?? Path.Combine(TestContext.CurrentContext.WorkDirectory, "design-screenshots");
-        Directory.CreateDirectory(directory);
-        _app!.GetScreenshot().SaveAsFile(Path.Combine(directory, $"{name}.png"));
-        TestContext.AddTestAttachment(Path.Combine(directory, $"{name}.png"), name);
-        Pause();
-    }
-
-    private static System.Drawing.Rectangle ElementBounds(IWebElement element) =>
-        new(element.Location, element.Size);
-
-    private static bool Intersects(System.Drawing.Rectangle first, System.Drawing.Rectangle second) =>
-        first.IntersectsWith(second);
-
-    private static string XPathLiteral(string value) => value.Contains('"')
-        ? $"concat(\"{value.Replace("\"", "\", '\"', \"")}\")"
-        : $"\"{value}\"";
-
-    private static string DefaultAppPath()
-    {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        return Path.Combine(root, "src", "Pos.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Pos.App.exe");
+        await using var menuApp = await WebViewApp.StartAsync("open-shift", "/menu-management");
+        await menuApp.Page.SetViewportSizeAsync(1440, 900);
+        await menuApp.Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
+        await Expect(menuApp.Page.Locator("dialog#menu-product-editor")).ToBeVisibleAsync();
+        await menuApp.CaptureAsync("09-menu-product-editor");
     }
 }

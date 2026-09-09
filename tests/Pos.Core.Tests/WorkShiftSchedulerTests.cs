@@ -65,6 +65,37 @@ public class WorkShiftSchedulerTests
         Assert.Equal(new DateOnly(2026, 9, 6), selection.BusinessDate);
     }
 
+    [Fact]
+    public void Selection_uses_inclusive_start_and_exclusive_end_boundaries()
+    {
+        var templates = new[]
+        {
+            new WorkShiftTemplate("first", WorkShift.Morning, "first", "Ca một", new TimeOnly(6, 0), new TimeOnly(10, 0)),
+            new WorkShiftTemplate("second", WorkShift.Morning, "second", "Ca hai", new TimeOnly(10, 0), new TimeOnly(14, 0)),
+        };
+
+        Assert.Equal("first", WorkShiftScheduler.SelectCurrent(templates, Local(2026, 9, 7, 6, 0)).Template!.Id);
+        Assert.Equal("second", WorkShiftScheduler.SelectCurrent(templates, Local(2026, 9, 7, 10, 0)).Template!.Id);
+        Assert.False(WorkShiftScheduler.SelectCurrent(templates, Local(2026, 9, 7, 14, 0)).HasMatch);
+    }
+
+    [Fact]
+    public void Validation_normalizes_text_and_calendar_date_policy_keeps_current_date_after_midnight()
+    {
+        var template = new WorkShiftTemplate(" night ", WorkShift.Evening, " NIGHT ", " Ca đêm ",
+            new TimeOnly(22, 0), new TimeOnly(6, 0), Note: " bàn giao ",
+            BusinessDatePolicy: WorkShiftBusinessDatePolicy.CalendarDate);
+
+        var validated = Assert.Single(WorkShiftScheduler.Validate([template]));
+        var selection = WorkShiftScheduler.SelectCurrent([validated], Local(2026, 9, 7, 1, 0));
+
+        Assert.Equal("night", validated.Id);
+        Assert.Equal("NIGHT", validated.Code);
+        Assert.Equal("Ca đêm", validated.Name);
+        Assert.Equal("bàn giao", validated.Note);
+        Assert.Equal(new DateOnly(2026, 9, 7), selection.BusinessDate);
+    }
+
     private static DateTimeOffset Local(int year, int month, int day, int hour, int minute)
     {
         var local = new DateTime(year, month, day, hour, minute, 0, DateTimeKind.Unspecified);

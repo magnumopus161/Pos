@@ -1,31 +1,37 @@
 ---
 spec: _bmad-output/specs/spec-configurable-auto-shift-selection/SPEC.md
-status: in-progress
-updated: 2026-09-06
+status: done
+updated: 2026-09-07
 ---
 
 # Configurable automatic shift selection implementation
 
 ## Delivered
 
-- Added `WorkShiftTemplate`, `WorkShiftSelection`, and `WorkShiftScheduler` domain primitives.
-- Added validation for required shift names/codes, duplicate codes, invalid durations, active-shift overlap, inactive shift exclusion, and overnight shifts.
-- Added default configured shifts equivalent to the previous fixed shift options.
-- Extended settings persistence with offline SQLite-backed shift-template storage using the existing local settings table.
-- Added authorization wrapper support: authenticated sales users can read shift templates for opening a shift; only `Settings.Manage` can save shift configuration.
-- Updated opening-shift UI to load configured active shifts, auto-select the shift matching current local time, show Vietnamese auto-selection/no-match messaging, and pass the calculated business date into `AuthSession.OpenShiftAsync`.
-- Updated settings UI with compact shift-configuration controls for name, start/end time, and active state, plus validation/save/reset actions.
-- Added focused core tests for configured auto-selection, overlap rejection, inactive no-match behavior, and overnight previous-business-date behavior.
+- Added `WorkShiftTemplate`, `WorkShiftSelection`, `WorkShiftBusinessDatePolicy`, and `WorkShiftScheduler` domain primitives.
+- Enforced non-empty immutable IDs, normalized unique codes, trimmed Vietnamese names/notes, created/updated metadata, minute-precision non-zero durations, active-shift overlap prevention, inactive exclusion, `[Start, End)` boundaries, overnight matching, and configurable shift-start/calendar business-date policies.
+- Seeded stable default `Ca sáng`, `Ca chiều`, and `Ca tối` templates equivalent to the former fixed choices.
+- Persisted templates offline in SQLite as one validated configuration update. `AuthorizedSettingsStore` allows authenticated sales users to read opening-shift configuration and requires `Settings.Manage` for mutation.
+- Replaced the fixed-row Settings editor with a compact Shadcn editor dialog supporting arbitrary create/edit/activate/deactivate/delete/reorder operations, business-date policy and notes. Failed validation does not partially persist a list mutation.
+- Updated opening-shift UI to load active templates, select by immutable template ID, auto-select from an injectable local clock, show Automatic/Manual state, provide explicit refresh, preserve strict opening-cash validation, warn without selecting outside configured hours, and explain previous-day assignment for overnight shifts.
+- Added immutable work-session and close-report snapshots for template ID, code, name and start/end times. Navigation, close-shift, history and daily employee reporting display snapshot names instead of recalculating from current configuration. History/report retrieval includes after-midnight orders under the snapshotted business date.
+- Added an additive SQLite migration path for snapshot columns. Legacy enum-only rows remain readable and receive the former Vietnamese labels without mutating historical rows.
+- Opening an existing work session remains stable across navigation, clock boundaries and app restart; auto-selection runs only when opening a new session or explicitly refreshing the proposal.
 
 ## Validation
 
-- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore`: 143 passed.
-- `dotnet test tests/Pos.App.Tests/Pos.App.Tests.csproj --no-restore`: 44 passed.
-- `dotnet build src/Pos.App/Pos.App.csproj --no-restore`: passed after stopping the previously running `Pos.App` process that was locking build outputs.
-- `dotnet test --no-restore`: 187 passed, 3 E2E skipped.
+- Core suite: **227 passed / 0 failed / 0 skipped**. Coverage includes boundaries, overnight policies, normalization, overlap rejection, immutable snapshots, rename safety and legacy SQLite migration.
+- App suite: **75 passed / 0 failed / 0 skipped** after the final accessibility correction. Focused shift/design/accessibility subset: **41 passed**.
+- App build: **0 warnings / 0 errors**.
+- Focused real WebView Settings, opening/closing boundary, startup, history and report groups: **62 passed / 0 failed / 0 skipped** (`configurable-auto-shift-focused.trx`).
+- Dedicated arbitrary-shift editor validation/restart regression: **2 passed / 0 failed / 0 skipped** (`configurable-shifts-editor-final.trx`), also included in the broader Settings evidence.
+- Final post-adjustment history/report regression: **17 passed / 0 failed / 0 skipped** (`configurable-auto-shift-reports-final.trx`).
+- Direct opening-screen auto-selection and refresh regression: **1 passed / 0 failed / 0 skipped** (`configurable-auto-shift-selection-final3.trx`); an immediately preceding locator-only attempt reached all selection assertions but timed out looking up the refresh button by the wrong accessible name.
+- Final arbitrary-shift metadata persistence/restart check: **1 passed / 0 failed / 0 skipped** (`configurable-shifts-metadata-final.trx`).
 
-## Remaining
+## Operational rules
 
-- Persist richer immutable shift-template snapshot fields directly on `work_sessions` beyond the existing `WorkShift` enum and business date.
-- Support adding/removing arbitrary shift rows from the UI instead of editing the seeded/default three rows only.
-- Add UI/component tests for the auto-selection status line and settings validation states.
+- The POS machine's local clock and timezone are authoritative; this feature does not provide cloud schedule synchronization.
+- Active ranges are start-inclusive and end-exclusive. A time outside every active range is never assigned to the nearest or first shift.
+- Changing a template never changes an already-open or historical work-session/close-report snapshot.
+- Manual selection remains enabled under the current store policy. A future stricter override policy can require a dedicated claim without changing persisted snapshots.

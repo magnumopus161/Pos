@@ -1,0 +1,251 @@
+@page "/support"
+@attribute [RequirePermission(PosPermission.SupportDiagnostics)]
+@inject ISupportDiagnosticsService Diagnostics
+@inject IServiceProvider Services
+
+<PageTitle>Hỗ trợ & chẩn đoán</PageTitle>
+
+<div class="mx-auto max-w-6xl space-y-4 ui-form-surface">
+    <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Triển khai & hỗ trợ</p>
+        <h1 class="font-display text-2xl font-semibold tracking-tight">Kiểm tra thiết bị</h1>
+        <p class="mt-1 text-sm text-muted-foreground">Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật.</p>
+    </div>
+
+    <Alert>
+        <Icon Name="badge-check" />
+        <AlertTitle>Kiểm tra an toàn</AlertTitle>
+        <AlertDescription>Mỗi thao tác có timeout 5 giây, tối đa 2 lần thử và correlation ID để tra log. Nếu kết quả chưa rõ, kiểm tra thiết bị trước khi thử lại.</AlertDescription>
+    </Alert>
+
+    <div class="grid gap-3 md:grid-cols-2">
+        @foreach (var test in Tests)
+        {
+            <Card>
+                <CardHeader Class="pb-2">
+                    <CardTitle Class="text-base">@test.Title</CardTitle>
+                    <CardDescription>@test.Description</CardDescription>
+                </CardHeader>
+                <CardContent Class="space-y-3">
+                    @if (test.Kind == HardwareTestKind.NetworkEndpoint)
+                    {
+                        <Field>
+                            <FieldLabel For="support-network-endpoint">Endpoint</FieldLabel>
+                            <Input id="support-network-endpoint" @bind-Value="_endpoint" Placeholder="192.168.1.20:9100 hoặc https://provider.vn" />
+                        </Field>
+                    }
+                    @if (_results.TryGetValue(test.Kind, out var result))
+                    {
+                        <div role="status" class="rounded-md border border-border bg-background px-3 py-2 text-sm">
+                            <div class="font-medium">@StateLabel(result.State)</div>
+                            <div class="text-muted-foreground">@result.Message · @result.Attempts lần · ID @result.CorrelationId[^8..]</div>
+                        </div>
+                    }
+                </CardContent>
+                <CardFooter Class="border-t border-border">
+                    <Button id="@($"support-test-{KindId(test.Kind)}")" Variant="outline" OnClick="() => RunAsync(test.Kind)" Disabled="@(_running is not null)">
+                        <Icon Name="@test.Icon" /> @(_running == test.Kind ? "Đang kiểm tra..." : "Chạy kiểm tra")
+                    </Button>
+                </CardFooter>
+            </Card>
+        }
+    </div>
+
+    @if (_distributionStatus is not null)
+    {
+        <Card id="distribution-status">
+            <CardHeader>
+                <CardTitle Class="text-base">Phiên bản, cập nhật &amp; bản quyền</CardTitle>
+                <CardDescription>Thông tin phân phối đã xác minh trên máy này. Việc kiểm tra không gửi dữ liệu bán hàng.</CardDescription>
+            </CardHeader>
+            <CardContent Class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><div class="text-xs text-muted-foreground">Ứng dụng / build</div><div class="font-medium">@_distributionStatus.ApplicationVersion / @_distributionStatus.Build</div></div>
+                <div><div class="text-xs text-muted-foreground">Schema / kênh</div><div class="font-medium">@_distributionStatus.SchemaVersion / @ChannelLabel(_distributionStatus.Update.Channel)</div></div>
+                <div><div class="text-xs text-muted-foreground">Bản quyền</div><div class="font-medium">@LicenseLabel(_distributionStatus.License.State) · @_distributionStatus.License.DaysRemaining ngày</div></div>
+                <div><div class="text-xs text-muted-foreground">An toàn khởi động</div><div class="font-medium">@(_distributionStatus.StartupSafety.State == StartupSafetyState.Ready ? "Sẵn sàng" : "Đã chặn")</div></div>
+                <div class="sm:col-span-2 lg:col-span-4 text-muted-foreground">@_distributionStatus.Update.Message</div>
+                @if (_distributionStatus.Update.AvailableUpdate is { } availableUpdate && !string.IsNullOrWhiteSpace(availableUpdate.ReleaseNotes))
+                {
+                    <div id="distribution-release-notes" class="sm:col-span-2 lg:col-span-4">
+                        <div class="text-xs text-muted-foreground">Ghi chú phát hành @availableUpdate.Version</div>
+                        <div class="whitespace-pre-wrap">@availableUpdate.ReleaseNotes</div>
+                    </div>
+                }
+                @if (_distributionStatus.Update.HasUnresolvedPayments)
+                {
+                    <Alert Variant="destructive" Class="sm:col-span-2 lg:col-span-4"><AlertDescription>Phải đối soát phiên thanh toán chưa hoàn tất trước khi cài cập nhật.</AlertDescription></Alert>
+                }
+                @if (_distributionStatus.StartupSafety.BackupPath is not null)
+                {
+                    <div class="break-all sm:col-span-2 lg:col-span-4 text-muted-foreground">Backup trước migration: @_distributionStatus.StartupSafety.BackupPath</div>
+                }
+            </CardContent>
+            <CardFooter Class="flex-wrap gap-2 border-t border-border">
+                <Field Class="min-w-52 flex-1">
+                    <FieldLabel For="distribution-license-file">File bản quyền đã ký</FieldLabel>
+                    <InputFile id="distribution-license-file" OnChange="SelectLicense" accept=".bblicense,application/json" />
+                </Field>
+                <Button id="distribution-import-license" Variant="outline" OnClick="ImportLicenseAsync" Disabled="@(_distributionBusy || _licenseFile is null)"><Icon Name="badge-check" />Kích hoạt</Button>
+                <Button id="distribution-check-update" Variant="outline" OnClick="CheckUpdatesAsync" Disabled="@_distributionBusy"><Icon Name="refresh-cw" />Kiểm tra cập nhật</Button>
+                @if (_distributionStatus.Update.AvailableUpdate is not null)
+                {
+                    <Button id="distribution-download-update" OnClick="DownloadUpdateAsync" Disabled="@(_distributionBusy || !_distributionStatus.Update.CanInstall)"><Icon Name="download" />Tải gói đã xác minh</Button>
+                    <Button id="distribution-defer-update" Variant="outline" OnClick="DeferUpdateAsync" Disabled="@_distributionBusy">Hoãn 24 giờ</Button>
+                }
+                @if (_verifiedUpdate is not null)
+                {
+                    <div id="distribution-update-package" role="status" class="w-full break-all text-sm text-muted-foreground">Đã xác minh checksum và chữ ký Windows · @_verifiedUpdate.SignerSubject · @_verifiedUpdate.Size byte · @_verifiedUpdate.Path</div>
+                }
+            </CardFooter>
+        </Card>
+    }
+    @if (_distributionError is not null)
+    {
+        <Alert Variant="destructive"><AlertDescription>@_distributionError</AlertDescription></Alert>
+    }
+
+    <Card>
+        <CardHeader>
+            <CardTitle Class="text-base">Gói chẩn đoán đã che dữ liệu</CardTitle>
+            <CardDescription>Gồm phiên bản, hệ điều hành, trạng thái schema/integrity, cấu hình thiết bị đã loại secret và log hỗ trợ đã che email, số điện thoại, token.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            @if (_bundle is not null)
+            {
+                <div id="support-bundle-result" role="status" class="rounded-md border border-border bg-background px-3 py-2 text-sm">
+                    <div class="font-medium">Đã tạo @_bundle.FileName</div>
+                    <div class="break-all text-muted-foreground">@_bundle.Path · @($"{_bundle.Size / 1024m:0.0} KB")</div>
+                </div>
+            }
+            @if (_error is not null)
+            {
+                <Alert Variant="destructive" Class="mt-3"><AlertDescription>@_error</AlertDescription></Alert>
+            }
+        </CardContent>
+        <CardFooter Class="border-t border-border">
+            <Button id="support-export-bundle" OnClick="ExportAsync" Disabled="@(_running is not null)"><Icon Name="file" />Xuất diagnostic bundle</Button>
+        </CardFooter>
+    </Card>
+</div>
+
+@code {
+    private sealed record TestItem(HardwareTestKind Kind, string Title, string Description, string Icon);
+    private static readonly TestItem[] Tests =
+    [
+        new(HardwareTestKind.ReceiptPrinter, "Máy in hóa đơn", "Gửi phiếu TEST theo profile đang lưu.", "receipt"),
+        new(HardwareTestKind.LabelPrinter, "Máy in tem", "Gửi một tem TEST theo TSPL/file preview đang lưu.", "file-text"),
+        new(HardwareTestKind.CashDrawer, "Két tiền", "Mở thử két trong ca hiện tại; không tạo thanh toán.", "folder"),
+        new(HardwareTestKind.NetworkEndpoint, "Network endpoint", "Kiểm tra TCP connect mà không gửi credential hay dữ liệu bán hàng.", "globe"),
+    ];
+    private readonly Dictionary<HardwareTestKind, HardwareTestResult> _results = [];
+    private HardwareTestKind? _running;
+    private string _endpoint = "127.0.0.1:9100";
+    private SupportBundleResult? _bundle;
+    private string? _error;
+    private IDistributionService? _distribution;
+    private DistributionStatus? _distributionStatus;
+    private string? _distributionError;
+    private bool _distributionBusy;
+    private IBrowserFile? _licenseFile;
+    private VerifiedUpdatePackage? _verifiedUpdate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _distribution = Services.GetService<IDistributionService>();
+        if (_distribution is not null)
+        {
+            try { _distributionStatus = await _distribution.GetStatusAsync(); }
+            catch (Exception ex) { _distributionError = ex.Message; }
+        }
+    }
+
+    private void SelectLicense(InputFileChangeEventArgs args) { _licenseFile = args.File; _distributionError = null; }
+
+    private async Task ImportLicenseAsync()
+    {
+        if (_distribution is null || _licenseFile is null) return;
+        _distributionBusy = true; _distributionError = null;
+        try
+        {
+            await using var stream = _licenseFile.OpenReadStream(64 * 1024);
+            var envelope = await System.Text.Json.JsonSerializer.DeserializeAsync<SignedEnvelope>(stream)
+                ?? throw new InvalidDataException("File bản quyền trống.");
+            await _distribution.ImportLicenseAsync(envelope);
+            _distributionStatus = await _distribution.GetStatusAsync();
+            _licenseFile = null;
+        }
+        catch (Exception ex) { _distributionError = ex.Message; }
+        finally { _distributionBusy = false; }
+    }
+
+    private async Task CheckUpdatesAsync()
+    {
+        if (_distribution is null) return;
+        _distributionBusy = true; _distributionError = null;
+        try { await _distribution.CheckForUpdatesAsync(); _distributionStatus = await _distribution.GetStatusAsync(); }
+        catch (Exception ex) { _distributionError = ex.Message; }
+        finally { _distributionBusy = false; }
+    }
+
+    private async Task DownloadUpdateAsync()
+    {
+        if (_distribution is null) return;
+        _distributionBusy = true; _distributionError = null;
+        try { _verifiedUpdate = await _distribution.DownloadVerifiedUpdateAsync(); _distributionStatus = await _distribution.GetStatusAsync(); }
+        catch (Exception ex) { _distributionError = ex.Message; }
+        finally { _distributionBusy = false; }
+    }
+
+    private async Task DeferUpdateAsync()
+    {
+        if (_distribution is null) return;
+        _distributionBusy = true; _distributionError = null;
+        try { await _distribution.DeferUpdateAsync(DateTimeOffset.UtcNow.AddHours(24)); _distributionStatus = await _distribution.GetStatusAsync(); }
+        catch (Exception ex) { _distributionError = ex.Message; }
+        finally { _distributionBusy = false; }
+    }
+
+    private async Task RunAsync(HardwareTestKind kind)
+    {
+        _running = kind; _error = null;
+        try
+        {
+            var result = kind switch
+            {
+                HardwareTestKind.ReceiptPrinter => await Diagnostics.TestReceiptPrinterAsync(),
+                HardwareTestKind.LabelPrinter => await Diagnostics.TestLabelPrinterAsync(),
+                HardwareTestKind.CashDrawer => await Diagnostics.TestCashDrawerAsync(),
+                _ => await Diagnostics.TestNetworkEndpointAsync(_endpoint),
+            };
+            _results[kind] = result;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _running = null; }
+    }
+
+    private async Task ExportAsync()
+    {
+        _running = HardwareTestKind.NetworkEndpoint; _error = null;
+        try { _bundle = await Diagnostics.ExportBundleAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _running = null; }
+    }
+
+    private static string StateLabel(HardwareTestState state) => state switch
+    {
+        HardwareTestState.Passed => "Đạt",
+        HardwareTestState.Unknown => "Chưa rõ trạng thái",
+        HardwareTestState.Failed => "Không đạt",
+        _ => "Đang chạy",
+    };
+    private static string KindId(HardwareTestKind kind) => kind.ToString().ToLowerInvariant();
+    private static string ChannelLabel(ReleaseChannel channel) => channel == ReleaseChannel.Pilot ? "Pilot" : "Stable";
+    private static string LicenseLabel(LicenseState state) => state switch
+    {
+        LicenseState.Trial => "Dùng thử",
+        LicenseState.Active => "Hoạt động",
+        LicenseState.OfflineGrace => "Ngoại tuyến",
+        LicenseState.Expired => "Hết hạn",
+        _ => "Không hợp lệ",
+    };
+}

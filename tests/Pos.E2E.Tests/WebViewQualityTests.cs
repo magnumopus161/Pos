@@ -18,16 +18,32 @@ public sealed class WebViewQualityTests
             ("login", "anonymous", "/login", "#password"),
             ("open-shift", "authenticated", "/open-shift", "#opening-cash"),
             ("sales", "open-shift", "/", "input[placeholder='Tìm kiếm sản phẩm...']"),
+            ("open-bills", "open-shift", "/bills", "h1"),
+            ("reservations", "open-shift", "/reservations", "h1"),
+            ("self-orders", "open-shift", "/self-orders", "h1"),
+            ("online-orders", "open-shift", "/online-orders", "h1"),
+            ("kitchen", "open-shift", "/kitchen", "h1"),
             ("orders", "open-shift", "/orders", "h1"),
             ("history", "open-shift", "/history", "h1"),
+            ("cash-ledger", "open-shift", "/cash-ledger", "h1"),
+            ("financial-corrections", "open-shift", "/financial-corrections", "h1"),
             ("report", "open-shift", "/reports/daily", "h1"),
+            ("promotions", "open-shift", "/promotions", "h1"),
             ("menu", "open-shift", "/menu-management", "h1"),
+            ("inventory", "open-shift", "/inventory", "h1"),
             ("settings", "open-shift", "/settings", "h1"),
+            ("hardware-support", "open-shift", "/hardware-support", "h1"),
+            ("payment-reconciliation", "open-shift", "/payment-reconciliation", "h1"),
+        ("workforce", "open-shift", "/workforce", "h1"),
+            ("einvoices", "open-shift", "/einvoices", "h1"),
+            ("data-protection", "open-shift", "/data-protection", "h1"),
             ("users", "open-shift", "/users", "h1"),
-            ("close-shift", "open-shift", "/close-shift", "h1")
+            ("close-shift", "open-shift", "/close-shift", "h1"),
+            ("access-denied", "open-shift", "/access-denied", "[data-slot='empty-title']"),
+            ("not-found", "open-shift", "/not-found", "[data-slot='empty-title']")
         };
         foreach (var surface in surfaces)
-        foreach (var width in new[] { 1440, 1024, 390 })
+        foreach (var width in new[] { 1440, 1024, 390, 320 })
             yield return new TestCaseData(surface.Mode, surface.Route, surface.Ready, width)
                 .SetName($"Surface_{surface.Name}_{width}");
     }
@@ -40,7 +56,21 @@ public sealed class WebViewQualityTests
         await page.SetViewportSizeAsync(width, 900);
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(route) + "$"));
         try { await page.Locator(ready).First.WaitForAsync(); }
-        catch { await app.CaptureAsync("surface-not-visible"); throw; }
+        catch
+        {
+            Directory.CreateDirectory(app.ArtifactDirectory);
+            var diagnostics = await page.Locator(ready).First.EvaluateAsync<string>("""
+                el => JSON.stringify([el, ...document.querySelectorAll('[data-slot^="sidebar"]'), ...(() => { const a = []; for (let p = el.parentElement; p; p = p.parentElement) a.push(p); return a; })()].map(e => {
+                    const s = getComputedStyle(e), r = e.getBoundingClientRect();
+                    return { tag: e.tagName, cls: e.className, display: s.display, visibility: s.visibility, width: r.width, height: r.height, overflow: s.overflow, contentVisibility: s.contentVisibility };
+                }), null, 2)
+                """);
+            var path = Path.Combine(app.ArtifactDirectory, "readiness.json");
+            await File.WriteAllTextAsync(path, diagnostics);
+            TestContext.AddTestAttachment(path);
+            await app.CaptureAsync("surface-not-visible");
+            throw;
+        }
         await page.EvaluateAsync("async () => { await document.fonts.ready; }");
         await app.CaptureAsync("surface");
 

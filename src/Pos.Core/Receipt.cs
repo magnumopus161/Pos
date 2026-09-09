@@ -67,21 +67,25 @@ public static class Receipt
         }
 
         sb.AppendLine(new string('-', width));
-        sb.AppendLine(Pair("Tam tinh", Money.Amount(snapshot.Subtotal), width));
+        if (snapshot.BasePriceSubtotal > 0m && snapshot.BasePriceSubtotal != snapshot.Subtotal)
+            sb.AppendLine(Pair("Giá niêm yết", Money.Amount(snapshot.BasePriceSubtotal), width));
+        sb.AppendLine(Pair("Tạm tính", Money.Amount(snapshot.Subtotal), width));
         foreach (var adjustment in snapshot.Adjustments)
         {
             var label = adjustment.Source switch
             {
                 PriceAdjustmentSource.Coupon when !string.IsNullOrWhiteSpace(adjustment.CouponCodeMasked) => $"Coupon {adjustment.CouponCodeMasked}",
                 PriceAdjustmentSource.Promotion => "KM " + adjustment.Label,
-                PriceAdjustmentSource.Loyalty => "Diem thanh vien",
+                PriceAdjustmentSource.Loyalty => "Điểm thành viên",
                 _ => adjustment.Label
             };
             sb.AppendLine(Pair(label, "-" + Money.Amount(adjustment.Amount), width));
         }
-        if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tong giam", "-" + Money.Amount(snapshot.DiscountTotal), width));
-        sb.AppendLine(Pair($"Thue VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
-        sb.AppendLine(Pair("TONG CONG", Money.Amount(snapshot.Total), width));
+        if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tổng giảm", "-" + Money.Amount(snapshot.DiscountTotal), width));
+        foreach (var charge in snapshot.ServiceCharges)
+            sb.AppendLine(Pair("Phụ thu " + charge.RuleName, Money.Amount(charge.Amount), width));
+        sb.AppendLine(Pair($"Thuế VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
+        sb.AppendLine(Pair("TỔNG CỘNG", Money.Amount(snapshot.Total), width));
 
         if (snapshot.Payments.Count > 0)
         {
@@ -91,11 +95,11 @@ public static class Receipt
                 sb.AppendLine(Pair(payment.Label, Money.Amount(payment.Amount), width));
                 if (payment.Tendered > 0m)
                 {
-                    sb.AppendLine(Pair("  Khach dua", Money.Amount(payment.Tendered), width));
-                    sb.AppendLine(Pair("  Tien thoi", Money.Amount(payment.Change), width));
+                    sb.AppendLine(Pair("  Khách đưa", Money.Amount(payment.Tendered), width));
+                    sb.AppendLine(Pair("  Tiền thối", Money.Amount(payment.Change), width));
                 }
                 if (!string.IsNullOrWhiteSpace(payment.SafeReference))
-                    sb.AppendLine(Truncate($"  Ma: {payment.SafeReference}", width));
+                    sb.AppendLine(Truncate($"  Mã: {payment.SafeReference}", width));
             }
         }
 

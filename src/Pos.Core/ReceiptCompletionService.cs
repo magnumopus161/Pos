@@ -35,7 +35,9 @@ public sealed class ReceiptCompletionService(
         EInvoiceDelivery? delivery = null;
         if (settings.Invoice.Mode == EInvoiceMode.Mandatory || (settings.Invoice.Mode == EInvoiceMode.Optional && buyer is not null && !buyer.Declined))
         {
-            request = await store.GetOrCreateInvoiceRequestAsync(order.Code, InvoiceKey(order), buyer ?? new BuyerInfo(Declined: settings.Invoice.Mode == EInvoiceMode.Mandatory));
+            var invoiceBuyer = buyer ?? new BuyerInfo(Declined: settings.Invoice.Mode == EInvoiceMode.Mandatory);
+            ValidateBuyer(invoiceBuyer);
+            request = await store.GetOrCreateInvoiceRequestAsync(order.Code, InvoiceKey(order), invoiceBuyer);
             (request, record) = await TryIssueAsync(request, snapshot, settings, cancellationToken);
             delivery = await store.GetDeliveryAsync(request.Id);
         }
@@ -64,6 +66,8 @@ public sealed class ReceiptCompletionService(
     public async Task<OrderCompletionResult> IssueInvoiceAsync(Order order, BuyerInfo buyer, CancellationToken cancellationToken = default)
     {
         if (!auth.HasPermission(PosPermission.InvoicesIssue)) throw new UnauthorizedAccessException("Tài khoản không có quyền phát hành HĐĐT.");
+        if (auth.WorkSession is not { Status: WorkSessionStatus.Open }) throw new InvalidOperationException("Vui lòng mở ca trước khi phát hành HĐĐT.");
+        ValidateBuyer(buyer);
         var settings = await settingsStore.GetReceiptInvoiceSettingsAsync();
         var snapshot = await EnsureSnapshotAsync(order, settings);
         var request = await store.GetOrCreateInvoiceRequestAsync(order.Code, InvoiceKey(order), buyer);
@@ -77,9 +81,23 @@ public sealed class ReceiptCompletionService(
         if (!auth.HasPermission(PosPermission.InvoicesIssue) && !auth.HasPermission(PosPermission.InvoicesManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền kiểm tra HĐĐT.");
         var request = await store.GetInvoiceRequestAsync(InvoiceKey(order));
         if (request is null) return ToResult(order, await store.LatestPrintJobAsync(order.Code), null, null, null);
-        var state = await invoiceProvider.GetStatusAsync(request, cancellationToken);
-        request = await store.UpdateInvoiceRequestAsync(request with { State = state });
-        await AuditAsync(order, "InvoiceStatusCheck", "StatusCheck", state.ToString());
+        var settings = await settingsStore.GetReceiptInvoiceSettingsAsync();
+        var snapshot = await EnsureSnapshotAsync(order, settings);
+        EInvoiceProviderResult providerResult;
+        try
+        {
+            providerResult = await invoiceProvider.GetStatusAsync(request, snapshot, settings, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            providerResult = new(EInvoiceState.Unknown, request.ProviderTrackingCode, SafeMessage: "Provider timeout, cần đối soát trước khi phát hành lại.");
+        }
+        catch (Exception ex)
+        {
+            providerResult = new(EInvoiceState.Unknown, request.ProviderTrackingCode, SafeMessage: Safe(ex.Message));
+        }
+        request = await ApplyProviderResultAsync(request, providerResult);
+        await AuditAsync(order, "InvoiceStatusCheck", "StatusCheck", request.State.ToString());
         return ToResult(order, await store.LatestPrintJobAsync(order.Code), request, await store.GetInvoiceRecordAsync(request.Id), await store.GetDeliveryAsync(request.Id));
     }
 
@@ -88,7 +106,8 @@ public sealed class ReceiptCompletionService(
         if (!auth.HasPermission(PosPermission.InvoicesIssue)) throw new UnauthorizedAccessException("Tài khoản không có quyền gửi HĐĐT.");
         var request = await store.GetInvoiceRequestAsync(InvoiceKey(order)) ?? throw new InvalidOperationException("Chưa có yêu cầu HĐĐT.");
         var record = await store.GetInvoiceRecordAsync(request.Id) ?? throw new InvalidOperationException("HĐĐT chưa phát hành.");
-        var delivery = await invoiceProvider.SendToBuyerAsync(record, channel, destination, cancellationToken);
+        var settings = await settingsStore.GetReceiptInvoiceSettingsAsync();
+        var delivery = await invoiceProvider.SendToBuyerAsync(record, channel, destination, settings, cancellationToken);
         var existing = await store.GetDeliveryAsync(request.Id);
         delivery = delivery with { Attempts = (existing?.Attempts ?? 0) + 1, UpdatedAt = DateTimeOffset.Now };
         await store.SaveDeliveryAsync(delivery);
@@ -120,24 +139,69 @@ public sealed class ReceiptCompletionService(
         if (request.State == EInvoiceState.Issued) return (request, await store.GetInvoiceRecordAsync(request.Id));
         if (snapshot.Total != snapshot.Payments.Sum(x => x.Amount))
             return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Failed, SafeError = "Tổng tiền và thanh toán không khớp." }), null);
-
-        request = await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Submitting, SafeError = "" });
         try
         {
-            var record = await invoiceProvider.IssueAsync(request, snapshot, settings, cancellationToken);
-            if (record.RequestId != request.Id || string.IsNullOrWhiteSpace(record.ProviderReference))
-                throw new InvalidOperationException("Provider response không khớp yêu cầu.");
-            await store.SaveInvoiceRecordAsync(record);
-            return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Issued }), record);
-        }
-        catch (OperationCanceledException)
-        {
-            return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Unknown, SafeError = "Provider timeout, cần kiểm tra lại cùng mã tham chiếu." }), null);
+            settings.Invoice.Validate(requireHealthy: string.Equals(settings.Invoice.Provider, "SePay", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex)
         {
             return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Failed, SafeError = Safe(ex.Message) }), null);
         }
+
+        var priorState = request.State;
+        request = await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Submitting, SafeError = "" });
+        try
+        {
+            var providerResult = string.IsNullOrWhiteSpace(request.ProviderTrackingCode)
+                ? await invoiceProvider.IssueAsync(request with { State = priorState }, snapshot, settings, cancellationToken)
+                : await invoiceProvider.GetStatusAsync(request, snapshot, settings, cancellationToken);
+            request = await ApplyProviderResultAsync(request, providerResult);
+            if (request.State == EInvoiceState.Submitting && !string.IsNullOrWhiteSpace(request.ProviderTrackingCode))
+            {
+                providerResult = await invoiceProvider.GetStatusAsync(request, snapshot, settings, cancellationToken);
+                request = await ApplyProviderResultAsync(request, providerResult);
+            }
+            return (request, providerResult.Record ?? await store.GetInvoiceRecordAsync(request.Id));
+        }
+        catch (OperationCanceledException)
+        {
+            return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Unknown, SafeError = "Provider timeout, cần kiểm tra lại cùng mã tham chiếu." }), null);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is >= System.Net.HttpStatusCode.BadRequest and < System.Net.HttpStatusCode.InternalServerError
+                                               && ex.StatusCode is not System.Net.HttpStatusCode.RequestTimeout
+                                               && ex.StatusCode != (System.Net.HttpStatusCode)429)
+        {
+            return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Failed, SafeError = Safe(ex.Message) }), null);
+        }
+        catch (Exception ex)
+        {
+            return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Unknown, SafeError = Safe(ex.Message) }), null);
+        }
+    }
+
+    private async Task<EInvoiceRequest> ApplyProviderResultAsync(EInvoiceRequest request, EInvoiceProviderResult result)
+    {
+        var trackingCode = string.IsNullOrWhiteSpace(result.ProviderTrackingCode)
+            ? request.ProviderTrackingCode
+            : result.ProviderTrackingCode.Trim();
+        if (result.Record is not null)
+        {
+            if (result.State != EInvoiceState.Issued
+                || result.Record.RequestId != request.Id
+                || string.IsNullOrWhiteSpace(result.Record.ProviderReference))
+                throw new InvalidOperationException("Provider response không khớp yêu cầu.");
+            await store.SaveInvoiceRecordAsync(result.Record);
+        }
+        else if (result.State == EInvoiceState.Issued)
+        {
+            throw new InvalidOperationException("Provider báo đã phát hành nhưng thiếu dữ liệu hóa đơn.");
+        }
+        return await store.UpdateInvoiceRequestAsync(request with
+        {
+            State = result.State,
+            ProviderTrackingCode = trackingCode,
+            SafeError = result.State is EInvoiceState.Failed or EInvoiceState.Unknown ? Safe(result.SafeMessage) : ""
+        });
     }
 
     private async Task AuditAsync(Order order, string action, string reason, string result) =>
@@ -166,6 +230,20 @@ public sealed class ReceiptCompletionService(
         _ => "HĐĐT chưa yêu cầu"
     };
 
+    private static void ValidateBuyer(BuyerInfo buyer)
+    {
+        if (buyer.Name.Trim().Length > 250 || buyer.Address.Trim().Length > 500)
+            throw new InvalidOperationException("Tên hoặc địa chỉ người mua quá dài.");
+        var taxCode = buyer.TaxCode.Trim();
+        if (taxCode.Length > 0 && (taxCode.Length is not (10 or 13) || taxCode.Any(character => !char.IsAsciiDigit(character))))
+            throw new InvalidOperationException("MST người mua phải gồm 10 hoặc 13 chữ số.");
+        if (!string.IsNullOrWhiteSpace(buyer.Email) && !System.Net.Mail.MailAddress.TryCreate(buyer.Email.Trim(), out _))
+            throw new InvalidOperationException("Email nhận HĐĐT không hợp lệ.");
+        var phone = new string(buyer.Phone.Where(char.IsAsciiDigit).ToArray());
+        if (!string.IsNullOrWhiteSpace(buyer.Phone) && phone.Length is < 8 or > 15)
+            throw new InvalidOperationException("Số điện thoại người mua không hợp lệ.");
+    }
+
     private static string AutoPrintKey(Order order) => $"receipt-auto:{order.Code}:v1";
     private static string InvoiceKey(Order order) => $"einvoice:{order.Code}:v1";
     private static string Safe(string value) => string.IsNullOrWhiteSpace(value) ? "" : value.Length <= 200 ? value : value[..200];
@@ -173,18 +251,28 @@ public sealed class ReceiptCompletionService(
 
 public sealed class SandboxEInvoiceProvider : IEInvoiceProvider
 {
-    public Task<EInvoiceRecord> IssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default)
+    public Task<EInvoiceProviderResult> IssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default)
     {
         if (settings.Invoice.Mode == EInvoiceMode.Disabled) throw new InvalidOperationException("HĐĐT đang tắt.");
         if (settings.Invoice.Mode == EInvoiceMode.Mandatory && !settings.Invoice.SandboxHealthy) throw new InvalidOperationException("Cấu hình HĐĐT chưa kiểm tra thành công.");
         var sequence = Math.Abs(request.IdempotencyKey.GetHashCode()).ToString("D8");
-        return Task.FromResult(new EInvoiceRecord(request.Id, "SANDBOX-" + sequence, sequence, settings.Invoice.TemplateCode, settings.Invoice.Serial, DateTimeOffset.Now, $"https://sandbox.local/invoices/{sequence}", $"https://sandbox.local/invoices/{sequence}", "Sandbox"));
+        var record = new EInvoiceRecord(request.Id, "SANDBOX-" + sequence, sequence, settings.Invoice.TemplateCode, settings.Invoice.Serial, DateTimeOffset.Now, $"https://sandbox.local/invoices/{sequence}", $"https://sandbox.local/invoices/{sequence}", "Sandbox");
+        return Task.FromResult(new EInvoiceProviderResult(EInvoiceState.Issued, "SANDBOX-" + sequence, record));
     }
 
-    public Task<EInvoiceState> GetStatusAsync(EInvoiceRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(request.State == EInvoiceState.Unknown ? EInvoiceState.Unknown : request.State);
+    public Task<EInvoiceProviderResult> GetStatusAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EInvoiceProviderResult(request.State == EInvoiceState.Unknown ? EInvoiceState.Unknown : request.State, request.ProviderTrackingCode));
 
-    public Task<EInvoiceDelivery> SendToBuyerAsync(EInvoiceRecord record, EInvoiceDeliveryChannel channel, string destination, CancellationToken cancellationToken = default)
+    public Task<EInvoiceCorrectionProviderResult> CorrectAsync(EInvoiceCorrectionWork correction, EInvoiceRecord original, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EInvoiceCorrectionProviderResult(EInvoiceCorrectionState.Completed, "SANDBOX-CORRECTION-" + correction.Id, "SANDBOX-" + correction.Id, "C-" + Math.Abs(correction.Id.GetHashCode()).ToString("D8")));
+
+    public Task<EInvoiceCorrectionProviderResult> GetCorrectionStatusAsync(EInvoiceCorrectionWork correction, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EInvoiceCorrectionProviderResult(correction.State, correction.ProviderTrackingCode, correction.ProviderReference, correction.InvoiceNumber, correction.SafeError));
+
+    public Task<EInvoiceProviderHealth> TestConfigurationAsync(ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EInvoiceProviderHealth(settings.Invoice.Mode != EInvoiceMode.Disabled, settings.Invoice.Mode != EInvoiceMode.Disabled ? "Sandbox kiểm thử sẵn sàng; record này không phải hóa đơn hợp pháp." : "HĐĐT đang tắt."));
+
+    public Task<EInvoiceDelivery> SendToBuyerAsync(EInvoiceRecord record, EInvoiceDeliveryChannel channel, string destination, ReceiptInvoiceSettings settings, CancellationToken cancellationToken = default)
     {
         if (channel == EInvoiceDeliveryChannel.None || string.IsNullOrWhiteSpace(destination))
             return Task.FromResult(new EInvoiceDelivery(record.RequestId, channel, "", EInvoiceDeliveryState.Failed, 1, DateTimeOffset.Now, "Thiếu kênh hoặc địa chỉ nhận."));

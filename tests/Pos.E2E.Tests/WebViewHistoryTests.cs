@@ -28,6 +28,44 @@ public sealed class WebViewHistoryTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Combined_history_filters_clear_to_defaults_but_keep_selected_date()
+    {
+        await ArrangeCheckout();
+        var code = await PayCash();
+        await Navigate("/history");
+        await Button("Ngày trước").ClickAsync();
+        var dateTrigger = Page.Locator("[data-purpose='history-filters'] [data-slot='button-group'] button").Nth(1);
+        await Expect(dateTrigger).ToContainTextAsync(DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"));
+        var selectedDateLabel = await dateTrigger.TextContentAsync();
+        await Page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm giao dịch", Exact = true }).FillAsync("no-match");
+        await Page.GetByLabel("Lọc theo trạng thái", new() { Exact = true }).ClickAsync();
+        await Page.Locator("#history-status-list [data-slot='combobox-item']").Filter(new() { HasText = "Đã hoàn tiền" }).ClickAsync();
+        await Button("Xóa bộ lọc").ClickAsync();
+
+        await Expect(Page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm giao dịch", Exact = true })).ToHaveValueAsync("");
+        await Expect(dateTrigger).ToContainTextAsync(selectedDateLabel!.Trim());
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(0);
+        await Button("Ngày sau").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+    }
+
+    [Test]
+    public async Task History_calendar_selection_updates_the_visible_date_and_loaded_orders()
+    {
+        await ArrangeCheckout();
+        var code = await PayCash();
+        await Navigate("/history");
+
+        await PickDate("history-date", DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
+        await Expect(Page.Locator("#history-date")).ToContainTextAsync(DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"));
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(0);
+
+        await PickDate("history-date", DateOnly.FromDateTime(DateTime.Today));
+        await Expect(Page.Locator("#history-date")).ToContainTextAsync("Hôm nay");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+    }
+
+    [Test]
     public async Task History_previous_day_is_empty_and_future_navigation_is_disabled()
     {
         await ArrangeCheckout();

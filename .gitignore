@@ -3,6 +3,8 @@
 [Oo]bj/
 [Dd]ebug/
 [Rr]elease/
+!docs/release/
+!docs/release/**
 artifacts/
 *.user
 *.suo

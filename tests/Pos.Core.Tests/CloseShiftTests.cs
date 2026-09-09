@@ -51,6 +51,9 @@ public sealed class CloseShiftTests
         Assert.True(result.Success);
         Assert.NotNull(result.Report);
         Assert.Equal(600_000, result.Report!.SystemCash);
+        Assert.Equal(ctx.Session.ShiftTemplateId, result.Report.ShiftTemplateId);
+        Assert.Equal(ctx.Session.ShiftDisplayName, result.Report.ShiftDisplayName);
+        Assert.Equal(ctx.Session.ShiftStartsAt, result.Report.ShiftStartsAt);
         Assert.Equal(WorkSessionStatus.Closed, ctx.Store.SavedSession!.Status);
         Assert.Null(ctx.Auth.WorkSession);
     }

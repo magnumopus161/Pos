@@ -1,0 +1,47 @@
+# Update and rollback
+
+**Applies to:** Beans & Bills POS MSIX · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-09
+
+## Update channels
+
+Configure the installation environment before first launch:
+
+- `POS_RELEASE_CHANNEL`: `Pilot` or `Stable` (default `Stable`).
+- `POS_UPDATE_MANIFEST_URI`: HTTPS address of the channel manifest.
+- `POS_UPDATE_PUBLIC_KEY_PEM`: ECDSA-P256 public key used to verify manifests.
+- `POS_LICENSE_PUBLIC_KEY_PEM`: public license-verification key.
+
+The app accepts only signed, unexpired manifests for its configured channel, a strictly greater build and publication time, a compatible schema, an HTTPS package URL, and a valid SHA-256 package checksum. `scripts/build-signed-update-manifest.ps1` binds that checksum and the final package URI into a separately ECDSA-signed channel envelope. After download, Windows trust verification must also accept the MSIX/MSIXBundle; its signed manifest must contain identity `BeansAndBills.POS`, publisher `CN=Beans and Bills`, and the exact manifest version/build. Checksum success alone is insufficient. Replay (including a conflicting equal-build manifest), downgrade, channel mismatch, tampering, oversized metadata, unsafe version paths, and future-dated metadata fail closed. Operators check or defer an update in `/support`; installation remains an explicit Windows/MSIX action and is unavailable while any payment session is unresolved.
+
+## Safe migration
+
+Before database initialization for a new schema marker, startup:
+
+1. checks SQLite integrity;
+2. requires free space of at least twice the current database size plus 256 MiB;
+3. creates a SQLite-consistent backup under `%LOCALAPPDATA%\BeansAndBills\POS\backups\pre-migration`;
+4. verifies backup integrity;
+5. only then permits initialization.
+
+A failure blocks startup with recovery guidance and does not replace the original database. Existing queued restore safety behavior remains unchanged.
+
+## Candidate rehearsal
+
+On a dedicated clean Windows account, run:
+
+```powershell
+./scripts/test-windows-upgrade.ps1 `
+  -OldPackage D:\releases\previous.msix `
+  -NewPackage artifacts\windows-package\package\new.msix `
+  -CandidateCommit (git rev-parse HEAD)
+```
+
+The release script requires an initially clean dedicated Windows profile; it verifies both signatures and the expected publisher, installs and launches the old package, requires that old app to create its real SQLite/authentication schema, inserts a synthetic administrator sentinel with a random non-reusable credential without deleting or replacing that database, and upgrades in place. The candidate must report runtime readiness only after routing opens the migrated authentication database, create a verified pre-migration backup containing the sentinel, preserve the sentinel and user asset, retain package identity/version, and retain data after uninstall. Its structured evidence records the full candidate commit, machine, user SID, OS, package hashes/signers, runtime/schema readiness, backup path/hash, versions, identity, database integrity, and uninstall retention. `-AllowDestructiveReset` exists only for an explicitly approved disposable local profile and is deliberately not used by the release gate. This evidence is mandatory; without it US-20 and the release gate remain No-Go.
+
+## Rollback and licensing outage
+
+Rollback only to a signed build explicitly compatible with schema 1. Preserve `%LOCALAPPDATA%\BeansAndBills\POS`; do not blindly restore older data after an application rollback. If migration has begun or integrity is uncertain, stop sales and use the verified pre-migration/safety backup procedure.
+
+A license-server outage does not interrupt an active checkout. Cached entitlement continues through its signed offline grace. Trial, last-observed time, cached license, and cached manifest state are protected with Windows DPAPI for the current user; clock rollback, state editing, or deleting only the state file cannot restart or extend trial/grace. Once trial/grace is exhausted, starting a new counter, QR self-order, or waiter bill is blocked while existing carts/bills, support, and backup access remain available.
+
+If `/support` reports that distribution state was changed, deleted, or belongs to another Windows account, do not recreate files manually. Preserve `%LOCALAPPDATA%\BeansAndBills\POS`, export a redacted diagnostic bundle, and escalate for license re-provisioning under the intended Windows account.

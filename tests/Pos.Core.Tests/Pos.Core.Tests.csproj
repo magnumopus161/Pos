@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pos.Core\Pos.Core.csproj" />
     <ProjectReference Include="..\..\src\Pos.Data\Pos.Data.csproj" />
+    <ProjectReference Include="..\..\tools\Pos.UpgradeProbe\Pos.UpgradeProbe.csproj" />
   </ItemGroup>
 
 </Project>

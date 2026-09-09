@@ -1,6 +1,6 @@
-#if DEBUG
 using Pos.Core;
 
+#if DEBUG
 namespace Pos.App;
 
 internal sealed class E2eStartupOptions
@@ -51,7 +51,7 @@ internal sealed class E2eStartupOptions
     private static string? Read(string[] args, string prefix)
     {
         var value = args.FirstOrDefault(argument => argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        return value is null ? null : value[prefix.Length..].Trim('"');
+        return value?[prefix.Length..].Trim('"');
     }
 }
 #else
@@ -64,5 +64,6 @@ internal sealed class E2eStartupOptions
     public string Route => "/";
     public string? Dialog => null;
     public bool Applied => true;
+    public Task ApplyAsync(AuthSession auth) => Task.CompletedTask;
 }
 #endif

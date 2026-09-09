@@ -91,6 +91,10 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string VatKey = "vat-rate";
     private const string PaymentKey = "payment-settings";
     private const string ReceiptInvoiceKey = "receipt-invoice-settings";
+    private const string LabelPrinterKey = "label-printer-settings";
+    private const string LoyaltyPolicyKey = "loyalty-policy";
+    private const string FeatureToggleKey = "feature-toggles";
+    private const string CloudSyncKey = "cloud-sync-settings";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
@@ -118,8 +122,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     public async Task SetPaymentSettingsAsync(PaymentSettings settings)
     {
-        if (!settings.CashEnabled && !settings.QrEnabled && !settings.CardEnabled && !settings.EWalletEnabled)
-            throw new InvalidOperationException("Phải bật ít nhất một phương thức thanh toán.");
+        settings.Validate();
         await _db.CreateTableAsync<SettingRow>();
         await _db.InsertOrReplaceAsync(new SettingRow { Key = PaymentKey, TextValue = JsonSerializer.Serialize(settings) });
     }
@@ -141,11 +144,106 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     public async Task SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings settings)
     {
+        settings.Invoice.Validate();
         await _db.CreateTableAsync<SettingRow>();
         await _db.InsertOrReplaceAsync(new SettingRow
         {
             Key = ReceiptInvoiceKey,
             StringValue = JsonSerializer.Serialize(settings),
+        });
+    }
+
+    public async Task<LabelPrinterSettings> GetLabelPrinterSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(LabelPrinterKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new LabelPrinterSettings();
+        try
+        {
+            return (JsonSerializer.Deserialize<LabelPrinterSettings>(row.StringValue) ?? new LabelPrinterSettings()).Validate();
+        }
+        catch (Exception)
+        {
+            return new LabelPrinterSettings();
+        }
+    }
+
+    public async Task SetLabelPrinterSettingsAsync(LabelPrinterSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = LabelPrinterKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
+    public async Task<LoyaltyPolicy> GetLoyaltyPolicyAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(LoyaltyPolicyKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new LoyaltyPolicy();
+        try
+        {
+            return (JsonSerializer.Deserialize<LoyaltyPolicy>(row.StringValue) ?? new LoyaltyPolicy()).Validate();
+        }
+        catch (Exception)
+        {
+            return new LoyaltyPolicy();
+        }
+    }
+
+    public async Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = LoyaltyPolicyKey,
+            StringValue = JsonSerializer.Serialize(policy.Validate()),
+        });
+    }
+
+    public async Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(FeatureToggleKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new FeatureToggleSettings();
+        try
+        {
+            return (JsonSerializer.Deserialize<FeatureToggleSettings>(row.StringValue) ?? new FeatureToggleSettings()).Validate();
+        }
+        catch (Exception)
+        {
+            return new FeatureToggleSettings();
+        }
+    }
+
+    public async Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = FeatureToggleKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
+    public async Task<CloudSyncSettings> GetCloudSyncSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(CloudSyncKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new CloudSyncSettings();
+        try { return (JsonSerializer.Deserialize<CloudSyncSettings>(row.StringValue) ?? new CloudSyncSettings()).Validate(); }
+        catch { return new CloudSyncSettings(); }
+    }
+
+    public async Task SetCloudSyncSettingsAsync(CloudSyncSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = CloudSyncKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate())
         });
     }
 

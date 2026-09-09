@@ -8,15 +8,50 @@ using Pos.Core;
 
 namespace Pos.App.Tests;
 
+public sealed class HardwareSupportPageTests : BunitContext
+{
+    [Fact]
+    public void Probe_result_is_rendered_with_correlation_id_and_retry_remains_available()
+    {
+        var service = new HardwareSupportServiceFake();
+        Services.AddSingleton<IHardwareSupportService>(service);
+        var cut = Render<HardwareSupport>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("In thử hóa đơn")).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Máy in hóa đơn đã nhận bản in kiểm tra", cut.Markup);
+            Assert.Contains("corr-test-01", cut.Markup);
+            Assert.False(cut.FindAll("button").Single(button => button.TextContent.Contains("In thử hóa đơn")).HasAttribute("disabled"));
+        });
+        Assert.Equal(1, service.ReceiptCalls);
+    }
+
+    private sealed class HardwareSupportServiceFake : IHardwareSupportService
+    {
+        private readonly HardwareProbeResult _result = new(HardwareProbeKind.ReceiptPrinter, HardwareProbeStatus.Succeeded,
+            "Máy in hóa đơn đã nhận bản in kiểm tra.", "corr-test-01", DateTimeOffset.Now, 2);
+        public int ReceiptCalls { get; private set; }
+        public Task<HardwareProbeResult> TestReceiptPrinterAsync(CancellationToken cancellationToken = default) { ReceiptCalls++; return Task.FromResult(_result); }
+        public Task<HardwareProbeResult> TestLabelPrinterAsync(CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.LabelPrinter });
+        public Task<HardwareProbeResult> TestCashDrawerAsync(CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.CashDrawer });
+        public Task<HardwareProbeResult> TestNetworkEndpointAsync(NetworkEndpoint endpoint, CancellationToken cancellationToken = default) => Task.FromResult(_result with { Kind = HardwareProbeKind.NetworkEndpoint });
+        public Task<IReadOnlyList<HardwareProbeResult>> RecentResultsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<HardwareProbeResult>>(ReceiptCalls == 0 ? [] : [_result]);
+        public Task<DiagnosticBundle> ExportDiagnosticsAsync(CancellationToken cancellationToken = default) => Task.FromResult(new DiagnosticBundle("test.zip", []));
+    }
+}
+
 public sealed class PromotionManagementTests : BunitContext
 {
-    public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
+    public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
 
     [Fact]
     public void Promotion_page_creates_and_toggles_rules()
     {
         var store = new PromotionStoreFake();
         Services.AddSingleton<IPromotionStore>(store);
+        Services.AddSingleton<ICouponStore>(new InMemoryCouponStore());
         var cut = Render<PromotionManagement>();
 
         Assert.Contains("Chưa có promotion nào", cut.Markup);
@@ -36,11 +71,28 @@ public sealed class PromotionManagementTests : BunitContext
         Assert.False(store.Rules.Single().IsActive);
         Assert.Equal(2, store.Rules.Single().Version);
     }
+
+    [Fact]
+    public async Task Promotion_page_creates_coupon_for_live_checkout()
+    {
+        var coupons = new InMemoryCouponStore();
+        Services.AddSingleton<IPromotionStore>(new PromotionStoreFake());
+        Services.AddSingleton<ICouponStore>(coupons);
+        var cut = Render<PromotionManagement>();
+
+        cut.Find("#coupon-admin-code").Change("LIVE10");
+        cut.Find("#coupon-admin-label").Change("Giảm tại quầy");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu coupon")).Click();
+
+        var coupon = Assert.Single(await coupons.AllAsync());
+        Assert.Equal("LIVE10", coupon.Code);
+        Assert.Contains("Đã lưu coupon LIVE10", cut.Markup);
+    }
 }
 
 public sealed class MenuManagementTests : BunitContext
 {
-    public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
+    public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
 
     [Fact]
     public void Filters_by_status_and_category_and_can_reset_an_empty_result()
@@ -56,7 +108,7 @@ public sealed class MenuManagementTests : BunitContext
 
         var cut = Render<MenuManagement>();
 
-        var categoryOptions = cut.FindAll("select[aria-label='Lọc theo danh mục'] option")
+        var categoryOptions = cut.FindAll("#menu-category-filter-list [data-slot='combobox-item']")
             .Skip(1)
             .Select(option => option.TextContent.Trim())
             .ToList();
@@ -69,7 +121,7 @@ public sealed class MenuManagementTests : BunitContext
         Assert.Contains("Tiramisu", cut.Markup);
         Assert.DoesNotContain("Cà phê sữa", cut.Markup);
 
-        cut.Find("select[aria-label='Lọc theo danh mục']").Change("coffee-cat");
+        cut.Find("#menu-category-filter-list [data-value='coffee-cat']").Click();
         Assert.Contains("Không tìm thấy món", cut.Markup);
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Xóa bộ lọc")).Click();
@@ -244,7 +296,7 @@ public sealed class MenuManagementTests : BunitContext
         Assert.Contains("h-8", addButton.ClassList);
         cut.Find("#product-name").Change("  Món mới  ");
         cut.Find("#product-price").Change("42000");
-        cut.FindAll("[data-slot='combobox-item']").Single(item => item.TextContent.Trim() == "Trà").Click();
+        cut.FindAll("#product-category-list [data-slot='combobox-item']").Single(item => item.TextContent.Trim() == "Trà").Click();
         addButton.Click();
 
         Assert.Contains(store.Products, product => product.Name == "Món mới" && product.Price == 42_000m && product.Category == "Trà" && product.CategoryId == "tea-cat");
@@ -277,6 +329,11 @@ public sealed class MenuManagementTests : BunitContext
 
 public sealed class OrderScreenConfiguratorTests : BunitContext
 {
+    public OrderScreenConfiguratorTests()
+    {
+        Services.AddSingleton<IOrderStore>(new OrderStoreFake());
+    }
+
     [Fact]
     public void Configurable_product_enforces_required_choice_and_adds_adjusted_line()
     {
@@ -436,7 +493,8 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         cut.Find("#discount-reason").Change("Khách VIP");
         cut.Find("#approval-username").Change("manager");
         cut.Find("#approval-password").Change("StrongPass!1");
-        await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Áp dụng").ClickAsync(new());
+        await cut.FindAll("#discounts-promotions button").Single(button => button.TextContent.Trim() == "Áp dụng"
+            && button.GetAttribute("data-variant") == "default").ClickAsync(new());
         Assert.True(cart.Adjustments.Count > 0, cut.Find("[id='discounts-promotions']").TextContent);
 
         var adjustment = Assert.Single(cart.Adjustments);

@@ -51,6 +51,18 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("dialog:visible")).ToHaveCountAsync(0);
     }
 
+    [Test]
+    public async Task Opening_shift_auto_selects_exactly_one_configured_shift_and_marks_source()
+    {
+        await Start("authenticated", "/open-shift");
+
+        await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("Đã tự chọn .* theo giờ hiện tại"))).ToBeVisibleAsync();
+        await Expect(Page.Locator("[role='radio'][aria-checked='true']")).ToHaveCountAsync(1);
+        await Expect(Page.Locator("[role='radiogroup']")).ToHaveAttributeAsync("data-selection-source", "Automatic");
+        await Page.GetByLabel("Làm mới đề xuất ca", new() { Exact = true }).ClickAsync();
+        await Expect(Page.Locator("[role='radio'][aria-checked='true']")).ToHaveCountAsync(1);
+    }
+
     [TestCase("")][TestCase("-1")][TestCase("12.5")][TestCase("abc")]
     public async Task Opening_cash_invalid_input_cannot_open_shift(string cash)
     {
@@ -68,7 +80,7 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
     }
 
     [TestCase("0")][TestCase("999999999999")]
-    public async Task Opening_cash_boundary_is_accepted_and_restart_requires_new_authenticated_shift(string amount)
+    public async Task Opening_cash_boundary_is_accepted_and_restart_recovers_authenticated_shift(string amount)
     {
         await Start("authenticated", "/open-shift");
         await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
@@ -79,8 +91,9 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
         await App.RestartAsync();
         await Login();
-        // Current application intentionally clears WorkSession at login; it does not auto-resume.
-        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/close-shift");
+        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
     }
 
     [Test]

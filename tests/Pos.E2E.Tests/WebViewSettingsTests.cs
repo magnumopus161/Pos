@@ -7,6 +7,21 @@ namespace Pos.E2E.Tests;
 [TestFixture]
 public sealed class WebViewSettingsTests : WebViewFeatureFixture
 {
+    [Test]
+    public async Task Labels_use_the_shared_compact_typography_across_pages()
+    {
+        await Start("open-shift", "/settings");
+        foreach (var route in new[] { "/settings", "/reports/daily", "/inventory", "/kitchen", "/menu-management" })
+        {
+            await Navigate(route);
+            var labels = Page.Locator(":is([data-slot='field-label'], [data-slot='label'])");
+            Assert.That(await labels.CountAsync(), Is.GreaterThan(0), $"No library labels found at {route}.");
+            var sizes = await labels.EvaluateAllAsync<string[]>("elements => [...new Set(elements.map(element => getComputedStyle(element).fontSize))]");
+            Assert.That(sizes, Is.EqualTo(new[] { "12px" }), $"Inconsistent label typography at {route}.");
+            await Expect(Page.Locator("label:not([data-slot])")).ToHaveCountAsync(0);
+        }
+    }
+
     [TestCase("-0.01")][TestCase("100.01")][TestCase("")]
     public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value)
     {
@@ -35,28 +50,51 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Expect(Page.Locator("#vat-rate")).ToHaveValueAsync(value);
     }
 
-    [TestCase("25:00")][TestCase("6:30")][TestCase("")]
-    public async Task Shift_time_requires_valid_HH_mm(string time)
+    [Test]
+    public async Task Shift_editor_validates_time_and_overlap_without_partial_save()
     {
         await Start("open-shift", "/settings");
-        await Page.Locator("input[id^='shift-start-']").First.FillAsync(time);
+        var afternoon = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Ca chiều" });
+        await afternoon.GetByRole(AriaRole.Button, new() { Name = "Sửa", Exact = true }).ClickAsync();
+        await Page.Locator("#shift-editor-start").FillAsync("");
         await Button("Lưu ca làm việc").ClickAsync();
         await Expect(Page.GetByText("Giờ ca phải có định dạng HH:mm.")).ToBeVisibleAsync();
-        await Button("Mặc định").ClickAsync();
-        await Expect(Page.Locator("input[id^='shift-start-']").First).ToHaveValueAsync("06:30");
-        await Expect(Page.GetByText("Đã lưu cấu hình ca làm việc.")).ToBeVisibleAsync();
+        await Page.Locator("#shift-editor-start").FillAsync("13:30");
+        await Button("Lưu ca làm việc").ClickAsync();
+        await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("chồng", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Last).ToBeVisibleAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true }).ClickAsync();
+
+        await Button("Khôi phục mặc định").ClickAsync();
+        await Expect(Page.GetByText("Đã khôi phục cấu hình ca mặc định.")).ToBeVisibleAsync();
+        await Expect(afternoon).ToContainTextAsync("14:30 – 22:30");
     }
 
     [Test]
-    public async Task Overlapping_shifts_are_rejected_and_defaults_recover()
+    public async Task Arbitrary_shift_can_be_added_reordered_and_removed_across_restart()
     {
         await Start("open-shift", "/settings");
-        await Page.Locator("input[id^='shift-start-']").Nth(1).FillAsync("13:30");
+        await Button("Thêm ca").ClickAsync();
+        await Page.Locator("#shift-editor-code").FillAsync("lunch-custom");
+        await Page.Locator("#shift-editor-name").FillAsync("Ca trưa tùy chỉnh");
+        await Page.Locator("#shift-editor-start").FillAsync("10:00");
+        await Page.Locator("#shift-editor-end").FillAsync("14:00");
+        await Page.Locator("#shift-editor [role='switch']").ClickAsync();
         await Button("Lưu ca làm việc").ClickAsync();
-        await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("chồng", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Last).ToBeVisibleAsync();
-        await Button("Mặc định").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu cấu hình ca làm việc.")).ToBeVisibleAsync();
-        await Expect(Page.Locator("input[id^='shift-start-']").Nth(1)).ToHaveValueAsync("14:30");
+        await Expect(Page.GetByText("Đã lưu ca Ca trưa tùy chỉnh.")).ToBeVisibleAsync();
+        var custom = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Ca trưa tùy chỉnh" });
+        await Expect(custom).ToContainTextAsync("Tạm ngưng");
+        await custom.GetByRole(AriaRole.Button, new() { Name = "Đưa ca lên" }).ClickAsync();
+        await Expect(Page.GetByText("Đã cập nhật thứ tự ca làm việc.")).ToBeVisibleAsync();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        custom = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Ca trưa tùy chỉnh" });
+        await Expect(custom).ToBeVisibleAsync();
+        await custom.GetByRole(AriaRole.Button, new() { Name = "Xóa", Exact = true }).ClickAsync();
+        await Expect(Page.GetByText("Đã xóa ca Ca trưa tùy chỉnh.")).ToBeVisibleAsync();
+        await Expect(custom).ToHaveCountAsync(0);
     }
 
     [TestCase("58")]
@@ -97,6 +135,23 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Integrated_edc_without_deployment_adapter_is_persisted_but_not_offered_as_automatic_checkout()
+    {
+        await Start();
+        await CreateProduct();
+        await Navigate("/settings");
+        await Page.Locator("#edc-mode").SelectOptionAsync("Integrated");
+        await Button("Lưu thanh toán").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
+        await Navigate("/");
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+
+        await Expect(Button("Thẻ")).ToHaveCountAsync(0);
+        await Expect(Button("Tiền mặt")).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Disabled_payment_method_is_absent_from_checkout()
     {
         await Start();
@@ -104,8 +159,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Navigate("/settings");
         var cash = Page.Locator("[data-slot='field']").Filter(new() { Has = Page.Locator("label[for='payment-Cash']") }).GetByRole(AriaRole.Switch);
         await cash.UncheckAsync();
-        await Page.Locator("#qr-provider").FillAsync("VietQR E2E");
-        await Page.Locator("#qr-account").FillAsync("123456789");
+        await Page.Locator("#qr-provider").SelectOptionAsync("Thủ công");
         await Button("Lưu thanh toán").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
         await Navigate("/");

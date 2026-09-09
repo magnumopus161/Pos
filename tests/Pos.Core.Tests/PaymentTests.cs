@@ -89,7 +89,7 @@ public class PaymentTests
         var attempt = Assert.Single(Assert.Single(pending.Lines).Attempts);
         Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
 
-        var result = new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "BANK-TXN-1");
+        var result = new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "BANK-TXN-1", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi);
         var paid = pending.ApplyProviderResult(attempt.Id, result, at.AddSeconds(10));
         var repeated = paid.ApplyProviderResult(attempt.Id, result, at.AddSeconds(20));
 
@@ -108,12 +108,15 @@ public class PaymentTests
 
         var result = await provider.CreateAsync(new PaymentProviderRequest("ORD-QR", 100_000m, "VND", "stable-idempotency-key"));
         var status = await provider.GetStatusAsync(result.ProviderReference);
+        var cancellation = await provider.CancelAsync(result.ProviderReference);
 
         Assert.Equal(PaymentAttemptStatus.Pending, result.Status);
         Assert.Contains("AMT=100000", result.QrPayload);
         Assert.Contains("REF=", result.QrPayload);
         Assert.Equal(PaymentAttemptStatus.Unknown, status.Status);
         Assert.Contains("chưa có kênh đối soát", status.FailureMessage);
+        Assert.Equal(PaymentAttemptStatus.Unknown, cancellation.Status);
+        Assert.Equal("CANCEL_NOT_SUPPORTED", cancellation.FailureCode);
     }
 
     [Fact]
@@ -174,10 +177,24 @@ public class PaymentTests
         var unknown = pending.ApplyProviderResult(attemptId,
             new PaymentProviderResult(PaymentAttemptStatus.Unknown, "EDC-REF"), at.AddSeconds(10));
         var paid = unknown.ApplyProviderResult(attemptId,
-            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "EDC-TXN"), at.AddSeconds(20));
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "EDC-TXN", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(20));
 
         Assert.Equal(PaymentLineStatus.Unknown, unknown.Lines[0].Status);
         Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
+    }
+
+    [Fact]
+    public void Provider_success_requires_verified_amount_and_unique_transaction_reference()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var pending = PaymentSession.Create("ORD-VERIFY", 100_000m, "cashier", "Thu ngân", "shift", at)
+            .AddPendingProvider(PaymentMethod.Card, 100_000m, "EDC", "EDC-REF", "key", at);
+        var attemptId = pending.Lines[0].Attempts[0].Id;
+
+        Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", "TXN"), at.AddSeconds(1)));
+        Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "EDC-REF", Amount: 100_000m), at.AddSeconds(2)));
     }
 
     [Fact]
@@ -189,8 +206,44 @@ public class PaymentTests
         var attemptId = pending.Lines[0].Attempts[0].Id;
 
         Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,
-            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "TXN", Amount: 99_000m), at.AddSeconds(5)));
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "QR-REF", "TXN", Amount: 99_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(5)));
         Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
+    }
+
+    [Fact]
+    public void Terminal_provider_attempt_does_not_count_toward_two_successful_allocation_limit()
+    {
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var cashier = new UserAccount("cashier", "cashier", "CASHIER", "Thu ngân", UserRole.Cashier, "hash", AccessPolicy.CashierDefaults, true, at, at);
+        var shift = new WorkSession("shift", cashier.Id, cashier.DisplayName, cashier.Role, new DateOnly(2026, 9, 5), WorkShift.Morning, 0, at);
+        var first = PaymentSession.Create("ORD-RETRY", 100_000m, cashier, shift, at)
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "Provider", "REF-1", "key-1", at);
+        var cancelled = first.ApplyProviderResult(first.Lines[0].Attempts[0].Id,
+            new PaymentProviderResult(PaymentAttemptStatus.Cancelled, "REF-1"), at.AddSeconds(1));
+        var retried = cancelled.AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "Provider", "REF-2", "key-2", at.AddSeconds(2));
+        var paid = retried.ApplyProviderResult(retried.Lines[^1].Attempts[0].Id,
+            new PaymentProviderResult(PaymentAttemptStatus.Succeeded, "REF-2", "TXN-2", Amount: 100_000m, Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(3));
+
+        paid.EnsurePayableBy(cashier, shift);
+        Assert.Equal(2, paid.Lines.Count);
+        Assert.Single(paid.Lines, line => line.Status == PaymentLineStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task Cash_drawer_wrapper_audits_failed_device_result_without_changing_it()
+    {
+        var events = new MemoryDrawerEvents();
+        var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
+        var drawer = new AuditedCashDrawer(new DisabledCashDrawer(), events, () => at);
+
+        var result = await drawer.OpenAsync("ORD-1", "cashier", "shift", CashDrawerReason.Payment);
+
+        Assert.False(result.Success);
+        var recorded = Assert.Single(events.Items);
+        Assert.Equal("ORD-1", recorded.OrderCode);
+        Assert.Equal(CashDrawerReason.Payment, recorded.Reason);
+        Assert.False(recorded.Success);
+        Assert.Equal("NOT_CONFIGURED", recorded.ResultCode);
     }
 
     [Fact]
@@ -204,6 +257,18 @@ public class PaymentTests
         cart.SetNote(cart.Lines[0], "không đá");
 
         Assert.NotEqual(before, cart.PaymentSnapshotKey());
+    }
+
+    private sealed class MemoryDrawerEvents : ICashDrawerEventStore
+    {
+        public List<CashDrawerEvent> Items { get; } = [];
+        public Task AppendAsync(CashDrawerEvent drawerEvent, CancellationToken cancellationToken = default)
+        {
+            Items.Add(drawerEvent);
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<CashDrawerEvent>> ForWorkSessionAsync(string workSessionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CashDrawerEvent>>(Items.Where(item => item.WorkSessionId == workSessionId).ToArray());
     }
 }
 

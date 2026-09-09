@@ -61,6 +61,64 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void App_pages_use_shared_date_picker_instead_of_native_date_controls_or_direct_calendars()
+    {
+        var violations = RazorFiles()
+            .Where(path => Path.GetFileName(path) != "PosDatePicker.razor")
+            .SelectMany(path => NativeDateOrCalendarRegex().Matches(File.ReadAllText(path))
+                .Select(match => $"{Relative(path)} uses '{match.Value}'. Use PosDatePicker so styling and Blazor binding stay consistent."))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void Select_is_reserved_for_approved_short_static_enumerations()
+    {
+        var approved = new[]
+        {
+            "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
+            "Lọc theo trạng thái", "promotion-kind", "receipt-adapter", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
+            "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
+            "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
+            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
+        };
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
+        var violations = pages.SelectMany(path => SelectOpenRegex().Matches(File.ReadAllText(path))
+                .Where(match => !approved.Any(value => match.Value.Contains(value, StringComparison.Ordinal)))
+                .Select(match => $"{Relative(path)} uses a non-approved Select. Dynamic entity lists must use PosCombobox: {match.Value}"))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void Inventory_entity_selectors_use_searchable_comboboxes()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/InventoryManagement.razor"));
+        var ids = new[] { "movement-ingredient", "purchase-supplier", "purchase-ingredient", "recipe-product", "recipe-ingredient" };
+        var violations = ids.Where(id => !Regex.IsMatch(source, $@"<PosCombobox\b[^>]*\bId=""{Regex.Escape(id)}""", RegexOptions.Singleline)).ToList();
+
+        Assert.True(violations.Count == 0, $"Inventory entity selectors must use PosCombobox: {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void Every_page_uses_library_form_components_and_global_compact_label_type()
+    {
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components/Pages"), "*.razor", SearchOption.AllDirectories));
+        var violations = pages.SelectMany(path => NativeFormElementRegex().Matches(File.ReadAllText(path))
+                .Where(match => !Regex.IsMatch(match.Value, @"^<input\b[^>]*\btype\s*=\s*""hidden""", RegexOptions.IgnoreCase))
+                .Select(match => $"{Relative(path)} uses native form markup '{match.Value}'. Use the equivalent Unpoly.Blazor.Shadcn component."))
+            .ToList();
+        var css = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css"));
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+        Assert.Matches(@"html\[data-density=""compact""\]\s+:is\(\s*\[data-slot=""field-label""\],\s*\[data-slot=""label""\]", css);
+        Assert.Contains("font-size: 0.75rem", css);
+    }
+
+    [Fact]
     public void Focused_route_titles_do_not_show_control_focus_rings()
     {
         var css = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css"));
@@ -86,8 +144,33 @@ public sealed partial class DesignSystemContractTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    [Fact]
+    public void Cloud_sync_uses_optional_outbox_HMAC_and_library_dashboard_controls()
+    {
+        var settings = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/Settings.razor"));
+        var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+        var cloud = File.ReadAllText(RepositoryPath("src/Pos.Cloud/Program.cs"));
+
+        Assert.Contains("Bật đồng bộ cloud", settings);
+        Assert.Contains("CloudSyncCoordinator", runtime);
+        Assert.Contains("X-Pos-Signature", cloud);
+        Assert.Contains("AddAuthentication", cloud);
+        Assert.DoesNotContain("cloud-password", settings, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+
+        Assert.Contains("new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
+        Assert.Contains("AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>()", source);
+        Assert.Contains("AddSingleton<IPaymentReconciliationStore>", source);
+    }
+
     private static IEnumerable<string> RazorFiles() =>
-        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories);
+        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components"), "*.razor", SearchOption.AllDirectories));
 
     private static string RepositoryPath(params string[] parts)
     {
@@ -115,4 +198,13 @@ public sealed partial class DesignSystemContractTests
 
     [GeneratedRegex(@"<Dialog\b[^>]*>", RegexOptions.Singleline)]
     private static partial Regex DialogOpenRegex();
+
+    [GeneratedRegex(@"<(?:input|Input)\b[^>]*\b[Tt]ype\s*=\s*""(?:date|datetime-local)""|<Calendar\b", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex NativeDateOrCalendarRegex();
+
+    [GeneratedRegex(@"<Select\b[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex SelectOpenRegex();
+
+    [GeneratedRegex(@"<(?:label|input|select|textarea|button)\b[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex NativeFormElementRegex();
 }

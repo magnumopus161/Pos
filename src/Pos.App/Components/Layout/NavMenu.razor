@@ -2,7 +2,7 @@
 @inject NavigationManager Navigation
 @inject AuthSession Auth
 
-<Sidebar Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
+<Sidebar Class="pos-desktop-sidebar" Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
     <SidebarHeader Class="p-4">
         <SidebarMenu>
             <SidebarMenuItem>
@@ -24,14 +24,7 @@
             <SidebarGroupLabel>Điều hướng</SidebarGroupLabel>
             <SidebarGroupContent>
                 <SidebarMenu>
-                    @foreach (var item in Items.Where(CanSee))
-                    {
-                        <SidebarMenuItem>
-                            <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@IsActive(item.Route, item.Exact)">
-                                <Icon Name="@item.Icon" /><span>@item.Label</span>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                    }
+                    @NavigationLinks(false)
                 </SidebarMenu>
             </SidebarGroupContent>
         </SidebarGroup>
@@ -59,28 +52,68 @@
     <SidebarRail />
 </Sidebar>
 
+<Sheet Id="mobile-navigation" Side="left" CloseLabel="Đóng điều hướng" Class="pos-mobile-navigation">
+    <SheetHeader><SheetTitle>Beans &amp; Bills</SheetTitle><SheetDescription>Điều hướng</SheetDescription></SheetHeader>
+    <nav aria-label="Điều hướng di động" class="min-h-0 flex-1 overflow-y-auto p-2">
+        <SidebarMenu>
+            @NavigationLinks(true)
+            <SidebarMenuItem><SidebarMenuButton Href="/logout" data-dialog-close="true" @onclick="@(() => Navigation.NavigateTo("/logout"))"><Icon Name="log-out" /><span>Đăng xuất</span></SidebarMenuButton></SidebarMenuItem>
+        </SidebarMenu>
+    </nav>
+</Sheet>
+
 @code {
+    private RenderFragment NavigationLinks(bool mobile) => @<text>
+        @foreach (var item in Items.Where(CanSee))
+        {
+            <SidebarMenuItem>
+                <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@IsActive(item.Route, item.Exact)"
+                                   data-dialog-close="@(mobile ? "true" : null)"
+                                   @onclick="@(mobile ? EventCallback.Factory.Create<MouseEventArgs>(this, () => Navigation.NavigateTo(item.Href)) : default)">
+                    <Icon Name="@item.Icon" /><span>@item.Label</span>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+        }
+    </text>;
+
     private static readonly NavItem[] Items =
     [
         new("Bán hàng", "utensils", "/", string.Empty, true, PosPermission.SalesAccess),
+        new("Bill đang mở", "receipt", "/bills", "bills", false, PosPermission.SalesAccess),
+        new("Đặt bàn", "calendar", "/reservations", "reservations", false, PosPermission.ReservationsView),
+        new("QR tự gọi món", "qr-code", "/self-orders", "self-orders", false, PosPermission.SettingsManage),
+        new("Đơn online", "receipt", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
+        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.SalesAccess),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
-        new("Kết ca", "lock-keyhole", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
-        new("Báo cáo", "chart-bar", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
-        new("Khuyến mãi", "ticket-percent", "/promotions", "promotions", false, PosPermission.PromotionsManage),
+        new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
+        new("Kết ca", "clock", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
+        new("Nhân sự", "user", "/workforce", "workforce", false, PosPermission.AttendanceClock),
+        new("Void / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
+        new("Đối soát thanh toán", "wallet-cards", "/payment-reconciliation", "payment-reconciliation", false, PosPermission.PaymentReconciliationView),
+        new("Hóa đơn điện tử", "receipt", "/einvoices", "einvoices", false, PosPermission.InvoicesManage),
+        new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
+        new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
+        new("Bảng giá", "receipt", "/pricing", "pricing", false, PosPermission.PricingManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
+        new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
+        new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
+        new("Sao lưu dữ liệu", "upload", "/data-protection", "data-protection", false, PosPermission.DataBackupManage),
+        new("Nhập dữ liệu", "download", "/data-onboarding", "data-onboarding", false, PosPermission.DataImportManage),
+        new("Hỗ trợ", "settings", "/support", "support", false, PosPermission.SupportDiagnostics),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
     private bool CanSee(NavItem item) => Auth.HasPermission(item.Permission) ||
-        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage));
+        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)) ||
+        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SettingsManage));
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
 
     private string AccountDescription => Auth.User is null ? "" :
-        $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : AccessPolicy.ShiftLabel(Auth.WorkSession.Shift))}";
+        $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : Auth.WorkSession.ShiftDisplayName)}";
 
     protected override void OnInitialized()
     {

@@ -1,0 +1,197 @@
+@page "/bills"
+@attribute [RequirePermission(PosPermission.SalesAccess)]
+@inject IOpenBillStore Bills
+@inject OpenBillWorkspace Workspace
+@inject Cart Order
+@inject IDiningTableStore Tables
+@inject NavigationManager Nav
+
+<div class="h-full overflow-y-auto px-4 py-5 sm:px-6">
+    <div class="mx-auto flex max-w-6xl flex-col gap-4">
+        <section class="flex flex-wrap items-center justify-between gap-3">
+            <div><h1 class="font-display text-2xl font-bold">Bill đang mở</h1><p class="text-xs text-muted-foreground">Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán.</p></div>
+            <div class="flex flex-wrap gap-2">
+                <Button Variant="outline" Disabled="@_busy" OnClick="ReloadAsync">Lưu / làm mới</Button>
+                <Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button>
+            </div>
+        </section>
+        @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
+        @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
+        @if (_loading) { <Skeleton Class="h-32 w-full" /> }
+        else if (_bills.Count == 0) { <Empty><EmptyHeader><EmptyTitle>Chưa có bill đang mở</EmptyTitle><EmptyDescription>Thêm món tại màn hình bán hàng, rồi chọn Bill đang mở để lưu.</EmptyDescription></EmptyHeader></Empty> }
+        else
+        {
+            <div class="grid gap-4 lg:grid-cols-2">
+                <Card Size="sm">
+                    <CardHeader><CardTitle>Danh sách bill</CardTitle><CardDescription>Chọn một bill để xem hoặc thao tác. Bill chờ thanh toán được khóa.</CardDescription></CardHeader>
+                    <CardContent>
+                        @foreach (var bill in _bills)
+                        {
+                            var cart = bill.RestoreCart();
+                            <Item data-testid="open-bill" @key="bill.Id">
+                                <ItemContent><ItemTitle>@bill.OrderCode · @(cart.DiningTable?.TableName ?? "Mang đi")</ItemTitle><ItemDescription>@cart.ItemCount món · @Money.Format(cart.Total) · @(bill.State == OpenBillState.Open ? "Đang mở" : "Khóa thanh toán")</ItemDescription></ItemContent>
+                                <ItemActions><Button Variant="outline" Size="sm" Disabled="@(_busy || !_canSwitch)" OnClick="@(() => Select(bill))">Chọn</Button></ItemActions>
+                            </Item>
+                        }
+                    </CardContent>
+                </Card>
+                @if (_selected is { } selected)
+                {
+                    var cart = selected.RestoreCart();
+                    var locked = selected.State != OpenBillState.Open;
+                    <Card Size="sm" data-testid="bill-editor">
+                        <CardHeader><CardTitle>@selected.OrderCode</CardTitle><CardDescription>@(cart.DiningTable?.TableName ?? "Mang đi") · @Money.Format(cart.Total)</CardDescription></CardHeader>
+                        <CardContent Class="space-y-4">
+                            <div class="flex flex-wrap gap-2">
+                                <Button Disabled="@_busy" OnClick="OpenSelected">@(locked ? "Tiếp tục thanh toán" : "Mở bill bán hàng")</Button>
+                                @if (locked) { <Button Variant="outline" Disabled="@_busy" OnClick="UnlockAsync">Hủy phiên chưa có giao dịch</Button> }
+                            </div>
+                            @if (!locked)
+                            {
+                                <Field><FieldLabel For="bill-transfer-table">Chuyển đến bàn trống</FieldLabel>
+                                    <PosCombobox Id="bill-transfer-table" Items="@TransferTableChoices" @bind-Value="_targetTable" aria-label="Chuyển đến bàn trống" />
+                                </Field>
+                                <Button Variant="outline" Disabled="@(_busy || _targetTable == "none")" OnClick="TransferAsync">Xác nhận chuyển bàn</Button>
+                                <Separator />
+                                <Field><FieldLabel For="bill-merge-target">Gộp bill này vào bill đích</FieldLabel>
+                                    <PosCombobox Id="bill-merge-target" Items="@MergeBillChoices" @bind-Value="_mergeTarget" aria-label="Gộp bill này vào bill đích" />
+                                </Field>
+                                <p class="text-xs text-muted-foreground">Bill nguồn đóng, bàn nguồn được trả trống; giữ bàn của bill đích. Có thể gộp tiếp nhiều bill.</p>
+                                <Button Variant="outline" Disabled="@(_busy || _mergeTarget == "none")" OnClick="MergeAsync">Xác nhận gộp bill</Button>
+                                <Separator />
+                                <p class="text-xs text-muted-foreground">Nhập số lượng chuyển sang bill mới. Giảm giá chia theo giá trị món, phần lẻ giữ bill gốc. VAT làm tròn theo từng bill nên tổng thuế có thể chênh 1đ. Coupon/đổi điểm cần bỏ và áp dụng lại để không nhân đôi reservation.</p>
+                                @for (var index = 0; index < cart.Lines.Count; index++)
+                                {
+                                    var i = index;
+                                    var line = cart.Lines[i];
+                                    <Field>
+                                        <FieldLabel For="@($"bill-split-{i}")">@line.Product.Name · @line.Quantity × @Money.Format(line.UnitPrice)</FieldLabel>
+                                        <FieldDescription>@string.Join(" · ", line.SelectedOptions.Select(option => option.ValueLabel)) @line.Note</FieldDescription>
+                                        <Input id="@($"bill-split-{i}")" Type="number" min="0" max="@line.Quantity" step="1" @bind-Value="_quantities[i]" />
+                                    </Field>
+                                }
+                                <Button Variant="outline" Disabled="@_busy" OnClick="PreviewSplit">Xem trước tách bill</Button>
+                                @if (_preview is not null)
+                                {
+                                    <Alert><AlertDescription>Bill gốc: @Money.Format(_preview.Source.RestoreCart().Total) · Bill mới: @Money.Format(_preview.Target.RestoreCart().Total). Bill mới là mang đi; có thể chuyển đến bàn trống sau đó.</AlertDescription></Alert>
+                                    <Button Disabled="@_busy" OnClick="SplitAsync">Xác nhận tách bill</Button>
+                                }
+                            }
+                        </CardContent>
+                    </Card>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<OpenBill> _bills = [];
+    private IReadOnlyList<DiningTable> _tables = [];
+    private OpenBill? _selected;
+    private bool _loading = true, _busy, _canSwitch;
+    private IReadOnlyList<Choice> TransferTableChoices => new[] { new Choice("none", "Chọn bàn") }
+        .Concat(_tables.Where(item => item.Status == DiningTableStatus.Available).Select(item => new Choice(item.Id, item.Name))).ToArray();
+    private IReadOnlyList<Choice> MergeBillChoices => new[] { new Choice("none", "Chọn bill đích") }
+        .Concat(_bills.Where(item => item.Id != _selected?.Id && item.State == OpenBillState.Open)
+            .Select(item => new Choice(item.Id, $"{item.OrderCode} · {item.RestoreCart().DiningTable?.TableName ?? "Mang đi"}"))).ToArray();
+    private string? _error, _message;
+    private string _targetTable = "none", _mergeTarget = "none";
+    private string[] _quantities = [];
+    private BillSplitResult? _preview;
+    private Dictionary<int, int>? _previewQuantities;
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        _canSwitch = false;
+        try
+        {
+            var trackedId = Order.OpenBillId ?? Order.OrderCode;
+            var tracked = trackedId is null ? null : await Bills.FindAsync(trackedId);
+            if (tracked?.State == OpenBillState.PaymentInProgress) Order.TrackBill(tracked);
+            else await Workspace.SaveCurrentAsync();
+            await RefreshAsync();
+            _canSwitch = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            // A checkout route may lock the persisted bill between reading the singleton cart and this page initializing.
+            // Reload the authoritative list; never overwrite the lock with stale cart state.
+            try
+            {
+                await RefreshAsync();
+                _canSwitch = true;
+                if (_bills.Count > 0) _error = null;
+            }
+            catch { /* Keep the original actionable error. */ }
+        }
+        finally { _busy = false; _loading = false; }
+    }
+    private async Task RefreshAsync()
+    {
+        _bills = await Bills.ActiveAsync();
+        _tables = await Tables.TablesAsync();
+        var selected = _bills.FirstOrDefault(bill => bill.Id == _selected?.Id) ?? _bills.FirstOrDefault();
+        if (selected is not null) Select(selected); else _selected = null;
+    }
+    private void Select(OpenBill bill)
+    {
+        _selected = bill;
+        _quantities = Enumerable.Repeat("0", bill.RestoreCart().Lines.Count).ToArray();
+        _preview = null; _previewQuantities = null; _mergeTarget = "none"; _targetTable = "none";
+    }
+    private void NewBill() { if (!_canSwitch || _busy) return; Order.Clear(); Nav.NavigateTo("/"); }
+    private void OpenSelected()
+    {
+        if (_selected is null || _busy || !_canSwitch) return;
+        Order.LoadBill(_selected);
+        Nav.NavigateTo(_selected.State == OpenBillState.Open ? "/" : "/checkout");
+    }
+    private BillRevision Revision(OpenBill bill) => new(bill.Id, bill.Revision);
+    private Dictionary<int, int> Quantities() => _quantities.Select((value, index) => new { index,
+        quantity = int.TryParse(value, out var amount) ? amount : throw new InvalidOperationException("Số lượng phải là số nguyên.") }).ToDictionary(item => item.index, item => item.quantity);
+    private void PreviewSplit()
+    {
+        _error = null; _preview = null;
+        try { _previewQuantities = Quantities(); _preview = BillOperations.Split(_selected!, _previewQuantities, "BILL-MỚI"); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private Task SplitAsync() => ExecuteAsync(async () =>
+    {
+        var quantities = Quantities();
+        if (_previewQuantities is null || quantities.Any(pair => _previewQuantities.GetValueOrDefault(pair.Key) != pair.Value))
+            throw new InvalidOperationException("Số lượng đã thay đổi. Hãy xem trước lại.");
+        var result = await Bills.SplitAsync(Revision(_selected!), quantities, "session");
+        _selected = result.Source;
+        return result.Source;
+    }, "Đã tách bill và lưu cả hai bill.");
+    private Task MergeAsync() => ExecuteAsync(async () =>
+    {
+        var target = _bills.Single(bill => bill.Id == _mergeTarget);
+        var result = await Bills.MergeAsync(Revision(target), [Revision(_selected!)], "session");
+        _selected = result;
+        return result;
+    }, "Đã gộp bill.");
+    private Task TransferAsync() => ExecuteAsync(() => Bills.TransferAsync(Revision(_selected!), _targetTable, "session"), "Đã chuyển bàn.");
+    private Task UnlockAsync() => ExecuteAsync(() => Bills.ReleasePaymentAsync(Revision(_selected!), "session"), "Đã hủy phiên chưa có giao dịch. Có thể sửa bill.");
+    private async Task ExecuteAsync(Func<Task<OpenBill>> operation, string message)
+    {
+        if (_busy || !_canSwitch) return;
+        _busy = true; _error = null; _message = null;
+        try
+        {
+            var result = await operation();
+            Order.LoadBill(result);
+            _selected = result;
+            await RefreshAsync();
+            _message = message;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

@@ -34,6 +34,25 @@ public sealed class WebViewInteractionTests
     }
 
     [Test, Category("Functional")]
+    public async Task Menu_combined_filters_clear_to_defaults_and_restore_first_page()
+    {
+        await using var app = await WebViewApp.StartAsync("open-shift", "/menu-management");
+        var page = app.Page;
+        try
+        {
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Lọc theo trạng thái", Exact = true }).SelectOptionAsync("archived");
+            await page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm món", Exact = true }).FillAsync("không tồn tại");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Xóa bộ lọc", Exact = true })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Xóa bộ lọc", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm món", Exact = true })).ToHaveValueAsync("");
+            await Expect(page.GetByRole(AriaRole.Combobox, new() { Name = "Lọc theo trạng thái", Exact = true })).ToHaveValueAsync("all");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Trước", Exact = true })).ToBeDisabledAsync();
+            await Expect(page.Locator("button[aria-label^='Sửa món']").First).ToBeVisibleAsync();
+        }
+        finally { await app.CaptureAsync("menu-filter-clear"); }
+    }
+
+    [Test, Category("Functional")]
     public async Task Wrong_password_stays_on_login_and_can_be_corrected()
     {
         await using var app = await WebViewApp.StartAsync("anonymous", "/login");

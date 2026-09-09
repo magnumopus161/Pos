@@ -15,7 +15,7 @@
                 <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading">
                     <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
                 </Button>
-                <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null)">
+                <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null || _error is not null)">
                     <Icon Name="download" /> Xuất CSV
                 </Button>
             </div>
@@ -27,10 +27,14 @@
         </Alert>
 
         <Card Size="sm" Class="shadow-none">
-            <CardContent Class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <CardContent Class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Field>
                     <FieldLabel For="daily-report-date">Ngày kinh doanh</FieldLabel>
-                    <Input id="daily-report-date" Type="date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" />
+                    <PosDatePicker Id="daily-report-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" aria-label="Từ ngày báo cáo" />
+                </Field>
+                <Field>
+                    <FieldLabel For="daily-report-end-date">Đến ngày (để trống: một ngày)</FieldLabel>
+                    <PosDatePicker Id="daily-report-end-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_endDateValue" AllowClear="true" Placeholder="Cùng ngày bắt đầu" aria-label="Đến ngày báo cáo" />
                 </Field>
                 <Field>
                     <FieldLabel For="daily-report-shift">Ca làm việc</FieldLabel>
@@ -43,13 +47,7 @@
                 </Field>
                 <Field>
                     <FieldLabel For="daily-report-cashier">Nhân viên</FieldLabel>
-                    <Select id="daily-report-cashier" Size="sm" @bind-Value="_cashierValue" aria-label="Nhân viên">
-                        <SelectItem Value="all">Tất cả nhân viên</SelectItem>
-                        @foreach (var cashier in _cashiers)
-                        {
-                            <SelectItem @key="cashier.Id" Value="@cashier.Id">@cashier.Name</SelectItem>
-                        }
-                    </Select>
+                    <PosCombobox Id="daily-report-cashier" Items="@CashierChoices" @bind-Value="_cashierValue" aria-label="Nhân viên" />
                 </Field>
                 <div class="flex items-end">
                     <Button Type="button" Class="w-full" OnClick="ApplyFiltersAsync" disabled="@_loading">
@@ -78,12 +76,20 @@
         }
         else if (_report is not null)
         {
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <MetricCard Label="Trung bình / đơn" Value="@Money.Format(_report.AverageOrderValue)" Icon="chart-bar" />
+                <MetricCard Label="Giá niêm yết" Value="@Money.Format(_report.BasePriceTotal)" Icon="receipt" />
+                <MetricCard Label="Gross sale" Value="@Money.Format(_report.NetRevenue + _report.FinancialAdjustmentTotal)" Icon="receipt" />
+                <MetricCard Label="Adjustment" Value="@($"−{Money.Format(_report.FinancialAdjustmentTotal)}")" Icon="undo-2" />
                 <MetricCard Label="Doanh thu thuần" Value="@Money.Format(_report.NetRevenue)" Icon="banknote" />
                 <MetricCard Label="Tổng giảm giá" Value="@Money.Format(_report.DiscountTotal)" Icon="ticket-percent" />
+                <MetricCard Label="Coupon / đổi điểm" Value="@($"{_report.CouponRedemptionCount:N0} / {_report.LoyaltyRedemptionCount:N0} lượt")" Icon="ticket-percent" />
+                <MetricCard Label="Chi phí promotion" Value="@Money.Format(_report.PromotionCost)" Icon="ticket-percent" />
+                <MetricCard Label="Phụ thu dịch vụ" Value="@Money.Format(_report.ServiceChargeTotal)" Icon="banknote" />
                 <MetricCard Label="Đơn hoàn tất" Value="@_report.OrderCount.ToString("N0")" Icon="receipt" />
                 <MetricCard Label="VAT / thuế" Value="@Money.Format(_report.TaxTotal)" Icon="landmark" />
+                <MetricCard Label="Tỷ lệ khách quay lại" Value="@Percent(_report.RepeatCustomerRate)" Icon="users" />
+                <MetricCard Label="Nợ điểm loyalty" Value="@($"{_report.LoyaltyPointsLiability:N0} điểm · {Money.Format(_report.LoyaltyValueLiability)}")" Icon="coins" />
             </div>
 
             @if (_report.OrderCount == 0)
@@ -100,16 +106,46 @@
             {
                 <div class="grid gap-4 xl:grid-cols-2">
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
-                        <CardHeader><CardTitle>Món bán chạy</CardTitle><CardDescription>Xếp theo số lượng, sau đó doanh thu</CardDescription></CardHeader>
+                        <CardHeader>
+                            <CardTitle>Món bán chạy</CardTitle>
+                            <CardDescription>Doanh thu món trước giảm giá và VAT; tỷ trọng trên tổng doanh thu món.</CardDescription>
+                            <Field>
+                                <FieldLabel For="daily-report-product-sort">Xếp hạng món</FieldLabel>
+                                <Select id="daily-report-product-sort" Size="sm" @bind-Value="_productSort">
+                                    <SelectItem Value="quantity">Theo số lượng</SelectItem>
+                                    <SelectItem Value="revenue">Theo doanh thu</SelectItem>
+                                </Select>
+                            </Field>
+                        </CardHeader>
                         <Table>
                             <TableHeader><TableRow><TableHead class="w-12">#</TableHead><TableHead>Món</TableHead><TableHead class="text-right">SL</TableHead><TableHead class="text-right">Doanh thu</TableHead><TableHead class="text-right">Tỷ trọng</TableHead></TableRow></TableHeader>
                             <TableBody>
-                                @foreach (var row in _report.Products.Take(10))
+                                @foreach (var row in RankedProducts.Take(10))
                                 {
                                     <TableRow><TableCell>@row.Rank</TableCell><TableCell class="font-semibold">@row.Name</TableCell><TableCell class="text-right tabular-nums">@row.Quantity</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.Revenue)</TableCell><TableCell class="text-right tabular-nums">@Percent(row.RevenuePercentage)</TableCell></TableRow>
                                 }
                             </TableBody>
                         </Table>
+                    </Card>
+
+                    <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader><CardTitle>Tùy chọn bán chạy</CardTitle><CardDescription>Size/topping/tùy chọn lấy từ snapshot order đã chốt</CardDescription></CardHeader>
+                        @if (_report.Options.Count == 0)
+                        {
+                            <CardContent Class="pt-0"><div class="rounded-lg border border-dashed border-border bg-secondary/40 p-6 text-sm text-muted-foreground">Chưa có tùy chọn món trong phạm vi báo cáo.</div></CardContent>
+                        }
+                        else
+                        {
+                            <Table>
+                                <TableHeader><TableRow><TableHead class="w-12">#</TableHead><TableHead>Tùy chọn</TableHead><TableHead class="text-right">SL</TableHead><TableHead class="text-right">Doanh thu thêm</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    @foreach (var row in _report.Options.Take(10))
+                                    {
+                                        <TableRow><TableCell>@row.Rank</TableCell><TableCell class="font-semibold">@row.GroupLabel: @row.ValueLabel</TableCell><TableCell class="text-right tabular-nums">@row.Quantity</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
+                                    }
+                                </TableBody>
+                            </Table>
+                        }
                     </Card>
 
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
@@ -133,6 +169,14 @@
                     </Card>
 
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader><CardTitle>Kênh bán</CardTitle><CardDescription>Đơn tại quầy, bàn, QR và delivery được tách theo snapshot nguồn.</CardDescription></CardHeader>
+                        <Table>
+                            <TableHeader><TableRow><TableHead>Nguồn</TableHead><TableHead class="text-right">Đơn</TableHead><TableHead class="text-right">Doanh thu</TableHead><TableHead class="text-right">Tỷ lệ</TableHead></TableRow></TableHeader>
+                            <TableBody>@foreach (var row in _report.Channels) { <TableRow><TableCell class="font-semibold">@ChannelLabel(row)</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right font-semibold tabular-nums">@Money.Format(row.Revenue)</TableCell><TableCell class="text-right tabular-nums">@Percent(row.Percentage)</TableCell></TableRow> }</TableBody>
+                        </Table>
+                    </Card>
+
+                    <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
                         <CardHeader><CardTitle>Phương thức thanh toán</CardTitle><CardDescription>Chỉ tính payment line thành công</CardDescription></CardHeader>
                         <Table>
                             <TableHeader><TableRow><TableHead>Phương thức</TableHead><TableHead class="text-right">Lượt</TableHead><TableHead class="text-right">Số tiền</TableHead><TableHead class="text-right">Tỷ lệ</TableHead></TableRow></TableHeader>
@@ -150,13 +194,26 @@
                 </div>
 
                 <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                    <CardHeader><CardTitle>Giờ cao điểm</CardTitle><CardDescription>Số đơn và doanh thu theo giờ địa phương lưu trong đơn đã chốt; cộng gộp trong khoảng ngày đã chọn.</CardDescription></CardHeader>
+                    <Table>
+                        <TableHeader><TableRow><TableHead>Khung giờ</TableHead><TableHead class="text-right">Đơn</TableHead><TableHead class="text-right">Doanh thu</TableHead><TableHead class="text-right">TB / đơn</TableHead></TableRow></TableHeader>
+                        <TableBody>
+                            @foreach (var row in _report.Hours)
+                            {
+                                <TableRow><TableCell>@HourLabel(row.Hour)</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.Revenue)</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.AverageOrderValue)</TableCell></TableRow>
+                            }
+                        </TableBody>
+                    </Table>
+                </Card>
+
+                <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
                     <CardHeader><CardTitle>Doanh thu theo nhân viên và ca</CardTitle><CardDescription>Tổng các dòng khớp doanh thu đã lọc</CardDescription></CardHeader>
                     <Table>
                         <TableHeader><TableRow><TableHead>Nhân viên</TableHead><TableHead>Vai trò</TableHead><TableHead>Ca</TableHead><TableHead class="text-right">Đơn</TableHead><TableHead class="text-right">TB / đơn</TableHead><TableHead class="text-right">Doanh thu</TableHead></TableRow></TableHeader>
                         <TableBody>
                             @foreach (var row in _report.Employees)
                             {
-                                <TableRow><TableCell class="font-semibold">@row.CashierName</TableCell><TableCell>@row.RoleName</TableCell><TableCell>@ShiftLabel(row.Shift)</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.AverageOrderValue)</TableCell><TableCell class="text-right font-bold tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
+                                <TableRow><TableCell class="font-semibold">@row.CashierName</TableCell><TableCell>@row.RoleName</TableCell><TableCell>@row.ShiftDisplayName</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right tabular-nums">@Money.Format(row.AverageOrderValue)</TableCell><TableCell class="text-right font-bold tabular-nums">@Money.Format(row.Revenue)</TableCell></TableRow>
                             }
                         </TableBody>
                     </Table>
@@ -178,6 +235,13 @@
 @code {
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
     private string _dateValue = Today.ToString("yyyy-MM-dd");
+    private string _endDateValue = "";
+    private string _productSort = "quantity";
+    private IEnumerable<ProductSalesRow> RankedProducts => (_productSort == "revenue"
+        ? (_report?.Products ?? []).OrderByDescending(row => row.Revenue).ThenByDescending(row => row.Quantity).ThenBy(row => row.Name)
+        : (_report?.Products ?? []).OrderBy(row => row.Rank))
+        .Select((row, index) => row with { Rank = index + 1 });
+    private static string HourLabel(int hour) => $"{hour:00}:00–{hour:00}:59";
     private string _shiftValue = "all";
     private string _cashierValue = "all";
     private bool _loading = true;
@@ -200,11 +264,22 @@
             return;
         }
 
+        DateOnly? endDate = null;
+        if (!string.IsNullOrWhiteSpace(_endDateValue))
+        {
+            if (!DateOnly.TryParseExact(_endDateValue, "yyyy-MM-dd", out var end)
+                || end > Today || end < date || end.DayNumber - date.DayNumber > 365)
+            {
+                _error = "Khoảng báo cáo không hợp lệ (tối đa 366 ngày).";
+                return;
+            }
+            endDate = end;
+        }
         _loading = true;
         _error = null;
         try
         {
-            var filter = new DailyRevenueFilter(date, ParseShift(_shiftValue), _cashierValue == "all" ? null : _cashierValue);
+            var filter = new DailyRevenueFilter(date, ParseShift(_shiftValue), _cashierValue == "all" ? null : _cashierValue, endDate);
             _report = await Reports.GenerateAsync(filter);
             if (updateCashiers)
                 _cashiers = _report.Employees.Where(row => !string.IsNullOrWhiteSpace(row.CashierId)).GroupBy(row => row.CashierId).Select(group => new CashierOption(group.Key, group.First().CashierName)).OrderBy(row => row.Name).ToList();
@@ -218,38 +293,63 @@
 
     private async Task ExportAsync(MouseEventArgs _)
     {
-        if (_report is null) return;
+        if (_report is null || _error is not null || _loading) return;
         var lines = new List<string>
         {
             "\uFEFF\"Báo cáo doanh thu cuối ngày\"",
-            $"\"Ngày\",{Csv(_report.Filter.BusinessDate.ToString("dd/MM/yyyy"))}",
+            $"\"Từ ngày\",{Csv(_report.Filter.BusinessDate.ToString("dd/MM/yyyy"))}",
+            $"\"Đến ngày\",{Csv(_report.Filter.ThroughDate.ToString("dd/MM/yyyy"))}",
+            $"\"Ca\",{Csv(_report.Filter.Shift is null ? "Tất cả ca" : ShiftLabel(_report.Filter.Shift))}",
+            $"\"Mã nhân viên\",{Csv(_report.Filter.CashierId ?? "Tất cả nhân viên")}",
             $"\"Thời điểm xuất\",{Csv(DateTimeOffset.Now.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"))}",
             $"\"Người xuất\",{Csv(Auth.User?.DisplayName ?? "Không xác định")}",
+            $"\"Gross sale\",{_report.NetRevenue + _report.FinancialAdjustmentTotal:0}",
+            $"\"Adjustment\",{_report.FinancialAdjustmentTotal:0}",
+            $"\"Giá niêm yết\",{_report.BasePriceTotal:0}",
             $"\"Doanh thu thuần\",{_report.NetRevenue:0}",
             $"\"Số đơn\",{_report.OrderCount}",
             $"\"Trung bình đơn\",{_report.AverageOrderValue:0}",
+            $"\"Phụ thu dịch vụ\",{_report.ServiceChargeTotal:0}",
             $"\"VAT / thuế\",{_report.TaxTotal:0}",
+            $"\"Lượt coupon\",{_report.CouponRedemptionCount}",
+            $"\"Lượt đổi điểm\",{_report.LoyaltyRedemptionCount}",
+            $"\"Chi phí promotion\",{_report.PromotionCost:0}",
+            $"\"Tỷ lệ khách quay lại\",{_report.RepeatCustomerRate:0.##}%",
+            $"\"Nợ điểm loyalty\",{_report.LoyaltyPointsLiability}",
+            $"\"Giá trị nợ điểm\",{_report.LoyaltyValueLiability:0}",
             "",
             "\"Món bán chạy\",\"Số lượng\",\"Doanh thu\",\"Tỷ trọng\""
         };
-        lines.AddRange(_report.Products.Select(row => $"{Csv(row.Name)},{row.Quantity},{row.Revenue:0},{row.RevenuePercentage:0.##}%"));
+        lines.AddRange(RankedProducts.Select(row => FormattableString.Invariant($"{Csv(row.Name)},{row.Quantity},{row.Revenue:0},{row.RevenuePercentage:0.##}%")));
+        lines.Add("");
+        lines.Add("\"Tùy chọn bán chạy\",\"Số lượng\",\"Doanh thu thêm\",\"Số đơn\"");
+        lines.AddRange(_report.Options.Select(row => $"{Csv(row.GroupLabel + ": " + row.ValueLabel)},{row.Quantity},{row.Revenue:0},{row.OrderCount}"));
+        lines.Add("");
+        lines.Add("\"Khung giờ\",\"Số đơn\",\"Doanh thu\",\"Trung bình đơn\"");
+        lines.AddRange(_report.Hours.Select(row => $"{Csv(HourLabel(row.Hour))},{row.OrderCount},{row.Revenue:0},{row.AverageOrderValue:0}"));
         lines.Add("");
         lines.Add("\"Nhân viên\",\"Ca\",\"Số đơn\",\"Doanh thu\"");
-        lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(ShiftLabel(row.Shift))},{row.OrderCount},{row.Revenue:0}"));
+        lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(row.ShiftDisplayName)},{row.OrderCount},{row.Revenue:0}"));
+        lines.Add("");
+        lines.Add("\"Kênh bán\",\"Mã kênh\",\"Số đơn\",\"Doanh thu\",\"Tỷ lệ\"");
+        lines.AddRange(_report.Channels.Select(row => FormattableString.Invariant($"{Csv(row.Source.ToString())},{Csv(row.ChannelCode)},{row.OrderCount},{row.Revenue:0},{row.Percentage:0.##}%")));
         lines.Add("");
         lines.Add("\"Phương thức\",\"Lượt\",\"Số tiền\",\"Tỷ lệ\"");
-        lines.AddRange(_report.PaymentMethods.Select(row => $"{Csv(PaymentLabel(row.Method))},{row.PaymentCount},{row.Amount:0},{row.Percentage:0.##}%"));
+        lines.AddRange(_report.PaymentMethods.Select(row => FormattableString.Invariant($"{Csv(PaymentLabel(row.Method))},{row.PaymentCount},{row.Amount:0},{row.Percentage:0.##}%")));
         lines.Add("");
         lines.Add("\"Nguồn giảm giá\",\"Lượt\",\"Số tiền\",\"Tỷ trọng\"");
-        lines.AddRange((_report.DiscountSources ?? []).Select(row => $"{Csv(DiscountSourceLabel(row.Source))},{row.AdjustmentCount},{row.Amount:0},{row.Percentage:0.##}%"));
+        lines.AddRange((_report.DiscountSources ?? []).Select(row => FormattableString.Invariant($"{Csv(DiscountSourceLabel(row.Source))},{row.AdjustmentCount},{row.Amount:0},{row.Percentage:0.##}%")));
         await JS.InvokeVoidAsync("pos.downloadText", $"bao-cao-doanh-thu-{_report.Filter.BusinessDate:yyyy-MM-dd}.csv", string.Join("\r\n", lines), "text/csv;charset=utf-8");
     }
 
     private static WorkShift? ParseShift(string value) => value switch { "morning" => WorkShift.Morning, "afternoon" => WorkShift.Afternoon, "evening" => WorkShift.Evening, _ => null };
     private static string ShiftLabel(WorkShift? shift) => shift is null ? "Không xác định" : AccessPolicy.ShiftLabel(shift.Value);
-    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.DepositCredit => "Tiền cọc booking", PaymentMethod.ExternalOnline => "Thanh toán online", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string ChannelLabel(ChannelRevenueRow row) => row.Source switch { OrderSource.Counter => "Tại quầy", OrderSource.Table => "Tại bàn", OrderSource.Qr => "QR tại bàn", OrderSource.Delivery => string.IsNullOrWhiteSpace(row.ChannelCode) ? "Delivery" : $"Delivery · {row.ChannelCode}", _ => "Nhập thủ công" };
     private static string DiscountSourceLabel(PriceAdjustmentSource source) => source switch { PriceAdjustmentSource.Manual => "Giảm thủ công", PriceAdjustmentSource.Coupon => "Coupon", PriceAdjustmentSource.Promotion => "Promotion", PriceAdjustmentSource.Loyalty => "Dùng điểm", _ => source.ToString() };
     private static string Percent(decimal value) => $"{value:0.##}%";
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+    private IReadOnlyList<Choice> CashierChoices => new[] { new Choice("all", "Tất cả nhân viên") }
+        .Concat(_cashiers.Select(item => new Choice(item.Id, item.Name))).ToArray();
     private sealed record CashierOption(string Id, string Name);
 }

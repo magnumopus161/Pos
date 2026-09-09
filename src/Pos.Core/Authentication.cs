@@ -23,13 +23,40 @@ public enum PosPermission
     DiscountApply,
     DiscountOverrideLimit,
     PromotionsManage,
+    PricingManage,
+    PriceOverride,
     CustomersLookup,
     LoyaltyRedeem,
+    InventoryOverride,
+    DataBackupManage,
+    DataImportManage,
+    FinancialCorrectionsView,
+    FinancialCorrect,
+    FinancialApprove,
+    CashLedgerView,
+    CashLedgerCreate,
+    CashLedgerReverse,
+    SupportDiagnostics,
+    ReservationsView,
+    ReservationsManage,
+    ReservationsOverride,
+    ReservationsDeposits,
+    PaymentReconciliationView,
+    PaymentReconciliationResolve,
+    AttendanceClock,
+    AttendanceView,
+    AttendanceManage,
+    ScheduleManage,
+    WorkforceExport,
+    CloudSyncManage,
+    OnlineOrdersManage,
+    WaiterAccess,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
 
 public enum WorkShiftSelectionSource { Automatic, Manual }
+public enum WorkShiftBusinessDatePolicy { ShiftStartDate, CalendarDate }
 
 public sealed record WorkShiftTemplate(
     string Id,
@@ -40,7 +67,10 @@ public sealed record WorkShiftTemplate(
     TimeOnly EndsAt,
     bool IsActive = true,
     int SortOrder = 0,
-    string Note = "")
+    string Note = "",
+    WorkShiftBusinessDatePolicy BusinessDatePolicy = WorkShiftBusinessDatePolicy.ShiftStartDate,
+    DateTimeOffset? CreatedAt = null,
+    DateTimeOffset? UpdatedAt = null)
 {
     public bool CrossesMidnight => EndsAt <= StartsAt;
     public int DurationMinutes => CrossesMidnight
@@ -51,15 +81,19 @@ public sealed record WorkShiftTemplate(
         ? time >= StartsAt || time < EndsAt
         : time >= StartsAt && time < EndsAt;
 
-    public DateOnly BusinessDateFor(DateTime localDateTime) => CrossesMidnight && TimeOnly.FromDateTime(localDateTime) < EndsAt
-        ? DateOnly.FromDateTime(localDateTime.AddDays(-1))
-        : DateOnly.FromDateTime(localDateTime);
+    public DateOnly BusinessDateFor(DateTime localDateTime) => BusinessDatePolicy == WorkShiftBusinessDatePolicy.ShiftStartDate
+        && CrossesMidnight && TimeOnly.FromDateTime(localDateTime) < EndsAt
+            ? DateOnly.FromDateTime(localDateTime.AddDays(-1))
+            : DateOnly.FromDateTime(localDateTime);
 
     public static IReadOnlyList<WorkShiftTemplate> Defaults { get; } =
     [
-        new("shift-morning", WorkShift.Morning, "morning", "Ca sáng", new TimeOnly(6, 30), new TimeOnly(14, 30), true, 10),
-        new("shift-afternoon", WorkShift.Afternoon, "afternoon", "Ca chiều", new TimeOnly(14, 30), new TimeOnly(22, 30), true, 20),
-        new("shift-evening", WorkShift.Evening, "evening", "Ca tối", new TimeOnly(22, 30), new TimeOnly(6, 30), true, 30),
+        new("shift-morning", WorkShift.Morning, "morning", "Ca sáng", new TimeOnly(6, 30), new TimeOnly(14, 30), true, 10,
+            CreatedAt: DateTimeOffset.UnixEpoch, UpdatedAt: DateTimeOffset.UnixEpoch),
+        new("shift-afternoon", WorkShift.Afternoon, "afternoon", "Ca chiều", new TimeOnly(14, 30), new TimeOnly(22, 30), true, 20,
+            CreatedAt: DateTimeOffset.UnixEpoch, UpdatedAt: DateTimeOffset.UnixEpoch),
+        new("shift-evening", WorkShift.Evening, "evening", "Ca tối", new TimeOnly(22, 30), new TimeOnly(6, 30), true, 30,
+            CreatedAt: DateTimeOffset.UnixEpoch, UpdatedAt: DateTimeOffset.UnixEpoch),
     ];
 
     internal static int MinuteOfDay(TimeOnly value) => value.Hour * 60 + value.Minute;
@@ -91,10 +125,18 @@ public static class WorkShiftScheduler
 
     public static IReadOnlyList<WorkShiftTemplate> Validate(IEnumerable<WorkShiftTemplate> templates)
     {
-        var list = templates.ToList();
-        if (list.Count == 0) throw new InvalidOperationException("Phải cấu hình ít nhất một ca làm việc.");
-        if (list.Any(x => string.IsNullOrWhiteSpace(x.Name))) throw new InvalidOperationException("Tên ca làm việc là bắt buộc.");
-        if (list.GroupBy(x => x.Code.Trim().ToUpperInvariant()).Any(x => x.Count() > 1)) throw new InvalidOperationException("Mã ca làm việc không được trùng.");
+        var source = templates.ToList();
+        if (source.Count == 0) throw new InvalidOperationException("Phải cấu hình ít nhất một ca làm việc.");
+        if (source.Any(x => string.IsNullOrWhiteSpace(x.Id))) throw new InvalidOperationException("ID ca làm việc là bắt buộc.");
+        if (source.Any(x => string.IsNullOrWhiteSpace(x.Code))) throw new InvalidOperationException("Mã ca làm việc là bắt buộc.");
+        if (source.Any(x => string.IsNullOrWhiteSpace(x.Name))) throw new InvalidOperationException("Tên ca làm việc là bắt buộc.");
+        var list = source.Select(x => x with
+        {
+            Id = x.Id.Trim(), Code = x.Code.Trim().Normalize(NormalizationForm.FormKC),
+            Name = x.Name.Trim().Normalize(NormalizationForm.FormKC), Note = x.Note.Trim()
+        }).ToList();
+        if (list.GroupBy(x => x.Id, StringComparer.Ordinal).Any(x => x.Count() > 1)) throw new InvalidOperationException("ID ca làm việc không được trùng.");
+        if (list.GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1)) throw new InvalidOperationException("Mã ca làm việc không được trùng.");
         foreach (var shift in list)
         {
             if (shift.StartsAt == shift.EndsAt) throw new InvalidOperationException("Giờ bắt đầu và kết thúc ca không được trùng nhau.");
@@ -167,8 +209,15 @@ public sealed record WorkSession(
     DateTimeOffset OpenedAt,
     WorkSessionStatus Status = WorkSessionStatus.Open,
     DateTimeOffset? ClosedAt = null,
-    string ClosedByUserId = "")
+    string ClosedByUserId = "",
+    string ShiftTemplateId = "",
+    string ShiftCode = "",
+    string ShiftName = "",
+    TimeOnly? ShiftStartsAt = null,
+    TimeOnly? ShiftEndsAt = null)
 {
+    public string ShiftDisplayName => string.IsNullOrWhiteSpace(ShiftName) ? AccessPolicy.ShiftLabel(Shift) : ShiftName;
+
     public WorkSession(string id, string userId, string displayName, UserRole role, DateOnly businessDate,
         WorkShift shift, long openingCash, DateTimeOffset openedAt)
         : this(id, userId, displayName,
@@ -188,8 +237,15 @@ public sealed record WorkSessionReport(
     DateTimeOffset OpenedAt,
     WorkSessionStatus Status = WorkSessionStatus.Open,
     DateTimeOffset? ClosedAt = null,
-    string ClosedByUserId = "")
+    string ClosedByUserId = "",
+    string ShiftTemplateId = "",
+    string ShiftCode = "",
+    string ShiftName = "",
+    TimeOnly? ShiftStartsAt = null,
+    TimeOnly? ShiftEndsAt = null)
 {
+    public string ShiftDisplayName => string.IsNullOrWhiteSpace(ShiftName) ? AccessPolicy.ShiftLabel(Shift) : ShiftName;
+
     public WorkSessionReport(string id, string userId, string displayName, UserRole role, DateOnly businessDate,
         WorkShift shift, long openingCash, DateTimeOffset openedAt)
         : this(id, userId, displayName,
@@ -231,6 +287,7 @@ public interface IWorkSessionStore
 {
     Task SaveAsync(WorkSession session);
     Task<WorkSession?> FindAsync(string id) => Task.FromResult<WorkSession?>(null);
+    Task<WorkSession?> FindOpenForUserAsync(string userId) => Task.FromResult<WorkSession?>(null);
     Task MarkClosedAsync(string id, DateTimeOffset closedAt, string closedByUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 public interface IWorkSessionReportStore { Task<IReadOnlyList<WorkSessionReport>> ByBusinessDateAsync(DateOnly businessDate); }
@@ -306,8 +363,34 @@ public static class PermissionClaimCatalog
         new(PosPermission.DiscountApply, "Discount.Apply", "Bán hàng", "Áp dụng giảm giá", "Tạo hoặc gỡ giảm giá thủ công trong giới hạn được duyệt."),
         new(PosPermission.DiscountOverrideLimit, "Discount.OverrideLimit", "Bán hàng", "Duyệt vượt giới hạn giảm giá", "Phê duyệt một thao tác giảm giá vượt quyền của thu ngân."),
         new(PosPermission.PromotionsManage, "Promotions.Manage", "Khuyến mãi", "Quản lý khuyến mãi", "Cấu hình coupon, promotion, chính sách tích điểm và điều chỉnh điểm."),
+        new(PosPermission.PricingManage, "Pricing.Manage", "Giá bán", "Quản lý bảng giá", "Tạo, xem trước và phát hành bảng giá cùng phụ thu theo kênh, chi nhánh và thời gian."),
+        new(PosPermission.PriceOverride, "Pricing.Override", "Giá bán", "Override giá bán", "Đổi giá một dòng hàng với lý do và dấu vết kiểm toán."),
         new(PosPermission.CustomersLookup, "Customers.Lookup", "Khuyến mãi", "Tra cứu thành viên", "Tìm và gắn khách hàng thành viên theo số điện thoại."),
         new(PosPermission.LoyaltyRedeem, "Loyalty.Redeem", "Khuyến mãi", "Dùng điểm", "Dùng điểm tích lũy để giảm giá đơn hàng khi khách đồng ý."),
+        new(PosPermission.InventoryOverride, "Inventory.Override", "Bán hàng", "Bán vượt tồn kho", "Cho phép bán khi thiếu nguyên liệu nếu cấu hình tồn âm được bật; movement kho ghi actor và order."),
+        new(PosPermission.DataBackupManage, "Data.BackupManage", "Quản trị", "Sao lưu và khôi phục", "Tạo backup, export dữ liệu và chuẩn bị khôi phục có safety backup."),
+        new(PosPermission.DataImportManage, "Data.ImportManage", "Quản trị", "Nhập dữ liệu và onboarding", "Preview, import, rollback dữ liệu danh mục/khách hàng/kho và xác nhận checklist go-live."),
+        new(PosPermission.FinancialCorrectionsView, "FinancialCorrections.View", "Tài chính", "Xem void và hoàn tiền", "Xem adjustment, reversal và trạng thái hoàn của giao dịch."),
+        new(PosPermission.FinancialCorrect, "FinancialCorrections.Create", "Tài chính", "Void và hoàn tiền", "Tạo void hoặc hoàn tiền toàn phần/một phần với lý do."),
+        new(PosPermission.FinancialApprove, "FinancialCorrections.Approve", "Tài chính", "Duyệt void và hoàn tiền", "Phê duyệt thao tác sửa giao dịch nhạy cảm."),
+        new(PosPermission.CashLedgerView, "CashLedger.View", "Sổ quỹ", "Xem sổ quỹ", "Xem lịch sử và xuất các movement tiền mặt theo ca."),
+        new(PosPermission.CashLedgerCreate, "CashLedger.Create", "Sổ quỹ", "Tạo phiếu thu/chi", "Ghi nhận paid-in và paid-out ngoài bán hàng."),
+        new(PosPermission.CashLedgerReverse, "CashLedger.Reverse", "Sổ quỹ", "Đảo phiếu quỹ", "Phê duyệt khoản lớn và đảo movement sai bằng bút toán tham chiếu."),
+        new(PosPermission.SupportDiagnostics, "Support.Diagnostics", "Hỗ trợ", "Kiểm tra thiết bị và xuất chẩn đoán", "Chạy kiểm tra phần cứng/network và xuất diagnostic bundle đã che dữ liệu nhạy cảm."),
+        new(PosPermission.ReservationsView, "Reservations.View", "Đặt bàn", "Xem booking", "Xem timeline, waitlist và dữ liệu khách đã che số điện thoại."),
+        new(PosPermission.ReservationsManage, "Reservations.Manage", "Đặt bàn", "Quản lý booking", "Tạo, sửa, chuyển trạng thái, check-in và gán bàn cho booking/waitlist."),
+        new(PosPermission.ReservationsOverride, "Reservations.Override", "Đặt bàn", "Ghi đè xung đột", "Ghi đè booking chồng bàn/giờ với lý do và audit bắt buộc."),
+        new(PosPermission.ReservationsDeposits, "Reservations.Deposits", "Đặt bàn", "Quản lý tiền cọc", "Thu, hoàn, áp dụng hoặc khấu trừ tiền cọc booking theo sổ liability."),
+    new(PosPermission.PaymentReconciliationView, "Payments.Reconciliation.View", "Thanh toán", "Xem đối soát provider", "Xem tổng hợp và sai lệch thanh toán theo ngày từ provider."),
+    new(PosPermission.PaymentReconciliationResolve, "Payments.Reconciliation.Resolve", "Thanh toán", "Xử lý sai lệch đối soát", "Ghi nhận kết quả điều tra sai lệch với lý do và audit bắt buộc."),
+        new(PosPermission.AttendanceClock, "Workforce.Attendance.Clock", "Nhân sự", "Chấm công cá nhân", "Chấm vào, nghỉ, tiếp tục và chấm ra cho chính tài khoản đang đăng nhập."),
+        new(PosPermission.AttendanceView, "Workforce.Attendance.View", "Nhân sự", "Xem chấm công và lịch", "Xem lịch làm, giờ công và hiệu suất vận hành trong phạm vi cửa hàng."),
+        new(PosPermission.AttendanceManage, "Workforce.Attendance.Manage", "Nhân sự", "Sửa công", "Sửa giờ công, áp dụng retention và xem audit với lý do bắt buộc."),
+        new(PosPermission.ScheduleManage, "Workforce.Schedule.Manage", "Nhân sự", "Xếp và đổi ca", "Tạo lịch, xác nhận trùng lịch và đổi ca có kiểm soát phiên bản."),
+        new(PosPermission.WorkforceExport, "Workforce.Export", "Nhân sự", "Xuất báo cáo nhân sự", "Xuất dữ liệu giờ làm và hiệu suất được phân quyền."),
+        new(PosPermission.CloudSyncManage, "CloudSync.Manage", "Quản trị", "Quản lý đồng bộ cloud", "Cấu hình endpoint, mã cửa hàng, secret reference và theo dõi trạng thái đồng bộ."),
+        new(PosPermission.OnlineOrdersManage, "OnlineOrders.Manage", "Đơn hàng", "Quản lý đơn online", "Mapping catalog, xử lý ngoại lệ và chuyển trạng thái đơn delivery/online."),
+        new(PosPermission.WaiterAccess, "Waiter.Access", "Bán hàng", "Thiết bị phục vụ LAN", "Ghép nối thiết bị nhân viên, xem bàn/thực đơn và cập nhật bill chưa thanh toán qua LAN an toàn."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();
@@ -382,20 +465,32 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
             await users.SaveAsync(account);
         }
         SetIdentity(account);
-        WorkSession = null;
+        WorkSession = await workSessions.FindOpenForUserAsync(account.Id);
         Changed?.Invoke();
         return (true, null);
     }
 
-    public async Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash, DateOnly? businessDate = null)
+    public Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash, DateOnly? businessDate = null)
+    {
+        var template = WorkShiftTemplate.Defaults.First(x => x.Shift == shift);
+        return OpenShiftAsync(template, openingCash, businessDate);
+    }
+
+    public async Task<(bool Success, string? Error)> OpenShiftAsync(WorkShiftTemplate template, long openingCash, DateOnly? businessDate = null)
     {
         if (User is null) return (false, "Phiên đăng nhập đã hết hạn.");
         if (openingCash < 0) return (false, "Tiền mặt đầu ca không được nhỏ hơn 0 ₫.");
         if (openingCash > MaxOpeningCash) return (false, $"Tiền mặt đầu ca không được vượt quá {Money.Format(MaxOpeningCash)}.");
         if (WorkSession is not null) return (true, null);
+        WorkShiftTemplate validated;
+        try { validated = WorkShiftScheduler.Validate([template]).Single(); }
+        catch (InvalidOperationException ex) { return (false, ex.Message); }
+        if (!validated.IsActive) return (false, "Ca làm việc đã tạm ngưng.");
         var now = DateTimeOffset.Now;
         WorkSession = new(Guid.NewGuid().ToString("N"), User.Id, User.DisplayName, User.RoleId, User.RoleName,
-            businessDate ?? DateOnly.FromDateTime(now.LocalDateTime), shift, openingCash, now);
+            businessDate ?? validated.BusinessDateFor(now.LocalDateTime), validated.Shift, openingCash, now,
+            ShiftTemplateId: validated.Id, ShiftCode: validated.Code, ShiftName: validated.Name,
+            ShiftStartsAt: validated.StartsAt, ShiftEndsAt: validated.EndsAt);
         await workSessions.SaveAsync(WorkSession);
         Changed?.Invoke();
         return (true, null);
@@ -408,7 +503,8 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public string TakeDestination() { var result = RequestedPath; RequestedPath = null; return string.IsNullOrWhiteSpace(result) ? HomePath : result; }
     public string HomePath => HasPermission(PosPermission.SalesAccess) ? "/" : HasPermission(PosPermission.ReportsOrders) ? "/orders" :
         HasPermission(PosPermission.ReportsHistory) ? "/history" : HasPermission(PosPermission.CatalogManage) ? "/menu-management" :
-        HasPermission(PosPermission.SettingsManage) ? "/settings" : HasPermission(PosPermission.UsersManage) || HasPermission(PosPermission.RolesManage) ? "/users" : "/access-denied";
+        HasPermission(PosPermission.DataImportManage) ? "/data-onboarding" : HasPermission(PosPermission.AttendanceClock) ? "/workforce" : HasPermission(PosPermission.SettingsManage) ? "/settings" :
+        HasPermission(PosPermission.UsersManage) || HasPermission(PosPermission.RolesManage) ? "/users" : "/access-denied";
 
     public void ClearWorkSessionIf(string workSessionId)
     {

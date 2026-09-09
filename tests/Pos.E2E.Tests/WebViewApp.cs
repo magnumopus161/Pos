@@ -14,16 +14,19 @@ public sealed class WebViewApp : IAsyncDisposable
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+    private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
     public IPage Page { get; private set; } = null!;
+    public string DataDirectory => Path.Combine(_directory, "data");
     public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null)
+    public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null,
+        IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
             Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 to launch the real Windows app and audit WebView2.");
 
-        var app = new WebViewApp();
+        var app = new WebViewApp { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(mode, route, dialog); return app; }
         catch { await app.DisposeAsync(); throw; }
     }
@@ -51,6 +54,7 @@ public sealed class WebViewApp : IAsyncDisposable
         // Only this child process exposes a loopback debug endpoint, never the production app.
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
         start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        foreach (var item in _childEnvironment) start.Environment[item.Key] = item.Value;
         _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start POS.");
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var endpoint = $"http://127.0.0.1:{port}";
@@ -64,7 +68,17 @@ public sealed class WebViewApp : IAsyncDisposable
             await Task.Delay(150);
         }
         _playwright = await Playwright.CreateAsync();
-        _browser = await _playwright.Chromium.ConnectOverCDPAsync(endpoint);
+        while (true)
+        {
+            if (_process.HasExited) throw new InvalidOperationException($"POS exited with {_process.ExitCode} before CDP connect.");
+            try { _browser = await _playwright.Chromium.ConnectOverCDPAsync(endpoint); break; }
+            catch (Exception ex) when (ex is PlaywrightException or IOException or HttpRequestException)
+            {
+                if (deadline.Elapsed > TimeSpan.FromSeconds(60)) throw;
+                TestContext.Progress.WriteLine($"CDP connect retry after {ex.GetType().Name}: {ex.Message}");
+                await Task.Delay(250);
+            }
+        }
         while (true)
         {
             var page = _browser.Contexts.SelectMany(context => context.Pages)
@@ -76,7 +90,7 @@ public sealed class WebViewApp : IAsyncDisposable
         Page.Console += (_, message) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} console.{message.Type}: {message.Text}");
         Page.PageError += (_, error) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
         Page.SetDefaultTimeout(15_000);
-        await Page.Locator("form, h1, [data-slot='card-title']").First.WaitForAsync();
+        await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync();
     }
 
     public async Task CaptureAsync(string name)
@@ -109,7 +123,19 @@ public sealed class WebViewApp : IAsyncDisposable
             _playwright?.Dispose();
             if (_process is not null)
             {
-                if (!_process.HasExited) { _process.Kill(entireProcessTree: true); await _process.WaitForExitAsync(); }
+                if (!_process.HasExited)
+                {
+                    try
+                    {
+                        _process.Kill(entireProcessTree: true);
+                    }
+                    catch (AggregateException ex) when (ex.InnerExceptions.Any(inner => inner is System.ComponentModel.Win32Exception win32 && win32.NativeErrorCode == 5))
+                    {
+                        TestContext.Progress.WriteLine($"Process-tree cleanup hit an access-denied WebView child; killing POS root only: {ex.Message}");
+                        if (!_process.HasExited) _process.Kill();
+                    }
+                    await _process.WaitForExitAsync();
+                }
                 _process.Dispose();
             }
             _browser = null;

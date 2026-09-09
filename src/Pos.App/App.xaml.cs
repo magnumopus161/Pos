@@ -2,9 +2,18 @@
 
 public partial class App : Application
 {
-	public App()
+	private readonly BackupScheduler _backupScheduler;
+	private readonly SelfOrderLanHost _selfOrderLanHost;
+	private readonly Pos.Core.CloudSyncCoordinator _cloudSync;
+
+	public App(BackupScheduler backupScheduler, SelfOrderLanHost selfOrderLanHost, Pos.Core.CloudSyncCoordinator cloudSync)
 	{
+		_backupScheduler = backupScheduler;
+		_selfOrderLanHost = selfOrderLanHost;
+		_cloudSync = cloudSync;
 		InitializeComponent();
+		_ = _selfOrderLanHost.StartAsync();
+		_cloudSync.Start();
 	}
 
 	protected override Window CreateWindow(IActivationState? activationState)

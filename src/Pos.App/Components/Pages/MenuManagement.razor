@@ -28,14 +28,8 @@
                     <DebouncedInput @bind-Value="Search" Delay="200" Placeholder="Tìm tên món hoặc danh mục..."
                                     Class="ps-9" data-icon-start aria-label="Tìm món" />
                 </div>
-                <Select @bind-Value="CategoryFilter" aria-label="Lọc theo danh mục">
-                    <SelectItem Value="all">Tất cả danh mục</SelectItem>
-                    @foreach (var category in ActiveCategories)
-                    {
-                        <SelectItem Value="@category.Id">@category.Name</SelectItem>
-                    }
-                </Select>
-                <Select @bind-Value="StatusFilter" aria-label="Lọc theo trạng thái">
+                <PosCombobox Id="menu-category-filter" Items="@CategoryFilterChoices" @bind-Value="CategoryFilter" aria-label="Lọc theo danh mục" />
+                <Select @key="StatusFilterKey" @bind-Value="StatusFilter" aria-label="Lọc theo trạng thái">
                     <SelectItem Value="all">Tất cả trạng thái</SelectItem>
                     <SelectItem Value="available">Đang bán</SelectItem>
                     <SelectItem Value="unavailable">Ngừng bán</SelectItem>
@@ -364,7 +358,7 @@
                                     <Input id="@($"option-value-order-{value.Id}")" type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" />
                                 </Field>
                                 <Field Orientation="horizontal" Class="col-span-8 h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0 sm:col-span-3" data-purpose="switch-field">
-                                    <label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</label>
+                                    <Label><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</Label>
                                 </Field>
                                 <Button Type="button" Variant="ghost" Size="sm" Class="col-span-4 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
                             </div>
@@ -393,7 +387,7 @@
                     <Field><FieldLabel For="combo-name">Tên combo</FieldLabel><Input id="combo-name" @bind-Value="_comboName" Placeholder="Ví dụ: Combo trà chiều" /></Field>
                     <Field><FieldLabel For="combo-price">Giá combo</FieldLabel><Input id="combo-price" type="number" min="0" step="1000" @bind-Value="_comboPrice" /></Field>
                     <Field><FieldLabel For="combo-order">Thứ tự</FieldLabel><Input id="combo-order" type="number" min="0" step="1" @bind-Value="_comboOrder" /></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><label class="inline-flex items-center gap-2 text-sm font-medium"><Switch Size="sm" @bind-Checked="_comboAvailable" />Đang bán</label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label><Switch Size="sm" @bind-Checked="_comboAvailable" />Đang bán</Label></Field>
                 </div>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between"><h3 class="text-sm font-semibold">Slot combo</h3><Button Type="button" Size="sm" Variant="outline" OnClick="AddComboSlot"><Icon Name="plus" />Slot</Button></div>
@@ -556,11 +550,11 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="mb-0.5 flex items-center gap-1">
-                            <label for="product-image-input"
-                                   class="inline-flex h-[1.625rem] cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 bg-card px-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-primary/5">
+                            <Label For="product-image-input"
+                                   Class="h-[1.625rem] cursor-pointer gap-1.5 rounded-md border border-primary/40 bg-card px-2.5 font-semibold text-primary transition-colors hover:border-primary hover:bg-primary/5">
                                 <Icon Name="image" Class="size-3.5" />
                                 <span>@(string.IsNullOrWhiteSpace(_image) ? "Chọn ảnh" : "Thay đổi ảnh")</span>
-                            </label>
+                            </Label>
                             @if (!string.IsNullOrWhiteSpace(_image))
                             {
                                 <Button Variant="ghost" Size="sm" Class="px-2 text-xs text-muted-foreground"
@@ -640,7 +634,10 @@
     private string Search { get => _search; set { _search = value ?? ""; _page = 1; } }
     private string CategoryFilter { get => _categoryFilter; set { _categoryFilter = value ?? "all"; _page = 1; } }
     private string StatusFilter { get => _statusFilter; set { _statusFilter = value ?? "all"; _page = 1; } }
+    private string StatusFilterKey => $"status-filter-{StatusFilter}";
     private IReadOnlyList<Category> ActiveCategories => [.. Category.OrderAlphabetically(_categories.Where(category => category.IsActive && !category.IsArchived))];
+    private IReadOnlyList<Choice> CategoryFilterChoices => new[] { new Choice("all", "Tất cả danh mục") }
+        .Concat(ActiveCategories.Select(item => new Choice(item.Id, item.Name))).ToArray();
     private IReadOnlyList<Category> VisibleCategories => [.. Category.OrderAlphabetically(_categories.Where(category => !category.IsArchived))];
     private string ProductCategoryLabel => ActiveCategories.FirstOrDefault(category => category.Id == _categoryId)?.Name ?? "Chọn danh mục";
     private IReadOnlyList<MenuOptionGroup> VisibleOptionGroups => _optionGroups.Where(group => !group.IsArchived).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();

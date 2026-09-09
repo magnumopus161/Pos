@@ -38,6 +38,7 @@ internal sealed class EInvoiceRequestRow
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
     public string SafeError { get; set; } = "";
+    public string ProviderTrackingCode { get; set; } = "";
 }
 
 [Table("einvoice_records")]
@@ -52,6 +53,8 @@ internal sealed class EInvoiceRecordRow
     public string LookupUrl { get; set; } = "";
     public string LookupQrPayload { get; set; } = "";
     public string TaxAuthorityStatus { get; set; } = "";
+    public string PdfUrl { get; set; } = "";
+    public string XmlUrl { get; set; } = "";
 }
 
 [Table("einvoice_deliveries")]
@@ -204,10 +207,10 @@ public sealed class SqliteReceiptInvoiceStore : IReceiptCompletionStore
 
     private static PrintJob FromRow(PrintJobRow r) => new(r.Id, r.OrderCode, r.IdempotencyKey, (PrintJobReason)r.Reason, (PrintJobState)r.State, r.Attempts, DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt), r.OriginalJobId, r.SafeError, r.ReprintCount);
     private static PrintJobRow ToRow(PrintJob j) => new() { Id = j.Id, OrderCode = j.OrderCode, IdempotencyKey = j.IdempotencyKey, Reason = (int)j.Reason, State = (int)j.State, Attempts = j.Attempts, CreatedAt = j.CreatedAt.ToString("O"), UpdatedAt = j.UpdatedAt.ToString("O"), OriginalJobId = j.OriginalJobId, SafeError = j.SafeError, ReprintCount = j.ReprintCount };
-    private static EInvoiceRequest FromRow(EInvoiceRequestRow r) => new(r.Id, r.OrderCode, r.IdempotencyKey, (EInvoiceState)r.State, JsonSerializer.Deserialize<BuyerInfo>(r.BuyerJson) ?? new(), DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt), r.SafeError);
-    private static EInvoiceRequestRow ToRow(EInvoiceRequest r) => new() { Id = r.Id, OrderCode = r.OrderCode, IdempotencyKey = r.IdempotencyKey, State = (int)r.State, BuyerJson = JsonSerializer.Serialize(r.Buyer), CreatedAt = r.CreatedAt.ToString("O"), UpdatedAt = r.UpdatedAt.ToString("O"), SafeError = r.SafeError };
-    private static EInvoiceRecord FromRow(EInvoiceRecordRow r) => new(r.RequestId, r.ProviderReference, r.InvoiceNumber, r.TemplateCode, r.Serial, DateTimeOffset.Parse(r.IssuedAt), r.LookupUrl, r.LookupQrPayload, r.TaxAuthorityStatus);
-    private static EInvoiceRecordRow ToRow(EInvoiceRecord r) => new() { RequestId = r.RequestId, ProviderReference = r.ProviderReference, InvoiceNumber = r.InvoiceNumber, TemplateCode = r.TemplateCode, Serial = r.Serial, IssuedAt = r.IssuedAt.ToString("O"), LookupUrl = r.LookupUrl, LookupQrPayload = r.LookupQrPayload, TaxAuthorityStatus = r.TaxAuthorityStatus };
+    private static EInvoiceRequest FromRow(EInvoiceRequestRow r) => new(r.Id, r.OrderCode, r.IdempotencyKey, (EInvoiceState)r.State, JsonSerializer.Deserialize<BuyerInfo>(r.BuyerJson) ?? new(), DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt), r.SafeError, r.ProviderTrackingCode);
+    private static EInvoiceRequestRow ToRow(EInvoiceRequest r) => new() { Id = r.Id, OrderCode = r.OrderCode, IdempotencyKey = r.IdempotencyKey, State = (int)r.State, BuyerJson = JsonSerializer.Serialize(r.Buyer), CreatedAt = r.CreatedAt.ToString("O"), UpdatedAt = r.UpdatedAt.ToString("O"), SafeError = r.SafeError, ProviderTrackingCode = r.ProviderTrackingCode };
+    private static EInvoiceRecord FromRow(EInvoiceRecordRow r) => new(r.RequestId, r.ProviderReference, r.InvoiceNumber, r.TemplateCode, r.Serial, DateTimeOffset.Parse(r.IssuedAt), r.LookupUrl, r.LookupQrPayload, r.TaxAuthorityStatus, r.PdfUrl, r.XmlUrl);
+    private static EInvoiceRecordRow ToRow(EInvoiceRecord r) => new() { RequestId = r.RequestId, ProviderReference = r.ProviderReference, InvoiceNumber = r.InvoiceNumber, TemplateCode = r.TemplateCode, Serial = r.Serial, IssuedAt = r.IssuedAt.ToString("O"), LookupUrl = r.LookupUrl, LookupQrPayload = r.LookupQrPayload, TaxAuthorityStatus = r.TaxAuthorityStatus, PdfUrl = r.PdfUrl, XmlUrl = r.XmlUrl };
     private static EInvoiceDelivery FromRow(EInvoiceDeliveryRow r) => new(r.RequestId, (EInvoiceDeliveryChannel)r.Channel, r.MaskedDestination, (EInvoiceDeliveryState)r.State, r.Attempts, DateTimeOffset.Parse(r.UpdatedAt), r.SafeError);
     private static EInvoiceDeliveryRow ToRow(EInvoiceDelivery d) => new() { RequestId = d.RequestId, Channel = (int)d.Channel, MaskedDestination = d.MaskedDestination, State = (int)d.State, Attempts = d.Attempts, UpdatedAt = d.UpdatedAt.ToString("O"), SafeError = d.SafeError };
 }

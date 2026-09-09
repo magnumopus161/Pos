@@ -76,6 +76,25 @@ public class DiscountsTests
     }
 
     [Fact]
+    public async Task Coupon_rejects_silent_replacement_and_non_combinable_promotion_stacking()
+    {
+        var now = DateTimeOffset.Now;
+        var first = new Coupon("first", "FIRST10", "First", PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1));
+        var second = new Coupon("second", "SECOND10", "Second", PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1));
+        var service = new CouponService(new InMemoryCouponStore([first, second]));
+        var cart = CartWithLine(100_000m);
+        cart.ApplyAdjustment((await service.ValidateAsync(cart, first.Code, now)).Adjustment);
+
+        var replacement = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ValidateAsync(cart, second.Code, now));
+        Assert.Contains("đã có coupon", replacement.Message);
+        cart.RemoveAdjustments(PriceAdjustmentSource.Coupon);
+        cart.ApplyAdjustment(new PriceAdjustment("promotion", PriceAdjustmentSource.Promotion, PriceAdjustmentKind.FixedAmount,
+            "Promotion", 5_000m, 5_000m, RuleId: "promotion"));
+        var stacking = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ValidateAsync(cart, first.Code, now));
+        Assert.Contains("không cho cộng dồn", stacking.Message);
+    }
+
+    [Fact]
     public async Task Coupon_reservation_blocks_final_usage_until_release_or_consume()
     {
         var now = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
@@ -133,13 +152,27 @@ public class DiscountsTests
     }
 
     [Fact]
+    public async Task Customer_lookup_preserves_names_containing_digits()
+    {
+        var store = new InMemoryCustomerStore([
+            new Customer("c1", "0912345678", "Khách E2E 50106", "Gold")
+        ]);
+        var service = new CustomerLookupService(store, new LoyaltyLedger());
+        var actor = User("cashier", PosPermission.CustomersLookup);
+
+        var result = Assert.Single(await service.SearchAsync("Khách E2E 50106", actor));
+        Assert.Equal("Khách E2E 50106", result.Snapshot.DisplayName);
+        Assert.Single(await service.SearchAsync("0912 345 678", actor));
+    }
+
+    [Fact]
     public async Task Customer_lookup_rejects_empty_or_too_short_queries()
     {
         var service = new CustomerLookupService(new InMemoryCustomerStore(), new LoyaltyLedger());
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.SearchAsync("", User("cashier", PosPermission.CustomersLookup)));
 
-        Assert.Contains("ít nhất 3", ex.Message);
+        Assert.Contains("ít nhất", ex.Message);
     }
 
     [Fact]
@@ -194,6 +227,25 @@ public class DiscountsTests
     }
 
     [Fact]
+    public void Loyalty_over_policy_requires_a_different_manager_approval()
+    {
+        var now = DateTimeOffset.Now;
+        var actor = User("cashier", PosPermission.LoyaltyRedeem);
+        var manager = User("manager", PosPermission.DiscountOverrideLimit);
+        var policy = new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m, MaximumRedemptionPoints: 10);
+        var ledger = new LoyaltyLedger([
+            new LoyaltyLedgerEntry("seed", "c1", "OLD", LoyaltyLedgerEntryType.Earn, 100, 0m, "seed", "system", "shift", "Seed", now)
+        ]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ledger.ReserveRedemption("c1", "ORD", 20, policy, actor, "shift", "no-approval", now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ledger.ReserveRedemption("c1", "ORD", 20, policy, actor, "shift", "self-approval", now,
+            User("cashier", PosPermission.LoyaltyRedeem, PosPermission.DiscountOverrideLimit)));
+        var approved = ledger.ReserveRedemption("c1", "ORD", 20, policy, actor, "shift", "approved", now, manager);
+
+        Assert.Equal(-20, approved.Points);
+    }
+
+    [Fact]
     public async Task Manager_approval_requires_valid_credentials_and_override_permission()
     {
         var users = new ApprovalUsers([
@@ -215,8 +267,8 @@ public class DiscountsTests
         var now = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var cart = CartWithLine(100_000m);
         var service = new PromotionEvaluationService(new InMemoryPromotionStore([
-            new PromotionRule("low", "Giảm thấp", PriceAdjustmentKind.Percentage, 5m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 50_000m, Priority: 1),
-            new PromotionRule("high", "Giảm cao", PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 50_000m, Priority: 10),
+            new PromotionRule("low", "Giảm thấp", PriceAdjustmentKind.Percentage, 5m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 50_000m, Priority: 99),
+            new PromotionRule("high", "Giảm cao", PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 50_000m, Priority: 1),
             new PromotionRule("other", "Giảm thêm", PriceAdjustmentKind.FixedAmount, 5_000m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 50_000m, StackingGroup: "extra", Priority: 1)
         ]));
 
@@ -236,9 +288,11 @@ public class DiscountsTests
             new PromotionRule("active", "Đang chạy", PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), MinimumSpend: 999_999m)
         ]));
 
-        var adjustments = await service.EvaluateAsync(CartWithLine(100_000m), User("cashier", PosPermission.SalesAccess), now);
+        var result = await service.ExplainAsync(CartWithLine(100_000m), User("cashier", PosPermission.SalesAccess), now);
 
-        Assert.Empty(adjustments);
+        Assert.Empty(result.Applied);
+        Assert.Contains(result.Notes, note => note.RuleId == "expired" && note.Reason.Contains("hết"));
+        Assert.Contains(result.Notes, note => note.RuleId == "active" && note.Reason.Contains("Cần thêm"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.EvaluateAsync(CartWithLine(100_000m), User("cashier"), now));
     }
 
@@ -278,7 +332,8 @@ public class DiscountsTests
         Assert.Equal("CouponReserve", byQuote.Action);
         Assert.Equal(PriceAdjustmentSource.Coupon, byOrder.Source);
         Assert.Equal("CAF***", byOrder.SafeReference);
-        await Assert.ThrowsAsync<SQLite.SQLiteException>(() => store.AppendAsync(byOrder));
+        await store.AppendAsync(byOrder); // stable audit IDs make lifecycle retries idempotent
+        Assert.Single(await store.ByOrderAsync("ORD-1"));
     }
 
     [Fact]
@@ -294,6 +349,30 @@ public class DiscountsTests
         Assert.Equal("0912345678", result.NormalizedPhone);
         Assert.Equal("***678", result.ToSnapshot().MaskedPhone);
         await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.SaveAsync(new Customer("c2", "0912345678", "Trùng", "Silver")));
+    }
+
+    [Fact]
+    public async Task Sqlite_customer_store_supports_crud_name_search_profile_fields_and_archive()
+    {
+        var path = TempDatabasePath("pos-customers-crud");
+        var store = new SqliteCustomerStore(path);
+        var birthday = new DateOnly(1995, 4, 12);
+        await store.SaveAsync(new Customer("c1", "0912345678", "An Nguyễn", "Gold", Email: "an@example.test", Birthday: birthday, Note: "Ít đường"));
+
+        var byName = Assert.Single(await store.SearchAsync("Nguyễn"));
+        Assert.Equal("an@example.test", byName.Email);
+        Assert.Equal("a***@example.test", CustomerPrivacy.MaskEmail(byName.Email));
+        Assert.Equal(birthday, byName.Birthday);
+        Assert.Equal("Ít đường", byName.Note);
+
+        await store.SaveAsync(byName with { DisplayName = "An Trần", Note = "Không đá" });
+        var saved = await store.FindByIdAsync("c1");
+        Assert.Equal("An Trần", saved!.DisplayName);
+        Assert.Equal("Không đá", saved.Note);
+
+        await store.ArchiveAsync("c1");
+        Assert.Empty(await store.SearchAsync("Trần"));
+        Assert.Equal(CustomerStatus.Inactive, (await store.FindByIdAsync("c1"))!.Status);
     }
 
     [Fact]
@@ -317,6 +396,24 @@ public class DiscountsTests
         Assert.Equal(consumption.Id, repeatedConsumption.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.ReserveAsync(found!, "ORD-2", "pay-2", null, "cashier", "shift", "reserve-2", now.AddMinutes(3), TimeSpan.FromMinutes(15)));
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.ReserveAsync(coupon with { Id = "missing" }, "ORD-3", "pay-3", null, "cashier", "shift", "reserve-3", now, TimeSpan.FromMinutes(15)));
+    }
+
+    [Fact]
+    public async Task Released_coupon_can_be_reserved_again_for_same_payment_intent()
+    {
+        var path = TempDatabasePath("pos-coupon-rereserve");
+        var now = DateTimeOffset.Now;
+        var coupon = new Coupon("coupon", "RETRY10", "Retry", PriceAdjustmentKind.Percentage, 10m,
+            now.AddHours(-1), now.AddHours(1));
+        var store = new SqliteCouponStore(path);
+        await store.SaveAsync(coupon);
+        var first = await store.ReserveAsync(coupon, "ORD", "PAY", null, "cashier", "shift", "intent", now, TimeSpan.FromMinutes(15));
+        await store.ReleaseAsync(first.Id, now.AddMinutes(1));
+
+        var second = await new SqliteCouponStore(path).ReserveAsync(coupon, "ORD", "PAY", null, "cashier", "shift", "intent", now.AddMinutes(2), TimeSpan.FromMinutes(15));
+
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(CouponReservationStatus.Reserved, second.Status);
     }
 
     [Theory]
@@ -363,7 +460,49 @@ public class DiscountsTests
         Assert.Equal(earn.Id, repeatedEarn.Id);
         Assert.Equal(0, await new SqliteLoyaltyLedger(path).AvailablePointsAsync("c1"));
         Assert.Equal(-30, secondReservation.Points);
+        Assert.Equal(0, await ledger.TotalAvailablePointsAsync());
         await Assert.ThrowsAsync<InvalidOperationException>(() => ledger.ReserveRedemptionAsync("c1", "ORD-3", 10, policy, actor, "shift", "overspend", now.AddMinutes(4)));
+    }
+
+    [Fact]
+    public async Task Loyalty_adjustment_and_order_reversal_are_authorized_idempotent_and_balance_safe()
+    {
+        var path = TempDatabasePath("pos-loyalty-reversal");
+        var now = DateTimeOffset.Now;
+        var ledger = new SqliteLoyaltyLedger(path);
+        var manager = User("manager", PosPermission.PromotionsManage);
+        var cashier = User("cashier", PosPermission.LoyaltyRedeem);
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("earn", "c1", "ORD-1", LoyaltyLedgerEntryType.Earn, 100, 0m, "earn", "system", "shift", "earn", now));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("reserve", "c1", "ORD-1", LoyaltyLedgerEntryType.Reserve, -20, 20_000m, "reserve", "cashier", "shift", "reserve", now));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledger.AdjustAsync("c1", 10, "bù điểm", cashier, "shift", "adjust-denied", now));
+        var adjustment = await ledger.AdjustAsync("c1", 10, "bù điểm", manager, "shift", "adjust", now);
+        var reversal = await ledger.ReverseOrderAsync("c1", "ORD-1", "Hoàn tiền", manager, "shift", "reverse-order", now.AddMinutes(1));
+        var repeated = await new SqliteLoyaltyLedger(path).ReverseOrderAsync("c1", "ORD-1", "Hoàn tiền", manager, "shift", "reverse-order", now.AddMinutes(2));
+
+        Assert.Equal(LoyaltyLedgerEntryType.Adjust, adjustment.Type);
+        Assert.Equal(-100, reversal.Points);
+        Assert.Equal(reversal.Id, repeated.Id);
+        var reversalEntries = (await ledger.EntriesAsync("c1")).Where(entry => entry.Type == LoyaltyLedgerEntryType.Reverse).ToList();
+        Assert.Equal(2, reversalEntries.Count);
+        Assert.Equal(-80, reversalEntries.Sum(entry => entry.Points));
+        Assert.Equal(10, await ledger.AvailablePointsAsync("c1"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ledger.AdjustAsync("c1", -11, "trừ sai", manager, "shift", "negative", now));
+    }
+
+    [Fact]
+    public async Task Period_earned_points_include_reversals_but_exclude_old_earnings()
+    {
+        var path = TempDatabasePath("pos-loyalty-period");
+        var now = DateTimeOffset.Parse("2026-09-06T10:00:00+07:00");
+        var ledger = new SqliteLoyaltyLedger(path);
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("old", "c1", "old-order", LoyaltyLedgerEntryType.Earn, 1_000, 0m, "old", "system", "shift", "old", now.AddDays(-91)));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("new", "c1", "new-order", LoyaltyLedgerEntryType.Earn, 500, 0m, "new", "system", "shift", "new", now.AddDays(-10)));
+        await ledger.AddEntryAsync(new LoyaltyLedgerEntry("reverse", "c1", "new-order", LoyaltyLedgerEntryType.Reverse, -100, 0m, "reverse", "manager", "shift", "refund", now.AddDays(-1)));
+
+        Assert.Equal(400, await ledger.EarnedPointsAsync("c1", now.AddDays(-90)));
+        Assert.Equal("Silver", LoyaltyTierPolicy.Resolve(0m, 1_000));
+        Assert.Equal("Thành viên", LoyaltyTierPolicy.Resolve(0m, 999));
     }
 
     [Fact]

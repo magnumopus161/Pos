@@ -15,7 +15,7 @@ public sealed class AccessibilityAuditTests : BunitContext
     public AccessibilityAuditTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        JSInterop.SetupVoid("pos.closeDialog", _ => true);
+        JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
     }
 
     public static TheoryData<string, Func<AccessibilityAuditTests, INodeList>> AppSurfaces() => new()
@@ -33,6 +33,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         { "daily revenue report", ctx => ctx.Render<Pos.App.Components.Pages.DailyRevenueReport>().Nodes },
         { "close shift", ctx => ctx.Render<CloseShift>().Nodes },
         { "settings", ctx => ctx.Render<Settings>().Nodes },
+        { "hardware support", ctx => ctx.Render<HardwareSupport>().Nodes },
         { "user management", ctx => ctx.Render<UserManagement>().Nodes },
         { "order detail dialog", ctx => ctx.Render<OrderDetailDialog>(p => p.Add(c => c.Id, "detail").Add(c => c.Order, SampleOrder())).Nodes }
     };
@@ -119,9 +120,15 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
         Services.AddSingleton<IOrderStore>(orderStore);
+        Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
+        Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
+        Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
+        Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
+        Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
+        Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
         Services.AddSingleton<ICloseShiftService>(new AccessibilityCloseShiftService(auth));
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
@@ -279,6 +286,32 @@ public sealed class AccessibilityAuditTests : BunitContext
         }
     }
 
+    private sealed class EmptyDiningTableStore : IDiningTableStore
+    {
+        public Task<IReadOnlyList<DiningArea>> AreasAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<DiningArea>>([]);
+        public Task<IReadOnlyList<DiningTable>> TablesAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<DiningTable>>([]);
+        public Task SaveAreaAsync(DiningArea area) => Task.CompletedTask;
+        public Task ArchiveAreaAsync(string areaId) => Task.CompletedTask;
+        public Task SaveTableAsync(DiningTable table) => Task.CompletedTask;
+        public Task ArchiveTableAsync(string tableId) => Task.CompletedTask;
+        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null) => Task.CompletedTask;
+        public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null) => Task.CompletedTask;
+        public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<DiningTableAuditEvent>>([]);
+    }
+
+    private sealed class EmptyKitchenTicketStore : IKitchenTicketStore
+    {
+        public Task<IReadOnlyList<KitchenStation>> StationsAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<KitchenStation>>([]);
+        public Task SaveStationAsync(KitchenStation station) => Task.CompletedTask;
+        public Task ArchiveStationAsync(string stationId) => Task.CompletedTask;
+        public Task SaveTicketAsync(KitchenTicket ticket) => Task.CompletedTask;
+        public Task SaveTicketsAsync(IReadOnlyList<KitchenTicket> tickets) => Task.CompletedTask;
+        public Task SetLineProgressAsync(string ticketId, string lineId, PreparationLineStatus status, string actorId, string? workSessionId = null) => Task.CompletedTask;
+        public Task<IReadOnlyList<KitchenLineProgress>> ProgressAsync(string ticketId) => Task.FromResult<IReadOnlyList<KitchenLineProgress>>([]);
+        public Task<IReadOnlyList<KitchenTicket>> TicketsByOrderAsync(string orderCode) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
+        public Task<IReadOnlyList<KitchenTicket>> RecentTicketsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<KitchenTicket>>([]);
+    }
+
     private sealed class AccessibilityPasswordHasher : IPasswordHasher
     {
         public string Hash(string password) => $"hash:{password}";
@@ -318,6 +351,17 @@ public sealed class AccessibilityAuditTests : BunitContext
     {
         public Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CashDrawerResult(true));
+    }
+
+    private sealed class AccessibilityHardwareSupportService : IHardwareSupportService
+    {
+        public Task<HardwareProbeResult> TestReceiptPrinterAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.ReceiptPrinter);
+        public Task<HardwareProbeResult> TestLabelPrinterAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.LabelPrinter);
+        public Task<HardwareProbeResult> TestCashDrawerAsync(CancellationToken cancellationToken = default) => Result(HardwareProbeKind.CashDrawer);
+        public Task<HardwareProbeResult> TestNetworkEndpointAsync(NetworkEndpoint endpoint, CancellationToken cancellationToken = default) => Result(HardwareProbeKind.NetworkEndpoint);
+        public Task<IReadOnlyList<HardwareProbeResult>> RecentResultsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<HardwareProbeResult>>([]);
+        public Task<DiagnosticBundle> ExportDiagnosticsAsync(CancellationToken cancellationToken = default) => Task.FromResult(new DiagnosticBundle("test.zip", []));
+        private static Task<HardwareProbeResult> Result(HardwareProbeKind kind) => Task.FromResult(new HardwareProbeResult(kind, HardwareProbeStatus.Succeeded, "OK", "a11y", DateTimeOffset.Now, 1));
     }
 
     private sealed class AccessibilityCloseShiftService(AuthSession auth) : ICloseShiftService

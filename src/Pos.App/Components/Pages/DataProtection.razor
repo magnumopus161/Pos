@@ -1,0 +1,116 @@
+@page "/data-protection"
+@attribute [RequirePermission(PosPermission.DataBackupManage)]
+@inject IDataProtectionService Protection
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="ui-form-surface mx-auto flex max-w-6xl flex-col gap-5">
+            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                    <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="shield-check" /> An toàn dữ liệu</Badge>
+                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Sao lưu &amp; khôi phục</h1>
+                    <p class="mt-1 text-xs text-muted-foreground">Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh.</p>
+                </div>
+                <Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="database-backup" />Sao lưu ngay</Button>
+            </section>
+
+            @if (_message is not null)
+            {
+                <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert>
+            }
+
+            <div class="grid gap-4 lg:grid-cols-2">
+                <Card Size="sm" Class="shadow-none">
+                    <CardHeader><CardTitle>Trạng thái backup</CardTitle><CardDescription>Lần chạy gần nhất và lịch tự động trên máy này.</CardDescription></CardHeader>
+                    <CardContent Class="space-y-4">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <Metric Label="Backup thành công gần nhất" Value="@LastSuccess" Icon="check-circle" />
+                            <Metric Label="Trạng thái restore" Value="@(_status?.RestorePending == true ? "Chờ khởi động lại" : "Không có")" Icon="rotate-ccw" />
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_status?.LastError))
+                        {
+                            <Alert Variant="destructive"><AlertDescription>@_status.LastError</AlertDescription></Alert>
+                        }
+                        <Field><FieldLabel For="backup-directory">Thư mục lưu backup</FieldLabel><Input id="backup-directory" @bind-Value="_destination" /><FieldDescription>Đường dẫn local hoặc ổ đĩa ngoài có quyền ghi.</FieldDescription></Field>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <Field Orientation="horizontal" Class="items-center gap-2"><Switch id="backup-enabled" @bind-Checked="_scheduleEnabled" /><FieldLabel For="backup-enabled">Backup tự động</FieldLabel></Field>
+                            <Field><FieldLabel For="backup-hours">Chu kỳ (giờ)</FieldLabel><Input id="backup-hours" Type="number" min="1" max="744" @bind-Value="_intervalHours" /></Field>
+                        </div>
+                    </CardContent>
+                    <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="outline" OnClick="SaveScheduleAsync" Disabled="@_busy">Lưu lịch backup</Button></CardFooter>
+                </Card>
+
+                <Card Size="sm" Class="shadow-none">
+                    <CardHeader><CardTitle>Xuất dữ liệu</CardTitle><CardDescription>Tạo ZIP gồm CSV đơn hàng, khách hàng, kho, sổ quỹ và adjustment.</CardDescription></CardHeader>
+                    <CardContent>
+                        <Alert><AlertDescription>File CSV dùng UTF-8 và số tiền VND ở định dạng chuẩn, có thể mở bằng Excel hoặc công cụ phân tích phổ biến.</AlertDescription></Alert>
+                    </CardContent>
+                    <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="outline" OnClick="ExportAsync" Disabled="@_busy"><Icon Name="download" />Xuất dữ liệu</Button></CardFooter>
+                </Card>
+            </div>
+
+            <Card Size="sm" Class="border-destructive/30 shadow-none">
+                <CardHeader><CardTitle>Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>File được kiểm tra version, checksum và SQLite integrity trước khi xếp lịch thay thế.</CardDescription></CardHeader>
+                <CardContent Class="space-y-4">
+                    <Alert Variant="destructive"><AlertDescription>Khôi phục sẽ thay toàn bộ dữ liệu hiện tại. Hệ thống luôn tạo safety backup trước, sau đó yêu cầu đóng và mở lại ứng dụng.</AlertDescription></Alert>
+                    <Field><FieldLabel For="restore-file">File .bbbackup</FieldLabel><InputFile id="restore-file" OnChange="SelectRestore" accept=".bbbackup,application/zip" /></Field>
+                    <Field><FieldLabel For="restore-confirmation">Nhập KHÔI PHỤC để xác nhận</FieldLabel><Input id="restore-confirmation" @bind-Value="_confirmation" autocomplete="off" /></Field>
+                </CardContent>
+                <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@(_busy || _restoreFile is null)"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
+            </Card>
+        </div>
+    </div>
+</div>
+
+@code {
+    private BackupStatus? _status;
+    private string _destination = "";
+    private bool _scheduleEnabled;
+    private string _intervalHours = "24";
+    private IBrowserFile? _restoreFile;
+    private string _confirmation = "";
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+    private string LastSuccess => _status?.LastSuccessfulAt is { } value ? value.ToString("dd/MM/yyyy HH:mm") : "Chưa có";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Protection.RunScheduledBackupIfDueAsync();
+        await LoadAsync();
+    }
+    private async Task LoadAsync()
+    {
+        _status = await Protection.GetStatusAsync();
+        _destination = _status.Schedule.DestinationDirectory;
+        _scheduleEnabled = _status.Schedule.Enabled;
+        _intervalHours = _status.Schedule.IntervalHours.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    private async Task Run(Func<Task<string>> action, string successPrefix)
+    {
+        _busy = true; _message = null; _error = false;
+        try { var path = await action(); _message = $"{successPrefix}: {path}"; await LoadAsync(); }
+        catch (Exception ex) { _error = true; _message = ex.Message; }
+        finally { _busy = false; }
+    }
+    private Task CreateBackupAsync() => Run(() => Protection.CreateBackupAsync(_destination), "Đã tạo backup");
+    private Task ExportAsync() => Run(() => Protection.ExportBusinessDataAsync(_destination), "Đã xuất dữ liệu");
+    private async Task SaveScheduleAsync()
+    {
+        _busy = true; _message = null;
+        try { await Protection.SetScheduleAsync(new(_scheduleEnabled, int.TryParse(_intervalHours, out var hours) ? hours : 0, _destination)); _message = "Đã lưu lịch backup."; await LoadAsync(); }
+        catch (Exception ex) { _error = true; _message = ex.Message; }
+        finally { _busy = false; }
+    }
+    private void SelectRestore(InputFileChangeEventArgs args) { _restoreFile = args.File; _message = null; }
+    private async Task QueueRestoreAsync()
+    {
+        if (_restoreFile is null) return;
+        await Run(async () =>
+        {
+            await using var stream = _restoreFile.OpenReadStream(2L * 1024 * 1024 * 1024);
+            var safety = await Protection.QueueRestoreAsync(stream, _confirmation);
+            return $"Safety backup: {safety}. Đóng và mở lại ứng dụng để hoàn tất";
+        }, "Restore đã sẵn sàng");
+    }
+}

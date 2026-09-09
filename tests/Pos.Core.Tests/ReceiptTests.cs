@@ -66,7 +66,7 @@ public class ReceiptTests
         var text = Receipt.Render(SampleOrder(PaymentMethod.Card, 0m), "Beans & Bills");
 
         Assert.Contains("Thẻ", text);
-        Assert.DoesNotContain("Tien thoi", text);
+        Assert.DoesNotContain("Tiền thối", text);
     }
 
     [Fact]

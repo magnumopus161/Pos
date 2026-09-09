@@ -1,0 +1,154 @@
+using System.Text.RegularExpressions;
+
+namespace Pos.Core;
+
+public sealed record DocumentationGateResult(bool Passed, IReadOnlyList<string> Errors, int FeatureGuideCount, int EnvironmentKeyCount);
+
+public static partial class DocumentationGateEvaluator
+{
+    public static readonly IReadOnlyList<string> RequiredDocuments =
+    [
+        "docs/README.md",
+        "docs/user/CASHIER-GUIDE.md",
+        "docs/user/SERVICE-GUIDE.md",
+        "docs/user/KITCHEN-GUIDE.md",
+        "docs/user/MANAGER-GUIDE.md",
+        "docs/user/OWNER-GUIDE.md",
+        "docs/user/TRAINING-AND-HANDOVER.md",
+        "docs/testing/README.md",
+        "docs/deployment/INSTALL-WINDOWS.md",
+        "docs/deployment/CONFIGURATION.md",
+        "docs/deployment/UPDATE-ROLLBACK.md",
+        "docs/deployment/BACKUP-RESTORE.md",
+        "docs/deployment/HARDWARE-COMPATIBILITY.md",
+        "docs/deployment/GO-LIVE-CHECKLIST.md",
+        "docs/support/RUNBOOKS.md",
+        "docs/support/DIAGNOSTIC-BUNDLE.md",
+        "docs/release/RELEASE-CHECKLIST.md",
+        "docs/release/KNOWN-ISSUES.md"
+    ];
+
+    private static readonly string[] RequiredGuideSections =
+    [
+        "## Phạm vi", "## Điều kiện tiên quyết", "## Dữ liệu kiểm thử", "## Kịch bản kiểm thử",
+        "## Ảnh hưởng liên quan", "## Dọn dẹp", "## Automated test mapping",
+        "## Bằng chứng thủ công", "## Giới hạn đã biết"
+    ];
+
+    public static DocumentationGateResult Evaluate(string repositoryRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        var root = Path.GetFullPath(repositoryRoot);
+        var errors = new List<string>();
+
+        foreach (var relativePath in RequiredDocuments)
+            if (!File.Exists(Resolve(root, relativePath)))
+                errors.Add($"Required document is missing: {relativePath}");
+
+        var featureDirectory = Resolve(root, "docs/testing/features");
+        var guides = Directory.Exists(featureDirectory)
+            ? Directory.GetFiles(featureDirectory, "US-*.md", SearchOption.TopDirectoryOnly)
+            : [];
+
+        for (var number = 1; number <= 30; number++)
+        {
+            var prefix = $"US-{number:00}-";
+            var matches = guides.Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1)
+            {
+                errors.Add($"Expected exactly one feature guide with prefix {prefix}; found {matches.Length}.");
+                continue;
+            }
+
+            ValidateFeatureGuide(root, matches[0], errors);
+        }
+
+        ValidateLinks(root, errors);
+        var environmentKeyCount = ValidateEnvironmentCatalog(root, errors);
+        ValidateSecretExamples(root, errors);
+        return new DocumentationGateResult(errors.Count == 0, errors, guides.Length, environmentKeyCount);
+    }
+
+    private static void ValidateFeatureGuide(string root, string path, List<string> errors)
+    {
+        var relative = Relative(root, path);
+        var text = File.ReadAllText(path);
+        foreach (var field in new[] { "**Capability:**", "**Applies to:**", "**Schema:**", "**Owner:**", "**Last verified:**" })
+            if (!text.Contains(field, StringComparison.Ordinal))
+                errors.Add($"{relative}: missing metadata field {field}");
+        foreach (var heading in RequiredGuideSections)
+            if (!text.Contains(heading, StringComparison.Ordinal))
+                errors.Add($"{relative}: missing section '{heading}'.");
+        foreach (var scenario in new[] { "Happy path", "Invalid/boundary", "Disabled/unavailable", "Permission denial", "Restart/offline", "Failure/retry/recovery" })
+            if (!text.Contains(scenario, StringComparison.OrdinalIgnoreCase))
+                errors.Add($"{relative}: missing scenario '{scenario}'.");
+    }
+
+    private static void ValidateLinks(string root, List<string> errors)
+    {
+        var docsRoot = Resolve(root, "docs");
+        if (!Directory.Exists(docsRoot)) return;
+        foreach (var path in Directory.GetFiles(docsRoot, "*.md", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(path);
+            foreach (Match match in MarkdownLinkRegex().Matches(text))
+            {
+                var target = match.Groups[1].Value.Trim();
+                if (target.Length == 0 || target.StartsWith('#') || Uri.TryCreate(target, UriKind.Absolute, out _)) continue;
+                var cleanTarget = Uri.UnescapeDataString(target.Split('#')[0].Replace('/', Path.DirectorySeparatorChar));
+                var destination = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, cleanTarget));
+                if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase) || (!File.Exists(destination) && !Directory.Exists(destination)))
+                    errors.Add($"{Relative(root, path)}: broken local link '{target}'.");
+            }
+        }
+    }
+
+    private static int ValidateEnvironmentCatalog(string root, List<string> errors)
+    {
+        var catalogPath = Resolve(root, "docs/deployment/CONFIGURATION.md");
+        if (!File.Exists(catalogPath)) return 0;
+        var catalog = File.ReadAllText(catalogPath);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var sourceRoot in new[] { "src", "tests" })
+        {
+            var directory = Resolve(root, sourceRoot);
+            if (!Directory.Exists(directory)) continue;
+            foreach (var path in Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories))
+                foreach (Match match in EnvironmentKeyRegex().Matches(File.ReadAllText(path)))
+                    keys.Add(match.Groups[1].Value);
+        }
+        var scriptsDirectory = Resolve(root, "scripts");
+        if (Directory.Exists(scriptsDirectory))
+            foreach (var path in Directory.GetFiles(scriptsDirectory, "*.ps1", SearchOption.AllDirectories))
+                foreach (Match match in PowerShellEnvironmentKeyRegex().Matches(File.ReadAllText(path)))
+                    keys.Add(match.Groups[1].Value);
+        foreach (var key in keys)
+            if (!catalog.Contains($"`{key}`", StringComparison.Ordinal))
+                errors.Add($"Environment key '{key}' is used in code but absent from docs/deployment/CONFIGURATION.md.");
+        return keys.Count;
+    }
+
+    private static void ValidateSecretExamples(string root, List<string> errors)
+    {
+        var docsRoot = Resolve(root, "docs");
+        if (!Directory.Exists(docsRoot)) return;
+        foreach (var path in Directory.GetFiles(docsRoot, "*.md", SearchOption.AllDirectories))
+            if (UnsafeSecretRegex().IsMatch(File.ReadAllText(path)))
+                errors.Add($"{Relative(root, path)}: contains a suspicious literal secret assignment.");
+    }
+
+    private static string Resolve(string root, string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    [GeneratedRegex(@"\[[^\]]+\]\(([^)]+)\)")]
+    private static partial Regex MarkdownLinkRegex();
+
+    [GeneratedRegex("Environment\\.GetEnvironmentVariable\\(\\s*\"([A-Z][A-Z0-9_]+)\"")]
+    private static partial Regex EnvironmentKeyRegex();
+
+    [GeneratedRegex(@"\$env:(POS_[A-Z0-9_]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex PowerShellEnvironmentKeyRegex();
+
+    [GeneratedRegex(@"(?im)^\s*(POS_[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD)[A-Z0-9_]*)\s*=\s*(?!<|\$|%|unset\b|empty\b|____)[^\s`]{8,}\s*$")]
+    private static partial Regex UnsafeSecretRegex();
+}

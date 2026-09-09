@@ -1,6 +1,8 @@
 @page "/promotions"
 @attribute [RequirePermission(PosPermission.PromotionsManage)]
 @inject IPromotionStore Promotions
+@inject ICouponStore Coupons
+@inject IJSRuntime JS
 
 <div class="flex h-full flex-col bg-background text-foreground">
     <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
@@ -9,11 +11,14 @@
                 <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Khuyến mãi</h1>
                 <p class="mt-1 text-sm text-muted-foreground">Cấu hình promotion tự động theo thời gian, giá trị tối thiểu và nhóm cộng dồn.</p>
             </div>
-            <DialogTrigger Target="promotion-editor" @onclick="NewPromotion" Class="shrink-0"><Icon Name="plus" />Thêm promotion</DialogTrigger>
+            <div class="flex flex-wrap gap-2">
+                <DialogTrigger Target="coupon-editor" Variant="outline" @onclick="NewCoupon" Class="shrink-0"><Icon Name="ticket-percent" />Thêm coupon</DialogTrigger>
+                <DialogTrigger Target="promotion-editor" @onclick="NewPromotion" Class="shrink-0"><Icon Name="plus" />Thêm promotion</DialogTrigger>
+            </div>
         </div>
     </header>
 
-    <main class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         <div class="mx-auto max-w-7xl space-y-3">
             @if (_message is not null)
             {
@@ -75,8 +80,36 @@
                     }
                 </CardContent>
             </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader><CardTitle>Coupon tại quầy</CardTitle><CardDescription>Mã được kiểm tra tại giỏ, reserve khi mở thanh toán và consume atomically khi đơn Paid.</CardDescription></CardHeader>
+                <CardContent Class="pt-0">
+                    @if (_coupons.Count == 0)
+                    {
+                        <div class="rounded-lg border border-dashed border-border bg-secondary/40 p-6 text-center text-sm text-muted-foreground">Chưa có coupon nào.</div>
+                    }
+                    else
+                    {
+                        <Table>
+                            <TableHeader><TableRow><TableHead>Mã</TableHead><TableHead>Ưu đãi</TableHead><TableHead>Đã dùng</TableHead><TableHead>Trạng thái</TableHead><TableHead Class="text-right">Thao tác</TableHead></TableRow></TableHeader>
+                            <TableBody>
+                                @foreach (var coupon in _coupons)
+                                {
+                                    <TableRow>
+                                        <TableCell><div class="font-semibold">@coupon.Code</div><div class="text-xs text-muted-foreground">@coupon.Label · v@coupon.Version</div></TableCell>
+                                        <TableCell>@CouponBenefit(coupon)<div class="text-xs text-muted-foreground">Đơn từ @Money.Format(coupon.MinimumSpend)</div></TableCell>
+                                        <TableCell class="tabular-nums">@coupon.Used / @(coupon.UsageLimit == 0 ? "∞" : coupon.UsageLimit)</TableCell>
+                                        <TableCell><Badge Variant="@(coupon.IsActive ? "default" : "secondary")">@(coupon.IsActive ? "Đang bật" : "Tạm tắt")</Badge></TableCell>
+                                        <TableCell Class="text-right"><ButtonGroup><DialogTrigger Target="coupon-editor" Variant="ghost" Size="sm" @onclick="@(() => EditCoupon(coupon))">Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => ToggleCouponAsync(coupon))">@(coupon.IsActive ? "Tắt" : "Bật")</Button></ButtonGroup></TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody>
+                        </Table>
+                    }
+                </CardContent>
+            </Card>
         </div>
-    </main>
+    </div>
 </div>
 
 <Dialog Id="promotion-editor" Class="w-[min(94vw,720px)] gap-0 overflow-hidden p-0 shadow-none" data-density="compact">
@@ -110,12 +143,22 @@
                 <Input id="promotion-priority" type="number" step="1" @bind-Value="_priority" />
             </Field>
             <Field>
-                <FieldLabel For="promotion-start">Bắt đầu</FieldLabel>
-                <Input id="promotion-start" type="datetime-local" @bind-Value="_startsAt" />
+                <FieldLabel For="promotion-start">Ngày bắt đầu</FieldLabel>
+                <PosDatePicker Id="promotion-start" @bind-Value="StartDate" aria-label="Ngày bắt đầu promotion" />
             </Field>
             <Field>
-                <FieldLabel For="promotion-end">Kết thúc</FieldLabel>
-                <Input id="promotion-end" type="datetime-local" @bind-Value="_endsAt" />
+                <FieldLabel For="promotion-start-time">Giờ bắt đầu</FieldLabel>
+                <Input id="promotion-start-time" type="time" step="60" @bind-Value="StartTime"
+                       Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-end">Ngày kết thúc</FieldLabel>
+                <PosDatePicker Id="promotion-end" @bind-Value="EndDate" aria-label="Ngày kết thúc promotion" />
+            </Field>
+            <Field>
+                <FieldLabel For="promotion-end-time">Giờ kết thúc</FieldLabel>
+                <Input id="promotion-end-time" type="time" step="60" @bind-Value="EndTime"
+                       Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden" />
             </Field>
             <Field>
                 <FieldLabel For="promotion-group">Nhóm cộng dồn</FieldLabel>
@@ -145,8 +188,29 @@
     </DialogFooter>
 </Dialog>
 
+<Dialog Id="coupon-editor" Class="w-[min(94vw,720px)] gap-0 overflow-hidden p-0 shadow-none" data-density="compact">
+    <DialogHeader Class="border-b border-border px-5 py-4"><DialogTitle>@(_couponEditingId is null ? "Thêm coupon" : "Sửa coupon")</DialogTitle><DialogDescription>Cấu hình mã offline cho quầy; usage limit được giữ bằng reservation transaction.</DialogDescription></DialogHeader>
+    <ScrollArea Class="max-h-[70vh]"><div class="grid gap-3 px-5 py-4 sm:grid-cols-2">
+        <Field Invalid="@(_couponFormError is not null)"><FieldLabel For="coupon-admin-code">Mã coupon</FieldLabel><Input id="coupon-admin-code" @bind-Value="_couponAdminCode" autocomplete="off" /></Field>
+        <Field><FieldLabel For="coupon-admin-label">Tên hiển thị</FieldLabel><Input id="coupon-admin-label" @bind-Value="_couponAdminLabel" /></Field>
+        <Field><FieldLabel For="coupon-admin-kind">Loại giảm</FieldLabel><Select id="coupon-admin-kind" @bind-Value="_couponAdminKind"><SelectItem Value="Percentage">Theo phần trăm</SelectItem><SelectItem Value="FixedAmount">Số tiền cố định</SelectItem></Select></Field>
+        <Field><FieldLabel For="coupon-admin-value">Giá trị</FieldLabel><Input id="coupon-admin-value" type="number" min="1" step="1" @bind-Value="_couponAdminValue" /></Field>
+        <Field><FieldLabel For="coupon-admin-minimum">Đơn tối thiểu</FieldLabel><Input id="coupon-admin-minimum" type="number" min="0" step="1000" @bind-Value="_couponAdminMinimum" /></Field>
+        <Field><FieldLabel For="coupon-admin-limit">Giới hạn lượt (0 = không giới hạn)</FieldLabel><Input id="coupon-admin-limit" type="number" min="0" step="1" @bind-Value="_couponAdminLimit" /></Field>
+        <Field><FieldLabel For="coupon-admin-start">Bắt đầu</FieldLabel><PosDatePicker Id="coupon-admin-start" @bind-Value="CouponStartDate" /></Field>
+        <Field><FieldLabel For="coupon-admin-start-time">Giờ bắt đầu</FieldLabel><Input id="coupon-admin-start-time" type="time" step="60" @bind-Value="CouponStartTime" /></Field>
+        <Field><FieldLabel For="coupon-admin-end">Kết thúc</FieldLabel><PosDatePicker Id="coupon-admin-end" @bind-Value="CouponEndDate" /></Field>
+        <Field><FieldLabel For="coupon-admin-end-time">Giờ kết thúc</FieldLabel><Input id="coupon-admin-end-time" type="time" step="60" @bind-Value="CouponEndTime" /></Field>
+        <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel>Đang bật</FieldLabel><Switch Size="sm" @bind-Checked="_couponAdminActive" /></Field>
+        <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel>Cho cộng dồn</FieldLabel><Switch Size="sm" @bind-Checked="_couponAdminCombinable" /></Field>
+        @if (_couponFormError is not null) { <FieldError Class="sm:col-span-2" role="alert">@_couponFormError</FieldError> }
+    </div></ScrollArea>
+    <DialogFooter><DialogClose Variant="outline">Hủy</DialogClose><Button Type="button" OnClick="SaveCouponAsync">Lưu coupon</Button></DialogFooter>
+</Dialog>
+
 @code {
     private List<PromotionRule> _rules = [];
+    private List<Coupon> _coupons = [];
     private string? _message;
     private string? _error;
     private string? _formError;
@@ -162,12 +226,85 @@
     private string _version = "1";
     private bool _isActive = true;
     private bool _combinable;
+    private string? _couponEditingId;
+    private string? _couponFormError;
+    private string _couponAdminCode = "";
+    private string _couponAdminLabel = "";
+    private string _couponAdminKind = nameof(PriceAdjustmentKind.Percentage);
+    private string _couponAdminValue = "10";
+    private string _couponAdminMinimum = "0";
+    private string _couponAdminLimit = "0";
+    private string _couponAdminStartsAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
+    private string _couponAdminEndsAt = DateTime.Now.AddDays(7).ToString("yyyy-MM-ddTHH:mm");
+    private bool _couponAdminActive = true;
+    private bool _couponAdminCombinable;
+    private int _couponAdminVersion = 1;
+
+    private string StartDate { get => DatePart(_startsAt); set => _startsAt = CombineDateTime(value, TimePart(_startsAt)); }
+    private string StartTime { get => TimePart(_startsAt); set => _startsAt = CombineDateTime(DatePart(_startsAt), value); }
+    private string EndDate { get => DatePart(_endsAt); set => _endsAt = CombineDateTime(value, TimePart(_endsAt)); }
+    private string EndTime { get => TimePart(_endsAt); set => _endsAt = CombineDateTime(DatePart(_endsAt), value); }
+    private string CouponStartDate { get => DatePart(_couponAdminStartsAt); set => _couponAdminStartsAt = CombineDateTime(value, TimePart(_couponAdminStartsAt)); }
+    private string CouponStartTime { get => TimePart(_couponAdminStartsAt); set => _couponAdminStartsAt = CombineDateTime(DatePart(_couponAdminStartsAt), value); }
+    private string CouponEndDate { get => DatePart(_couponAdminEndsAt); set => _couponAdminEndsAt = CombineDateTime(value, TimePart(_couponAdminEndsAt)); }
+    private string CouponEndTime { get => TimePart(_couponAdminEndsAt); set => _couponAdminEndsAt = CombineDateTime(DatePart(_couponAdminEndsAt), value); }
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
         _rules = (await Promotions.AllAsync()).ToList();
+        _coupons = (await Coupons.AllAsync()).ToList();
+    }
+
+    private void NewCoupon()
+    {
+        _couponEditingId = null; _couponFormError = null; _couponAdminCode = ""; _couponAdminLabel = "";
+        _couponAdminKind = nameof(PriceAdjustmentKind.Percentage); _couponAdminValue = "10"; _couponAdminMinimum = "0";
+        _couponAdminLimit = "0"; _couponAdminStartsAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
+        _couponAdminEndsAt = DateTime.Now.AddDays(7).ToString("yyyy-MM-ddTHH:mm");
+        _couponAdminActive = true; _couponAdminCombinable = false; _couponAdminVersion = 1;
+    }
+
+    private void EditCoupon(Coupon coupon)
+    {
+        _couponEditingId = coupon.Id; _couponFormError = null; _couponAdminCode = coupon.Code; _couponAdminLabel = coupon.Label;
+        _couponAdminKind = coupon.Kind.ToString(); _couponAdminValue = coupon.Value.ToString("0.##");
+        _couponAdminMinimum = coupon.MinimumSpend.ToString("0"); _couponAdminLimit = coupon.UsageLimit.ToString();
+        _couponAdminStartsAt = coupon.StartsAt.LocalDateTime.ToString("yyyy-MM-ddTHH:mm");
+        _couponAdminEndsAt = coupon.EndsAt.LocalDateTime.ToString("yyyy-MM-ddTHH:mm");
+        _couponAdminActive = coupon.IsActive; _couponAdminCombinable = coupon.Combinable; _couponAdminVersion = coupon.Version;
+    }
+
+    private async Task SaveCouponAsync()
+    {
+        try
+        {
+            _couponFormError = null;
+            if (!Enum.TryParse<PriceAdjustmentKind>(_couponAdminKind, out var kind) || kind == PriceAdjustmentKind.Points) throw new InvalidOperationException("Loại coupon không hợp lệ.");
+            if (!decimal.TryParse(_couponAdminValue, out var value) || value <= 0m || decimal.Truncate(value) != value) throw new InvalidOperationException("Giá trị coupon phải là VND/% nguyên dương.");
+            if (kind == PriceAdjustmentKind.Percentage && value > 100m) throw new InvalidOperationException("Phần trăm không vượt 100%.");
+            if (!decimal.TryParse(_couponAdminMinimum, out var minimum) || minimum < 0m || decimal.Truncate(minimum) != minimum) throw new InvalidOperationException("Đơn tối thiểu không hợp lệ.");
+            if (!int.TryParse(_couponAdminLimit, out var limit) || limit < 0) throw new InvalidOperationException("Giới hạn lượt không hợp lệ.");
+            if (!DateTime.TryParse(_couponAdminStartsAt, out var start) || !DateTime.TryParse(_couponAdminEndsAt, out var end) || end <= start) throw new InvalidOperationException("Thời gian coupon không hợp lệ.");
+            var code = Coupon.NormalizeCode(_couponAdminCode);
+            if (code.Length < 3) throw new InvalidOperationException("Mã coupon phải có ít nhất 3 ký tự.");
+            if (string.IsNullOrWhiteSpace(_couponAdminLabel)) throw new InvalidOperationException("Tên coupon là bắt buộc.");
+            var coupon = new Coupon(_couponEditingId ?? Guid.NewGuid().ToString("N"), code, _couponAdminLabel.Trim(), kind, value,
+                new DateTimeOffset(start), new DateTimeOffset(end), _couponAdminActive, minimum, limit, 0, _couponAdminCombinable,
+                _couponEditingId is null ? 1 : _couponAdminVersion + 1);
+            await Coupons.SaveAsync(coupon);
+            _message = $"Đã lưu coupon {coupon.Code}."; _error = null; await LoadAsync();
+            await JS.InvokeVoidAsync("pos.closeDialog", "coupon-editor");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException) { _couponFormError = ex.Message; }
+    }
+
+    private async Task ToggleCouponAsync(Coupon coupon)
+    {
+        await Coupons.SaveAsync(coupon with { IsActive = !coupon.IsActive, Version = coupon.Version + 1 });
+        _message = coupon.IsActive ? $"Đã tắt coupon {coupon.Code}." : $"Đã bật coupon {coupon.Code}.";
+        _error = null; await LoadAsync();
     }
 
     private void NewPromotion()
@@ -214,6 +351,7 @@
             _message = $"Đã lưu promotion {rule.Label}.";
             _error = null;
             await LoadAsync();
+            await JS.InvokeVoidAsync("pos.closeDialog", "promotion-editor");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
         {
@@ -250,7 +388,13 @@
             new DateTimeOffset(start), new DateTimeOffset(end), isActive, minimumSpend, group, _combinable, priority, version);
     }
 
+    private static string DatePart(string value) => value.Length >= 10 ? value[..10] : string.Empty;
+    private static string TimePart(string value) => value.Length >= 16 ? value.Substring(11, 5) : "00:00";
+    private static string CombineDateTime(string date, string time) => $"{date}T{time}";
+
     private static string Benefit(PromotionRule rule) => rule.Kind == PriceAdjustmentKind.Percentage
         ? $"Giảm {rule.Value:0.##}%"
         : $"Giảm {Money.Format(rule.Value)}";
+    private static string CouponBenefit(Coupon coupon) => coupon.Kind == PriceAdjustmentKind.Percentage
+        ? $"Giảm {coupon.Value:0.##}%" : $"Giảm {Money.Format(coupon.Value)}";
 }

@@ -7,7 +7,8 @@
 
     <SidebarInset Class="min-w-0 overflow-hidden">
         <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
-            <SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" />
+            <span class="hidden md:inline-flex"><SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" /></span>
+            <SheetTrigger Target="mobile-navigation" Variant="ghost" Size="icon" Class="md:hidden" aria-label="Mở điều hướng"><Icon Name="menu" /></SheetTrigger>
             <Separator Orientation="vertical" Class="h-4" />
             <span class="text-sm font-semibold">Beans &amp; Bills</span>
         </header>

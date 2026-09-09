@@ -60,6 +60,21 @@ body {
 
 html { caret-color: var(--color-primary); }
 
+@layer components {
+    /* Shared adapters keep app state in Blazor while composing the library's popup surfaces. */
+    .pos-combobox-search { @apply border-b border-border p-2; }
+    .pos-date-calendar > [data-slot="calendar-nav"] { display: none; }
+
+}
+
+/* Keep this rule outside Tailwind's cascade layers so generated disabled:opacity-50 utilities
+   cannot override the accessible disabled treatment. */
+[data-slot="button"]:disabled {
+    opacity: 1;
+    color: var(--color-foreground);
+    background-color: var(--color-muted);
+}
+
 /* WebView2/Edge tự thêm nút hiện mật khẩu. Trang Login đã dùng Button + Icon của
    thư viện nên phải ẩn control native để không xuất hiện hai biểu tượng mắt. */
 input[type="password"]::-ms-reveal,

@@ -1,0 +1,138 @@
+@page "/kitchen"
+@attribute [RequireAnyPermission(PosPermission.SalesAccess, PosPermission.SettingsManage)]
+@inject IKitchenTicketStore Tickets
+@inject AuthSession Auth
+
+<div class="h-full overflow-y-auto px-4 py-5 sm:px-6">
+    <div class="mx-auto flex max-w-7xl flex-col gap-4">
+        <section class="flex flex-wrap items-center justify-between gap-3">
+            <div><h1 class="font-display text-2xl font-bold">Bar / bếp</h1><p class="text-xs text-muted-foreground">Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.</p></div>
+            <Button Variant="outline" Size="sm" Disabled="@_busy" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button>
+        </section>
+        <Field>
+            <FieldLabel For="kitchen-station-filter">Quầy nhận món</FieldLabel>
+            <PosCombobox Id="kitchen-station-filter" Items="@StationChoices" @bind-Value="_stationId" aria-label="Quầy nhận món" />
+        </Field>
+        @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
+        @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
+        @if (_loading) { <Skeleton Class="h-32 w-full" /> }
+        else if (!VisibleTickets.Any())
+        {
+            <Empty><EmptyHeader><EmptyTitle>Chưa có phiếu</EmptyTitle><EmptyDescription>Gửi món từ màn hình bán hàng, sau đó bấm Làm mới.</EmptyDescription></EmptyHeader></Empty>
+        }
+        else
+        {
+            <div class="grid gap-4 lg:grid-cols-2">
+                @foreach (var ticket in VisibleTickets)
+                {
+                    <Card Size="sm" @key="ticket.Id">
+                        <CardHeader>
+                            <CardTitle>@ticket.OrderCode · @(ticket.TableName ?? "Mang đi")</CardTitle>
+                            <CardDescription>@ticket.StationName · @ticket.SentAt.ToString("HH:mm dd/MM") · Người gửi: @ticket.ActorId</CardDescription>
+                            <Badge Variant="outline">@KindLabel(ticket.Kind)</Badge>
+                            @if (ticket.Kind == KitchenTicketKind.Routing) { <CardDescription>@ticket.SafeError</CardDescription> }
+                        </CardHeader>
+                        <CardContent>
+                            @foreach (var line in ticket.Lines)
+                            {
+                                var status = CurrentStatus(ticket, line);
+                                <Item>
+                                    <ItemContent>
+                                        <ItemTitle>@line.Quantity × @line.ProductName</ItemTitle>
+                                        <ItemDescription>@string.Join(" · ", line.Options) @line.Note</ItemDescription>
+                                        <Badge Variant="outline">@StatusLabel(status)</Badge>
+                                    </ItemContent>
+                                    @if (ticket.Kind is not (KitchenTicketKind.Cancel or KitchenTicketKind.Reprint or KitchenTicketKind.Routing) && Next(status) is { } next)
+                                    {
+                                        <ItemActions><Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => AdvanceAsync(ticket, line, next))">@ActionLabel(next)</Button></ItemActions>
+                                    }
+                                </Item>
+                            }
+                        </CardContent>
+                        <CardFooter>
+                            <Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => ResendAsync(ticket))"><Icon Name="copy" />Gửi lại · IN LẠI</Button>
+                        </CardFooter>
+                    </Card>
+                }
+            </div>
+            <p class="text-xs text-muted-foreground">Hiển thị tối đa 500 phiếu gần nhất. Gửi lại tạo bản sao có nhãn IN LẠI, không tạo lượt chế biến hoặc đơn thanh toán mới.</p>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<KitchenTicket> _tickets = [];
+    private IReadOnlyList<KitchenStation> _stations = [];
+    private readonly Dictionary<string, PreparationLineStatus> _progress = [];
+    private string _stationId = "all";
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+    private IEnumerable<KitchenTicket> VisibleTickets => _tickets.Where(ticket => _stationId == "all" || ticket.StationId == _stationId || ticket.Kind == KitchenTicketKind.Routing);
+    private IReadOnlyList<Choice> StationChoices => new[] { new Choice("all", "Tất cả quầy") }
+        .Concat(_stations.Select(item => new Choice(item.Id, item.Name))).ToArray();
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _stations = await Tickets.StationsAsync(includeArchived: true);
+            _tickets = await Tickets.RecentTicketsAsync(500);
+            _progress.Clear();
+            foreach (var ticket in _tickets)
+                foreach (var progress in await Tickets.ProgressAsync(ticket.Id))
+                    _progress[Key(ticket.Id, progress.LineId)] = progress.Status;
+        }
+        catch (Exception) { _error = "Không tải được phiếu. Bấm Làm mới để thử lại; lịch sử không bị thay đổi."; }
+        finally { _loading = false; }
+    }
+
+    private async Task AdvanceAsync(KitchenTicket ticket, KitchenTicketLine line, PreparationLineStatus next)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Tickets.SetLineProgressAsync(ticket.Id, line.Id, next, Auth.User!.Id, Auth.WorkSession?.Id);
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task ResendAsync(KitchenTicket ticket)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Tickets.SaveTicketAsync(ticket.ReprintCopy(Auth.User!.Id, Auth.WorkSession?.Id));
+            _message = "Đã gửi lại phiếu · IN LẠI.";
+            await ReloadAsync();
+        }
+        catch (Exception) { _error = "Chưa gửi lại được. Phiếu gốc vẫn giữ nguyên; hãy thử lại."; }
+        finally { _busy = false; }
+    }
+
+    private static string Key(string ticket, string line) => ticket + ":" + line;
+    private PreparationLineStatus CurrentStatus(KitchenTicket ticket, KitchenTicketLine line) => _progress.GetValueOrDefault(Key(ticket.Id, line.Id), line.Status);
+    private static PreparationLineStatus? Next(PreparationLineStatus status) => status switch
+    {
+        PreparationLineStatus.Sent => PreparationLineStatus.InProgress,
+        PreparationLineStatus.InProgress => PreparationLineStatus.Ready,
+        PreparationLineStatus.Ready => PreparationLineStatus.Served,
+        _ => null
+    };
+    private static string ActionLabel(PreparationLineStatus status) => status switch
+    { PreparationLineStatus.InProgress => "Bắt đầu làm", PreparationLineStatus.Ready => "Xong món", _ => "Đã phục vụ" };
+    private static string KindLabel(KitchenTicketKind kind) => kind switch
+    { KitchenTicketKind.New => "MỚI", KitchenTicketKind.Add => "BỔ SUNG", KitchenTicketKind.Cancel => "HỦY MÓN", KitchenTicketKind.Routing => "CHUYỂN / GỘP / TÁCH BILL", _ => "IN LẠI" };
+    private static string StatusLabel(PreparationLineStatus status) => status switch
+    { PreparationLineStatus.New => "Mới", PreparationLineStatus.Sent => "Đã gửi", PreparationLineStatus.InProgress => "Đang làm", PreparationLineStatus.Ready => "Sẵn sàng", PreparationLineStatus.Served => "Đã phục vụ", _ => "Đã hủy" };
+}

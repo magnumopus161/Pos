@@ -1,0 +1,98 @@
+@page "/"
+@attribute [Authorize]
+@inject SqliteCloudProjectionStore Projections
+
+<PageTitle>Dashboard · POS Cloud</PageTitle>
+
+<div class="flex flex-col gap-5">
+    <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+            <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tổng quan cửa hàng</h1>
+            <p class="mt-1 text-sm text-muted-foreground">Dữ liệu tổng hợp chỉ đọc từ POS local.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            @foreach (var id in _storeIds)
+            {
+                <Button Href="@($"/?store={Uri.EscapeDataString(id)}")" Variant="@(id == _selectedStore ? "default" : "outline")" Size="sm">@id</Button>
+            }
+            <Button Href="@($"/?store={Uri.EscapeDataString(_selectedStore ?? "")}")" Variant="outline" Size="sm">Làm mới</Button>
+        </div>
+    </div>
+
+    @if (_projection is null)
+    {
+        <Empty><EmptyHeader><EmptyTitle>Chưa có dữ liệu đồng bộ</EmptyTitle><EmptyDescription>Kiểm tra cấu hình cloud trên POS và trạng thái hàng đợi nền.</EmptyDescription></EmptyHeader></Empty>
+    }
+    else
+    {
+        var data = _projection.Snapshot;
+        <Alert Class="@ConnectionClass">
+            <AlertTitle>@ConnectionLabel</AlertTitle>
+            <AlertDescription>Nhận lúc @_projection.ReceivedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") · snapshot @data.CapturedAt.ToLocalTime().ToString("HH:mm:ss") · sequence @_projection.Sequence</AlertDescription>
+        </Alert>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric Title="Doanh thu hôm nay" Value="@Money(data.Revenue)" Note="@BusinessDateNote" />
+            <Metric Title="Số đơn" Value="@data.OrderCount.ToString("N0")" Note="Đơn đã thanh toán" />
+            <Metric Title="Ca đang mở" Value="@data.OpenShiftCount.ToString("N0")" Note="Không truyền tên nhân viên" />
+            <Metric Title="Cảnh báo tồn" Value="@data.StockAlerts.Count.ToString("N0")" Note="Theo ngưỡng tồn tối thiểu" />
+        </div>
+        <div class="grid gap-3 lg:grid-cols-2">
+            <Card Size="sm" Class="gap-0 border border-border bg-card shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Top món</CardTitle><CardDescription>Xếp theo số lượng bán trong ngày.</CardDescription></CardHeader>
+                <CardContent Class="pt-3">
+                    @if (data.TopItems.Count == 0) { <p class="text-sm text-muted-foreground">Chưa có đơn đã thanh toán.</p> }
+                    else
+                    {
+                        <div class="grid gap-2">
+                            @foreach (var item in data.TopItems)
+                            {
+                                <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/50 px-3 py-2">
+                                    <div><p class="text-sm font-semibold">@item.Name</p><p class="text-xs text-muted-foreground">@item.Quantity ly/món</p></div>
+                                    <p class="text-sm font-semibold">@Money(item.Revenue)</p>
+                                </div>
+                            }
+                        </div>
+                    }
+                </CardContent>
+            </Card>
+            <Card Size="sm" Class="gap-0 border border-border bg-card shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo tồn kho</CardTitle><CardDescription>Chỉ hiển thị khi module kho và cảnh báo được bật tại POS.</CardDescription></CardHeader>
+                <CardContent Class="pt-3">
+                    @if (data.StockAlerts.Count == 0) { <p class="text-sm text-muted-foreground">Không có nguyên liệu dưới ngưỡng.</p> }
+                    else
+                    {
+                        <div class="grid gap-2">
+                            @foreach (var alert in data.StockAlerts)
+                            {
+                                <div class="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-light px-3 py-2">
+                                    <p class="text-sm font-semibold">@alert.IngredientName</p>
+                                    <p class="text-xs text-warning-text">@alert.OnHand.ToString("0.##") / @alert.MinimumStock.ToString("0.##") @alert.Unit</p>
+                                </div>
+                            }
+                        </div>
+                    }
+                </CardContent>
+            </Card>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "store")] private string? Store { get; set; }
+    private IReadOnlyList<string> _storeIds = [];
+    private string? _selectedStore;
+    private CloudProjection? _projection;
+    private TimeSpan Age => _projection is null ? TimeSpan.MaxValue : DateTimeOffset.UtcNow - _projection.ReceivedAt.ToUniversalTime();
+    private string ConnectionLabel => Age <= TimeSpan.FromMinutes(2) ? "Đang kết nối" : Age <= TimeSpan.FromMinutes(15) ? "Dữ liệu chậm" : "Mất kết nối / dữ liệu cũ";
+    private string ConnectionClass => Age <= TimeSpan.FromMinutes(2) ? "border-positive/30 bg-positive-light" : "border-warning/30 bg-warning-light";
+    private string BusinessDateNote => _projection is null ? "" : $"Ngày kinh doanh {_projection.Snapshot.BusinessDate:dd/MM/yyyy}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _storeIds = await Projections.StoreIdsAsync();
+        _selectedStore = !string.IsNullOrWhiteSpace(Store) && _storeIds.Contains(Store, StringComparer.Ordinal) ? Store : _storeIds.FirstOrDefault();
+        _projection = _selectedStore is null ? null : await Projections.FindAsync(_selectedStore);
+    }
+
+    private static string Money(decimal amount) => amount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " ₫";
+}

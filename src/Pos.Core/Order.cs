@@ -31,7 +31,9 @@ public sealed record OrderItem(
     string ProductId = "",
     decimal BasePrice = 0m,
     IReadOnlyList<OrderItemOption>? Options = null,
-    IReadOnlyList<OrderItemComboComponent>? ComboComponents = null)
+    IReadOnlyList<OrderItemComboComponent>? ComboComponents = null,
+    AppliedPriceRuleSnapshot? AppliedPrice = null,
+    PriceOverrideSnapshot? PriceOverride = null)
 {
     public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
     public IReadOnlyList<OrderItemComboComponent> ComboComponents { get; init; } = ComboComponents ?? [];
@@ -68,10 +70,23 @@ public sealed record Order(
     decimal DiscountTotal = 0m,
     decimal NetSubtotal = 0m,
     IReadOnlyList<PriceAdjustment>? Adjustments = null,
-    CustomerSnapshot? CustomerSnapshot = null)
+    CustomerSnapshot? CustomerSnapshot = null,
+    DiningTableSnapshot? DiningTableSnapshot = null,
+    SalesChannel SalesChannel = SalesChannel.Takeaway,
+    string BranchId = "*",
+    decimal ServiceChargeTotal = 0m,
+    decimal TaxableServiceChargeTotal = 0m,
+    IReadOnlyList<AppliedServiceChargeSnapshot>? ServiceCharges = null,
+    string PricingCalculationOrder = "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT",
+    ReservationSnapshot? ReservationSnapshot = null,
+    OrderSource Source = OrderSource.Counter,
+    string OnlineChannelCode = "",
+    string ExternalOrderId = "")
 {
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
+    public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];
+    public decimal BasePriceSubtotal => Items.Sum(x => x.SnapshotBasePrice * x.Quantity);
     public decimal NetSalesSubtotal => NetSubtotal == 0m && DiscountTotal == 0m ? Subtotal : NetSubtotal;
     public int ItemCount => Items.Sum(i => i.Quantity);
     public string PaymentSummary => Payment.Summary(Payments, Method);
@@ -100,7 +115,9 @@ public sealed record Order(
                     component.SelectedOptions.Select(ToOrderOption).ToList(),
                     component.Note,
                     component.SlotIndex,
-                    component.PriceAdjustment)).ToList()))
+                    component.PriceAdjustment)).ToList(),
+                cart.AppliedPrices.FirstOrDefault(x => x.ProductId == l.Product.Id),
+                l.PriceOverride))
             .ToList();
 
         var change = Payment.ChangeDue(tendered, cart.Total);
@@ -115,11 +132,14 @@ public sealed record Order(
             code, placedAt, items,
             cart.Subtotal, cart.VatRate, cart.Tax, cart.Total,
             method, tendered, change,
-            OrderStatus.Paid, customer, note,
+            OrderStatus.Paid, string.IsNullOrWhiteSpace(customer) ? cart.CustomerSnapshot?.DisplayName ?? cart.Reservation?.CustomerName ?? "" : customer, note,
             cashier?.Id, cashier?.DisplayName ?? "", workSession?.Id,
             workSession?.RoleId ?? cashier?.RoleId,
             workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
-            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot);
+            cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable,
+            cart.SalesChannel, cart.BranchId, cart.ServiceChargeTotal, cart.TaxableServiceChargeTotal,
+            cart.AppliedServiceCharges.ToList(), ReservationSnapshot: cart.Reservation,
+            Source: cart.Source == OrderSource.Counter && cart.DiningTable is not null ? OrderSource.Table : cart.Source);
     }
 
     public static Order FromPaymentSession(
@@ -171,5 +191,9 @@ public interface IOrderStore
     /// <summary>Đơn của một ngày, mới nhất trước.</summary>
     Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date);
 
+    Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25) => Task.FromResult<IReadOnlyList<Order>>([]);
+    Task<CustomerPurchaseSummary> CustomerSummaryAsync(string customerId) => Task.FromResult(new CustomerPurchaseSummary(customerId, 0, 0m, null));
+
     Task<int> CountByDateAsync(DateOnly date);
+
 }

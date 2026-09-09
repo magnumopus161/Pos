@@ -11,24 +11,59 @@ public abstract class WebViewFeatureFixture
     protected IPage Page => App.Page;
     protected const string Product = "Trà ô long E2E";
     protected const string Password = "E2e-secure-123!";
-    protected Task Start(string? mode = "open-shift", string route = "/menu-management") => StartOwned(mode, route);
-    private async Task StartOwned(string? mode, string route) => App = await WebViewApp.StartAsync(mode, route);
+    protected Task Start(string? mode = "open-shift", string route = "/menu-management") => StartOwned(mode, route, null);
+    protected Task StartWithEnvironment(string route, IReadOnlyDictionary<string, string> environment, string? mode = "open-shift") => StartOwned(mode, route, environment);
+    private async Task StartOwned(string? mode, string route, IReadOnlyDictionary<string, string>? environment) => App = await WebViewApp.StartAsync(mode, route, childEnvironment: environment);
     protected ILocator Button(string name) => Page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
     protected ILocator Dialog(string id) => Page.Locator("dialog#" + id);
     protected static ILocator Button(ILocator scope, string name) => scope.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
     protected async Task Navigate(string route) => await Page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
+    protected async Task ChooseCombobox(string id, string label)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        await Page.Locator($"#{id}-list [data-slot='combobox-item']").Filter(new() { HasText = label }).ClickAsync();
+    }
+    protected async Task ChooseCombobox(string id, int index)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        await Page.Locator($"#{id}-list [data-slot='combobox-item']").Nth(index).ClickAsync();
+    }
+    protected async Task PickDate(string id, DateOnly date)
+    {
+        await Page.Locator("#" + id).ClickAsync();
+        var panel = Page.Locator("#" + id + "-panel");
+        var calendar = panel.Locator("[data-slot='calendar']");
+        for (var guard = 0; guard < 120; guard++)
+        {
+            var shown = DateOnly.ParseExact((await calendar.GetAttributeAsync("data-month"))! + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var target = new DateOnly(date.Year, date.Month, 1);
+            if (shown == target) break;
+            await panel.GetByRole(AriaRole.Button, new() { Name = shown < target ? "Tháng sau" : "Tháng trước", Exact = true }).ClickAsync();
+        }
+        await panel.Locator($"input[value='{date:yyyy-MM-dd}']").Locator("xpath=..").ClickAsync();
+    }
     protected async Task Login(string username = "admin-e2e", string password = Password)
     {
         await Page.Locator("#username").FillAsync(username);
         await Page.Locator("#password").FillAsync(password);
         await Button("Đăng nhập").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => !!document.querySelector('[role="alert"]') ||
+                  (!document.querySelector('#password') &&
+                   (!!document.querySelector('#opening-cash') || !!document.querySelector('main h1') ||
+                    !!document.querySelector('[placeholder="Tìm kiếm sản phẩm..."]')))
+            """, null, new() { Timeout = 10_000 });
     }
     protected async Task OpenShift()
     {
-        await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
+        var sales = Page.GetByPlaceholder("Tìm kiếm sản phẩm...");
+        if (await sales.IsVisibleAsync()) return; // US-18 resumes the persisted open shift after login.
+        var morning = Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" });
+        await Expect(morning).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await morning.ClickAsync();
         await Page.Locator("#opening-cash").FillAsync("0");
         await Button("Bắt đầu ca").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(sales).ToBeVisibleAsync();
     }
     protected async Task CreateProduct(string name = Product, string price = "50000")
     {
@@ -37,7 +72,7 @@ public abstract class WebViewFeatureFixture
         await Page.Locator("#category-name").FillAsync("Trà E2E");
         await Button("Lưu danh mục").ClickAsync();
         await Expect(Page.Locator("#category-name")).ToBeHiddenAsync();
-        await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
+        await Page.Locator("button[data-target='menu-product-editor']:visible").First.ClickAsync();
         await Page.Locator("#product-name").FillAsync(name);
         await Page.Locator("#product-price").FillAsync(price);
         await Page.GetByLabel("Chọn danh mục món", new() { Exact = true }).ClickAsync();
@@ -52,6 +87,8 @@ public abstract class WebViewFeatureFixture
         await Page.Locator("#config-note").FillAsync(note);
         await Button(Dialog("product-configurator"), "Thêm vào giỏ").ClickAsync();
         await Expect(Dialog("product-configurator")).ToBeHiddenAsync();
+        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart", Exact = true }))
+            .ToContainTextAsync(product);
     }
     protected async Task ArrangeCheckout()
     {
@@ -64,6 +101,7 @@ public abstract class WebViewFeatureFixture
     }
     protected async Task<string> PayCash()
     {
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("100.000 ₫").ClickAsync();
         await Button("Xác nhận thanh toán").ClickAsync();
@@ -76,10 +114,15 @@ public abstract class WebViewFeatureFixture
         if (App is null) return;
         try
         {
-            try { await App.CaptureAsync("result"); }
-            catch (Exception ex) { TestContext.Progress.WriteLine("Capture unavailable: " + ex.Message); }
             if (TestContext.CurrentContext.Result.Outcome.Status == NUnit.Framework.Interfaces.TestStatus.Passed)
+            {
                 await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+            }
+            else
+            {
+                try { await App.CaptureAsync("result"); }
+                catch (Exception ex) { TestContext.Progress.WriteLine("Capture unavailable: " + ex.Message); }
+            }
         }
         finally { await App.DisposeAsync(); App = null!; }
     }

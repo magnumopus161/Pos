@@ -1,0 +1,116 @@
+@page "/payment-reconciliation"
+@attribute [RequirePermission(PosPermission.PaymentReconciliationView)]
+@inject IPaymentReconciliationService Reconciliation
+@inject AuthSession Auth
+@inject IJSRuntime JS
+
+<div class="flex h-full flex-col bg-background text-foreground">
+    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
+            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="qr-code" /> Provider evidence</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đối soát thanh toán</h1><p class="mt-1 text-xs text-muted-foreground">So khớp attempt POS với giao dịch provider; không sửa order đã thanh toán.</p></div>
+                <Button OnClick="RefreshAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang đối soát…" : "Lấy dữ liệu provider")</Button>
+            </section>
+
+            @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
+
+            <Card Size="sm" Class="shadow-none"><CardContent Class="grid items-end gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
+                <Field><FieldLabel For="reconciliation-date">Ngày đối soát</FieldLabel><PosDatePicker Id="reconciliation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" Max="@Today" aria-label="Ngày đối soát thanh toán" /></Field>
+                <Field><FieldLabel For="reconciliation-status">Phân loại</FieldLabel><Select id="reconciliation-status" @bind-Value="_statusFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="Matched">Khớp</SelectItem><SelectItem Value="Missing">Thiếu provider</SelectItem><SelectItem Value="AmountMismatch">Lệch số tiền</SelectItem><SelectItem Value="Duplicate">Trùng giao dịch</SelectItem><SelectItem Value="Unexpected">Không có attempt POS</SelectItem></Select></Field>
+                <Field><FieldLabel For="reconciliation-resolution-filter">Xử lý</FieldLabel><Select id="reconciliation-resolution-filter" @bind-Value="_resolutionFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="open">Chưa xử lý</SelectItem><SelectItem Value="resolved">Đã xử lý</SelectItem></Select></Field>
+                <Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button>
+            </CardContent></Card>
+
+            @if (_summary is null)
+            {
+                <Empty Class="rounded-lg border border-dashed border-border py-14"><EmptyHeader><EmptyIcon><Icon Name="wallet-cards" /></EmptyIcon><EmptyTitle>Chưa có phiên đối soát</EmptyTitle><EmptyDescription>Chọn ngày rồi lấy dữ liệu provider. Nếu provider đang lỗi, thanh toán tiền mặt và phương thức thủ công vẫn hoạt động.</EmptyDescription></EmptyHeader></Empty>
+            }
+            else
+            {
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Metric Label="Attempt dự kiến" Value="@Money.Format(_summary.ExpectedTotal)" Icon="receipt" />
+                    <Metric Label="Provider ghi nhận" Value="@Money.Format(_summary.ProviderTotal)" Icon="banknote" />
+                    <Metric Label="Khớp" Value="@_summary.MatchedCount.ToString()" Icon="circle-check" />
+                    <Metric Label="Sai lệch" Value="@_summary.DiscrepancyCount.ToString()" Icon="triangle-alert" />
+                </div>
+                <Card Class="overflow-hidden p-0 shadow-none">
+                    <CardHeader Class="px-4 py-3"><CardTitle>Kết quả @_summary.Provider · @_summary.BusinessDate.ToString("dd/MM/yyyy")</CardTitle><CardDescription>Run @_summary.RunId[^Math.Min(12, _summary.RunId.Length)..] · @_summary.CreatedAt.ToString("HH:mm:ss") · @VisibleEntries.Count dòng</CardDescription></CardHeader>
+                    @if (VisibleEntries.Count == 0)
+                    {
+                        <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="search" /></EmptyIcon><EmptyTitle>Không có dòng phù hợp</EmptyTitle><EmptyDescription>Xóa bộ lọc để xem toàn bộ kết quả.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else
+                    {
+                        <div class="overflow-x-auto" tabindex="0" aria-label="Bảng kết quả đối soát thanh toán">
+                            <Table aria-label="Kết quả đối soát thanh toán"><TableHeader><TableRow><TableHead>Phân loại</TableHead><TableHead>Đơn / tham chiếu</TableHead><TableHead Class="text-right">POS</TableHead><TableHead Class="text-right">Provider</TableHead><TableHead>Giao dịch</TableHead><TableHead>Xử lý</TableHead><TableHead><span class="sr-only">Thao tác</span></TableHead></TableRow></TableHeader><TableBody>
+                                @foreach (var row in VisibleEntries)
+                                {
+                                    <TableRow>
+                                        <TableCell><Badge Variant="outline" Class="@StatusClass(row.Status)">@StatusLabel(row.Status)</Badge></TableCell>
+                                        <TableCell><div class="font-semibold">@(row.OrderCode.Length == 0 ? "Không có order POS" : row.OrderCode)</div><div class="max-w-64 truncate text-xs text-muted-foreground" title="@row.ProviderReference">@row.ProviderReference</div></TableCell>
+                                        <TableCell Class="text-right tabular-nums">@Money.Format(row.ExpectedAmount)</TableCell>
+                                        <TableCell Class="text-right tabular-nums">@Money.Format(row.ProviderAmount)</TableCell>
+                                        <TableCell><span class="text-xs">@(row.ProviderTransactionIds.Count == 0 ? "—" : string.Join(", ", row.ProviderTransactionIds.Select(MaskId)))</span></TableCell>
+                                        <TableCell>@if (row.Resolution == PaymentReconciliationResolution.None) { <span class="text-xs text-muted-foreground">Chưa xử lý</span> } else { <div class="text-xs font-semibold">@ResolutionLabel(row.Resolution)</div><div class="max-w-48 truncate text-xs text-muted-foreground" title="@row.ResolutionReason">@row.ResolutionReason</div><div class="text-xs text-muted-foreground">@row.ResolvedBy · @(row.ResolvedAt?.ToString("dd/MM HH:mm"))</div> }</TableCell>
+                                        <TableCell>@if (row.Status != PaymentReconciliationStatus.Matched && Auth.HasPermission(PosPermission.PaymentReconciliationResolve)) { <DialogTrigger Target="reconciliation-resolution" Type="button" Variant="outline" Size="sm" @onclick="@(() => BeginResolve(row))">Xử lý</DialogTrigger> }</TableCell>
+                                    </TableRow>
+                                }
+                            </TableBody></Table>
+                        </div>
+                    }
+                </Card>
+            }
+        </div>
+    </div>
+</div>
+
+<Dialog Id="reconciliation-resolution" Class="ui-editor-dialog max-w-lg">
+    <DialogHeader><DialogTitle>Ghi nhận xử lý sai lệch</DialogTitle><DialogDescription>Thao tác này chỉ thêm audit, không tự sửa order hoặc đánh dấu provider đã thanh toán.</DialogDescription></DialogHeader>
+    <div class="space-y-4 px-5 py-4">
+        @if (_selected is not null) { <Alert><AlertDescription>@StatusLabel(_selected.Status) · @(_selected.OrderCode.Length == 0 ? _selected.ProviderReference : _selected.OrderCode) · POS @Money.Format(_selected.ExpectedAmount) / Provider @Money.Format(_selected.ProviderAmount)</AlertDescription></Alert> }
+        <Field><FieldLabel For="reconciliation-resolution-kind">Kết quả</FieldLabel><Select id="reconciliation-resolution-kind" @bind-Value="_resolution"><SelectItem Value="Investigated">Đã điều tra</SelectItem><SelectItem Value="AcceptedException">Chấp nhận ngoại lệ</SelectItem></Select></Field>
+        <Field Invalid="@(_editorError is not null)"><FieldLabel For="reconciliation-reason">Lý do bắt buộc</FieldLabel><Textarea id="reconciliation-reason" @bind-Value="_reason" Placeholder="Nêu bằng chứng đã kiểm tra và cách xử lý" />@if (_editorError is not null) { <FieldError>@_editorError</FieldError> }</Field>
+    </div>
+    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="ResolveAsync" Disabled="@(_saving || _selected is null)">Lưu audit</Button></DialogFooter>
+</Dialog>
+
+@code {
+    private string _dateValue = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private string _statusFilter = "all", _resolutionFilter = "all", _resolution = nameof(PaymentReconciliationResolution.Investigated), _reason = "";
+    private string? _message, _editorError;
+    private bool _error, _loading, _saving;
+    private PaymentReconciliationSummary? _summary;
+    private PaymentReconciliationEntry? _selected;
+    private static string Today => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private DateOnly SelectedDate => DateOnly.TryParse(_dateValue, out var value) ? value : DateOnly.FromDateTime(DateTime.Today);
+    private IReadOnlyList<PaymentReconciliationEntry> VisibleEntries => (_summary?.Entries ?? [])
+        .Where(x => _statusFilter == "all" || x.Status.ToString() == _statusFilter)
+        .Where(x => _resolutionFilter == "all" || (_resolutionFilter == "open" ? x.Resolution == PaymentReconciliationResolution.None : x.Resolution != PaymentReconciliationResolution.None))
+        .ToArray();
+
+    protected override async Task OnInitializedAsync() => _summary = await Reconciliation.LatestAsync(SelectedDate);
+    private async Task SelectDateAsync(string value) { _dateValue = value; _summary = await Reconciliation.LatestAsync(SelectedDate); _message = null; }
+    private async Task RefreshAsync() { _loading = true; _message = null; try { _summary = await Reconciliation.RefreshAsync(SelectedDate); _error = false; _message = $"Đã đối soát {_summary.Entries.Count} dòng từ {_summary.Provider}."; } catch (Exception ex) { _error = true; _message = ex.Message; } finally { _loading = false; } }
+    private void ClearFilters() { _statusFilter = "all"; _resolutionFilter = "all"; }
+    private void BeginResolve(PaymentReconciliationEntry row) { _selected = row; _resolution = nameof(PaymentReconciliationResolution.Investigated); _reason = ""; _editorError = null; }
+    private async Task ResolveAsync()
+    {
+        if (_selected is null) return;
+        _saving = true; _editorError = null;
+        try
+        {
+            if (!Enum.TryParse<PaymentReconciliationResolution>(_resolution, out var resolution)) throw new InvalidOperationException("Kết quả xử lý không hợp lệ.");
+            await Reconciliation.ResolveAsync(_selected.Id, resolution, _reason);
+            _summary = await Reconciliation.LatestAsync(SelectedDate);
+            _message = "Đã lưu audit xử lý sai lệch."; _error = false;
+            await JS.InvokeVoidAsync("pos.closeDialog", "reconciliation-resolution");
+        }
+        catch (Exception ex) { _editorError = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private static string StatusLabel(PaymentReconciliationStatus value) => value switch { PaymentReconciliationStatus.Matched => "Khớp", PaymentReconciliationStatus.Missing => "Thiếu provider", PaymentReconciliationStatus.AmountMismatch => "Lệch số tiền", PaymentReconciliationStatus.Duplicate => "Trùng giao dịch", _ => "Không có attempt POS" };
+    private static string StatusClass(PaymentReconciliationStatus value) => value == PaymentReconciliationStatus.Matched ? "border-positive/30 bg-positive-light text-positive-text" : "border-warning/30 bg-warning-light text-warning-text";
+    private static string ResolutionLabel(PaymentReconciliationResolution value) => value == PaymentReconciliationResolution.AcceptedException ? "Chấp nhận ngoại lệ" : "Đã điều tra";
+    private static string MaskId(string value) => value.Length <= 6 ? "***" : $"***{value[^6..]}";
+}

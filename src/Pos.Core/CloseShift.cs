@@ -41,7 +41,15 @@ public sealed record CloseShiftReport(
     IReadOnlyList<CloseShiftOrderLine> Lines,
     string Note,
     DateTimeOffset CreatedAt,
-    int CalculationVersion = 1);
+    int CalculationVersion = 1,
+    string ShiftTemplateId = "",
+    string ShiftCode = "",
+    string ShiftName = "",
+    TimeOnly? ShiftStartsAt = null,
+    TimeOnly? ShiftEndsAt = null)
+{
+    public string ShiftDisplayName => string.IsNullOrWhiteSpace(ShiftName) ? AccessPolicy.ShiftLabel(Shift) : ShiftName;
+}
 
 public sealed record CloseShiftDraft(
     WorkSession Session,
@@ -78,7 +86,7 @@ public interface ICloseShiftService
     Task<IReadOnlyList<CloseShiftReport>> ReportsByDateAsync(DateOnly businessDate, CancellationToken cancellationToken = default);
 }
 
-public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore closeShifts, IWorkSessionStore workSessions, AuthSession auth) : ICloseShiftService
+public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore closeShifts, IWorkSessionStore workSessions, AuthSession auth, ICashLedgerStore? cashLedger = null, IFinancialCorrectionStore? corrections = null) : ICloseShiftService
 {
     public const long MaxActualCash = 999_999_999_999;
 
@@ -117,7 +125,8 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
             session.UserId, session.DisplayName, session.RoleId, session.RoleName, session.OpenedAt, now,
             user.Id, user.DisplayName, session.OpeningCash, draft.SystemCash, actualCash, difference,
             draft.PaidOrderCount, draft.CancelledOrderCount, draft.RefundedOrderCount, draft.GrossRevenue,
-            draft.NetRevenue, draft.PaymentTotals, draft.Lines, cleanNote, now);
+            draft.NetRevenue, draft.PaymentTotals, draft.Lines, cleanNote, now, 2,
+            session.ShiftTemplateId, session.ShiftCode, session.ShiftName, session.ShiftStartsAt, session.ShiftEndsAt);
 
         try
         {
@@ -151,13 +160,24 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
         var sessionOrders = all.Where(order => order.WorkSessionId == session.Id).ToList();
         var paid = sessionOrders.Where(order => order.Status == OrderStatus.Paid).ToList();
         var totals = paid.SelectMany(SucceededPayments).Aggregate(new ShiftPaymentTotals(0, 0, 0, 0, 0), Add);
-        var systemCash = checked((long)decimal.Round(session.OpeningCash + totals.Cash, 0, MidpointRounding.AwayFromZero));
+        var cashMovements = cashLedger is null ? [] : await cashLedger.BySessionAsync(session.Id, cancellationToken);
+        var ledgerSummary = CashLedgerCalculator.Summarize(cashMovements);
+        var hasCompleteLedger = cashMovements.Any(x => x.Type is CashMovementType.CashSale or CashMovementType.Change)
+            || totals.Cash == 0m;
+        var expected = hasCompleteLedger
+            ? ledgerSummary.ExpectedCash
+            : session.OpeningCash + totals.Cash + ledgerSummary.PaidIn - ledgerSummary.PaidOut - ledgerSummary.CashRefunds;
+        var systemCash = checked((long)decimal.Round(expected, 0, MidpointRounding.AwayFromZero));
         var lines = paid.OrderBy(order => order.PlacedAt).Select(ToLine).ToList();
-        var lastChange = sessionOrders.Select(order => order.PlacedAt).DefaultIfEmpty(session.OpenedAt).Max();
+        var financialCorrections = corrections is null ? [] : (await corrections.SearchAsync(session.BusinessDate, session.BusinessDate, cancellationToken))
+            .Where(x => x.WorkSessionId == session.Id).ToArray();
+        var grossRevenue = paid.Sum(order => order.Total);
+        var adjustmentTotal = financialCorrections.Sum(x => x.Amount);
+        var lastChange = sessionOrders.Select(order => order.PlacedAt).Concat(financialCorrections.Select(x => x.CreatedAt)).DefaultIfEmpty(session.OpenedAt).Max();
         return new CloseShiftDraft(session, systemCash, paid.Count,
             sessionOrders.Count(order => order.Status == OrderStatus.Cancelled),
-            sessionOrders.Count(order => order.Status == OrderStatus.Refunded),
-            paid.Sum(order => order.Total), paid.Sum(order => order.Total), totals, lines, lastChange);
+            financialCorrections.Select(x => x.OrderCode).Distinct(StringComparer.Ordinal).Count(),
+            grossRevenue, grossRevenue - adjustmentTotal, totals, lines, lastChange);
     }
 
     private WorkSession RequireOpenSession()
