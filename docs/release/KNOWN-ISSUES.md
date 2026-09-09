@@ -1,15 +1,16 @@
 # Release known issues
 
-_Last reviewed: 2026-09-07_
+_Last reviewed: 2026-09-09_
 
 ## Release blockers
 
 | ID | Severity | Area | Status / required evidence |
 |---|---|---|---|
-| US-19 | Conditional P0 gate | Production e-invoice | Only sandbox provider is registered; must not be sold as legal production HĐĐT. |
-| US-20 | P0 gate | Installer/update/license | Signed installer, upgrade retention and license grace evidence incomplete. |
-| HW-CERT | P0 gate | Physical devices | No physical receipt printer, label printer or drawer is certified in the compatibility matrix. |
-| NATIVE-SMOKE | P0 gate | Windows UI | Production-like resize/DPI/high-contrast/manual keyboard sign-off pending for each candidate. |
+| US-19 | Conditional P0 gate | Production e-invoice | SePay integration is software-complete, but live-tenant issuance, tax-authority/email evidence, correction rehearsal, and provider/customer sign-off remain pending. |
+| US-20 | P0 gate | Installer/update/license | Packaging/update/license code is implemented; production certificate and clean-machine install/upgrade/uninstall evidence remain pending. |
+| HW-CERT | P0 gate | Physical devices | TCP/emulator evidence exists, but no physical receipt printer, label printer, or drawer is certified in the compatibility matrix. |
+| NATIVE-SMOKE | P0 gate | Windows UI | Production-like resize/DPI/high-contrast/manual keyboard sign-off is pending for the candidate. |
+| RELEASE-SIGNOFF | P0 gate | Governance | Candidate-specific security, rollback, known-issue, and final multi-role approval files are not signed. |
 
 ## Closed blockers
 

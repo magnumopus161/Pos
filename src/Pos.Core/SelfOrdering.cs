@@ -61,6 +61,7 @@ public interface ISelfOrderStore
     Task<SelfOrderSession?> FindSessionByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SelfOrderSession>> SessionsAsync(CancellationToken cancellationToken = default);
     Task<SelfOrderRequest> InsertRequestIdempotentlyAsync(SelfOrderRequest request, CancellationToken cancellationToken = default);
+    Task<SelfOrderRequest?> FindRequestByIdempotencyAsync(string sessionId, string idempotencyKey, CancellationToken cancellationToken = default);
     Task<SelfOrderRequest?> FindRequestAsync(string id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SelfOrderRequest>> RequestsAsync(int limit = 100, CancellationToken cancellationToken = default);
     Task<bool> TryTransitionAsync(string id, SelfOrderRequestStatus expected, SelfOrderRequest updated,
@@ -79,7 +80,8 @@ public sealed class SelfOrderService(
     IOpenBillStore openBills,
     KitchenTicketDispatchService kitchen,
     PromotionEvaluationService? promotions = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null,
+    IDistributionService? distribution = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private static readonly UserAccount QrActor = new("self-order", "self-order", "SELF-ORDER", "QR tại bàn",
@@ -117,28 +119,8 @@ public sealed class SelfOrderService(
         var session = await ValidSessionAsync(token, cancellationToken);
         var table = (await tables.TablesAsync()).SingleOrDefault(item => item.Id == session.TableId && !item.IsArchived)
             ?? throw new InvalidOperationException("Bàn của QR không còn hoạt động.");
-        var allGroups = await optionGroups.AllAsync();
-        var allAssignments = await assignments.AllAsync();
-        var priceBooks = await pricing.PriceBooksAsync(cancellationToken);
-        var serviceCharges = await pricing.ServiceChargesAsync(cancellationToken);
-        var result = new List<SelfOrderMenuItem>();
-        foreach (var product in await products.SellableAsync())
-        {
-            var cart = new Cart();
-            cart.SetVatRate(await settings.GetVatRateAsync());
-            cart.ConfigurePricing(priceBooks, serviceCharges);
-            cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, ""));
-            cart.Add(product);
-            var groups = allAssignments.Where(item => item.ProductId == product.Id).OrderBy(item => item.SortOrder)
-                .Select(item => allGroups.SingleOrDefault(group => group.Id == item.OptionGroupId))
-                .Where(group => group is not null && group.IsAvailable && !group.IsArchived)
-                .Select(group => new SelfOrderOption(group!.Id, group.Label, group.Mode, group.MinSelections, group.MaxSelections,
-                    group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder)
-                        .Select(value => new SelfOrderOptionValue(value.Id, value.Label, value.PriceAdjustment)).ToList()))
-                .ToList();
-            result.Add(new(product.Id, product.Name, product.Category, cart.Lines[0].UnitPrice, groups));
-        }
-        return new(shopName.Trim(), table.Name, session.ExpiresAt, result.OrderBy(item => item.Category).ThenBy(item => item.Name).ToList());
+        var result = await MenuItemsAsync(table, cancellationToken);
+        return new(shopName.Trim(), table.Name, session.ExpiresAt, result);
     }
 
     public async Task<SelfOrderRequest> SubmitAsync(string token, SelfOrderSubmission submission,
@@ -161,7 +143,19 @@ public sealed class SelfOrderService(
                 cart.VatRate, null, cart.DiningTable)), cart.Subtotal, cart.DiscountTotal, cart.ServiceChargeTotal,
             cart.Tax, cart.Total, SelfOrderRequestStatus.Pending, now, now,
             RequestFingerprint: Fingerprint(cart));
-        var stored = await store.InsertRequestIdempotentlyAsync(request, cancellationToken);
+        var replay = await store.FindRequestByIdempotencyAsync(session.Id, request.IdempotencyKey, cancellationToken);
+        SelfOrderRequest stored;
+        if (replay is not null)
+        {
+            if (!string.Equals(replay.RequestFingerprint, request.RequestFingerprint, StringComparison.Ordinal))
+                throw new InvalidOperationException("Mã chống gửi trùng đã được dùng cho nội dung khác.");
+            stored = replay;
+        }
+        else
+        {
+            await RequireNewSaleAsync(cancellationToken);
+            stored = await store.InsertRequestIdempotentlyAsync(request, cancellationToken);
+        }
         return session.RoutingMode == SelfOrderRoutingMode.AutoSendToKitchen && stored.Status == SelfOrderRequestStatus.Pending
             ? await AcceptAsync(stored.Id, "self-order", cancellationToken: cancellationToken)
             : stored;
@@ -194,7 +188,7 @@ public sealed class SelfOrderService(
             var currentBooks = await pricing.PriceBooksAsync(cancellationToken);
             var currentCharges = await pricing.ServiceChargesAsync(cancellationToken);
             var incoming = Restore(request);
-            incoming.ConfigurePricing(currentBooks, currentCharges);
+            incoming.ConfigurePricing(currentBooks, currentCharges, clock: _clock);
             var active = await openBills.ActiveAsync();
             var existing = active.FirstOrDefault(item => item.OrderCode == table.CurrentOrderCode);
             Cart target;
@@ -208,7 +202,7 @@ public sealed class SelfOrderService(
             else
             {
                 target = existing.RestoreCart();
-                target.ConfigurePricing(currentBooks, currentCharges);
+                target.ConfigurePricing(currentBooks, currentCharges, clock: _clock);
                 foreach (var line in incoming.Lines)
                     target.AddConfigured(line.Product, line.SelectedOptions, line.Note, line.Quantity);
                 billId = existing.Id;
@@ -250,7 +244,45 @@ public sealed class SelfOrderService(
         return rejected;
     }
 
-    private async Task<Cart> BuildCartAsync(DiningTable table, IReadOnlyList<SelfOrderLineInput> lines, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SelfOrderMenuItem>> MenuItemsAsync(DiningTable table, CancellationToken cancellationToken = default)
+    {
+        var areaName = (await tables.AreasAsync()).FirstOrDefault(area => area.Id == table.AreaId)?.Name ?? "";
+        var allGroups = await optionGroups.AllAsync();
+        var allAssignments = await assignments.AllAsync();
+        var priceBooks = await pricing.PriceBooksAsync(cancellationToken);
+        var serviceCharges = await pricing.ServiceChargesAsync(cancellationToken);
+        var result = new List<SelfOrderMenuItem>();
+        foreach (var product in await products.SellableAsync())
+        {
+            var cart = new Cart();
+            cart.SetVatRate(await settings.GetVatRateAsync());
+            cart.ConfigurePricing(priceBooks, serviceCharges, clock: _clock);
+            cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, areaName));
+            cart.Add(product);
+            var groups = allAssignments.Where(item => item.ProductId == product.Id).OrderBy(item => item.SortOrder)
+                .Select(item => allGroups.SingleOrDefault(group => group.Id == item.OptionGroupId))
+                .Where(group => group is not null && group.IsAvailable && !group.IsArchived)
+                .Select(group => new SelfOrderOption(group!.Id, group.Label, group.Mode, group.MinSelections, group.MaxSelections,
+                    group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder)
+                        .Select(value => new SelfOrderOptionValue(value.Id, value.Label, value.PriceAdjustment)).ToList()))
+                .ToList();
+            result.Add(new(product.Id, product.Name, product.Category, cart.Lines[0].UnitPrice, groups));
+        }
+        return result.OrderBy(item => item.Category).ThenBy(item => item.Name).ToList();
+    }
+
+    public Task<Cart> BuildStaffCartAsync(DiningTable table, IReadOnlyList<SelfOrderLineInput> lines, UserAccount actor,
+        CancellationToken cancellationToken = default)
+    {
+        if (!actor.IsActive || !actor.RoleIsActive || !actor.Permissions.Contains(PosPermission.WaiterAccess)
+            || !actor.Permissions.Contains(PosPermission.SalesAccess)) throw new UnauthorizedAccessException();
+        return BuildCartAsync(table, lines, actor, cancellationToken);
+    }
+
+    private Task<Cart> BuildCartAsync(DiningTable table, IReadOnlyList<SelfOrderLineInput> lines, CancellationToken cancellationToken) =>
+        BuildCartAsync(table, lines, QrActor, cancellationToken);
+
+    private async Task<Cart> BuildCartAsync(DiningTable table, IReadOnlyList<SelfOrderLineInput> lines, UserAccount actor, CancellationToken cancellationToken)
     {
         var availableProducts = (await products.SellableAsync()).ToDictionary(item => item.Id, StringComparer.Ordinal);
         var groups = (await optionGroups.AllAsync()).ToDictionary(item => item.Id, StringComparer.Ordinal);
@@ -258,7 +290,7 @@ public sealed class SelfOrderService(
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var cart = new Cart();
         cart.SetVatRate(await settings.GetVatRateAsync());
-        cart.ConfigurePricing(await pricing.PriceBooksAsync(cancellationToken), await pricing.ServiceChargesAsync(cancellationToken));
+        cart.ConfigurePricing(await pricing.PriceBooksAsync(cancellationToken), await pricing.ServiceChargesAsync(cancellationToken), clock: _clock);
         cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, ""));
         foreach (var input in lines)
         {
@@ -282,7 +314,7 @@ public sealed class SelfOrderService(
             cart.AddConfigured(product, selected, input.Note, input.Quantity);
         }
         if (promotions is not null)
-            cart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, await promotions.EvaluateAsync(cart, QrActor, _clock.GetUtcNow(), cancellationToken));
+            cart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, await promotions.EvaluateAsync(cart, actor, _clock.GetUtcNow(), cancellationToken));
         return cart;
     }
 
@@ -317,6 +349,19 @@ public sealed class SelfOrderService(
     }
 
     public static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private async Task RequireNewSaleAsync(CancellationToken cancellationToken)
+    {
+        if (distribution is null) return;
+        try
+        {
+            if ((await distribution.GetStatusAsync(cancellationToken)).License.CanStartSale) return;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+        throw new InvalidOperationException("Bản quyền hoặc thời gian dùng thử đã hết; không thể bắt đầu đơn mới.");
+    }
+
     private static string RequireActor(string actorId) => string.IsNullOrWhiteSpace(actorId)
         ? throw new InvalidOperationException("Thiếu nhân viên xử lý.") : actorId.Trim();
     private SelfOrderAudit Audit(string requestId, string action, string actorId, string details) =>

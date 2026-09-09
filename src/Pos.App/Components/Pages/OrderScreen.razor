@@ -21,6 +21,12 @@
         <h2 class="sr-only">Thực đơn</h2>
 
         <header class="flex shrink-0 flex-col gap-4 border-b border-border bg-card/80 px-4 pb-4 pt-4 backdrop-blur sm:px-6 sm:pt-6">
+            @if (!_licenseAllowsNewSale)
+            {
+                <Alert Variant="destructive" id="license-sale-blocked">
+                    <AlertDescription>Bản quyền hoặc thời gian dùng thử đã hết. Bạn vẫn có thể mở Hỗ trợ để backup và kích hoạt lại.</AlertDescription>
+                </Alert>
+            }
             @if (Recovery?.HasRecoveredDraft == true)
             {
                 <Alert aria-live="polite">
@@ -84,7 +90,7 @@
                 @foreach (var combo in VisibleCombos)
                 {
                     var comboProduct = combo;
-                    <DialogTrigger Target="combo-configurator" Type="button" Variant="ghost" @onclick="@(() => BeginConfigureCombo(comboProduct))"
+                    <DialogTrigger Target="combo-configurator" Type="button" Variant="ghost" disabled="@(!_licenseAllowsNewSale ? "disabled" : null)" @onclick="@(() => BeginConfigureCombo(comboProduct))"
                                    Class="group h-auto p-3 bg-accent/40 hover:bg-accent border border-primary/20 rounded-xl shadow-none text-foreground text-center flex flex-col items-center cursor-pointer transition-all">
                         <div class="w-full h-36 rounded-lg bg-primary/10 mb-3 flex items-center justify-center text-primary [&_svg]:size-8">
                             <Icon Name="package-plus" />
@@ -97,7 +103,7 @@
                 @foreach (var p in VisibleProducts)
                 {
                     var product = p;
-                    <DialogTrigger Target="product-configurator" Type="button" Variant="ghost" disabled="@(IsHardBlocked(product) ? "disabled" : null)" @onclick="@(() => BeginConfigure(product))"
+                    <DialogTrigger Target="product-configurator" Type="button" Variant="ghost" disabled="@(IsHardBlocked(product) || !_licenseAllowsNewSale ? "disabled" : null)" @onclick="@(() => BeginConfigure(product))"
                                    Class="group h-auto p-3 bg-card hover:bg-accent border border-border rounded-xl shadow-none
                                    hover:border-primary/60 text-foreground text-center flex flex-col items-center
                                    cursor-pointer transition-all">
@@ -739,6 +745,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private PromotionEvaluationService? PromotionEvaluation => (PromotionEvaluationService?)Services.GetService(typeof(PromotionEvaluationService));
     private IDiscountAuditStore? DiscountAudit => (IDiscountAuditStore?)Services.GetService(typeof(IDiscountAuditStore));
     private IInventoryStore? Inventory => (IInventoryStore?)Services.GetService(typeof(IInventoryStore));
+    private IDistributionService? Distribution => (IDistributionService?)Services.GetService(typeof(IDistributionService));
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
@@ -761,10 +768,24 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private string? _overrideError;
     private CartRecoveryCoordinator? Recovery => Services.GetService(typeof(CartRecoveryCoordinator)) as CartRecoveryCoordinator;
     private IPricingStore? Pricing => Services.GetService(typeof(IPricingStore)) as IPricingStore;
+    private bool _licenseAllowsNewSale = true;
 
     protected override async Task OnInitializedAsync()
     {
         if (Recovery is not null) await Recovery.RecoverAsync();
+        if (Distribution is not null)
+        {
+            try
+            {
+                var distributionStatus = await Distribution.GetStatusAsync();
+                _licenseAllowsNewSale = distributionStatus.License.CanStartSale || Order.ItemCount > 0;
+            }
+            catch
+            {
+                // Corrupt or foreign protected state fails closed for new sales, but a recovered cart may finish safely.
+                _licenseAllowsNewSale = Order.ItemCount > 0;
+            }
+        }
         if (Order.IsPaymentLocked) { Nav.NavigateTo("/checkout"); return; }
         if (Pricing is not null)
             Order.ConfigurePricing(await Pricing.PriceBooksAsync(), await Pricing.ServiceChargesAsync());
@@ -1340,6 +1361,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private void BeginConfigure(Product product)
     {
+        if (!_licenseAllowsNewSale) return;
         _configProduct = product;
         _configSelections.Clear();
         _configNote = "";
@@ -1411,6 +1433,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private void BeginConfigureCombo(ComboProduct combo)
     {
+        if (!_licenseAllowsNewSale) return;
         _configCombo = combo;
         _comboProducts.Clear();
         _comboSelections.Clear();

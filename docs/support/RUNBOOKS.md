@@ -1,6 +1,6 @@
 # Support runbooks
 
-**Owner:** Support · **Schema:** 1
+**Applies to:** current development build · **Owner:** Support · **Schema:** 1 · **Last reviewed:** 2026-09-09
 
 For every incident, record app version, Windows build, device model/firmware/driver, safe status, timestamp and correlation ID. Never request or attach a database, backup, password, token, customer contact, tax detail or private endpoint through an unsecured channel.
 
@@ -45,10 +45,16 @@ Stop new sales if state is uncertain. Preserve the data directory, confirm free 
 
 Do not rewrite paid orders or ledger entries. Recount cash, inspect authorized immutable movements and record the approved correction/reason. Escalate unresolved differences to the manager and confirm the close-shift report afterward.
 
+## Disk full or backup failed
+
+**Impact:** update/backup/migration may be blocked; continuing can risk recoverability. Stop new sales if writes are failing. Check free space and approved backup destination permissions without deleting `%LOCALAPPDATA%\BeansAndBills\POS`, SQLite sidecars, pending restore, or the newest verified backup. Remove only separately identified disposable exports/previews under owner policy, then retry backup once and verify checksum/integrity. If free space cannot meet migration preflight or backup still fails, stop and escalate with app/schema, free-space figure, error and redacted diagnostic. Confirm recovery with a new verified backup before update or destructive work.
+
 ## Diagnostic/log storage
 
-Support logs are JSONL, redacted before write/export, rotate at 2 MiB and retain seven rotated files. If the support directory grows unexpectedly, preserve one bundle, stop the app, archive the folder securely and investigate before deletion.
+Two bounded log sets exist: hardware probe logs rotate at 256 KiB, retain five files and expire after 14 days; broader support diagnostic logs rotate at 2 MiB and retain seven rotated files. Both are redacted before write/export. If either support directory grows unexpectedly, preserve one bundle, stop the app, archive securely and investigate before deletion.
 
 ## Escalation minimum
 
 Include location, app version, Windows build, exact device model/firmware/driver, connection, timestamp, correlation ID, expected/actual result and redacted bundle. Never paste passwords, API keys, full phone numbers, customer email or raw database content into a ticket.
+
+**Impact review:** US-30 adds documentation validation only; it does not change incident severity, runtime recovery, retention or support authorization. External support contacts remain deployment-specific and must be recorded in signed go-live evidence.

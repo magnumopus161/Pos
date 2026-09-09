@@ -11,6 +11,28 @@ on:
         description: Maximum accepted evidence age
         required: true
         default: '24'
+      package_version:
+        description: SemVer displayed by the signed package
+        required: true
+        default: '1.0.0'
+      package_build:
+        description: Monotonic MSIX build number
+        required: true
+        default: '1'
+      package_channel:
+        description: Signed update channel
+        required: true
+        type: choice
+        options:
+          - Stable
+          - Pilot
+        default: Stable
+      package_uri:
+        description: Final HTTPS URI where this candidate package will be published
+        required: true
+      old_package_path:
+        description: Trusted prior signed MSIX on the dedicated runner for upgrade rehearsal
+        required: true
 
 concurrency:
   group: pos-release-${{ github.ref }}
@@ -20,7 +42,7 @@ jobs:
   release-gate:
     name: Windows native release gate
     runs-on: [self-hosted, Windows, X64, pos-release]
-    timeout-minutes: 90
+    timeout-minutes: 180
     permissions:
       contents: read
     steps:
@@ -37,11 +59,22 @@ jobs:
 
       - name: Execute fail-closed gate
         shell: powershell
+        env:
+          POS_SIGNING_CERTIFICATE_PATH: ${{ secrets.POS_SIGNING_CERTIFICATE_PATH }}
+          POS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.POS_SIGNING_CERTIFICATE_PASSWORD }}
+          POS_UPDATE_SIGNING_CERTIFICATE_PATH: ${{ secrets.POS_UPDATE_SIGNING_CERTIFICATE_PATH }}
+          POS_UPDATE_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.POS_UPDATE_SIGNING_CERTIFICATE_PASSWORD }}
+          POS_UPDATE_PUBLIC_KEY_PEM: ${{ secrets.POS_UPDATE_PUBLIC_KEY_PEM }}
         run: |
           ./scripts/run-release-gate.ps1 `
             -Evidence '${{ inputs.evidence_path }}' `
             -OutputDirectory 'artifacts/release-gate/ci' `
-            -MaximumEvidenceAgeHours ${{ inputs.maximum_evidence_age_hours }}
+            -MaximumEvidenceAgeHours ${{ inputs.maximum_evidence_age_hours }} `
+            -PackageVersion '${{ inputs.package_version }}' `
+            -PackageBuild ${{ inputs.package_build }} `
+            -PackageChannel '${{ inputs.package_channel }}' `
+            -PackageUri '${{ inputs.package_uri }}' `
+            -OldPackage '${{ inputs.old_package_path }}'
 
       - name: Retain decision, logs, TRX, screenshots, and WebView diagnostics
         if: always()

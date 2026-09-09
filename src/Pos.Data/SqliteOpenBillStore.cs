@@ -224,13 +224,13 @@ public sealed class SqliteOpenBillStore(string databasePath) : IOpenBillStore
         return FromRow(row);
     }
 
-    private static void GuardFinancial(SQLiteConnection connection, string code)
+    internal static void GuardFinancial(SQLiteConnection connection, string code)
     {
         if (connection.Find<OrderRow>(code) is not null
             || connection.Table<PaymentSessionRow>().Any(row => row.OrderCode == code)) throw Conflict();
     }
 
-    private static void SyncTable(SQLiteConnection connection, DiningTableSnapshot? previous, DiningTableSnapshot? next, string code)
+    internal static void SyncTable(SQLiteConnection connection, DiningTableSnapshot? previous, DiningTableSnapshot? next, string code)
     {
         if (next is not null)
         {

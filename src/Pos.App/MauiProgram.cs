@@ -42,7 +42,16 @@ public static class MauiProgram
 		// không có server nào ở giữa.
 		var dataDir = ResolveDataDirectory();
 		var databasePath = Path.Combine(dataDir, "pos.db3");
+		builder.Services.AddSingleton(_ => new StartupReadinessMarker(dataDir, AppInfo.Current.VersionString,
+			int.TryParse(AppInfo.Current.BuildString, out var readinessBuild) ? readinessBuild : 0));
 		LocalDataProtectionService.ApplyPendingRestore(dataDir, databasePath);
+		var safetyMarker = Path.Combine(dataDir, $".schema-{LocalDataProtectionService.CurrentSchemaVersion}-prepared");
+		if (File.Exists(databasePath) && !File.Exists(safetyMarker))
+		{
+			var safety = StartupSafetyGuard.Prepare(dataDir, databasePath, LocalDataProtectionService.CurrentSchemaVersion);
+			if (safety.State == StartupSafetyState.Blocked) throw new InvalidOperationException(safety.Message);
+			File.WriteAllText(safetyMarker, safety.CheckedAt.ToString("O"));
+		}
 		builder.Services.AddSingleton(_ => new SqliteOrderStore(databasePath));
 		builder.Services.AddSingleton<ICartRecoveryStore>(_ => new SqliteCartRecoveryStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteReceiptInvoiceStore(databasePath));
@@ -97,6 +106,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<ISelfOrderStore>(sp => sp.GetRequiredService<SqliteSelfOrderStore>());
 		builder.Services.AddSingleton(_ => new SqliteOnlineOrderStore(databasePath));
 		builder.Services.AddSingleton<IOnlineOrderStore>(sp => sp.GetRequiredService<SqliteOnlineOrderStore>());
+		builder.Services.AddSingleton(_ => new SqliteWaiterStore(databasePath));
+		builder.Services.AddSingleton<IWaiterDeviceStore>(sp => sp.GetRequiredService<SqliteWaiterStore>());
 		builder.Services.AddSingleton<IReservationStore>(_ => new SqliteReservationStore(databasePath));
 		builder.Services.AddSingleton<IReservationService, ReservationService>();
 		builder.Services.AddSingleton(_ => new SqliteOpenBillStore(databasePath));
@@ -109,7 +120,15 @@ public static class MauiProgram
 			sp.GetRequiredService<SqliteProductOptionAssignmentStore>(), sp.GetRequiredService<SqliteSettingsStore>(),
 			sp.GetRequiredService<SqlitePricingStore>(), sp.GetRequiredService<SqliteOpenBillStore>(),
 			new KitchenTicketDispatchService(sp.GetRequiredService<SqliteKitchenTicketStore>()),
-			new PromotionEvaluationService(sp.GetRequiredService<SqlitePromotionStore>())));
+			new PromotionEvaluationService(sp.GetRequiredService<SqlitePromotionStore>()),
+			distribution: sp.GetRequiredService<LocalDistributionService>()));
+		builder.Services.AddSingleton(sp => new WaiterOrderingService(
+			sp.GetRequiredService<SqliteWaiterStore>(), sp.GetRequiredService<SqliteUserStore>(),
+			sp.GetRequiredService<SqliteWorkSessionStore>(), sp.GetRequiredService<IPasswordHasher>(),
+			sp.GetRequiredService<SqliteDiningTableStore>(), sp.GetRequiredService<SqliteOpenBillStore>(),
+			sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<SelfOrderService>(),
+			new KitchenTicketDispatchService(sp.GetRequiredService<SqliteKitchenTicketStore>()),
+			distribution: sp.GetRequiredService<LocalDistributionService>()));
 		builder.Services.AddSingleton<SelfOrderLanHost>();
 		builder.Services.AddSingleton(sp => new OnlineOrderService(
 			sp.GetRequiredService<SqliteOnlineOrderStore>(), sp.GetRequiredService<SqliteProductStore>(),
@@ -165,6 +184,13 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 		builder.Services.AddSingleton(new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+		builder.Services.AddSingleton(sp => new LocalDistributionService(
+			dataDir, databasePath, sp.GetRequiredService<HttpClient>(),
+			AppInfo.Current.VersionString,
+			int.TryParse(AppInfo.Current.BuildString, out var buildNumber) ? buildNumber : 0,
+			LocalDataProtectionService.CurrentSchemaVersion));
+		builder.Services.AddSingleton<IDistributionService>(sp => new AuthorizedDistributionService(
+			sp.GetRequiredService<LocalDistributionService>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ICloudSecretResolver, EnvironmentCloudSecretResolver>();
 		builder.Services.AddSingleton<ICloudSyncTransport, CloudSyncHttpClient>();
 		builder.Services.AddSingleton<ICloudDashboardSnapshotSource>(sp => new LocalCloudDashboardSnapshotSource(
@@ -221,7 +247,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<ISupportDiagnosticsService>(sp => new SupportDiagnosticsService(
 			dataDir, databasePath, sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<SqliteSettingsStore>(),
 			sp.GetRequiredService<IReceiptPrinter>(), sp.GetRequiredService<ICupLabelPrinter>(),
-			sp.GetRequiredService<ICashDrawer>(), sp.GetRequiredService<ISupportEventLog>()));
+			sp.GetRequiredService<ICashDrawer>(), sp.GetRequiredService<ISupportEventLog>(),
+			sp.GetRequiredService<IDistributionService>()));
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
@@ -244,6 +271,8 @@ public static class MauiProgram
 			return path;
 		}
 #endif
-		return FileSystem.AppDataDirectory;
+		var stableDirectory = StartupSafetyGuard.ResolveStableDataDirectory();
+		StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, stableDirectory);
+		return stableDirectory;
 	}
 }

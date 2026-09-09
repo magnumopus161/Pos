@@ -52,6 +52,22 @@ public sealed class SelfOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task Expired_license_rejects_new_public_submission_but_preserves_idempotent_retry()
+    {
+        var license = new SwitchableDistributionService();
+        var context = await CreateAsync(distribution: license);
+        var issue = await context.Service.IssueAsync("table", TimeSpan.FromHours(1), SelfOrderRoutingMode.StaffApproval, "http://127.0.0.1:8787/");
+        var input = new SelfOrderSubmission("retry-before-expiry", [new("product", 1, ["large"])]);
+        var acceptedBeforeExpiry = await context.Service.SubmitAsync(issue.Token, input);
+        license.CanStartSale = false;
+
+        Assert.Equal(acceptedBeforeExpiry.Id, (await context.Service.SubmitAsync(issue.Token, input)).Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.SubmitAsync(issue.Token,
+            new("blocked-sale", [new("product", 1, ["large"])])));
+        Assert.Single(await context.Store.RequestsAsync());
+    }
+
+    [Fact]
     public async Task Invalid_or_unassigned_option_is_rejected()
     {
         var context = await CreateAsync();
@@ -80,7 +96,8 @@ public sealed class SelfOrderTests : IDisposable
         Assert.Contains(await context.Store.AuditAsync(accepted.Id), item => item.Action == "SentToKitchen" && item.ActorId == "self-order");
     }
 
-    private async Task<Context> CreateAsync(IReadOnlyList<PriceBook>? priceBooks = null, IReadOnlyList<ServiceChargeRule>? serviceCharges = null)
+    private async Task<Context> CreateAsync(IReadOnlyList<PriceBook>? priceBooks = null, IReadOnlyList<ServiceChargeRule>? serviceCharges = null,
+        IDistributionService? distribution = null)
     {
         var tables = new SqliteDiningTableStore(Database);
         await tables.SaveAreaAsync(new DiningArea("area", "Tầng 1"));
@@ -100,7 +117,7 @@ public sealed class SelfOrderTests : IDisposable
         var clock = new AdjustableClock(Now);
         var service = new SelfOrderService(store, tables, products, groups, assignments, settings,
             new PricingStore(priceBooks ?? [], serviceCharges ?? []), openBills,
-            new KitchenTicketDispatchService(kitchenStore), clock: clock);
+            new KitchenTicketDispatchService(kitchenStore), clock: clock, distribution: distribution);
         return new(service, store, tables, openBills, kitchenStore, clock);
     }
 

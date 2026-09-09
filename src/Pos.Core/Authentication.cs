@@ -50,6 +50,7 @@ public enum PosPermission
     WorkforceExport,
     CloudSyncManage,
     OnlineOrdersManage,
+    WaiterAccess,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -389,6 +390,7 @@ public static class PermissionClaimCatalog
         new(PosPermission.WorkforceExport, "Workforce.Export", "Nhân sự", "Xuất báo cáo nhân sự", "Xuất dữ liệu giờ làm và hiệu suất được phân quyền."),
         new(PosPermission.CloudSyncManage, "CloudSync.Manage", "Quản trị", "Quản lý đồng bộ cloud", "Cấu hình endpoint, mã cửa hàng, secret reference và theo dõi trạng thái đồng bộ."),
         new(PosPermission.OnlineOrdersManage, "OnlineOrders.Manage", "Đơn hàng", "Quản lý đơn online", "Mapping catalog, xử lý ngoại lệ và chuyển trạng thái đơn delivery/online."),
+        new(PosPermission.WaiterAccess, "Waiter.Access", "Bán hàng", "Thiết bị phục vụ LAN", "Ghép nối thiết bị nhân viên, xem bàn/thực đơn và cập nhật bill chưa thanh toán qua LAN an toàn."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();

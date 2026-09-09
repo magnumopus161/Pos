@@ -4,6 +4,8 @@ namespace Pos.Core.Tests;
 
 public sealed class ReleaseQualityTests
 {
+    private const string Commit = "0123456789abcdef0123456789abcdef01234567";
+    private const string Digest = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
     private static readonly DateTimeOffset Now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -62,6 +64,17 @@ public sealed class ReleaseQualityTests
     }
 
     [Fact]
+    public void Documentation_automation_cannot_replace_unsigned_independent_dry_run()
+    {
+        var evidence = CompleteEvidence().Where(item => item.Name != "documentation-dry-run").ToList();
+
+        var decision = ReleaseGateEvaluator.Evaluate(Candidate(evidence));
+
+        Assert.False(decision.IsGo);
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("documentation-dry-run") && blocker.Contains("missing"));
+    }
+
+    [Fact]
     public void Dirty_candidate_and_open_critical_issues_are_no_go()
     {
         var decision = ReleaseGateEvaluator.Evaluate(Candidate(CompleteEvidence()) with
@@ -85,26 +98,50 @@ public sealed class ReleaseQualityTests
         Assert.Contains(decision.Blockers, blocker => blocker.Contains("duplicated"));
     }
 
+    [Fact]
+    public void Wrong_kind_commit_digest_and_schema_are_no_go()
+    {
+        var evidence = Replace("dependency-audit", item => item with
+        {
+            Kind = ReleaseEvidenceKind.Build,
+            CandidateCommit = "fedcba9876543210fedcba9876543210fedcba98",
+            ArtifactSha256 = "not-a-digest",
+            ArtifactIntegrityError = "artifact SHA-256 does not match"
+        });
+
+        var decision = ReleaseGateEvaluator.Evaluate(Candidate(evidence) with { SchemaVersion = 99 });
+
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("schema version"));
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("dependency-audit") && blocker.Contains("expected SecurityScan"));
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("dependency-audit") && blocker.Contains("not bound"));
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("dependency-audit") && blocker.Contains("SHA-256"));
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("dependency-audit") && blocker.Contains("integrity failed"));
+    }
+
+    [Fact]
+    public void Abbreviated_commit_and_negative_counts_are_no_go()
+    {
+        var evidence = Replace("core-tests", item => item with { Failed = -1 });
+
+        var decision = ReleaseGateEvaluator.Evaluate(Candidate(evidence) with { Commit = "0123456" });
+
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("full 40- or 64-character"));
+        Assert.Contains(decision.Blockers, blocker => blocker.Contains("core-tests") && blocker.Contains("negative count"));
+    }
+
     private static ReleaseCandidateEvidence Candidate(IReadOnlyList<ReleaseEvidenceItem> evidence) =>
-        new("0123456789abcdef", Now, 24, true, 0, evidence);
+        new(Commit, Now, 24, true, 0, evidence);
 
     private static List<ReleaseEvidenceItem> Replace(string name, Func<ReleaseEvidenceItem, ReleaseEvidenceItem> replace) =>
         CompleteEvidence().Select(item => item.Name == name ? replace(item) : item).ToList();
 
     private static List<ReleaseEvidenceItem> CompleteEvidence() =>
-        ReleaseGateEvaluator.RequiredEvidenceNames.Select(name =>
+        ReleaseGateEvaluator.RequiredEvidence.Select(required =>
         {
-            var kind = name switch
-            {
-                "core-tests" or "app-tests" or "migration-restore-tests" or "webview-tests" or "keyboard-page-quality" => ReleaseEvidenceKind.AutomatedTests,
-                "dependency-audit" => ReleaseEvidenceKind.SecurityScan,
-                "security-review" or "rollback-rehearsal" or "native-windows-dpi" or "physical-hardware" or "known-issues-triage" or "release-approval" => ReleaseEvidenceKind.ManualApproval,
-                "p0-prerequisites" => ReleaseEvidenceKind.Prerequisite,
-                _ => ReleaseEvidenceKind.Build
-            };
-            var tests = kind == ReleaseEvidenceKind.AutomatedTests;
-            var manual = kind == ReleaseEvidenceKind.ManualApproval;
-            return new ReleaseEvidenceItem(name, kind, ReleaseEvidenceStatus.Passed, Now.AddHours(-1), $"artifacts/{name}",
-                Total: tests ? 1 : 0, Passed: tests ? 1 : 0, ApprovedBy: manual ? "independent-reviewer" : null);
+            var tests = required.Value == ReleaseEvidenceKind.AutomatedTests;
+            var manual = required.Value == ReleaseEvidenceKind.ManualApproval;
+            return new ReleaseEvidenceItem(required.Key, required.Value, ReleaseEvidenceStatus.Passed, Now.AddHours(-1), $"artifacts/{required.Key}",
+                Total: tests ? 1 : 0, Passed: tests ? 1 : 0, ApprovedBy: manual ? "independent-reviewer" : null,
+                CandidateCommit: Commit, ArtifactSha256: Digest);
         }).ToList();
 }

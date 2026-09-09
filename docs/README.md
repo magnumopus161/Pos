@@ -1,18 +1,52 @@
 # Beans & Bills POS documentation
 
-**Applies to:** development build after `7337bbc` · **Schema:** 1 · **Owner:** Product Operations · **Last reviewed:** 2026-09-07
+**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last reviewed:** 2026-09-09
 
-## Canonical guides
+Đây là mục lục canonical. Automated pass không thay thế manual UAT, clean-machine rehearsal, provider approval hoặc physical-hardware certification.
 
-- [Manager guide](user/MANAGER-GUIDE.md)
-- [US-21 manual test](testing/features/US-21-HARDWARE-SUPPORT.md)
-- [Windows installation](deployment/INSTALL-WINDOWS.md)
-- [Configuration catalog](deployment/CONFIGURATION.md)
-- [Update and rollback](deployment/UPDATE-ROLLBACK.md)
-- [Backup and restore](deployment/BACKUP-RESTORE.md)
+## Hướng dẫn theo vai trò
+
+- [Thu ngân](user/CASHIER-GUIDE.md)
+- [Phục vụ](user/SERVICE-GUIDE.md)
+- [Bar/Bếp](user/KITCHEN-GUIDE.md)
+- [Quản lý](user/MANAGER-GUIDE.md)
+- [Chủ cửa hàng](user/OWNER-GUIDE.md)
+- [Đào tạo và bàn giao](user/TRAINING-AND-HANDOVER.md)
+
+## Hướng dẫn tính năng chuyên biệt
+
+- [Đặt bàn, waitlist và tiền cọc](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
+- [Dashboard từ xa](user/REMOTE-DASHBOARD.md)
+- [QR tự gọi món](user/TABLE-QR-SELF-ORDER.md)
+- [Mobile waiter](user/MOBILE-WAITER.md)
+- [Thanh toán và đối soát](user/PAYMENTS-RECONCILIATION.md)
+- [SePay eInvoice](user/SEPAY-EINVOICE.md)
+- [Nhân sự/chấm công](user/WORKFORCE-ATTENDANCE.md)
+
+## Kiểm thử
+
+- [Quy trình manual UAT](testing/README.md)
+- [US-01 đến US-30](testing/features/)
+- [Automated WebView coverage](../tests/Pos.E2E.Tests/COVERAGE.md)
+
+## Triển khai và cấu hình
+
+- [Cài Windows](deployment/INSTALL-WINDOWS.md)
+- [Configuration catalog — nguồn sự thật duy nhất](deployment/CONFIGURATION.md)
+- [Update và rollback](deployment/UPDATE-ROLLBACK.md)
+- [Backup và restore](deployment/BACKUP-RESTORE.md)
 - [Hardware compatibility](deployment/HARDWARE-COMPATIBILITY.md)
 - [Go-live checklist](deployment/GO-LIVE-CHECKLIST.md)
-- [Support runbooks](support/RUNBOOKS.md)
-- [Diagnostic bundle](support/DIAGNOSTIC-BUNDLE.md)
+- [Rollback rehearsal](deployment/ROLLBACK-REHEARSAL.md)
 
-A passing automated test does not certify physical hardware. Certification requires the signed onsite evidence described in the compatibility matrix and go-live checklist.
+## Support và release
+
+- [Runbooks](support/RUNBOOKS.md)
+- [Diagnostic bundle](support/DIAGNOSTIC-BUNDLE.md)
+- [Release checklist](release/RELEASE-CHECKLIST.md)
+- [Known issues](release/KNOWN-ISSUES.md)
+- [Security review](release/SECURITY-REVIEW.md)
+
+## Documentation gate
+
+Chạy `powershell -File scripts/test-documentation.ps1`. Gate fail khi thiếu guide/section/link, literal environment key chưa được catalog, hoặc có secret assignment đáng ngờ. Evidence nằm tại `artifacts/documentation-gate/` và là điều kiện bắt buộc của release gate. US-30 vẫn **In progress / No-Go** cho tới khi người độc lập dry-run trên máy/profile/database sạch và ký checklist.

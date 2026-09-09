@@ -4,6 +4,10 @@
 
 Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/test-results/webview-tests.trx` — **273 passed / 0 failed / 0 skipped** in 28m51s. Its selected keyboard/page-quality subset is **87 passed / 0 failed / 0 skipped**. This supersedes older failing full-suite counts below; explicit feature gaps and required manual release evidence remain open.
 
+### US-30 documentation gate
+
+US-30 changes no route, shared UI, product behavior, persistence or E2E bootstrap, so no new WebView case applies and the prior 273-case real-app result is not rerun or re-labeled as new evidence. `DocumentationQualityTests` executes pass/fail fixtures for complete docs, missing sections, broken links, undocumented code/script environment keys and suspicious secret assignments. `scripts/test-documentation.ps1` validates the repository's 30/30 manual guides and emits `documentation-evidence.json`; `ReleaseQualityTests` proves that automated documentation evidence cannot replace the required signed non-author clean-machine dry-run. Applicable feature guides map back to the existing named real WebView groups below.
+
 ### Route/action inventory (2026-09-06 repair audit)
 
 | Page/route | Primary executed coverage | Remaining explicit gap |
@@ -25,6 +29,7 @@ Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/tes
 | Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal; `WebViewCloudSyncTests` covers disabled/unavailable states, configuration, status and restart-safe outbox | Additional permission-denial combinations |
 | Remote dashboard `Pos.Cloud /` | `WebViewCloudSyncTests` starts the real cloud process, rejects unauthenticated ingestion/dashboard access, syncs a paid POS sale, signs in, verifies projection and 390px overflow | Production TLS/hosting, independent security review and multi-instance storage remain manual/deployment gates |
 | Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout; `WebViewCommercialSafetyTests` sends a paid order over TCP 9100 through CrossEscPos 1.2.0 and saves the rendered receipt | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
+| Support/distribution `/support` | `WebViewDistributionTests` covers version/schema/channel visibility, signed license import, restart persistence, expired-license new-sale blocking and retained support access; `WebViewCommercialSafetyTests` covers device probes and redacted diagnostic export | Production CA-backed signing and dedicated clean-machine install/upgrade/uninstall retention remain release-runner evidence |
 | Workforce `/workforce` | `WebViewWorkforceTests` covers clock-in, break, restart recovery, clock-out, schedule persistence and reasoned correction; Core covers overnight overlap, swap, stale version, retention/export authorization | Multi-branch sync remains future work under the documented fail-closed conflict contract |
 | Payment reconciliation `/payment-reconciliation` | `WebViewPaymentReconciliationTests` covers verified settlement, matched/missing classification, reasoned resolution and restart persistence; `WebViewQualityTests` audits 320/390/1024/1440 widths | Live SePay merchant/account certification and external callback-relay deployment |
 | E-invoice reconciliation `/einvoices` | `WebViewEInvoiceTests` covers non-legal sandbox warning, paid-order issuance/reconciliation, refund correction queue, adjustment and restart; quality cases cover 320/390/1024/1440 | Live SePay tenant/tax-authority issuance, email, adjustment/replacement and legal acceptance remain onsite evidence |
@@ -60,6 +65,12 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 The style inventory is evidence, not yet a full cross-page typography or visual regression assertion. A screenshot without an approved comparison baseline is **not** a visual regression test. Surface audits do not exercise every control on a page. Empty states alone do not cover populated/loading/error states.
 
 ### Execution evidence
+
+#### US-20 Windows distribution and offline licensing
+- `TestResults/us20-review-final2.trx`: **6 passed / 0 failed / 0 skipped** across real distribution, QR self-order, and waiter WebView regressions. The 2 distribution cases verify signed license import, app/build/schema/channel status, restart persistence, expired-license counter-sale blocking, and retained support access.
+- `DistributionTests`: **8 focused Core/Data tests** cover signed-envelope and DPAPI-state tamper/deletion rejection, WAL-safe legacy database copy, SQLite pre-migration backup/integrity, bounded signed update compatibility and channel/path rejection, unresolved-payment update blocking, authorization, durable offline grace, expiry and clock rollback.
+- Focused SelfOrder/Waiter Core tests verify expired licensing blocks new LAN orders while an existing waiter bill remains editable.
+- The reviewed fail-closed scripts produced and Authenticode-verified a local test-signed Pilot `1.0.2.3` MSIX with stable `BeansAndBills.POS` / `CN=Beans and Bills` identity, then generated and self-verified a checksum-bound ECDSA update envelope. Temporary certificates were removed after the run. This validates packaging logic only—not production signing or clean-machine certification. US-20 remains `In progress` until the dedicated runner supplies the production certificate and prior signed package.
 
 #### US-12 remote dashboard and offline-first cloud sync
 - `TestResults/us12-cloud-sync-review.trx`: **2 passed / 0 failed / 0 skipped** against the real Windows POS plus an actual loopback `Pos.Cloud` process. It verifies disabled default, successful local sale while cloud is unreachable, retry status and durable pending state after restart, signed paid-sale projection, unauthenticated API rejection, owner login, top-item/dashboard content and 390px no-overflow behavior.
@@ -201,3 +212,7 @@ Axe currently uses `RunAxeLegacy`: normal axe aggregation creates a new browser 
 - Additional candidate [a11y-playwright-testing](https://skills.sh/fugazi/test-automation-skills-agents/a11y-playwright-testing): found, not installed/reviewed.
 
 The installed skill CLI reported a Snyk High Risk badge. Its Markdown was reviewed before using its guidance; no scripts from that skill were executed. Skills are guidance, not validators or evidence of conformance.
+
+## US-28 mobile waiter LAN evidence
+
+`WebViewWaiterTests` is a real, non-skipped suite. `Manager_pairs_phone_waiter_edits_table_bill_and_sends_one_kitchen_delta` opens the standalone waiter HTML client at a 390×844 viewport, pairs through the protected POS page, edits an unpaid table bill and verifies one kitchen delta plus the persisted device. `Api_retry_conflict_restart_and_revocation_fail_closed` verifies identical HTTP retry output, changed-payload key rejection, stale revision conflict, restart persistence and immediate revocation. `Plaintext_waiter_transport_fails_closed_without_explicit_debug_loopback_switch` proves waiter routes reject non-TLS requests while the local POS remains available. Core matrix coverage is in `WaiterOrderingTests`; final waiter-plus-guest LAN regression TRX: `TestResults/us28-lan-final.trx` (4 passed, 0 skipped).

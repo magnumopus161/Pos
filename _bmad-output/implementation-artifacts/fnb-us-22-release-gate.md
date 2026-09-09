@@ -8,14 +8,15 @@ story: US-22
 ## Implemented
 
 - Fail-closed `ReleaseGateDecision` domain policy: any Sev-1/2, failed/skipped test, missing migration/restore, security, rollback, Windows, hardware or dependency evidence blocks release.
-- `scripts/release-gate.ps1` runs Core/App and full real WebView category with `POS_RUN_WEBVIEW_E2E=1`, parses TRX failed/skipped counts, scans transitive packages for vulnerabilities and emits commit-bound JSON evidence.
-- Manual approval switches default false and cannot silently convert missing evidence into a pass.
-- Release checklist, known-issues register, security review and rollback rehearsal templates.
+- Evidence schema enforces the expected kind for every named gate, full candidate SHA binding, timestamps, SHA-256 artifact integrity, nonnegative counts, zero skipped tests and signed manual approvals.
+- `scripts/run-release-gate.ps1` runs audited restore/build, signed package/update checks, clean install/upgrade retention, Core/App/migration and complete real WebView tests with `POS_RUN_WEBVIEW_E2E=1`, then retains verified artifacts and a machine-readable decision.
+- Passing external evidence is hash-verified and copied into the release bundle; `scripts/release-gate.ps1` is only a compatibility wrapper, so approval switches cannot substitute for evidence.
+- Release checklist, fail-closed JSON template, known-issues register, security review and rollback rehearsal records are canonicalized under `docs/release` and `docs/deployment`.
 
 ## Current decision: NO-GO
 
-US-22 cannot be marked done before its dependencies and manual acceptance exist. US-18 recovery and fault-injection evidence is now complete. Current explicit blockers include US-19 production provider where applicable, US-20 signed distribution, physical device certification and candidate-specific Windows/security/rollback sign-off.
+The software implementation of the gate is complete, but US-22 cannot be marked Done before external candidate acceptance exists. US-18 recovery and fault-injection evidence is complete. Current explicit blockers are US-19 live-tenant/legal certification where applicable, US-20 production-certificate clean-machine evidence, US-21 physical-device certification, and candidate-specific Windows/DPI, security, rollback, known-issue and final approvals.
 
 ## Evidence rule
 
-Historic passing TRX is regression context only. A release candidate requires fresh zero-failed/zero-skipped evidence bound to its commit. WebView automation does not certify hardware, native DPI/high contrast or production deployment.
+Historic passing TRX is regression context only. A release candidate requires fresh zero-failed/zero-skipped evidence bound to its full commit hash. Every passing artifact must exist and match its declared SHA-256. WebView automation does not certify hardware, native DPI/high contrast or production deployment.

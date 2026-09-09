@@ -369,6 +369,10 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
         var onlineOrderClaims = new HashSet<PosPermission> { PosPermission.OnlineOrdersManage };
         GrantNewClaimsToEligibleRoles(connection, users, "20260909-add-online-orders-permission",
             onlineOrderClaims, onlineOrderClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
+        GrantNewClaimsToEligibleRoles(connection, users, "20260909-add-waiter-access-permission",
+            new HashSet<PosPermission> { PosPermission.WaiterAccess },
+            new HashSet<PosPermission> { PosPermission.WaiterAccess },
+            new HashSet<PosPermission> { PosPermission.SettingsManage });
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,

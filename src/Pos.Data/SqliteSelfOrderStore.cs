@@ -122,6 +122,15 @@ public sealed class SqliteSelfOrderStore : ISelfOrderStore
         return ToRequest(result!);
     }
 
+    public async Task<SelfOrderRequest?> FindRequestByIdempotencyAsync(string sessionId, string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var intentKey = sessionId + ":" + idempotencyKey;
+        var row = await _db.Table<SelfOrderRequestRow>().Where(item => item.IntentKey == intentKey).FirstOrDefaultAsync();
+        return row is null ? null : ToRequest(row);
+    }
+
     public async Task<SelfOrderRequest?> FindRequestAsync(string id, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();

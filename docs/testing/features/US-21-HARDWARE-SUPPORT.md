@@ -1,37 +1,58 @@
-# US-21 manual feature test — hardware support and diagnostics
+# US-21 — Thiết bị và chẩn đoán hỗ trợ
 
-**Capability:** US-21 · **App:** development build after `7337bbc` · **Schema:** 1 · **Owner:** Deployment QA · **Last verified:** 2026-09-07
+**Capability:** US-21 — Thiết bị và chẩn đoán hỗ trợ · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
-**Scope:** protected receipt/label/drawer/network tests, correlation logs, retention and redacted export. **Out of scope:** declaring any untested physical model certified or adding new drivers.
+> Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
-## Preconditions and test data
+## Phạm vi
 
-Use Windows with WebView runtime, a clean test database/profile, administrator and cashier accounts, an open test shift, approved test devices and non-production endpoints. Use only synthetic names and no real token, tax/customer contact or private screenshot.
+Kiểm thử thủ công `/hardware-support và /support` cho thiết bị và chẩn đoán hỗ trợ. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
 
-## Tests
+## Điều kiện tiên quyết
 
-1. **Happy path:** as administrator, open **Kiểm tra thiết bị**. Test file-preview receipt and enabled file-preview label; verify marked output, success, duration and unique correlation IDs. For each onsite device, verify physical output/motion against `HARDWARE-COMPATIBILITY.md`.
-2. **Invalid/boundary:** submit empty/invalid host and ports `0`, `65536`, and nonnumeric text. Expect a safe error, no endpoint in result/log and no order/payment change.
-3. **Unavailable/retry:** disconnect each device or use a controlled unavailable endpoint. Expect failure/timeout within five seconds. Restore it and retry once; expect a new correlation ID and successful recovery where hardware supports it.
-4. **Disabled/unsupported:** disable labels and use the unconfigured drawer adapter. Expect `Chưa cấu hình`, never false success.
-5. **Permission denial:** sign in as cashier without `SettingsManage`; the navigation link is absent and direct `/hardware-support` navigation redirects to access denied. No artifact or device call occurs.
-6. **Persistence:** produce results, restart the app, return to the page and verify retained correlation rows.
-7. **Export/privacy:** seed synthetic sentinel values in seller phone, invoice secret and endpoint. Export the ZIP and inspect every entry; none may appear. Verify manifest hashes/lengths, version/schema, masked configuration and relevant correlation IDs.
-8. **Retention:** exceed 256 KiB and five files or age files beyond 14 days in a test profile; run another probe and verify rotation/deletion while current evidence remains.
-9. **Narrow viewport:** at 390 × 844 verify headings, labels, buttons, results and certification warning remain readable without horizontal clipping.
-10. **Downstream effects/cleanup:** verify order/payment/report/cash/stock/loyalty/invoice counts are unchanged. Remove test output, exported ZIP and test profile after evidence is retained safely.
+- Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
+- Hai tài khoản synthetic: một có quyền `SettingsManage / SupportDiagnostics`, một không có quyền; mở ca nếu màn hình yêu cầu.
+- Bật/tắt module theo đúng scenario; provider/thiết bị chỉ dùng sandbox, preview, loopback hoặc model đã được phê duyệt.
+- Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
 
-## Automated mapping
+## Dữ liệu kiểm thử
 
-- `tests/Pos.Core.Tests/HardwareSupportTests.cs`: success/configuration failure, no financial mutation, timeout/retry/restart, rotation/export redaction, permission boundary.
-- `tests/Pos.App.Tests/AccessibilityAuditTests.cs`: static accessibility and shared controls.
-- `tests/Pos.E2E.Tests/WebViewHardwareSupportTests.cs`: real WebView actions, restart state, export and narrow layout.
-- Command/evidence: focused tests listed in the implementation spec; latest TRX is `tests/Pos.E2E.Tests/TestResults/us21-hardware-support.trx` after execution.
+Dùng mã `UAT-US21-A`, khách `Khách thử 21`, số `0900000021`, số tiền nhỏ và ngày test. Không dùng credential/token thật. Chụp baseline số order, cash, stock, loyalty, invoice và audit trước khi chạy.
 
-## Manual/hardware evidence
+## Kịch bản kiểm thử
 
-Not yet executed on physical hardware. Tester/date/models/results: **Pending**. Until signed evidence is attached, all physical models remain `Not certified`; US-21 cannot be used as a physical-device GA sign-off.
+| Loại | Các bước | Kết quả bắt buộc |
+|---|---|---|
+| Happy path | Đăng nhập đúng quyền, mở `/hardware-support và /support`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; probe bounded, correlation log xoay vòng và ZIP đã redaction; không đổi order. Sau refresh, dữ liệu và tổng liên quan khớp. |
+| Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. |
+| Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. |
+| Permission denial | Dùng tài khoản thiếu `SettingsManage / SupportDiagnostics`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. |
+| Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. |
+| Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. |
 
-## Operational impact
+## Ảnh hưởng liên quan
 
-Receipt/label tests create marked preview/device output only. There is no order, payment, report, cash ledger, stock, loyalty, invoice, backup format or database schema mutation. Deployment gains a protected route and local redacted logs. Update/rollback and backup payload compatibility are unchanged.
+Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **probe bounded, correlation log xoay vòng và ZIP đã redaction; không đổi order**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
+
+## Dọn dẹp
+
+Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger bất biến. Phục hồi toggle/provider test, xóa preview/export tạm sau khi giữ evidence, xác minh database integrity và đóng ca test. Không restore đè khi còn payment Pending/Unknown.
+
+## Automated test mapping
+
+- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewHardwareSupportTests` với `POS_RUN_WEBVIEW_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
+- Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+
+## Bằng chứng thủ công
+
+| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
+|---|---|---|---|---|---|---|
+| ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
+
+Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
+
+## Giới hạn đã biết
+
+Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.

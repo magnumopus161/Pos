@@ -1,0 +1,86 @@
+{
+  "SchemaVersion": 1,
+  "MaximumEvidenceAgeHours": 24,
+  "OpenSeverityOneOrTwoIssues": 0,
+  "Evidence": [
+    {
+      "Name": "documentation-dry-run",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "security-review",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "rollback-rehearsal",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "native-windows-dpi",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "physical-hardware",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "p0-prerequisites",
+      "Kind": "Prerequisite",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "known-issues-triage",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    },
+    {
+      "Name": "release-approval",
+      "Kind": "ManualApproval",
+      "Status": "Missing",
+      "RecordedAt": null,
+      "Artifact": null,
+      "ApprovedBy": null,
+      "CandidateCommit": null,
+      "ArtifactSha256": null
+    }
+  ]
+}

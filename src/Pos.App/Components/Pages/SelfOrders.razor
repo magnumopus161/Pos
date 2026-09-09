@@ -3,6 +3,7 @@
 @attribute [RequirePermission(PosPermission.SettingsManage)]
 @inject SelfOrderService SelfOrderWorkflow
 @inject SelfOrderLanHost LanHost
+@inject WaiterOrderingService WaiterWorkflow
 @inject IDiningTableStore DiningTables
 @inject AuthSession Auth
 
@@ -27,6 +28,43 @@
                 <Alert><AlertDescription>Máy chủ LAN: <strong>@LanHost.PublicBaseUrl</strong>. Chỉ chia sẻ trong mạng cửa hàng tin cậy; không mở port trực tiếp ra Internet.</AlertDescription></Alert>
             }
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
+
+            <Card Class="gap-0 overflow-hidden shadow-none">
+                <CardHeader Class="border-b border-border sm:flex-row sm:items-center sm:justify-between">
+                    <div><CardTitle>Thiết bị phục vụ LAN (US-28)</CardTitle><CardDescription>Phiên 8 giờ gắn với tài khoản và vai trò hiện tại; mã ghép nối chỉ hiển thị một lần.</CardDescription></div>
+                    <DialogTrigger Target="waiter-pairing" Disabled="@(!LanHost.WaiterEnabled || !LanHost.IsRunning)" @onclick="BeginWaiterPairing"><Icon Name="smartphone" />Ghép thiết bị</DialogTrigger>
+                </CardHeader>
+                @if (!LanHost.WaiterEnabled)
+                {
+                    <CardContent Class="pt-4"><Alert Variant="destructive"><AlertDescription>Thiết bị phục vụ đang tắt. Đặt <code>POS_WAITER_ENABLED=1</code> và cấu hình chứng chỉ HTTPS trước khi dùng trên LAN.</AlertDescription></Alert></CardContent>
+                }
+                else
+                {
+                    <CardContent Class="space-y-3 pt-4">
+                        <Alert><AlertDescription>Địa chỉ nhân viên: <strong>@LanHost.WaiterBaseUrl</strong>. Thiết bị mất quyền ngay khi tài khoản/vai trò bị khóa hoặc phiên bị thu hồi.</AlertDescription></Alert>
+                        @if (_waiterDevices.Count == 0) { <p class="text-sm text-muted-foreground">Chưa có thiết bị nào được ghép nối.</p> }
+                        @foreach (var device in _waiterDevices)
+                        {
+                            <article class="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:items-center" data-waiter-device="@device.Id">
+                                <div><p class="font-semibold">@device.Name · @device.UserDisplayName</p><p class="text-xs text-muted-foreground">Hoạt động @device.LastSeenAt.ToLocalTime().ToString("HH:mm dd/MM") · hết hạn @device.ExpiresAt.ToLocalTime().ToString("HH:mm dd/MM")</p></div>
+                                <div class="flex items-center gap-2"><Badge Variant="outline">@WaiterDeviceLabel(device)</Badge>@if (device.RevokedAt is null && device.ExpiresAt > DateTimeOffset.UtcNow) { <Button Size="sm" Variant="outline" OnClick="@(() => RevokeWaiterAsync(device.Id))">Thu hồi</Button> }</div>
+                            </article>
+                        }
+                        @if (_waiterAudit.Count > 0)
+                        {
+                            <div class="border-t border-border pt-3">
+                                <p class="mb-2 text-sm font-semibold">Nhật ký thiết bị gần đây</p>
+                                <div class="space-y-2">
+                                    @foreach (var entry in _waiterAudit.Take(10))
+                                    {
+                                        <p class="text-xs text-muted-foreground" data-waiter-audit="@entry.Id"><strong class="text-foreground">@entry.Action</strong> · @entry.OccurredAt.ToLocalTime().ToString("HH:mm dd/MM") · nhân viên @entry.ActorId@if (entry.Revision is not null) { <span> · bill r@entry.Revision</span> }</p>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </CardContent>
+                }
+            </Card>
 
             <div class="grid gap-4 lg:grid-cols-[.8fr_1.2fr]">
                 <Card Class="gap-0 overflow-hidden shadow-none">
@@ -79,6 +117,20 @@
     </div>
 </div>
 
+<Dialog Id="waiter-pairing" Class="ui-editor-dialog">
+    <DialogHeader><DialogTitle>Ghép thiết bị phục vụ</DialogTitle><DialogDescription>Mã một lần hết hạn sau 10 phút. Nhân viên vẫn phải đăng nhập bằng tài khoản có quyền Thiết bị phục vụ LAN.</DialogDescription></DialogHeader>
+    @if (_waiterPairing is null)
+    {
+        <div class="px-5 py-4"><Alert><AlertDescription>Mở <strong>@LanHost.WaiterBaseUrl</strong> trên thiết bị qua HTTPS, sau đó nhập mã được phát hành tại đây.</AlertDescription></Alert></div>
+        <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="IssueWaiterPairingAsync">Phát hành mã</Button></DialogFooter>
+    }
+    else
+    {
+        <div class="space-y-3 px-5 py-4 text-center"><p class="font-display text-4xl font-bold tracking-[.18em]" data-waiter-pair-code>@_waiterPairing.Code</p><p class="text-xs text-muted-foreground">Dùng trước @_waiterPairing.ExpiresAt.ToLocalTime().ToString("HH:mm:ss") · mã không được lưu dạng rõ.</p></div>
+        <DialogFooter><DialogClose>Đã ghi mã</DialogClose></DialogFooter>
+    }
+</Dialog>
+
 <Dialog Id="self-order-session" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>@(_issued is null ? "Tạo QR cho bàn" : "QR đã sẵn sàng")</DialogTitle><DialogDescription>@(_issued is null ? "Token 256-bit chỉ hiển thị một lần. Tạo lại sẽ vô hiệu QR cũ của bàn." : "In hoặc đặt QR tại đúng bàn. URL/token sẽ không được lưu dạng rõ.")</DialogDescription></DialogHeader>
     @if (_issued is null && _error && _message is not null) { <Alert Variant="destructive" Class="mx-5"><AlertDescription>@_message</AlertDescription></Alert> }
@@ -109,6 +161,9 @@
     private IReadOnlyList<DiningTable> _tables = [];
     private IReadOnlyList<SelfOrderSession> _sessions = [];
     private IReadOnlyList<SelfOrderRequest> _requests = [];
+    private IReadOnlyList<WaiterDevice> _waiterDevices = [];
+    private IReadOnlyList<WaiterAudit> _waiterAudit = [];
+    private WaiterPairingIssue? _waiterPairing;
     private string? _message;
     private bool _error;
     private string? _tableId;
@@ -120,7 +175,18 @@
     private IReadOnlyList<Choice> TableChoices => _tables.Where(item => !item.IsArchived && item.Status != DiningTableStatus.Disabled).Select(item => new Choice(item.Id, item.Name)).ToList();
 
     protected override async Task OnInitializedAsync() { await LanHost.StartAsync(); await ReloadAsync(); }
-    private async Task ReloadAsync() { _tables = await DiningTables.TablesAsync(); _sessions = await SelfOrderWorkflow.SessionsAsync(); _requests = await SelfOrderWorkflow.RequestsAsync(); }
+    private async Task ReloadAsync() { _tables = await DiningTables.TablesAsync(); _sessions = await SelfOrderWorkflow.SessionsAsync(); _requests = await SelfOrderWorkflow.RequestsAsync(); _waiterDevices = await WaiterWorkflow.DevicesAsync(Auth.User!); _waiterAudit = await WaiterWorkflow.AuditAsync(Auth.User!, 20); }
+    private void BeginWaiterPairing() { _waiterPairing = null; _message = null; _error = false; }
+    private async Task IssueWaiterPairingAsync()
+    {
+        try { _waiterPairing = await WaiterWorkflow.IssuePairingAsync(Auth.User!); _error = false; }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { _message = ex.Message; _error = true; }
+    }
+    private async Task RevokeWaiterAsync(string id)
+    {
+        try { await WaiterWorkflow.RevokeAsync(Auth.User!, id); _message = "Đã thu hồi thiết bị phục vụ."; _error = false; await ReloadAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { _message = ex.Message; _error = true; }
+    }
     private void BeginIssue() { _issued = null; _message = null; _error = false; }
     private async Task IssueAsync()
     {
@@ -150,5 +216,6 @@
     }
     private static string RoutingLabel(SelfOrderRoutingMode value) => value == SelfOrderRoutingMode.StaffApproval ? "Nhân viên xác nhận" : "Tự gửi bar/bếp";
     private static string SessionLabel(SelfOrderSession value) => value.RevokedAt is not null ? "Đã thu hồi" : value.ExpiresAt <= DateTimeOffset.UtcNow ? "Hết hạn" : "Đang dùng";
+    private static string WaiterDeviceLabel(WaiterDevice value) => value.RevokedAt is not null ? "Đã thu hồi" : value.ExpiresAt <= DateTimeOffset.UtcNow ? "Hết hạn" : "Đang dùng";
     private static string RequestLabel(SelfOrderRequestStatus value) => value switch { SelfOrderRequestStatus.Pending => "Chờ xác nhận", SelfOrderRequestStatus.Processing => "Đang xử lý", SelfOrderRequestStatus.Accepted => "Đã vào bill", SelfOrderRequestStatus.SentToKitchen => "Đã gửi bếp", _ => "Đã từ chối" };
 }

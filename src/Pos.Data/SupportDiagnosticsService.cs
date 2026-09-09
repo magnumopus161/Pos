@@ -98,7 +98,8 @@ public sealed class SupportDiagnosticsService(
     IReceiptPrinter receiptPrinter,
     ICupLabelPrinter labelPrinter,
     ICashDrawer cashDrawer,
-    ISupportEventLog eventLog) : ISupportDiagnosticsService
+    ISupportEventLog eventLog,
+    IDistributionService? distribution = null) : ISupportDiagnosticsService
 {
     private const int MaxAttempts = 2;
 
@@ -153,6 +154,7 @@ public sealed class SupportDiagnosticsService(
         var path = Path.Combine(folder, $"diagnostics-{DateTimeOffset.Now:yyyyMMdd-HHmmss-fff}.zip");
         var receipt = await settings.GetReceiptInvoiceSettingsAsync();
         var label = await settings.GetLabelPrinterSettingsAsync();
+        var distributionStatus = distribution is null ? null : await distribution.GetStatusAsync(cancellationToken);
         using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
         {
             await AddJsonAsync(archive, "manifest.json", new
@@ -163,7 +165,18 @@ public sealed class SupportDiagnosticsService(
                 version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown",
                 framework = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-                database = DatabaseState()
+                database = DatabaseState(),
+                distribution = distributionStatus is null ? null : new
+                {
+                    distributionStatus.ApplicationVersion,
+                    distributionStatus.Build,
+                    distributionStatus.SchemaVersion,
+                    channel = distributionStatus.Update.Channel.ToString(),
+                    licenseState = distributionStatus.License.State.ToString(),
+                    distributionStatus.License.ValidUntil,
+                    updateBuild = distributionStatus.Update.AvailableUpdate?.Build,
+                    startupSafety = distributionStatus.StartupSafety.State.ToString()
+                }
             }, cancellationToken);
             await AddJsonAsync(archive, "configuration-redacted.json", new
             {

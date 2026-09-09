@@ -56,8 +56,8 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [x] `src/Pos.Core/ReleaseQuality.cs`, `tests/Pos.Core.Tests/ReleaseQualityTests.cs` -- implement and test fail-closed evidence evaluation.
-- [x] `scripts/run-release-gate.ps1`, `.github/workflows/release-gate.yml` -- execute build, Core/App, migration/restore, full real WebView, package audit, evidence validation, and artifact retention.
+- [x] `src/Pos.Core/ReleaseQuality.cs`, `tests/Pos.Core.Tests/ReleaseQualityTests.cs` -- implement and test fail-closed evidence evaluation, expected evidence kinds, full commit binding, schema validation, and SHA-256 requirements.
+- [x] `tools/Pos.ReleaseGate`, `scripts/run-release-gate.ps1`, `.github/workflows/release-gate.yml` -- execute build, signed distribution checks, Core/App, migration/restore, full real WebView, package audit, artifact hash verification, external-evidence retention, and decision reporting.
 - [x] `NavMenu.razor`, `WebViewNavigationTests.cs` -- repair the empty-icon narrow-navigation regression without weakening the test.
 - [x] `WebViewQualityTests.cs`, `WebViewInteractionTests.cs` -- cover every applicable page at desktop/320/390, focus, overflow, and Blazor-error states.
 - [x] `docs/release/*`, E2E `README.md`/`COVERAGE.md`, `feature-matrix.md` -- publish canonical evidence and the current No-Go decision.
@@ -71,6 +71,7 @@ context:
 ## Spec Change Log
 
 - 2026-09-07: Implemented the automated gate and repaired the release-suite regressions. `artifacts/release-gate/us22-automated-final4` records Release build success, Core 219/219, App 75/75, migration/restore 5/5, real WebView 273/273, keyboard/page quality 87/87, zero skips, and zero vulnerable packages. Decision remains **No-Go** because the run preceded a clean candidate commit and required manual/P0 evidence is missing or unsigned.
+- 2026-09-09: Hardened evidence against path-only or misclassified claims: schema v1 requires expected kinds, full candidate SHA, artifact SHA-256 and valid counts; the CLI verifies artifact bytes, and the runner retains verified manual evidence. Removed boolean approval shortcuts by making the legacy script delegate to the canonical evidence-based gate. Validation passed Core 339/339, App 80/80, release-policy tests 10/10, release-tool build with zero warnings/errors, integrity accept/tamper smoke, and focused real WebView self-order 1/1 with no skips. The full candidate gate remains not run until an immutable commit and external evidence exist.
 
 ## Design Notes
 

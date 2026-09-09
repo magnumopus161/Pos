@@ -1,6 +1,6 @@
 # Hardware compatibility and onsite acceptance
 
-**Owner:** Deployment QA · **Schema:** 1
+**Applies to:** current development build · **Owner:** Deployment QA · **Schema:** 1 · **Last verified:** Physical sign-off pending
 
 ## Claim policy
 
@@ -50,3 +50,5 @@ Do not replace **Not certified** with **Supported** without attaching the comple
 | Network result | Pending |
 | Technician / date | |
 | Customer approver / date | |
+
+**Impact review:** the US-30 documentation gate does not change adapter behavior, drivers, firmware, ports, paper/label geometry or certification status. All unnamed physical models remain **Not certified**.
