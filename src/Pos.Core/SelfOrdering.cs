@@ -202,6 +202,7 @@ public sealed class SelfOrderService(
             if (existing is null)
             {
                 target = incoming;
+                target.SetSource(OrderSource.Qr);
                 billId = "bill-" + request.Id;
             }
             else

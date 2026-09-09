@@ -13,6 +13,7 @@ Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/tes
 | Open/close shift `/open-shift`, `/close-shift` | `WebViewBoundaryTests` | Crash resume |
 | Reservations `/reservations` | `WebViewReservationTests` create/search/edit, conflict override/audit, waitlist/check-in, deposit receive/refund/forfeit/application, paid checkout and restart; `WebViewUserTests` cashier denial; responsive axe surface audits | Physical front-desk UAT |
 | Table QR self-order `/self-orders` + LAN guest API | `WebViewSelfOrderTests` issue/encode QR, guest menu/server price, submit, source/table queue and automatic kitchen routing; `SelfOrderTests` expiry/rotate/idempotency/options/audit; role denial and surface audit | Physical phone scan and trusted-LAN/firewall UAT |
+| Delivery/online orders `/online-orders` | `WebViewOnlineOrderTests` mapping failure, idempotent reprocess, kitchen dispatch, provider-paid completion and channel report; `OnlineOrderTests` mapping/payment/stock exceptions and SQLite persistence; permission denial plus responsive/axe audits | Real partner API/credential/contract certification; COD adapter workflow |
 | Sales `/` | cart, option, combo, discount, FnB and inventory groups; hard stock block and authorized override | Automatic refund transition remains outside sales page |
 | Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, local QR, and `WebViewPaymentReconciliationTests` verified SePay simulation | Live merchant/provider certification |
 | Orders `/orders` | `WebViewHistoryTests` search/reset/pagination | UI cancel/refund actions |
@@ -21,8 +22,10 @@ Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/tes
 | Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart plus live promotion and coupon reserve/release/consume; loyalty earn/redeem/reversal in `WebViewFnbRoadmapTests` | Cross-device coupon-limit synchronization |
 | Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
 | Inventory `/inventory` | optional inventory FnB test covers ingredient edit/count, supplier fields/receipt, product+option recipes, hard block and override; Core accounting matrix covers reversal/snapshots | Multi-line receipt convenience UI |
-| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations |
-| Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
+| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal; `WebViewCloudSyncTests` covers disabled/unavailable states, configuration, status and restart-safe outbox | Additional permission-denial combinations |
+| Remote dashboard `Pos.Cloud /` | `WebViewCloudSyncTests` starts the real cloud process, rejects unauthenticated ingestion/dashboard access, syncs a paid POS sale, signs in, verifies projection and 390px overflow | Production TLS/hosting, independent security review and multi-instance storage remain manual/deployment gates |
+| Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout; `WebViewCommercialSafetyTests` sends a paid order over TCP 9100 through CrossEscPos 1.2.0 and saves the rendered receipt | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
+| Workforce `/workforce` | `WebViewWorkforceTests` covers clock-in, break, restart recovery, clock-out, schedule persistence and reasoned correction; Core covers overnight overlap, swap, stale version, retention/export authorization | Multi-branch sync remains future work under the documented fail-closed conflict contract |
 | Payment reconciliation `/payment-reconciliation` | `WebViewPaymentReconciliationTests` covers verified settlement, matched/missing classification, reasoned resolution and restart persistence; `WebViewQualityTests` audits 320/390/1024/1440 widths | Live SePay merchant/account certification and external callback-relay deployment |
 | E-invoice reconciliation `/einvoices` | `WebViewEInvoiceTests` covers non-legal sandbox warning, paid-order issuance/reconciliation, refund correction queue, adjustment and restart; quality cases cover 320/390/1024/1440 | Live SePay tenant/tax-authority issuance, email, adjustment/replacement and legal acceptance remain onsite evidence |
 | Users `/users` | `WebViewUserTests` | In-use role deletion |
@@ -58,6 +61,11 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 
 ### Execution evidence
 
+#### US-12 remote dashboard and offline-first cloud sync
+- `TestResults/us12-cloud-sync-review.trx`: **2 passed / 0 failed / 0 skipped** against the real Windows POS plus an actual loopback `Pos.Cloud` process. It verifies disabled default, successful local sale while cloud is unreachable, retry status and durable pending state after restart, signed paid-sale projection, unauthenticated API rejection, owner login, top-item/dashboard content and 390px no-overflow behavior.
+- `CloudSyncTests`: **12 focused Core/Data tests** cover settings persistence, zero I/O while disabled, durable exponential retry with redacted errors, exact-body HMAC, missing-secret rejection, nonce replay prevention, duplicate/older sequence handling, strict privacy allowlisting and malformed-field rejection.
+- Screenshot evidence is generated by the focused run at desktop and 390px widths. This is development/loopback evidence, not production hosting, TLS, high-availability, penetration-test or operational-monitoring certification.
+
 #### US-19 SePay production eInvoice
 - `TestResults/us19-related-final.trx`: **20 passed / 0 failed / 0 skipped** across the HĐĐT, Settings and Navigation groups.
 - `TestResults/us19-einvoice-navigation-final.trx`: final **6 passed / 0 failed / 0 skipped** US-19 and navigation rerun.
@@ -75,10 +83,23 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 - `TestResults/us13-focused-complete.trx`: **11 passed / 0 failed / 0 skipped** against the real Windows MAUI WebView and loopback LAN HTTP host. It covers QR issue, guest menu retrieval, server-authoritative total, idempotent submit, QR source/table visibility, automatic bar/kitchen ticket routing, navigation, cashier route denial and the self-order surface audit.
 - `SelfOrderTests`: token rotate, expiry and forgery fail closed; product/options are revalidated against current POS data; DineIn pricing/service charge/VAT are calculated locally; staff and automatic routing persist open bill/table/kitchen/audit state.
 
+#### US-14 delivery/online orders
+- `TestResults/us14-online-orders-final3.trx`: **1 passed / 0 failed / 0 skipped** through the real Windows MAUI WebView, covering missing mapping → exception queue → reprocess → kitchen → provider-paid completion → channel/payment report.
+- `TestResults/us14-online-quality-permission-final.trx`: **6 passed / 0 failed / 0 skipped** covering the functional flow, cashier direct-route denial, and `/online-orders` axe/overflow/shared-surface audits at 320/390/1024/1440.
+- `TestResults/us14-navigation-final2.trx`: **5 passed / 0 failed / 0 skipped** for desktop/mobile navigation and supported icons.
+- `OnlineOrderTests`: **5 passed / 0 failed / 0 skipped** for authorization, idempotency/conflict detection, mapping reprocess, out-of-stock and payment mismatch hold, SQLite lifecycle and immutable delivery/payment snapshots.
+- Downstream payment/FnB/report/history/self-order selection passed **43/46** on the combined run; the open-bill restart and two report variants passed on immediate rerun. Loyalty restart identified that the shared `AddToCart` E2E helper did not wait for cart render before terminating the app; after synchronizing that helper, the focused restart case passed in `us14-loyalty-recovery-final.trx`.
+- Full WebView regression exceeded the 30-minute harness timeout as one invocation, then completed as four exhaustive partitions with **314 passed / 0 failed / 0 skipped**: `us14-full-webview-a.trx` (84), `us14-full-webview-b.trx` (73), `us14-full-webview-c1.trx` (124), and `us14-full-webview-c2.trx` (33).
+
 #### US-23 reservations, waitlist, and deposits
 - `TestResults/us23-focused-final.trx`: **3 passed / 0 failed / 0 skipped** against the real Windows MAUI WebView, including cashier route denial. The flows cover booking creation, masked phone search, conflict block and reasoned override audit, waitlist creation, cash deposit receipt/refund/forfeit, process restart, table check-in, customer/table context on checkout, deposit-credit application, paid order, and zero remaining liability.
 - `ReservationTests`: focused Core/SQLite coverage verifies legal transitions, atomic table occupation, unauthorized rejection before mutation, conflict audit, masked restart search, idempotent liability entries, cash-drawer deltas, full sales revenue, atomic paid application, and over-application rollback.
 - `TestResults/us23-responsive-a11y.trx`: **4 passed / 0 failed / 0 skipped** for the reservations route at 320, 390, 1024, and 1440 CSS pixels, including axe, overflow, font, and shared-surface checks.
+
+#### US-29 workforce attendance and scheduling
+- `TestResults/us29-workforce-quality-final.trx`: **5 passed / 0 failed / 0 skipped** covering real clock/break/restart/out, schedule and correction persistence plus axe/overflow/shared-surface checks at 320/390/1024/1440.
+- `TestResults/us29-navigation-final.trx`: **5 passed / 0 failed / 0 skipped** covering supported icons, desktop collapse, mobile sheet, route selection and focus behavior.
+- Core tests cover permission migration, separate attendance lifecycle, overlap/overnight schedule, atomic versioned swap, correction audit, retention, permissioned CSV and attendance-bound order/revenue attribution.
 
 #### US-22 release quality and security gate
 - `artifacts/release-gate/us22-automated-final4`: Release build passed with zero warnings/errors; Core **219/219**, App **75/75**, migration/restore **5/5**, real WebView **273/273**, and selected keyboard/page-quality **87/87** passed with zero skips. Online NuGet audit reported zero vulnerable direct or transitive packages.
@@ -86,8 +107,10 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 - The complete WebView run covers 320, 390, 1024 and 1440 CSS-width surface audits, mobile navigation icon geometry/routing/focus return, dialog keyboard containment, all functional groups, accessibility checks, overflow checks, and Blazor console/page-error monitoring. CSS viewport evidence does not replace native Windows/DPI sign-off.
 
 #### US-21 hardware support and diagnostics
+- `TestResults/escpos-settings-focused.trx`: **4 passed / 0 failed / 0 skipped**. `TestResults/escpos-vietnamese-font-final.trx`: final Vietnamese-font regression **1 passed / 0 failed / 0 skipped**. The paid-order case configures both the app profile and loopback virtual printer for Windows-1258, completes a cash sale, and sends the actual ESC/POS stream through the independent CrossEscPos 1.2.0 interpreter/ImageSharp renderer. It asserts Vietnamese heading/product/note/financial labels before rendering, initialization, exactly one cut, exactly one parsed receipt, no duplicate send, and attaches the correctly rendered PNG. The other three cases cover receipt setting persistence and file-preview behavior.
 - `TestResults/us21-hardware-support.trx`: **3 passed / 0 failed / 0 skipped**. Real WebView flows verify receipt preview success, disabled label and unconfigured drawer states, safe retryable network failure, unique correlation evidence across process restart, cashier navigation/direct-route denial, diagnostic export and 390 × 844 layout.
-- Focused Core hardware-support tests: **4 passed / 0 failed / 0 skipped**. They verify no order mutation, timeout/retry, restart persistence, log rotation, allowlisted ZIP redaction and authorization before I/O.
+- Focused Core receipt/support tests: **17 passed / 0 failed / 0 skipped**. They verify receipt generation/completion, no order mutation, timeout/retry, restart persistence, log rotation, allowlisted ZIP redaction and authorization before I/O.
+- CrossEscPos loopback now verifies Windows-1258 decoding and Vietnamese glyph rendering in software. It does not certify a physical printer's code-table mapping, paper feed, cutter, USB/driver behavior, or any physical printer model.
 - App suite: **74 passed / 0 failed / 0 skipped**; app and E2E project builds succeed with **0 warnings / 0 errors**.
 - This is software evidence only. No physical model is certified; independent onsite hardware/checklist sign-off remains a P0 release gate.
 

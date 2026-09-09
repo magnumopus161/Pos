@@ -94,6 +94,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string LabelPrinterKey = "label-printer-settings";
     private const string LoyaltyPolicyKey = "loyalty-policy";
     private const string FeatureToggleKey = "feature-toggles";
+    private const string CloudSyncKey = "cloud-sync-settings";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
@@ -224,6 +225,25 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         {
             Key = FeatureToggleKey,
             StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
+    public async Task<CloudSyncSettings> GetCloudSyncSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(CloudSyncKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new CloudSyncSettings();
+        try { return (JsonSerializer.Deserialize<CloudSyncSettings>(row.StringValue) ?? new CloudSyncSettings()).Validate(); }
+        catch { return new CloudSyncSettings(); }
+    }
+
+    public async Task SetCloudSyncSettingsAsync(CloudSyncSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = CloudSyncKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate())
         });
     }
 

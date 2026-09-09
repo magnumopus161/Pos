@@ -74,6 +74,35 @@
 
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
+                    <div>
+                        <CardTitle>Dashboard từ xa &amp; cloud sync (US-12)</CardTitle>
+                        <CardDescription>Tùy chọn, mặc định tắt. POS vẫn bán hàng bình thường khi cloud không hoạt động.</CardDescription>
+                    </div>
+                    <CardAction><Badge Variant="outline">@CloudStatusLabel</Badge></CardAction>
+                </CardHeader>
+                <CardContent Class="grid gap-4 pt-4 sm:grid-cols-2">
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2">
+                        <Label Class="w-full justify-between"><span>Bật đồng bộ cloud</span><Switch Size="sm" @bind-Checked="_cloudEnabled" /></Label>
+                    </Field>
+                    <Field><FieldLabel For="cloud-endpoint">Địa chỉ API</FieldLabel><Input id="cloud-endpoint" placeholder="https://cloud.example.com" @bind-Value="_cloudEndpoint" /><FieldDescription>HTTPS bắt buộc; HTTP chỉ dành cho loopback phát triển.</FieldDescription></Field>
+                    <Field><FieldLabel For="cloud-store-id">Mã cửa hàng</FieldLabel><Input id="cloud-store-id" placeholder="store-001" @bind-Value="_cloudStoreId" /></Field>
+                    <Field><FieldLabel For="cloud-secret-ref">Biến môi trường chứa secret</FieldLabel><Input id="cloud-secret-ref" placeholder="POS_CLOUD_INGEST_SECRET" @bind-Value="_cloudSecretReference" /><FieldDescription>Chỉ lưu tên biến, không lưu secret.</FieldDescription></Field>
+                    <Field><FieldLabel For="cloud-interval">Chu kỳ (giây)</FieldLabel><Input id="cloud-interval" type="number" min="15" max="300" @bind-Value="_cloudInterval" /></Field>
+                    @if (_cloudStatus is not null)
+                    {
+                        <Alert Class="sm:col-span-2"><AlertTitle>@CloudStatusLabel</AlertTitle><AlertDescription>@_cloudStatus.Message @CloudStatusDetails</AlertDescription></Alert>
+                    }
+                    @if (_cloudMessage is not null) { <FieldDescription Class="@CloudMessageClass">@_cloudMessage</FieldDescription> }
+                </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button Variant="outline" OnClick="RefreshCloudStatusAsync">Làm mới trạng thái</Button>
+                    <Button Variant="outline" OnClick="SyncCloudNowAsync" Disabled="@(!_cloudEnabled)">Đồng bộ ngay</Button>
+                    <Button OnClick="SaveCloudSettingsAsync"><Icon Name="check" />Lưu cloud</Button>
+                </CardFooter>
+            </Card>
+
+            <Card Size="sm" Class="shadow-none">
+                <CardHeader Class="border-b border-border">
                     <CardTitle>Thuế giá trị gia tăng (VAT)</CardTitle>
                     <CardDescription>Áp dụng một mức thuế chung được tính trực tiếp vào hóa đơn cho toàn cửa hàng.</CardDescription>
                 </CardHeader>
@@ -129,12 +158,27 @@
                         <Input id="seller-address" @bind-Value="_sellerAddress" Placeholder="Địa chỉ in trên bill" />
                     </Field>
                     <Field>
+                        <FieldLabel For="receipt-adapter">Kết nối máy in hóa đơn</FieldLabel>
+                        <Select id="receipt-adapter" @bind-Value="_receiptAdapter">
+                            <SelectItem Value="FilePreview">File preview</SelectItem>
+                            <SelectItem Value="Tcp9100">ESC/POS qua TCP 9100</SelectItem>
+                        </Select>
+                    </Field>
+                    <Field>
                         <FieldLabel For="paper-width" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Khổ giấy</FieldLabel>
                         <Select id="paper-width" @bind-Value="_paperWidth">
                             <SelectItem Value="58">58 mm</SelectItem>
                             <SelectItem Value="80">80 mm</SelectItem>
                         </Select>
                     </Field>
+                    @if (_receiptAdapter == nameof(PrinterAdapterType.Tcp9100))
+                    {
+                        <Field><FieldLabel For="receipt-device-name">Tên máy in hóa đơn</FieldLabel><Input id="receipt-device-name" @bind-Value="_receiptDeviceName" /></Field>
+                        <Field><FieldLabel For="receipt-host">Địa chỉ máy in</FieldLabel><Input id="receipt-host" @bind-Value="_receiptHost" /></Field>
+                        <Field><FieldLabel For="receipt-port">Cổng TCP</FieldLabel><Input id="receipt-port" Type="number" @bind-Value="_receiptPort" /></Field>
+                        <Field><FieldLabel For="receipt-timeout">Thời gian chờ (giây)</FieldLabel><Input id="receipt-timeout" Type="number" min="1" max="15" @bind-Value="_receiptTimeout" /></Field>
+                        <Alert Class="sm:col-span-2"><AlertDescription>ESC/POS TCP chỉ xác nhận đã gửi byte đến thiết bị; vẫn cần kiểm tra giấy in thực tế khi vận hành.</AlertDescription></Alert>
+                    }
                     <Field>
                         <FieldLabel For="invoice-mode" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Chế độ HĐĐT</FieldLabel>
                         <Select id="invoice-mode" @bind-Value="_invoiceMode">
@@ -701,6 +745,11 @@
     private string _sellerTaxCode = "";
     private string _sellerAddress = "";
     private string _paperWidth = "58";
+    private string _receiptAdapter = nameof(PrinterAdapterType.FilePreview);
+    private string _receiptDeviceName = "File preview";
+    private string _receiptHost = "";
+    private string _receiptPort = "9100";
+    private string _receiptTimeout = "5";
     private string _invoiceMode = "Disabled";
     private bool _autoPrint = true;
     private string _invoiceProvider = "Sandbox";
@@ -781,6 +830,21 @@
     private bool _featureAllowNegative;
     private string? _featureMessage;
     private bool _featureError;
+    private bool _cloudEnabled;
+    private string _cloudEndpoint = "";
+    private string _cloudStoreId = "";
+    private string _cloudSecretReference = "";
+    private string _cloudInterval = "30";
+    private CloudSyncStatus? _cloudStatus;
+    private string? _cloudMessage;
+    private bool _cloudError;
+    private CloudSyncCoordinator? CloudSync => Services.GetService<CloudSyncCoordinator>();
+    private string CloudStatusLabel => _cloudStatus?.State switch
+    {
+        "Synced" => "Đã đồng bộ", "Pending" => "Đang chờ", "Retrying" => "Đang thử lại",
+        "Error" => "Có lỗi", _ => _cloudEnabled ? "Chưa đồng bộ" : "Đang tắt"
+    };
+    private string CloudStatusDetails => _cloudStatus is null ? "" : $"Hàng đợi: {_cloudStatus.PendingCount}; lần thành công: {FormatCloudTime(_cloudStatus.LastSuccessAt)}; lần thử: {FormatCloudTime(_cloudStatus.LastAttemptAt)}.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -810,6 +874,11 @@
         _sellerAddress = settings.Seller.Address;
         // Printer profiles store character columns (32/48); the selector displays millimeters (58/80).
         _paperWidth = settings.Printer.PaperWidth <= Receipt.Width58 ? "58" : "80";
+        _receiptAdapter = settings.Printer.AdapterType.ToString();
+        _receiptDeviceName = settings.Printer.DeviceName;
+        _receiptHost = settings.Printer.Host;
+        _receiptPort = settings.Printer.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _receiptTimeout = settings.Printer.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _invoiceMode = settings.Invoice.Mode.ToString();
         _autoPrint = settings.Printer.AutoPrint;
         _invoiceProvider = settings.Invoice.Provider;
@@ -833,6 +902,8 @@
         _labelHeightMm = labelSettings.HeightMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
         LoadLoyaltyPolicy(await SettingsStore.GetLoyaltyPolicyAsync());
         LoadFeatureToggles(await SettingsStore.GetFeatureToggleSettingsAsync());
+        LoadCloudSettings(await SettingsStore.GetCloudSyncSettingsAsync());
+        await RefreshCloudStatusAsync();
 
         LoadShiftRows(await SettingsStore.GetWorkShiftTemplatesAsync());
         await LoadDiningTablesAsync();
@@ -1176,6 +1247,52 @@
         }
     }
 
+    private void LoadCloudSettings(CloudSyncSettings settings)
+    {
+        _cloudEnabled = settings.Enabled;
+        _cloudEndpoint = settings.Endpoint;
+        _cloudStoreId = settings.StoreId;
+        _cloudSecretReference = settings.SecretReference;
+        _cloudInterval = settings.IntervalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private async Task SaveCloudSettingsAsync()
+    {
+        _cloudMessage = null;
+        try
+        {
+            if (!int.TryParse(_cloudInterval, out var interval)) interval = 0;
+            var settings = new CloudSyncSettings(_cloudEnabled, _cloudEndpoint, _cloudStoreId, _cloudSecretReference, interval).Validate();
+            await SettingsStore.SetCloudSyncSettingsAsync(settings);
+            LoadCloudSettings(settings);
+            _cloudError = false;
+            _cloudMessage = _cloudEnabled ? "Đã lưu cloud. POS vẫn hoạt động độc lập khi cloud lỗi." : "Đã tắt cloud sync.";
+            await RefreshCloudStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            _cloudError = true;
+            _cloudMessage = ex.Message;
+        }
+    }
+
+    private async Task SyncCloudNowAsync()
+    {
+        if (CloudSync is null) { _cloudError = true; _cloudMessage = "Dịch vụ cloud chưa được cấu hình."; return; }
+        _cloudStatus = await CloudSync.RunOnceAsync();
+        _cloudError = _cloudStatus.State == "Error";
+        _cloudMessage = _cloudStatus.Message;
+    }
+
+    private async Task RefreshCloudStatusAsync()
+    {
+        _cloudStatus = CloudSync is null
+            ? (_cloudEnabled ? new CloudSyncStatus(true, 0, null, null, null, "Error", "Dịch vụ cloud chưa được cấu hình.") : CloudSyncStatus.Disabled)
+            : await CloudSync.StatusAsync();
+    }
+
+    private static string FormatCloudTime(DateTimeOffset? value) => value?.ToLocalTime().ToString("dd/MM HH:mm:ss") ?? "chưa có";
+
     private async Task TryDiningTableChangeAsync(Func<Task> action)
     {
         _tableError = false;
@@ -1316,6 +1433,7 @@
 
     private string LoyaltyMessageClass => $"sm:col-span-2 lg:col-span-5 {(_loyaltyError ? "text-destructive-text" : "text-positive-text")}";
     private string FeatureMessageClass => $"sm:col-span-2 lg:col-span-3 {(_featureError ? "text-destructive-text" : "text-positive-text")}";
+private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destructive-text" : "text-positive-text")}";
 
     private bool PaymentEnabled(PaymentMethod method) => method switch
     {
@@ -1464,7 +1582,9 @@
             var job = new PrintJob("print-test-" + Guid.NewGuid().ToString("N"), snapshot.OrderCode, "test:" + Guid.NewGuid().ToString("N"), PrintJobReason.Test, PrintJobState.Queued, 1, DateTimeOffset.Now, DateTimeOffset.Now);
             var result = await Printer.SendAsync(job, snapshot, settings.Printer);
             _receiptError = result.State != PrintJobState.Printed;
-            _receiptMessage = result.State == PrintJobState.Printed ? "Đã tạo bản in thử file preview." : $"In thử chưa thành công: {result.SafeMessage}";
+            _receiptMessage = result.State == PrintJobState.Printed
+                ? (settings.Printer.AdapterType == PrinterAdapterType.FilePreview ? "Đã tạo bản in thử file preview." : "Đã gửi bản in thử đến máy in.")
+                : $"In thử chưa thành công: {result.SafeMessage}";
         }
         catch (Exception ex)
         {
@@ -1481,10 +1601,18 @@
     {
         var paperWidth = _paperWidth == "80" ? Receipt.Width80 : Receipt.Width58;
         var mode = Enum.TryParse<EInvoiceMode>(_invoiceMode, out var parsed) ? parsed : EInvoiceMode.Disabled;
+        if (!Enum.TryParse<PrinterAdapterType>(_receiptAdapter, out var adapter)
+            || adapter is not (PrinterAdapterType.FilePreview or PrinterAdapterType.Tcp9100)
+            || !int.TryParse(_receiptPort, out var port) || port is < 1 or > 65535
+            || !int.TryParse(_receiptTimeout, out var timeout) || timeout is < 1 or > 15)
+            throw new InvalidOperationException("Cấu hình máy in hóa đơn không hợp lệ.");
+        if (adapter == PrinterAdapterType.Tcp9100
+            && (string.IsNullOrWhiteSpace(_receiptDeviceName) || Uri.CheckHostName(_receiptHost.Trim()) == UriHostNameType.Unknown))
+            throw new InvalidOperationException("Tên hoặc địa chỉ máy in hóa đơn không hợp lệ.");
         return new ReceiptInvoiceSettings(
             new SellerSnapshot(_sellerName.Trim(), _sellerAddress.Trim(), _sellerTaxCode.Trim()),
             new ReceiptFooterSettings(),
-            new PrinterProfile(PaperWidth: paperWidth, AutoPrint: _autoPrint),
+            new PrinterProfile(adapter, _receiptDeviceName.Trim(), _receiptHost.Trim(), port, paperWidth, 1258, 1, true, _autoPrint, timeout),
             new EInvoiceConfiguration(
                 Mode: mode,
                 Provider: _invoiceProvider,

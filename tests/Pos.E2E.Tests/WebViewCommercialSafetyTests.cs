@@ -1,5 +1,7 @@
+using System.Text;
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Core;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -64,6 +66,67 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         using var archive = System.IO.Compression.ZipFile.OpenRead(bundle);
         Assert.That(archive.Entries.Select(entry => entry.FullName), Does.Contain("manifest.json"));
         Assert.That(archive.Entries.Select(entry => entry.FullName), Does.Not.Contain("pos.db3"));
+    }
+
+    [Test]
+    public async Task Paid_order_prints_once_through_real_cross_escpos_tcp_emulator()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        await using var emulator = new EscPosTcpEmulator();
+        await Start("open-shift", "/settings");
+
+        await Page.Locator("#receipt-adapter").SelectOptionAsync(nameof(PrinterAdapterType.Tcp9100));
+        await Page.Locator("#receipt-device-name").FillAsync("CrossEscPos E2E");
+        await Page.Locator("#receipt-host").FillAsync("127.0.0.1");
+        await Page.Locator("#receipt-port").FillAsync(emulator.Port.ToString());
+        await Page.Locator("#receipt-timeout").FillAsync("5");
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu cấu hình máy in & HĐĐT.", new() { Exact = true })).ToBeVisibleAsync();
+
+        await Navigate("/menu-management");
+        await CreateProduct();
+        await Navigate("/");
+        await AddToCart("In qua giả lập ESC/POS");
+        await Button("Hoàn tất").ClickAsync();
+        var orderCode = await PayCash();
+        var payload = await emulator.WaitForPayloadAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.AsSpan(0, EscPos.Init.Length).SequenceEqual(EscPos.Init), Is.True, "The real app must initialize the ESC/POS printer.");
+            Assert.That(CountSequence(payload, EscPos.PartialCut), Is.EqualTo(1), "A paid order must produce exactly one cut command.");
+            Assert.That(emulator.Printer.ReceiptStack.Count(item => !item.IsEmpty), Is.EqualTo(1), "CrossEscPos must parse exactly one receipt.");
+            Assert.That(emulator.Printer.ReceiptStack.First(item => !item.IsEmpty).GetTotalPrintHeight(), Is.GreaterThan(0));
+        });
+
+        var decoded = Encoding.GetEncoding(1258).GetString(payload).Normalize(NormalizationForm.FormC);
+        Assert.That(decoded, Does.Contain(orderCode));
+        Assert.That(decoded, Does.Contain(Product));
+        var parsedText = emulator.ParsedText();
+        Assert.That(parsedText, Does.Contain("HOÁ ĐƠN BÁN HÀNG"), "The emulator must decode Vietnamese receipt headings with the configured CP1258 table.");
+        Assert.That(parsedText, Does.Contain(Product), "The emulator-rendered product name must retain every Vietnamese diacritic.");
+        Assert.That(parsedText, Does.Contain("In qua giả lập ESC/POS"), "The emulator-rendered note must retain every Vietnamese diacritic.");
+        Assert.That(parsedText, Does.Contain("Tạm tính"));
+        Assert.That(parsedText, Does.Contain("Thuế VAT 8%"));
+        Assert.That(parsedText, Does.Contain("TỔNG CỘNG"));
+        Assert.That(parsedText, Does.Contain("Tiền mặt"));
+        Assert.That(parsedText, Does.Contain("Khách đưa"));
+        Assert.That(parsedText, Does.Contain("Tiền thối"));
+        Assert.That(parsedText, Does.Contain("Cảm ơn quý khách!"));
+        await Task.Delay(500);
+        Assert.That(emulator.Payloads, Has.Count.EqualTo(1), "Auto-print must not duplicate the paid receipt.");
+
+        var imagePath = emulator.RenderFirstReceipt(Path.Combine(TestContext.CurrentContext.WorkDirectory,
+            "webview-artifacts", TestContext.CurrentContext.Test.Name, "cross-escpos-paid-receipt.png"));
+        TestContext.AddTestAttachment(imagePath, "Receipt rendered by CrossEscPos 1.2.0 from the app TCP payload");
+    }
+
+    private static int CountSequence(byte[] payload, byte[] sequence)
+    {
+        var count = 0;
+        for (var index = 0; index <= payload.Length - sequence.Length; index++)
+            if (payload.AsSpan(index, sequence.Length).SequenceEqual(sequence)) count++;
+        return count;
     }
 
     [Test]

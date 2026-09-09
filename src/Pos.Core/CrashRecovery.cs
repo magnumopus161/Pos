@@ -32,7 +32,8 @@ public sealed record CartRecoverySnapshot(
     string BranchId = "*",
     IReadOnlyList<AppliedPriceRuleSnapshot>? AppliedPrices = null,
     IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null,
-    ReservationSnapshot? Reservation = null);
+    ReservationSnapshot? Reservation = null,
+    OrderSource Source = OrderSource.Counter);
 
 public enum OrderCommitFaultPoint { BeforeTransaction, WithinTransaction, AfterCommit }
 

@@ -351,6 +351,8 @@ public interface ISettingsStore
     Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy) => Task.CompletedTask;
     Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(new FeatureToggleSettings());
     Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) => Task.CompletedTask;
+    Task<CloudSyncSettings> GetCloudSyncSettingsAsync() => Task.FromResult(new CloudSyncSettings());
+    Task SetCloudSyncSettingsAsync(CloudSyncSettings settings) => Task.CompletedTask;
     Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync() => Task.FromResult(WorkShiftTemplate.Defaults);
     Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates) => Task.CompletedTask;
 }

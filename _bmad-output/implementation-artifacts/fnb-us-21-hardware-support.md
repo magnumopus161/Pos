@@ -23,3 +23,4 @@ Physical receipt printer, label printer and cash drawer models are not yet certi
 
 - `tests/Pos.Core.Tests/SupportDiagnosticsTests.cs`: redaction/bundle contents, bounded network pass/failure and fail-closed release evaluation.
 - Existing receipt/label/payment tests cover durable print jobs, retries, TCP payload and order/payment deduplication.
+- `Paid_order_prints_once_through_real_cross_escpos_tcp_emulator` drives the real MAUI WebView from printer setup through cash payment, configures both endpoints for Windows-1258, sends the production TCP 9100 payload to independent CrossEscPos 1.2.0, verifies exact Vietnamese heading/product/note/financial labels, parses and renders one receipt, verifies init/single cut/no duplicate, and attaches a PNG. `escpos-vietnamese-font-final.trx`: 1/1 passed with no skips; surrounding Settings/receipt cases passed 4/4. This remains software-emulator evidence, not physical-printer certification.

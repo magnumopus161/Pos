@@ -15,7 +15,7 @@ public sealed class AccessibilityAuditTests : BunitContext
     public AccessibilityAuditTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        JSInterop.SetupVoid("pos.closeDialog", _ => true);
+        JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
     }
 
     public static TheoryData<string, Func<AccessibilityAuditTests, INodeList>> AppSurfaces() => new()

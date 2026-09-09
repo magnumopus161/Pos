@@ -14,7 +14,7 @@ public sealed record OpenBill(string Id, string OrderCode, string CartJson, int 
             throw new InvalidOperationException("Bill cần ID và mã order.");
         if (cart.IsEmpty) throw new InvalidOperationException("Không lưu bill trống.");
         return new(id, cart.OrderCode, JsonSerializer.Serialize(new OpenBillCartSnapshot(
-            cart.Lines, cart.Adjustments, cart.VatRate, cart.CustomerSnapshot, cart.DiningTable, cart.Reservation)), revision);
+            cart.Lines, cart.Adjustments, cart.VatRate, cart.CustomerSnapshot, cart.DiningTable, cart.Reservation, cart.Source)), revision);
     }
 
     public Cart RestoreCart()
@@ -29,7 +29,8 @@ public sealed record OpenBill(string Id, string OrderCode, string CartJson, int 
 
 public sealed record OpenBillCartSnapshot(IReadOnlyList<CartLine> Lines,
     IReadOnlyList<PriceAdjustment> Adjustments, decimal VatRate,
-    CustomerSnapshot? Customer, DiningTableSnapshot? Table, ReservationSnapshot? Reservation = null);
+    CustomerSnapshot? Customer, DiningTableSnapshot? Table, ReservationSnapshot? Reservation = null,
+    OrderSource Source = OrderSource.Counter);
 
 public sealed record OpenBillAudit(string Id, string BillId, int Revision, OpenBillState State,
     string ActorId, string? WorkSessionId, DateTimeOffset OccurredAt);

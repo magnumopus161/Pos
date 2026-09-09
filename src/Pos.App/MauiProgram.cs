@@ -59,8 +59,10 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqlitePricingStore(databasePath));
 		builder.Services.AddSingleton<IPricingStore>(sp => sp.GetRequiredService<SqlitePricingStore>());
+		builder.Services.AddSingleton<IWorkforceStore>(_ => new SqliteWorkforceStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiscountAuditStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteInventoryStore(databasePath));
+		builder.Services.AddSingleton<ICloudSyncOutbox>(_ => new SqliteCloudSyncStore(databasePath));
 		builder.Services.AddSingleton<ICashLedgerStore>(_ => new SqliteCashLedgerStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCashDrawerEventStore(databasePath));
 		builder.Services.AddSingleton<ICashDrawerEventStore>(sp => new AuthorizedCashDrawerEventStore(
@@ -93,6 +95,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteDiningTableStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteSelfOrderStore(databasePath));
 		builder.Services.AddSingleton<ISelfOrderStore>(sp => sp.GetRequiredService<SqliteSelfOrderStore>());
+		builder.Services.AddSingleton(_ => new SqliteOnlineOrderStore(databasePath));
+		builder.Services.AddSingleton<IOnlineOrderStore>(sp => sp.GetRequiredService<SqliteOnlineOrderStore>());
 		builder.Services.AddSingleton<IReservationStore>(_ => new SqliteReservationStore(databasePath));
 		builder.Services.AddSingleton<IReservationService, ReservationService>();
 		builder.Services.AddSingleton(_ => new SqliteOpenBillStore(databasePath));
@@ -107,6 +111,12 @@ public static class MauiProgram
 			new KitchenTicketDispatchService(sp.GetRequiredService<SqliteKitchenTicketStore>()),
 			new PromotionEvaluationService(sp.GetRequiredService<SqlitePromotionStore>())));
 		builder.Services.AddSingleton<SelfOrderLanHost>();
+		builder.Services.AddSingleton(sp => new OnlineOrderService(
+			sp.GetRequiredService<SqliteOnlineOrderStore>(), sp.GetRequiredService<SqliteProductStore>(),
+			sp.GetRequiredService<SqliteOptionGroupStore>(), sp.GetRequiredService<SqliteProductOptionAssignmentStore>(),
+			sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<SqlitePricingStore>(),
+			sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<SqliteOrderStore>(),
+			new KitchenTicketDispatchService(sp.GetRequiredService<SqliteKitchenTicketStore>())));
 		builder.Services.AddSingleton<IWorkSessionStore>(sp => sp.GetRequiredService<SqliteWorkSessionStore>());
 		builder.Services.AddSingleton<IDiningTableStore>(sp =>
 			new AuthorizedDiningTableStore(sp.GetRequiredService<SqliteDiningTableStore>(), sp.GetRequiredService<AuthSession>()));
@@ -123,6 +133,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
+		builder.Services.AddSingleton(sp => new WorkforceReportService(
+			sp.GetRequiredService<IWorkforceStore>(), sp.GetRequiredService<SqliteOrderStore>()));
 		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(
 			sp.GetRequiredService<SqliteOrderStore>(),
 			sp.GetRequiredService<SqliteWorkSessionStore>(),
@@ -153,6 +165,15 @@ public static class MauiProgram
 		builder.Services.AddSingleton<IReceiptPrinter>(
 			_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), ShopName));
 		builder.Services.AddSingleton(new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+		builder.Services.AddSingleton<ICloudSecretResolver, EnvironmentCloudSecretResolver>();
+		builder.Services.AddSingleton<ICloudSyncTransport, CloudSyncHttpClient>();
+		builder.Services.AddSingleton<ICloudDashboardSnapshotSource>(sp => new LocalCloudDashboardSnapshotSource(
+			sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<SqliteWorkSessionStore>(),
+			sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<SqliteSettingsStore>(),
+			new SqliteFinancialCorrectionStore(databasePath)));
+		builder.Services.AddSingleton<CloudSyncCoordinator>(sp => new CloudSyncCoordinator(
+			sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<ICloudSyncOutbox>(),
+			sp.GetRequiredService<ICloudDashboardSnapshotSource>(), sp.GetRequiredService<ICloudSyncTransport>()));
 		builder.Services.AddSingleton<IPaymentSecretResolver, EnvironmentPaymentSecretResolver>();
 		builder.Services.AddSingleton<IPaymentReconciliationStore>(_ => new SqlitePaymentReconciliationStore(databasePath));
 		builder.Services.AddSingleton<ICupLabelPrinter>(

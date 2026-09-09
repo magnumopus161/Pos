@@ -217,9 +217,9 @@ public sealed class PricingTests
         cart.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
         var order = Order.From(cart, "ORD-RECEIPT", Now, PaymentMethod.Cash, cart.Total);
         var text = Receipt.Render(order, "Quán");
-        Assert.Contains("Gia niem yet", text);
-        Assert.Contains("Phu thu", text);
-        Assert.Contains("Thue VAT", text);
+        Assert.Contains("Giá niêm yết", text);
+        Assert.Contains("Phụ thu", text);
+        Assert.Contains("Thuế VAT", text);
     }
 
     private static PriceBook Book(string id, string code, decimal price, int priority) => new(id, code, code,

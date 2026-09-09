@@ -10,6 +10,7 @@ A device is supported only after the exact model, firmware/driver, connection ty
 
 | Device | Model / firmware | Connection / driver | Media / encoding | Evidence | Status |
 |---|---|---|---|---|---|
+| Receipt printer | CrossEscPos 1.2.0 emulator | Loopback TCP 9100 | 58/80 mm; Windows-1258 configured at app and virtual printer | Real paid-order WebView E2E verifies Vietnamese decoded/rendered text, init, one cut, one receipt and no duplicate send (`escpos-vietnamese-font-final.trx` + PNG) | Software reference only |
 | Receipt printer | File preview adapter | Local files | 58/80 mm; ESC/POS CP1258 fallback | Automated renderer and diagnostic tests | Software reference only |
 | Receipt printer | No physical model approved yet | — | — | Physical test pending | **Not certified** |
 | Label printer | TSPL-compatible loopback | TCP 9100, 203 dpi contract | 40–100 × 40–150 mm; UTF-8 | Automated loopback payload test | Software reference only |
@@ -23,6 +24,7 @@ Do not replace **Not certified** with **Supported** without attaching the comple
 
 - [ ] Record location, workstation asset ID, Windows version/build, app version and operator.
 - [ ] Record exact device model, serial, firmware, driver, connection and media.
+- [ ] Configure the printer's character table/encoding to Windows-1258 (the current POS receipt profile); record the vendor-specific table ID.
 - [ ] Run receipt TEST; verify Vietnamese text, 58/80-mm alignment, cut and no unexpected drawer pulse.
 - [ ] Run label TEST; verify size, UTF-8 text, options/note and number of copies.
 - [ ] Run drawer TEST in an open shift; verify one physical pulse and safe failure when disconnected.

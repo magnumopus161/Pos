@@ -88,6 +88,24 @@ public sealed class DailyRevenueReportTests
     }
 
     [Fact]
+    public void Sales_channels_separate_counter_qr_and_external_delivery_revenue()
+    {
+        var counter = Order("#1", "cashier-a", "Ca A", "session-a", OrderStatus.Paid,
+            [new OrderItem("A", 20_000m, 1)], 20_000m, 0m);
+        var qr = counter with { Code = "#2", Source = OrderSource.Qr, Total = 30_000m, Subtotal = 30_000m, NetSubtotal = 30_000m };
+        var delivery = counter with { Code = "#3", Source = OrderSource.Delivery, OnlineChannelCode = "PARTNER-A", Total = 50_000m, Subtotal = 50_000m, NetSubtotal = 50_000m };
+
+        var report = DailyRevenueReportBuilder.Build(new DailyRevenueFilter(BusinessDate), [counter, qr, delivery], Sessions(), Now);
+
+        Assert.Equal(20_000m, Assert.Single(report.Channels, x => x.Source == OrderSource.Counter).Revenue);
+        Assert.Equal(30_000m, Assert.Single(report.Channels, x => x.Source == OrderSource.Qr).Revenue);
+        var partner = Assert.Single(report.Channels, x => x.Source == OrderSource.Delivery);
+        Assert.Equal("PARTNER-A", partner.ChannelCode);
+        Assert.Equal(50_000m, partner.Revenue);
+        Assert.Equal(100m, report.Channels.Sum(x => x.Percentage));
+    }
+
+    [Fact]
     public void Discount_source_rows_distinguish_manual_coupon_promotion_and_loyalty()
     {
         var orders = new[]

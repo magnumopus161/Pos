@@ -87,6 +87,8 @@ public abstract class WebViewFeatureFixture
         await Page.Locator("#config-note").FillAsync(note);
         await Button(Dialog("product-configurator"), "Thêm vào giỏ").ClickAsync();
         await Expect(Dialog("product-configurator")).ToBeHiddenAsync();
+        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart", Exact = true }))
+            .ToContainTextAsync(product);
     }
     protected async Task ArrangeCheckout()
     {

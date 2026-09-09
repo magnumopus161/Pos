@@ -44,7 +44,7 @@ public sealed class HardwareSupportPageTests : BunitContext
 
 public sealed class PromotionManagementTests : BunitContext
 {
-    public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
+    public PromotionManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
 
     [Fact]
     public void Promotion_page_creates_and_toggles_rules()
@@ -92,7 +92,7 @@ public sealed class PromotionManagementTests : BunitContext
 
 public sealed class MenuManagementTests : BunitContext
 {
-    public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true);
+    public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
 
     [Fact]
     public void Filters_by_status_and_category_and_can_reset_an_empty_result()

@@ -356,6 +356,19 @@ public sealed class SqliteUserStore(string databasePath) : IUserStore, IRoleStor
         var reconciliationClaims = new HashSet<PosPermission> { PosPermission.PaymentReconciliationView, PosPermission.PaymentReconciliationResolve };
         GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-payment-reconciliation-permissions",
             reconciliationClaims, reconciliationClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
+        GrantNewClaimsToEligibleRoles(connection, users, "20260909-add-attendance-clock-permission",
+            new HashSet<PosPermission> { PosPermission.AttendanceClock },
+            new HashSet<PosPermission> { PosPermission.AttendanceClock },
+            new HashSet<PosPermission> { PosPermission.SalesAccess });
+        var workforceManagerClaims = new HashSet<PosPermission> { PosPermission.AttendanceClock, PosPermission.AttendanceView, PosPermission.AttendanceManage, PosPermission.ScheduleManage, PosPermission.WorkforceExport };
+        GrantNewClaimsToEligibleRoles(connection, users, "20260909-add-workforce-manager-permissions",
+            workforceManagerClaims, workforceManagerClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
+        var cloudClaims = new HashSet<PosPermission> { PosPermission.CloudSyncManage };
+        GrantNewClaimsToEligibleRoles(connection, users, "20260908-add-cloud-sync-permission",
+            cloudClaims, cloudClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
+        var onlineOrderClaims = new HashSet<PosPermission> { PosPermission.OnlineOrdersManage };
+        GrantNewClaimsToEligibleRoles(connection, users, "20260909-add-online-orders-permission",
+            onlineOrderClaims, onlineOrderClaims, new HashSet<PosPermission> { PosPermission.SettingsManage });
     }
 
     private static void GrantNewClaimsToEligibleRoles(SQLiteConnection connection, IReadOnlyList<UserRow> users,

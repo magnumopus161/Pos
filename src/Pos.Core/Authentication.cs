@@ -43,6 +43,13 @@ public enum PosPermission
     ReservationsDeposits,
     PaymentReconciliationView,
     PaymentReconciliationResolve,
+    AttendanceClock,
+    AttendanceView,
+    AttendanceManage,
+    ScheduleManage,
+    WorkforceExport,
+    CloudSyncManage,
+    OnlineOrdersManage,
 }
 
 public enum WorkShift { Morning, Afternoon, Evening }
@@ -375,6 +382,13 @@ public static class PermissionClaimCatalog
         new(PosPermission.ReservationsDeposits, "Reservations.Deposits", "Đặt bàn", "Quản lý tiền cọc", "Thu, hoàn, áp dụng hoặc khấu trừ tiền cọc booking theo sổ liability."),
     new(PosPermission.PaymentReconciliationView, "Payments.Reconciliation.View", "Thanh toán", "Xem đối soát provider", "Xem tổng hợp và sai lệch thanh toán theo ngày từ provider."),
     new(PosPermission.PaymentReconciliationResolve, "Payments.Reconciliation.Resolve", "Thanh toán", "Xử lý sai lệch đối soát", "Ghi nhận kết quả điều tra sai lệch với lý do và audit bắt buộc."),
+        new(PosPermission.AttendanceClock, "Workforce.Attendance.Clock", "Nhân sự", "Chấm công cá nhân", "Chấm vào, nghỉ, tiếp tục và chấm ra cho chính tài khoản đang đăng nhập."),
+        new(PosPermission.AttendanceView, "Workforce.Attendance.View", "Nhân sự", "Xem chấm công và lịch", "Xem lịch làm, giờ công và hiệu suất vận hành trong phạm vi cửa hàng."),
+        new(PosPermission.AttendanceManage, "Workforce.Attendance.Manage", "Nhân sự", "Sửa công", "Sửa giờ công, áp dụng retention và xem audit với lý do bắt buộc."),
+        new(PosPermission.ScheduleManage, "Workforce.Schedule.Manage", "Nhân sự", "Xếp và đổi ca", "Tạo lịch, xác nhận trùng lịch và đổi ca có kiểm soát phiên bản."),
+        new(PosPermission.WorkforceExport, "Workforce.Export", "Nhân sự", "Xuất báo cáo nhân sự", "Xuất dữ liệu giờ làm và hiệu suất được phân quyền."),
+        new(PosPermission.CloudSyncManage, "CloudSync.Manage", "Quản trị", "Quản lý đồng bộ cloud", "Cấu hình endpoint, mã cửa hàng, secret reference và theo dõi trạng thái đồng bộ."),
+        new(PosPermission.OnlineOrdersManage, "OnlineOrders.Manage", "Đơn hàng", "Quản lý đơn online", "Mapping catalog, xử lý ngoại lệ và chuyển trạng thái đơn delivery/online."),
     ];
 
     public static IReadOnlySet<PosPermission> EveryPermission { get; } = All.Select(x => x.Permission).ToHashSet();
@@ -487,7 +501,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public string TakeDestination() { var result = RequestedPath; RequestedPath = null; return string.IsNullOrWhiteSpace(result) ? HomePath : result; }
     public string HomePath => HasPermission(PosPermission.SalesAccess) ? "/" : HasPermission(PosPermission.ReportsOrders) ? "/orders" :
         HasPermission(PosPermission.ReportsHistory) ? "/history" : HasPermission(PosPermission.CatalogManage) ? "/menu-management" :
-        HasPermission(PosPermission.DataImportManage) ? "/data-onboarding" : HasPermission(PosPermission.SettingsManage) ? "/settings" :
+        HasPermission(PosPermission.DataImportManage) ? "/data-onboarding" : HasPermission(PosPermission.AttendanceClock) ? "/workforce" : HasPermission(PosPermission.SettingsManage) ? "/settings" :
         HasPermission(PosPermission.UsersManage) || HasPermission(PosPermission.RolesManage) ? "/users" : "/access-denied";
 
     public void ClearWorkSessionIf(string workSessionId)

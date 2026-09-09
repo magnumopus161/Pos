@@ -62,6 +62,8 @@ public sealed record DiscountSourceRow(
     int AdjustmentCount,
     decimal Percentage);
 
+public sealed record ChannelRevenueRow(OrderSource Source, string ChannelCode, int OrderCount, decimal Revenue, decimal Percentage);
+
 public sealed record DailyRevenueReport(
     DailyRevenueFilter Filter,
     DateTimeOffset GeneratedAt,
@@ -81,9 +83,11 @@ public sealed record DailyRevenueReport(
     decimal BasePriceTotal = 0m,
     decimal RepeatCustomerRate = 0m,
     int LoyaltyPointsLiability = 0,
-    decimal LoyaltyValueLiability = 0m)
+    decimal LoyaltyValueLiability = 0m,
+    IReadOnlyList<ChannelRevenueRow>? Channels = null)
 {
     public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
+    public IReadOnlyList<ChannelRevenueRow> Channels { get; init; } = Channels ?? [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
     public int CouponRedemptionCount => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Coupon)?.AdjustmentCount ?? 0;
     public int LoyaltyRedemptionCount => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Loyalty)?.AdjustmentCount ?? 0;
@@ -182,7 +186,11 @@ public static class DailyRevenueReportBuilder
             FinancialAdjustmentTotal: correctionTotal,
             ServiceChargeTotal: paidOrders.Sum(order => order.ServiceChargeTotal),
             BasePriceTotal: paidOrders.Sum(order => order.BasePriceSubtotal),
-            RepeatCustomerRate: RepeatCustomerRate(paidOrders))
+            RepeatCustomerRate: RepeatCustomerRate(paidOrders),
+            Channels: paidOrders.GroupBy(order => new { order.Source, Code = order.OnlineChannelCode ?? "" })
+                .OrderBy(group => group.Key.Source).ThenBy(group => group.Key.Code)
+                .Select(group => new ChannelRevenueRow(group.Key.Source, group.Key.Code, group.Count(),
+                    group.Sum(order => order.Total), netRevenue == 0m ? 0m : group.Sum(order => order.Total) / netRevenue * 100m)).ToList())
         {
             // Use the historical local offset, matching the persisted order date.
             Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)

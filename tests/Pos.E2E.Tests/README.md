@@ -40,6 +40,7 @@ Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set 
 | Receipt, printer, e-invoice, cash drawer settings | `ReceiptTests`, `ReceiptCompletionTests`, settings/store tests | `FullyQualifiedName~WebViewSettingsTests` plus payment/history tests only if checkout/history UI changed |
 | Order history/orders search/export/pagination | `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewHistoryTests` |
 | Reports/revenue/close shift | `DailyRevenueReportTests`, `CloseShiftTests` | `FullyQualifiedName~WebViewReportTests` and/or close-shift boundary tests |
+| Optional cloud sync and remote dashboard | `CloudSyncTests` | Build `Pos.App` and `Pos.Cloud`, then `FullyQualifiedName~WebViewCloudSyncTests` with real WebView enabled |
 | Layout/theme/design tokens/shared components/responsive/a11y | `DesignSystemContractTests`, `AccessibilityAuditTests`, affected page component tests | `Name~Surface_` for affected surfaces; broaden if shell/layout changed |
 | Cross-cutting models, SQLite migrations, order/payment lifecycle, auth/session, app shell | all relevant fast suites | Multiple affected focused groups; use full functional filter only if risk spans many flows |
 

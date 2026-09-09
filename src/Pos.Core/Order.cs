@@ -78,7 +78,10 @@ public sealed record Order(
     decimal TaxableServiceChargeTotal = 0m,
     IReadOnlyList<AppliedServiceChargeSnapshot>? ServiceCharges = null,
     string PricingCalculationOrder = "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT",
-    ReservationSnapshot? ReservationSnapshot = null)
+    ReservationSnapshot? ReservationSnapshot = null,
+    OrderSource Source = OrderSource.Counter,
+    string OnlineChannelCode = "",
+    string ExternalOrderId = "")
 {
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
@@ -135,7 +138,8 @@ public sealed record Order(
             workSession?.RoleName ?? cashier?.RoleName ?? "", [paymentLine],
             cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable,
             cart.SalesChannel, cart.BranchId, cart.ServiceChargeTotal, cart.TaxableServiceChargeTotal,
-            cart.AppliedServiceCharges.ToList(), ReservationSnapshot: cart.Reservation);
+            cart.AppliedServiceCharges.ToList(), ReservationSnapshot: cart.Reservation,
+            Source: cart.Source == OrderSource.Counter && cart.DiningTable is not null ? OrderSource.Table : cart.Source);
     }
 
     public static Order FromPaymentSession(

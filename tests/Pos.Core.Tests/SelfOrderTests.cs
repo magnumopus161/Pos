@@ -47,7 +47,8 @@ public sealed class SelfOrderTests : IDisposable
         Assert.DoesNotContain(issue.Token, first.CartJson, StringComparison.Ordinal);
         var accepted = await context.Service.AcceptAsync(first.Id, "staff", "shift");
         Assert.Equal(SelfOrderRequestStatus.Accepted, accepted.Status);
-        Assert.Single(await context.OpenBills.ActiveAsync());
+        var bill = Assert.Single(await context.OpenBills.ActiveAsync());
+        Assert.Equal(OrderSource.Qr, bill.RestoreCart().Source);
     }
 
     [Fact]

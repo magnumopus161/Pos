@@ -169,6 +169,14 @@
                     </Card>
 
                     <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
+                        <CardHeader><CardTitle>Kênh bán</CardTitle><CardDescription>Đơn tại quầy, bàn, QR và delivery được tách theo snapshot nguồn.</CardDescription></CardHeader>
+                        <Table>
+                            <TableHeader><TableRow><TableHead>Nguồn</TableHead><TableHead class="text-right">Đơn</TableHead><TableHead class="text-right">Doanh thu</TableHead><TableHead class="text-right">Tỷ lệ</TableHead></TableRow></TableHeader>
+                            <TableBody>@foreach (var row in _report.Channels) { <TableRow><TableCell class="font-semibold">@ChannelLabel(row)</TableCell><TableCell class="text-right tabular-nums">@row.OrderCount</TableCell><TableCell class="text-right font-semibold tabular-nums">@Money.Format(row.Revenue)</TableCell><TableCell class="text-right tabular-nums">@Percent(row.Percentage)</TableCell></TableRow> }</TableBody>
+                        </Table>
+                    </Card>
+
+                    <Card Size="sm" Class="overflow-hidden p-0 shadow-none">
                         <CardHeader><CardTitle>Phương thức thanh toán</CardTitle><CardDescription>Chỉ tính payment line thành công</CardDescription></CardHeader>
                         <Table>
                             <TableHeader><TableRow><TableHead>Phương thức</TableHead><TableHead class="text-right">Lượt</TableHead><TableHead class="text-right">Số tiền</TableHead><TableHead class="text-right">Tỷ lệ</TableHead></TableRow></TableHeader>
@@ -323,6 +331,9 @@
         lines.Add("\"Nhân viên\",\"Ca\",\"Số đơn\",\"Doanh thu\"");
         lines.AddRange(_report.Employees.Select(row => $"{Csv(row.CashierName)},{Csv(row.ShiftDisplayName)},{row.OrderCount},{row.Revenue:0}"));
         lines.Add("");
+        lines.Add("\"Kênh bán\",\"Mã kênh\",\"Số đơn\",\"Doanh thu\",\"Tỷ lệ\"");
+        lines.AddRange(_report.Channels.Select(row => FormattableString.Invariant($"{Csv(row.Source.ToString())},{Csv(row.ChannelCode)},{row.OrderCount},{row.Revenue:0},{row.Percentage:0.##}%")));
+        lines.Add("");
         lines.Add("\"Phương thức\",\"Lượt\",\"Số tiền\",\"Tỷ lệ\"");
         lines.AddRange(_report.PaymentMethods.Select(row => FormattableString.Invariant($"{Csv(PaymentLabel(row.Method))},{row.PaymentCount},{row.Amount:0},{row.Percentage:0.##}%")));
         lines.Add("");
@@ -333,7 +344,8 @@
 
     private static WorkShift? ParseShift(string value) => value switch { "morning" => WorkShift.Morning, "afternoon" => WorkShift.Afternoon, "evening" => WorkShift.Evening, _ => null };
     private static string ShiftLabel(WorkShift? shift) => shift is null ? "Không xác định" : AccessPolicy.ShiftLabel(shift.Value);
-    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.DepositCredit => "Tiền cọc booking", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Tiền mặt", PaymentMethod.QrTransfer => "Chuyển khoản QR", PaymentMethod.Card => "Thẻ", PaymentMethod.EWallet => "Ví điện tử", PaymentMethod.DepositCredit => "Tiền cọc booking", PaymentMethod.ExternalOnline => "Thanh toán online", PaymentMethod.Combined => "Kết hợp (dữ liệu cũ)", _ => method.ToString() };
+    private static string ChannelLabel(ChannelRevenueRow row) => row.Source switch { OrderSource.Counter => "Tại quầy", OrderSource.Table => "Tại bàn", OrderSource.Qr => "QR tại bàn", OrderSource.Delivery => string.IsNullOrWhiteSpace(row.ChannelCode) ? "Delivery" : $"Delivery · {row.ChannelCode}", _ => "Nhập thủ công" };
     private static string DiscountSourceLabel(PriceAdjustmentSource source) => source switch { PriceAdjustmentSource.Manual => "Giảm thủ công", PriceAdjustmentSource.Coupon => "Coupon", PriceAdjustmentSource.Promotion => "Promotion", PriceAdjustmentSource.Loyalty => "Dùng điểm", _ => source.ToString() };
     private static string Percent(decimal value) => $"{value:0.##}%";
     private static string Csv(string? value) => $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";

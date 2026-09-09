@@ -37,6 +37,9 @@ internal sealed class OrderRow
     public string ServiceChargesJson { get; set; } = "[]";
     public string PricingCalculationOrder { get; set; } = "";
     public string ReservationSnapshotJson { get; set; } = "";
+    public int Source { get; set; }
+    [Indexed] public string OnlineChannelCode { get; set; } = "";
+    [Indexed] public string ExternalOrderId { get; set; } = "";
 
     public int Method { get; set; }
     public decimal Tendered { get; set; }
@@ -117,7 +120,11 @@ public sealed class SqliteOrderStore : IOrderStore
         await EnsureColumnAsync("orders", "TaxableServiceChargeTotal", "DECIMAL NOT NULL DEFAULT 0");
         await EnsureColumnAsync("orders", "ServiceChargesJson", "TEXT NOT NULL DEFAULT '[]'");
         await EnsureColumnAsync("orders", "PricingCalculationOrder", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("orders", "Source", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("orders", "OnlineChannelCode", "TEXT NOT NULL DEFAULT ''");
+        await EnsureColumnAsync("orders", "ExternalOrderId", "TEXT NOT NULL DEFAULT ''");
         await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_CustomerId ON orders (CustomerId)");
+        await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_OnlineChannelCode ON orders (OnlineChannelCode)");
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<OpenBillRow>();
         await _db.CreateTableAsync<OpenBillAuditRow>();
@@ -335,6 +342,9 @@ public sealed class SqliteOrderStore : IOrderStore
         ServiceChargesJson = JsonSerializer.Serialize(o.ServiceCharges),
         PricingCalculationOrder = o.PricingCalculationOrder,
         ReservationSnapshotJson = o.ReservationSnapshot is null ? "" : JsonSerializer.Serialize(o.ReservationSnapshot),
+        Source = (int)o.Source,
+        OnlineChannelCode = o.OnlineChannelCode,
+        ExternalOrderId = o.ExternalOrderId,
         Customer = o.Customer,
         Note = o.Note,
         CashierId = o.CashierId,
@@ -360,7 +370,8 @@ public sealed class SqliteOrderStore : IOrderStore
         r.ServiceChargeTotal, r.TaxableServiceChargeTotal,
         JsonSerializer.Deserialize<List<AppliedServiceChargeSnapshot>>(r.ServiceChargesJson ?? "[]") ?? [],
         string.IsNullOrWhiteSpace(r.PricingCalculationOrder) ? "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT" : r.PricingCalculationOrder,
-        string.IsNullOrWhiteSpace(r.ReservationSnapshotJson) ? null : JsonSerializer.Deserialize<ReservationSnapshot>(r.ReservationSnapshotJson));
+        string.IsNullOrWhiteSpace(r.ReservationSnapshotJson) ? null : JsonSerializer.Deserialize<ReservationSnapshot>(r.ReservationSnapshotJson),
+        (OrderSource)r.Source, r.OnlineChannelCode ?? "", r.ExternalOrderId ?? "");
 
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {

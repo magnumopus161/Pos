@@ -14,16 +14,16 @@ public sealed class AuthorizedCustomerStore(ICustomerStore inner, AuthSession au
         return inner.FindByIdAsync(id, cancellationToken);
     }
 
-    public Task<IReadOnlyList<Customer>> SearchAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
         RequireAny(PosPermission.CustomersLookup, PosPermission.SettingsManage);
-        return inner.SearchAsync(query, limit, cancellationToken);
+        return inner.SearchAsync(normalizedPhoneOrNameFragment, limit, cancellationToken);
     }
 
-    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string query, int limit = 5, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
         RequireAny(PosPermission.CustomersLookup, PosPermission.SettingsManage);
-        return inner.SearchByPhoneAsync(query, limit, cancellationToken);
+        return inner.SearchByPhoneAsync(normalizedFragment, limit, cancellationToken);
     }
 
     public async Task SaveAsync(Customer customer, CancellationToken cancellationToken = default)
@@ -410,6 +410,20 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
     {
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetFeatureToggleSettingsAsync(settings);
+    }
+
+    public Task<CloudSyncSettings> GetCloudSyncSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.CloudSyncManage) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetCloudSyncSettingsAsync();
+    }
+
+    public Task SetCloudSyncSettingsAsync(CloudSyncSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.CloudSyncManage) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.SetCloudSyncSettingsAsync(settings);
     }
 
     public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()

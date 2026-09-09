@@ -78,7 +78,7 @@ public sealed partial class DesignSystemContractTests
         var approved = new[]
         {
             "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
-            "Lọc theo trạng thái", "promotion-kind", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
+            "Lọc theo trạng thái", "promotion-kind", "receipt-adapter", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
             "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
             "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
             "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
@@ -105,7 +105,8 @@ public sealed partial class DesignSystemContractTests
     [Fact]
     public void Every_page_uses_library_form_components_and_global_compact_label_type()
     {
-        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components/Pages"), "*.razor", SearchOption.AllDirectories));
         var violations = pages.SelectMany(path => NativeFormElementRegex().Matches(File.ReadAllText(path))
                 .Where(match => !Regex.IsMatch(match.Value, @"^<input\b[^>]*\btype\s*=\s*""hidden""", RegexOptions.IgnoreCase))
                 .Select(match => $"{Relative(path)} uses native form markup '{match.Value}'. Use the equivalent Unpoly.Blazor.Shadcn component."))
@@ -144,6 +145,20 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Cloud_sync_uses_optional_outbox_HMAC_and_library_dashboard_controls()
+    {
+        var settings = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/Settings.razor"));
+        var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+        var cloud = File.ReadAllText(RepositoryPath("src/Pos.Cloud/Program.cs"));
+
+        Assert.Contains("Bật đồng bộ cloud", settings);
+        Assert.Contains("CloudSyncCoordinator", runtime);
+        Assert.Contains("X-Pos-Signature", cloud);
+        Assert.Contains("AddAuthentication", cloud);
+        Assert.DoesNotContain("cloud-password", settings, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
     {
         var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
@@ -154,7 +169,8 @@ public sealed partial class DesignSystemContractTests
     }
 
     private static IEnumerable<string> RazorFiles() =>
-        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories);
+        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components"), "*.razor", SearchOption.AllDirectories));
 
     private static string RepositoryPath(params string[] parts)
     {

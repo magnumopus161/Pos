@@ -1,6 +1,6 @@
 namespace Pos.Core;
 
-public enum PaymentMethod { Cash, Card, QrTransfer, EWallet, Combined, DepositCredit }
+public enum PaymentMethod { Cash, Card, QrTransfer, EWallet, Combined, DepositCredit, ExternalOnline }
 public enum PaymentSessionStatus { Draft, AwaitingPayment, PartiallyPaid, Paid }
 public enum PaymentLineStatus { Pending, Succeeded, Failed, Cancelled, Expired, Unknown }
 public enum PaymentAttemptStatus { Created, Pending, Succeeded, Failed, Cancelled, Expired, Unknown }
@@ -550,6 +550,7 @@ public static class Payment
         PaymentMethod.EWallet => "Ví điện tử",
         PaymentMethod.Combined => "Kết hợp",
         PaymentMethod.DepositCredit => "Tiền cọc booking",
+        PaymentMethod.ExternalOnline => "Thanh toán online",
         _ => "Tiền mặt"
     };
 

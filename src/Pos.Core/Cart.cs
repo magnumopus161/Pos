@@ -79,6 +79,7 @@ public sealed class Cart
     public int OpenBillRevision { get; private set; }
     public bool IsPaymentLocked { get; private set; }
     public SalesChannel SalesChannel { get; private set; } = SalesChannel.Takeaway;
+    public OrderSource Source { get; private set; } = OrderSource.Counter;
     public string BranchId => _branchId;
     public IReadOnlyList<AppliedPriceRuleSnapshot> AppliedPrices => _appliedPrices;
     public IReadOnlyList<AppliedServiceChargeSnapshot> AppliedServiceCharges => _appliedServiceCharges;
@@ -87,7 +88,7 @@ public sealed class Cart
     public void LoadBill(OpenBill bill)
     {
         var restored = bill.RestoreCart();
-        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable, restored.Reservation), bill.OrderCode);
+        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable, restored.Reservation, restored.Source), bill.OrderCode);
         TrackBill(bill);
     }
 
@@ -169,6 +170,7 @@ public sealed class Cart
         {
             VatRate,
             SalesChannel,
+            Source,
             BranchId,
             AppliedPrices = _appliedPrices,
             AppliedServiceCharges = _appliedServiceCharges,
@@ -226,13 +228,14 @@ public sealed class Cart
         Reservation = snapshot.Reservation;
         DiningTable = snapshot.Table;
         SalesChannel = snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn;
+        Source = snapshot.Source;
         NotifyChanged();
     }
 
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
         Lines.ToList(), Adjustments.ToList(), VatRate, CustomerSnapshot, DiningTable,
         OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked, SalesChannel, BranchId,
-        AppliedPrices, AppliedServiceCharges, Reservation);
+        AppliedPrices, AppliedServiceCharges, Reservation, Source);
 
     public void RestoreRecoverySnapshot(CartRecoverySnapshot snapshot)
     {
@@ -258,6 +261,7 @@ public sealed class Cart
         _branchId = string.IsNullOrWhiteSpace(snapshot.BranchId) ? "*" : snapshot.BranchId;
         _appliedPrices = snapshot.AppliedPrices ?? [];
         _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
+        Source = snapshot.Source;
         if (IsPaymentLocked) Changed?.Invoke(); else NotifyChanged();
     }
 
@@ -275,6 +279,7 @@ public sealed class Cart
     };
 
     public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
+    public void SetSource(OrderSource source) { Source = source; NotifyChanged(); }
 
     public void AssignOrderCode(string orderCode)
     {
@@ -434,6 +439,7 @@ public sealed class Cart
         OpenBillRevision = 0;
         IsPaymentLocked = false;
         SalesChannel = SalesChannel.Takeaway;
+        Source = OrderSource.Counter;
         NotifyChanged();
     }
 
