@@ -25,7 +25,7 @@ public sealed class PosDesktopFlows : WebViewFeatureFixture
 
         await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
         var productEditor = Dialog("menu-product-editor");
-        await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+        await Page.GetByLabel("Chọn nhóm tùy chọn để thêm vào món", new() { Exact = true }).ClickAsync();
         await Expect(Page.Locator("#product-option-group-list [data-slot='combobox-item']")
             .Filter(new() { HasText = "Độ ngọt" })).ToBeVisibleAsync();
         await Expect(productEditor).ToBeVisibleAsync();

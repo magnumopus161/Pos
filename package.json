@@ -1,0 +1,7 @@
+{
+  "name": "beans-and-bills-commercial-build",
+  "private": true,
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3"
+  }
+}

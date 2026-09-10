@@ -2,5 +2,6 @@
   <PropertyGroup>
     <!-- Local/offline POS builds should not fail or stay noisy when NuGet's vulnerability feed is unreachable. -->
     <NuGetAudit>false</NuGetAudit>
+    <RestorePackagesWithLockFile Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Pos.Commercial'))">true</RestorePackagesWithLockFile>
   </PropertyGroup>
 </Project>

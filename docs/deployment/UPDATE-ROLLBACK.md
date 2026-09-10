@@ -45,3 +45,7 @@ Rollback only to a signed build explicitly compatible with schema 1. Preserve `%
 A license-server outage does not interrupt an active checkout. Cached entitlement continues through its signed offline grace. Trial, last-observed time, cached license, and cached manifest state are protected with Windows DPAPI for the current user; clock rollback, state editing, or deleting only the state file cannot restart or extend trial/grace. Once trial/grace is exhausted, starting a new counter, QR self-order, or waiter bill is blocked while existing carts/bills, support, and backup access remain available.
 
 If `/support` reports that distribution state was changed, deleted, or belongs to another Windows account, do not recreate files manually. Preserve `%LOCALAPPDATA%\BeansAndBills\POS`, export a redacted diagnostic bundle, and escalate for license re-provisioning under the intended Windows account.
+
+## Commercial Platform impact
+
+Commercial Story 1.1 does not change MSIX installer identity, desktop update channels, local SQLite migration, payment-safe update blocking or license/offline-grace behavior. Commercial Web has a separate PostgreSQL migration and rollback path in `COMMERCIAL-PLATFORM.md`; rehearse that path independently before enabling customer registration outside development/testing.

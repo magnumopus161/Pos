@@ -83,6 +83,13 @@ public interface IPaymentSecretResolver
     string Resolve(string reference);
 }
 
+public interface IProtectedCredentialStore
+{
+    bool IsConfigured(string reference);
+    Task SaveAsync(string reference, string value, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string reference, CancellationToken cancellationToken = default);
+}
+
 public interface IPaymentProviderRegistry
 {
     IPaymentProvider? ResolveQr(PaymentSettings settings);

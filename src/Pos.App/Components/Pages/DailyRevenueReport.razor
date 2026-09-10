@@ -4,22 +4,15 @@
 @inject AuthSession Auth
 @inject IJSRuntime JS
 
-<div class="h-full overflow-y-auto bg-background px-4 py-5 text-foreground sm:px-6">
-    <div class="mx-auto flex max-w-7xl flex-col gap-5">
-        <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-                <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Báo cáo doanh thu cuối ngày</h1>
-                <p class="mt-1 text-xs text-muted-foreground">Tổng quan doanh thu, món bán chạy, nhân viên và phương thức thanh toán trên thiết bị POS này.</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading">
-                    <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
-                </Button>
-                <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null || _error is not null)">
-                    <Icon Name="download" /> Xuất CSV
-                </Button>
-            </div>
-        </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Báo cáo doanh thu cuối ngày" Description="Tổng quan doanh thu, món bán chạy, nhân viên và phương thức thanh toán trên thiết bị POS này.">
+        <Actions>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null || _error is not null)"><Icon Name="download" /> Xuất CSV</Button>
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung báo cáo doanh thu">
+    <div class="ui-page-content">
 
         <Alert>
             <Icon Name="monitor" />
@@ -230,6 +223,7 @@
             </Card>
         }
     </div>
+</div>
 </div>
 
 @code {

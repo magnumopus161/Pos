@@ -127,6 +127,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
+        Services.AddSingleton<IProtectedCredentialStore>(new AccessibilityCredentialStore());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
@@ -345,6 +346,13 @@ public sealed class AccessibilityAuditTests : BunitContext
         public WorkSession? Current { get; private set; }
         public Task SaveAsync(WorkSession session) { Current = session; return Task.CompletedTask; }
         public Task<WorkSession?> FindAsync(string id) => Task.FromResult(Current?.Id == id ? Current : null);
+    }
+
+    private sealed class AccessibilityCredentialStore : IProtectedCredentialStore
+    {
+        public bool IsConfigured(string reference) => false;
+        public Task SaveAsync(string reference, string value, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string reference, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class AccessibilityCashDrawer : ICashDrawer

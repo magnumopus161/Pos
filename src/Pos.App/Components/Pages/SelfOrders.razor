@@ -7,13 +7,13 @@
 @inject IDiningTableStore DiningTables
 @inject AuthSession Auth
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="qr-code" /> LAN tại quầy</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">QR tự gọi món</h1><p class="mt-1 text-xs text-muted-foreground">QR có hạn dùng, giá được POS tính lại và mọi yêu cầu phải đi qua hàng chờ.</p></div>
-                <div class="flex flex-wrap gap-2"><Button Variant="outline" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button><DialogTrigger Target="self-order-session" Disabled="@(!LanHost.IsRunning)" @onclick="BeginIssue"><Icon Name="plus" />Tạo QR cho bàn</DialogTrigger></div>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="QR tự gọi món" Description="QR có hạn dùng, giá được POS tính lại và mọi yêu cầu phải đi qua hàng chờ.">
+        <Kicker><Badge Variant="outline"><Icon Name="qr-code" /> LAN tại quầy</Badge></Kicker>
+        <Actions><Button Variant="outline" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button><DialogTrigger Target="self-order-session" Disabled="@(!LanHost.IsRunning)" @onclick="BeginIssue"><Icon Name="plus" />Tạo QR cho bàn</DialogTrigger></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung QR tự gọi món">
+        <div class="ui-page-content ui-form-surface">
 
             @if (!LanHost.Enabled)
             {

@@ -200,7 +200,9 @@ public static class MauiProgram
 		builder.Services.AddSingleton<CloudSyncCoordinator>(sp => new CloudSyncCoordinator(
 			sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<ICloudSyncOutbox>(),
 			sp.GetRequiredService<ICloudDashboardSnapshotSource>(), sp.GetRequiredService<ICloudSyncTransport>()));
-		builder.Services.AddSingleton<IPaymentSecretResolver, EnvironmentPaymentSecretResolver>();
+		builder.Services.AddSingleton(_ => new WindowsProtectedCredentialStore(dataDir));
+		builder.Services.AddSingleton<IPaymentSecretResolver>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
+		builder.Services.AddSingleton<IProtectedCredentialStore>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
 		builder.Services.AddSingleton<IPaymentReconciliationStore>(_ => new SqlitePaymentReconciliationStore(databasePath));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
 			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));

@@ -3,11 +3,13 @@
 ## Cấu hình lần đầu
 
 1. Trong SePay eInvoice, tạo/lấy `client_id`, `client_secret`, provider account và mẫu số/ký hiệu đang hoạt động.
-2. Cấu hình credential trên máy POS bằng biến môi trường, ví dụ `SEPAY_EINVOICE_CLIENT_ID` và `SEPAY_EINVOICE_CLIENT_SECRET`. Không nhập giá trị bí mật vào giao diện.
-3. Vào **Cài đặt → Máy in & hóa đơn**.
+2. Vào **Cài đặt → Máy in & hóa đơn**, chọn **Cấu hình credential**.
+3. Nhập Client ID và Client secret rồi chọn **Lưu credential**. Windows DPAPI mã hóa credential theo tài khoản Windows đang chạy POS; ứng dụng không hiển thị lại giá trị đã lưu.
 4. Chọn chế độ **Tùy chọn** hoặc **Bắt buộc**, provider **SePay eInvoice**, đúng môi trường sandbox/production.
-5. Nhập tên biến môi trường, provider account ID, mẫu số và ký hiệu.
+5. Nhập provider account ID, mẫu số và ký hiệu.
 6. Bấm **Kiểm tra HĐĐT**. Chỉ lưu/bật production khi kết quả xác nhận account, mẫu và ký hiệu hoạt động.
+
+Có thể cập nhật hoặc xóa credential ngay tại màn hình này. Sau khi cập nhật, phải kiểm tra HĐĐT lại. Các triển khai cũ dùng biến môi trường `SEPAY_EINVOICE_CLIENT_ID` và `SEPAY_EINVOICE_CLIENT_SECRET` vẫn được đọc để tương thích, nhưng triển khai mới không cần PowerShell hay Environment Variables.
 
 Thay đổi bất kỳ trường SePay/MST nào sẽ làm dấu kiểm tra cũ không còn hợp lệ; hãy kiểm tra lại trước khi phát hành.
 
@@ -32,5 +34,5 @@ Vào **Hóa đơn điện tử** (cần quyền `Invoices.Manage`):
 
 - `Sandbox` luôn được ghi rõ là **không phải hóa đơn hợp pháp**.
 - SePay API v1 công khai cho phép kiểm tra email log nhưng không có API gửi lại chủ động hoặc SMS; POS không giả báo gửi thành công.
-- Không chụp màn hình/log credential hoặc PII người mua. Diagnostic bundle chỉ chứa reference cấu hình, không chứa secret thật.
+- Không chụp màn hình/log credential hoặc PII người mua. SQLite chỉ lưu reference cố định; file DPAPI nằm ngoài database backup và không được đưa vào diagnostic bundle.
 - Trước go-live phải nghiệm thu production tenant, trạng thái cơ quan thuế, PDF/XML, email, điều chỉnh và thay thế với SePay/kế toán.

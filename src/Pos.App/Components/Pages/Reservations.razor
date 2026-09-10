@@ -9,16 +9,18 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="calendar-days" /> Lễ tân</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đặt bàn &amp; waitlist</h1><p class="mt-1 text-xs text-muted-foreground">Timeline trong ngày, xếp bàn và tiền cọc liability.</p></div>
-                @if (Auth.HasPermission(PosPermission.ReservationsManage))
-                {
-                    <div class="flex flex-wrap gap-2"><DialogTrigger Target="reservation-editor" Variant="outline" @onclick="@(() => BeginCreate(ReservationKind.Waitlist))"><Icon Name="list-plus" />Thêm waitlist</DialogTrigger><DialogTrigger Target="reservation-editor" @onclick="@(() => BeginCreate(ReservationKind.Booking))"><Icon Name="plus" />Tạo booking</DialogTrigger></div>
-                }
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đặt bàn & waitlist" Description="Timeline trong ngày, xếp bàn và tiền cọc liability.">
+        <Kicker><Badge Variant="outline"><Icon Name="calendar-days" /> Lễ tân</Badge></Kicker>
+        <Actions>
+            @if (Auth.HasPermission(PosPermission.ReservationsManage))
+            {
+                <DialogTrigger Target="reservation-editor" Variant="outline" @onclick="@(() => BeginCreate(ReservationKind.Waitlist))"><Icon Name="list-plus" />Thêm waitlist</DialogTrigger><DialogTrigger Target="reservation-editor" @onclick="@(() => BeginCreate(ReservationKind.Booking))"><Icon Name="plus" />Tạo booking</DialogTrigger>
+            }
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đặt bàn và waitlist">
+        <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
 

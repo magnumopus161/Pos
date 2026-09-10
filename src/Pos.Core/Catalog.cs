@@ -187,6 +187,22 @@ public sealed class CatalogAdministration(
 
     public Task ArchiveCategoryAsync(string id) => categories.ArchiveAsync(id);
 
+    public async Task<CatalogResult> RestoreCategoryAsync(string id)
+    {
+        var all = await categories.AllAsync();
+        var category = all.FirstOrDefault(item => item.Id == id);
+        if (category is null) return CatalogResult.Fail("Không tìm thấy danh mục để khôi phục.");
+        if (!category.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && Category.NormalizeName(item.Name) == Category.NormalizeName(category.Name));
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có danh mục cùng tên.");
+
+        await categories.SaveAsync(category with { IsArchived = false, IsActive = true });
+        return CatalogResult.Ok;
+    }
+
     public async Task<CatalogResult> SaveOptionGroupAsync(MenuOptionGroup group)
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");

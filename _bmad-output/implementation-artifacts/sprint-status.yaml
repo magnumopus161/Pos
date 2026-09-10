@@ -1,0 +1,115 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 09-10-2026 03:29
+last_updated: 09-10-2026 09:10
+project: Pos
+project_key: NOKEY
+tracking_system: file-system
+story_location: 
+  C:/Users/DELL/source/repos/Pos/_bmad-output/implementation-artifacts
+development_status:
+  epic-1: in-progress
+  1-1-register-and-verify-a-customer-account: review
+  1-2-authenticate-and-end-secure-sessions: backlog
+  1-3-recover-access-and-revoke-sessions: backlog
+  1-4-create-and-select-an-organization-context: backlog
+  1-5-invite-members-and-manage-roles: backlog
+  1-6-transfer-ownership-and-govern-account-recovery: backlog
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-explore-product-outcomes-by-scenario-and-role: backlog
+  2-2-search-and-filter-the-capability-catalogue: backlog
+  2-3-publish-evidence-backed-capability-claims: backlog
+  2-4-inspect-compatibility-and-known-limitations: backlog
+  2-5-run-the-café-counter-demonstration: backlog
+  2-6-run-the-restaurant-service-demonstration: backlog
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-complete-and-resume-a-fit-assessment: backlog
+  3-2-receive-an-explainable-fit-result: backlog
+  3-3-view-public-vnd-pricing: backlog
+  3-4-configure-a-compatible-versioned-offer: backlog
+  3-5-reconcile-authoritative-offer-totals: backlog
+  3-6-share-or-download-a-fit-and-offer-summary: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-start-an-eligible-organization-trial: backlog
+  4-2-complete-trial-practice-missions: backlog
+  4-3-expire-or-revoke-a-trial-safely: backlog
+  4-4-preview-the-trial-conversion-manifest: backlog
+  4-5-convert-a-trial-idempotently: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-accept-an-eligible-offer-and-create-an-order: backlog
+  5-2-initiate-an-online-payment: backlog
+  5-3-reconcile-provider-payment-outcomes: backlog
+  5-4-use-assisted-bank-transfer-or-manual-invoicing: backlog
+  5-5-review-orders-payments-and-invoices: backlog
+  5-6-request-and-resolve-cancellation-refund-or-dispute: backlog
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-provision-a-license-from-a-paid-order: backlog
+  6-2-view-and-manage-devices: backlog
+  6-3-create-and-revoke-an-activation-grant: backlog
+  6-4-redeem-an-activation-grant-atomically: backlog
+  6-5-download-a-verified-compatible-release: backlog
+  6-6-renew-or-change-licensed-capacity: backlog
+  6-7-understand-license-and-offline-grace-states: backlog
+  epic-6-retrospective: optional
+
+  epic-7: backlog
+  7-1-create-and-resume-a-location-onboarding-plan: backlog
+  7-2-complete-assigned-readiness-checks: backlog
+  7-3-verify-conditional-deployment-readiness: backlog
+  7-4-grant-bounded-onboarding-access: backlog
+  7-5-record-a-launch-decision-and-readiness-summary: backlog
+  epic-7-retrospective: optional
+
+  epic-8: backlog
+  8-1-create-a-contextual-support-request: backlog
+  8-2-track-and-resolve-support-work: backlog
+  8-3-preview-and-upload-redacted-diagnostics: backlog
+  8-4-view-trustworthy-commercial-health: backlog
+  8-5-review-renewal-readiness: backlog
+  epic-8-retrospective: optional
+
+  epic-9: backlog
+  9-1-govern-plans-modules-pricing-and-policies: backlog
+  9-2-govern-product-evidence-and-published-content: backlog
+  9-3-locate-customer-records-and-enter-audited-support-mode: backlog
+  9-4-register-partners-and-assign-engagements: backlog
+  9-5-audit-and-monitor-privileged-administration: backlog
+  epic-9-retrospective: optional

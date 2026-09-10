@@ -7,16 +7,11 @@
 @inject ISettingsStore Settings
 @inject AuthSession Auth
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
-        <div class="mx-auto max-w-7xl">
-            <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Kho nguyên liệu</h1>
-            <p class="mt-1 text-sm text-muted-foreground">US-8 → US-11: nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món.</p>
-        </div>
-    </header>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Kho nguyên liệu" Description="US-8 → US-11: nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món." />
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto grid max-w-7xl gap-3 xl:grid-cols-[1fr_1fr]">
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung kho nguyên liệu">
+        <div class="ui-page-content grid gap-3 xl:grid-cols-[1fr_1fr]">
             @if (!_features.InventoryEnabled)
             {
                 <Alert Class="xl:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Kho nguyên liệu đang tắt trong Cài đặt &gt; Tính năng tùy chọn.</AlertDescription></Alert>

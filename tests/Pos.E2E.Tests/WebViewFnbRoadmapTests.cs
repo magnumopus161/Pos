@@ -582,9 +582,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button(editor, "Lưu nhóm").ClickAsync();
         await Expect(editor).ToBeHiddenAsync();
         await Button("Sửa món " + Product).ClickAsync();
-        await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+        await Page.GetByLabel("Chọn nhóm tùy chọn để thêm vào món", new() { Exact = true }).ClickAsync();
         await Page.Locator("#product-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = groupName }).ClickAsync();
-        await Button(Dialog("menu-product-editor"), "Gán nhóm").ClickAsync();
         await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();
         await Expect(Dialog("menu-product-editor")).ToBeHiddenAsync();
     }

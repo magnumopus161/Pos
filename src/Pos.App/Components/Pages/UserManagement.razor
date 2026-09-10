@@ -5,17 +5,11 @@
 @inject AuthSession Auth
 @inject IJSRuntime JS
 
-<section class="flex h-full min-h-0 flex-col bg-background text-foreground">
-    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-7xl flex-col gap-4">
-            <div>
-                <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Tài khoản, vai trò &amp; quyền</h1>
-                <p class="mt-1 text-sm text-muted-foreground">Gán vai trò cho tài khoản và quản lý quyền của từng vai trò.</p>
-            </div>
-        </div>
-    </header>
+<section class="ui-page-shell">
+    <PosPageHeader Title="Tài khoản, vai trò & quyền" Description="Gán vai trò cho tài khoản và quản lý quyền của từng vai trò." />
 
-    <Tabs Value="@InitialTab" Class="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden px-4 py-5 sm:px-6">
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung tài khoản và vai trò">
+    <Tabs Value="@InitialTab" Class="ui-page-content min-h-full">
         <TabsList Class="w-fit">
             <TabsTrigger Value="accounts" disabled="@(!Auth.HasPermission(PosPermission.UsersManage))">Tài khoản</TabsTrigger>
             <TabsTrigger Value="roles" disabled="@(!Auth.HasPermission(PosPermission.RolesManage))">Vai trò &amp; quyền</TabsTrigger>
@@ -88,6 +82,7 @@
             }
         </TabsContent>
     </Tabs>
+    </div>
 </section>
 
 <Dialog Id="@UserDialogId" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-[760px]" CloseLabel="Đóng cửa sổ tài khoản" data-purpose="user-editor-dialog" data-density="compact">

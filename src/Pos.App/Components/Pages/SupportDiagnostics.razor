@@ -5,12 +5,12 @@
 
 <PageTitle>Hỗ trợ & chẩn đoán</PageTitle>
 
-<div class="mx-auto max-w-6xl space-y-4 ui-form-surface">
-    <div>
-        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Triển khai & hỗ trợ</p>
-        <h1 class="font-display text-2xl font-semibold tracking-tight">Kiểm tra thiết bị</h1>
-        <p class="mt-1 text-sm text-muted-foreground">Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật.</p>
-    </div>
+<div class="ui-page-shell ui-form-surface">
+    <PosPageHeader Title="Kiểm tra thiết bị" Description="Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật." ContainerClass="max-w-6xl">
+        <Kicker><Badge Variant="outline"><Icon Name="stethoscope" /> Triển khai &amp; hỗ trợ</Badge></Kicker>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung hỗ trợ và chẩn đoán">
+    <div class="ui-page-content max-w-6xl gap-4">
 
     <Alert>
         <Icon Name="badge-check" />
@@ -83,7 +83,9 @@
             <CardFooter Class="flex-wrap gap-2 border-t border-border">
                 <Field Class="min-w-52 flex-1">
                     <FieldLabel For="distribution-license-file">File bản quyền đã ký</FieldLabel>
-                    <InputFile id="distribution-license-file" OnChange="SelectLicense" accept=".bblicense,application/json" />
+                    <FileInput Id="distribution-license-file" OnChange="SelectLicense" Accept=".bblicense,application/json"
+                               Prompt="Chọn file bản quyền" SelectedFileName="@_licenseFile?.Name"
+                               Hint=".bblicense hoặc JSON đã ký" ChooseLabel="Chọn file" Icon="badge-check" />
                 </Field>
                 <Button id="distribution-import-license" Variant="outline" OnClick="ImportLicenseAsync" Disabled="@(_distributionBusy || _licenseFile is null)"><Icon Name="badge-check" />Kích hoạt</Button>
                 <Button id="distribution-check-update" Variant="outline" OnClick="CheckUpdatesAsync" Disabled="@_distributionBusy"><Icon Name="refresh-cw" />Kiểm tra cập nhật</Button>
@@ -126,6 +128,8 @@
             <Button id="support-export-bundle" OnClick="ExportAsync" Disabled="@(_running is not null)"><Icon Name="file" />Xuất diagnostic bundle</Button>
         </CardFooter>
     </Card>
+</div>
+</div>
 </div>
 
 @code {

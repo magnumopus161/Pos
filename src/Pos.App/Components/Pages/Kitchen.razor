@@ -3,12 +3,12 @@
 @inject IKitchenTicketStore Tickets
 @inject AuthSession Auth
 
-<div class="h-full overflow-y-auto px-4 py-5 sm:px-6">
-    <div class="mx-auto flex max-w-7xl flex-col gap-4">
-        <section class="flex flex-wrap items-center justify-between gap-3">
-            <div><h1 class="font-display text-2xl font-bold">Bar / bếp</h1><p class="text-xs text-muted-foreground">Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.</p></div>
-            <Button Variant="outline" Size="sm" Disabled="@_busy" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button>
-        </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Bar / bếp" Description="Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.">
+        <Actions><Button Variant="outline" Size="sm" Disabled="@_busy" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bar và bếp">
+    <div class="ui-page-content gap-4">
         <Field>
             <FieldLabel For="kitchen-station-filter">Quầy nhận món</FieldLabel>
             <PosCombobox Id="kitchen-station-filter" Items="@StationChoices" @bind-Value="_stationId" aria-label="Quầy nhận món" />
@@ -58,6 +58,7 @@
             <p class="text-xs text-muted-foreground">Hiển thị tối đa 500 phiếu gần nhất. Gửi lại tạo bản sao có nhãn IN LẠI, không tạo lượt chế biến hoặc đơn thanh toán mới.</p>
         }
     </div>
+</div>
 </div>
 
 @code {

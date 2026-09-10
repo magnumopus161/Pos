@@ -35,29 +35,36 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Authenticated_page_titles_use_shared_display_header_type()
+    public void Operational_routes_use_the_shared_page_header_and_shell()
     {
-        var requiredTitleClass = new[] { "font-display", "text-2xl", "font-bold", "tracking-tight", "sm:text-3xl" };
-        var pages = new[]
+        var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Checkout.razor",
-            "CloseShift.razor",
-            "DailyRevenueReport.razor",
-            "MenuManagement.razor",
-            "Orders.razor",
-            "Settings.razor",
-            "TransactionHistory.razor",
-            "UserManagement.razor"
+            "AccessDenied.razor", "Checkout.razor", "Login.razor", "Logout.razor",
+            "NotFound.razor", "OpenShift.razor", "OrderScreen.razor", "Setup.razor"
         };
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .Where(path => File.ReadAllText(path).Contains("@page ", StringComparison.Ordinal))
+            .Where(path => !dedicatedLayoutPages.Contains(Path.GetFileName(path)));
 
-        var violations = pages
-            .Select(file => RepositoryPath("src/Pos.App/Components/Pages", file))
-            .Select(path => (path, match: H1ClassRegex().Match(File.ReadAllText(path))))
-            .Where(item => !item.match.Success || requiredTitleClass.Any(token => !item.match.Groups[1].Value.Contains(token, StringComparison.Ordinal)))
-            .Select(item => $"{Relative(item.path)} h1 must use shared authenticated header classes: {string.Join(' ', requiredTitleClass)}")
-            .ToList();
+        var violations = pages.SelectMany(path =>
+        {
+            var source = File.ReadAllText(path);
+            var issues = new List<string>();
+            if (!source.Contains("<PosPageHeader ", StringComparison.Ordinal)) issues.Add("must render PosPageHeader");
+            if (!source.Contains("ui-page-shell", StringComparison.Ordinal)) issues.Add("must use ui-page-shell");
+            if (!Regex.IsMatch(source, "ui-page-scroll(?=[^>]*role=\\\"region\\\")(?=[^>]*tabindex=\\\"0\\\")(?=[^>]*aria-label=\\\"[^\\\"]+\\\")[^>]*", RegexOptions.Singleline)) issues.Add("must expose its named scroll region to keyboard and assistive technology");
+            if (!source.Contains("ui-page-content", StringComparison.Ordinal)) issues.Add("must use ui-page-content");
+            if (H1ClassRegex().IsMatch(source)) issues.Add("must not recreate a page h1 outside PosPageHeader");
+            return issues.Select(issue => $"{Relative(path)} {issue}.");
+        }).ToList();
 
+        var header = File.ReadAllText(RepositoryPath("src/Pos.App/Components/PosPageHeader.razor"));
+        var theme = File.ReadAllText(RepositoryPath("src/Pos.App/Styles/app.tailwind.css"));
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+        Assert.Contains("data-slot=\"page-header\"", header);
+        Assert.Contains("ui-page-title", header);
+        Assert.Contains(".ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }", theme);
+        Assert.Contains(".ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }", theme);
     }
 
     [Fact]
@@ -116,6 +123,11 @@ public sealed partial class DesignSystemContractTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
         Assert.Matches(@"html\[data-density=""compact""\]\s+:is\(\s*\[data-slot=""field-label""\],\s*\[data-slot=""label""\]", css);
         Assert.Contains("font-size: 0.75rem", css);
+        Assert.Contains("color: var(--foreground)", css);
+        Assert.Contains(":is([data-slot=\"card-title\"], [data-slot=\"item-title\"])", css);
+        Assert.Contains(":is([data-slot=\"card-description\"], [data-slot=\"item-description\"])", css);
+        Assert.Contains("color: var(--card-foreground)", css);
+        Assert.Contains("color: var(--muted-foreground)", css);
     }
 
     [Fact]

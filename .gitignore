@@ -21,6 +21,9 @@ project.lock.json
 *.nuget.targets
 msbuild.log
 
+# Node / frontend tooling
+node_modules/
+
 # MAUI
 *.apk
 *.aab

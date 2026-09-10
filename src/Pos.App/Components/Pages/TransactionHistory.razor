@@ -5,23 +5,15 @@
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Lịch sử giao dịch</h1>
-                    <p class="mt-1 text-xs text-muted-foreground">Xem và tra cứu danh sách hóa đơn theo ngày</p>
-                </div>
-                <div class="flex items-center gap-2">
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading">
-                        <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
-                    </Button>
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(Visible.Count == 0)">
-                        <Icon Name="download" /> Xuất báo cáo
-                    </Button>
-                </div>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Lịch sử giao dịch" Description="Xem và tra cứu danh sách hóa đơn theo ngày">
+        <Actions>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(Visible.Count == 0)"><Icon Name="download" /> Xuất báo cáo</Button>
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung lịch sử giao dịch">
+        <div class="ui-page-content">
 
             <Card Size="sm" Class="gap-3 shadow-none">
                 <CardContent Class="space-y-3">

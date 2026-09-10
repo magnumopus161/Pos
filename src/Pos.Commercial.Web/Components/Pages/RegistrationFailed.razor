@@ -1,0 +1,30 @@
+@page "/account/registration-failed"
+@attribute [AllowAnonymous]
+
+<PageTitle>Chưa thể tạo tài khoản · Beans &amp; Bills</PageTitle>
+<div class="mx-auto max-w-lg py-12">
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <h1 class="font-display text-3xl font-semibold tracking-tight">Chưa thể hoàn tất đăng ký</h1>
+            <CardDescription>@Guidance</CardDescription>
+        </CardHeader>
+        <CardContent Class="grid gap-4 pt-4">
+            <Alert Variant="destructive">
+                <AlertTitle>Không có phiên đăng nhập nào được tạo</AlertTitle>
+                <AlertDescription>Bạn có thể thử lại an toàn. Không gửi lại mã hoặc thông tin bí mật cho bộ phận hỗ trợ.</AlertDescription>
+            </Alert>
+            <p class="text-sm text-muted-foreground">Mã tra cứu: <code class="rounded bg-muted px-1.5 py-1">@SafeCorrelationId</code></p>
+            <Button Href="/account/register" Variant="outline">Thử đăng ký lại</Button>
+        </CardContent>
+    </Card>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "reason")] private string? Reason { get; set; }
+    [SupplyParameterFromQuery(Name = "cid")] private string? CorrelationId { get; set; }
+    private string Guidance => Reason == "verification"
+        ? "Hãy hoàn tất xác minh email tại nhà cung cấp danh tính rồi thử lại."
+        : "Nhà cung cấp danh tính không xác nhận được yêu cầu. Vui lòng thử lại sau.";
+    private string SafeCorrelationId => CorrelationId is { Length: > 0 and <= 64 } && CorrelationId.All(char.IsLetterOrDigit)
+        ? CorrelationId : "không-có";
+}

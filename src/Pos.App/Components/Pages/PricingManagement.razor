@@ -5,14 +5,11 @@
 @inject AuthSession Auth
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground ui-form-surface">
-    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-7xl items-start justify-between gap-4">
-            <div><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Bảng giá & phụ thu</h1><p class="mt-1 text-sm text-muted-foreground">Giá theo kênh, chi nhánh, múi giờ và khung giờ; rule phát hành được snapshot vào đơn.</p></div>
-            <ButtonGroup><DialogTrigger Target="price-book-editor" @onclick="NewBook"><Icon Name="plus" />Bảng giá</DialogTrigger><DialogTrigger Target="service-charge-editor" Variant="outline" @onclick="NewCharge"><Icon Name="plus" />Phụ thu</DialogTrigger></ButtonGroup>
-        </div>
-    </header>
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"><div class="mx-auto max-w-7xl space-y-4">
+<div class="ui-page-shell ui-form-surface">
+    <PosPageHeader Title="Bảng giá & phụ thu" Description="Giá theo kênh, chi nhánh, múi giờ và khung giờ; rule phát hành được snapshot vào đơn.">
+        <Actions><ButtonGroup><DialogTrigger Target="price-book-editor" @onclick="NewBook"><Icon Name="plus" />Bảng giá</DialogTrigger><DialogTrigger Target="service-charge-editor" Variant="outline" @onclick="NewCharge"><Icon Name="plus" />Phụ thu</DialogTrigger></ButtonGroup></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bảng giá và phụ thu"><div class="ui-page-content space-y-4">
         @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
         @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
         <Alert><AlertTitle>Thứ tự tính cố định</AlertTitle><AlertDescription>Giá niêm yết → giá theo lịch → giảm giá → phụ thu → VAT. Phụ thu taxable đi vào cơ sở VAT; non-taxable không đi vào VAT.</AlertDescription></Alert>

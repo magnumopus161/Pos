@@ -2,16 +2,9 @@
 @attribute [RequirePermission(PosPermission.ReportsOrders)]
 @inject IOrderStore Store
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đơn hàng</h1>
-                    <p class="mt-1 text-sm text-muted-foreground">Các đơn đã tạo trong hôm nay</p>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đơn hàng" Description="Các đơn đã tạo trong hôm nay">
+        <Actions>
                     <ButtonGroup Class="rounded-md border border-border bg-card p-0.5">
                         <Button Type="button" Size="sm" Variant="@FilterVariant(OrderFilter.All)"
                                 OnClick="@(_ => SetFilter(OrderFilter.All))">
@@ -37,8 +30,10 @@
                             disabled="@_loading" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
                         <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" />
                     </Button>
-                </div>
-            </section>
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đơn hàng">
+        <div class="ui-page-content">
 
             @if (_loading)
             {

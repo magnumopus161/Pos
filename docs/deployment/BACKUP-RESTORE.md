@@ -37,4 +37,4 @@ A non-author must rehearse backup/change/restore on a clean profile/database and
 |---|---|---|---|---|---|---|---|
 | ____ | ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
 
-**Impact review:** documentation/gate changes do not alter backup format or schema. Existing protected data, update/license account binding and provider secrets still require their documented provisioning rules.
+**Impact review:** Commercial Story 1.1 adds a separate PostgreSQL-backed Commercial database and Data Protection key ring; the desktop SQLite backup package is unchanged and does not include Commercial accounts, provider links, server sessions or OIDC token material. Commercial backup/restore must be handled as a paired PostgreSQL/key-ring operation in `docs/deployment/COMMERCIAL-PLATFORM.md`. Existing protected data, update/license account binding and provider secrets still require their documented provisioning rules.

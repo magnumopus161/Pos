@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <ProjectReference Include="..\Pos.Commercial\Pos.Commercial.csproj" />
+    <ProjectReference Include="..\Pos.Commercial.Infrastructure\Pos.Commercial.Infrastructure.csproj" />
+    <ProjectReference Include="..\Pos.Commercial.Contracts\Pos.Commercial.Contracts.csproj" />
+    <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Pos.App\wwwroot\brand.css" Link="wwwroot\brand.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\compact.css" Link="wwwroot\compact.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\fonts.css" Link="wwwroot\fonts.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\fonts\**\*" Link="wwwroot\fonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
+    <Exec Command="npm exec --prefix &quot;$(MSBuildProjectDirectory)\..\..&quot; --offline -- tailwindcss -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+</Project>

@@ -6,15 +6,12 @@
 @inject IDiningTableStore Tables
 @inject NavigationManager Nav
 
-<div class="h-full overflow-y-auto px-4 py-5 sm:px-6">
-    <div class="mx-auto flex max-w-6xl flex-col gap-4">
-        <section class="flex flex-wrap items-center justify-between gap-3">
-            <div><h1 class="font-display text-2xl font-bold">Bill đang mở</h1><p class="text-xs text-muted-foreground">Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán.</p></div>
-            <div class="flex flex-wrap gap-2">
-                <Button Variant="outline" Disabled="@_busy" OnClick="ReloadAsync">Lưu / làm mới</Button>
-                <Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button>
-            </div>
-        </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Bill đang mở" Description="Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán." ContainerClass="max-w-6xl">
+        <Actions><Button Variant="outline" Disabled="@_busy" OnClick="ReloadAsync">Lưu / làm mới</Button><Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bill đang mở">
+    <div class="ui-page-content max-w-6xl gap-4">
         @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
         @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
         @if (_loading) { <Skeleton Class="h-32 w-full" /> }
@@ -83,6 +80,7 @@
             </div>
         }
     </div>
+</div>
 </div>
 
 @code {

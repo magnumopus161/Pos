@@ -107,6 +107,17 @@ public sealed class CatalogCategoryTests
 
         await admin.ArchiveCategoryAsync(category.Id);
         Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && item.IsArchived && !item.IsActive);
+
+        var restored = await admin.RestoreCategoryAsync(category.Id);
+        Assert.True(restored.Success, restored.Error);
+        Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && !item.IsArchived && item.IsActive);
+
+        await admin.ArchiveCategoryAsync(category.Id);
+        Assert.True((await admin.SaveCategoryAsync(null, "Bánh ngọt", true)).Success);
+        var conflict = await admin.RestoreCategoryAsync(category.Id);
+        Assert.False(conflict.Success);
+        Assert.Contains("cùng tên", conflict.Error);
+        Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && item.IsArchived);
     }
 
     [Fact]

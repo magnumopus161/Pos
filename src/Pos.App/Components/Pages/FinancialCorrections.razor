@@ -4,13 +4,13 @@
 @inject AuthSession Auth
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="undo-2" /> Adjustment bất biến</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Void &amp; hoàn tiền</h1><p class="mt-1 text-xs text-muted-foreground">Giao dịch gốc được giữ nguyên; tiền, kho và loyalty được đảo bằng record liên kết.</p></div>
-                @if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo adjustment</DialogTrigger> }
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Void & hoàn tiền" Description="Giao dịch gốc được giữ nguyên; tiền, kho và loyalty được đảo bằng record liên kết.">
+        <Kicker><Badge Variant="outline"><Icon Name="undo-2" /> Adjustment bất biến</Badge></Kicker>
+        <Actions>@if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo adjustment</DialogTrigger> }</Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung void và hoàn tiền">
+        <div class="ui-page-content ui-form-surface">
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
             <div class="grid gap-3 sm:grid-cols-3"><Metric Label="Tổng adjustment hôm nay" Value="@Money.Format(_rows.Sum(x => x.Amount))" Icon="circle-dollar-sign" /><Metric Label="Hoàn tiền mặt" Value="@Money.Format(_rows.Where(x => x.RefundMethod == PaymentMethod.Cash).Sum(x => x.Amount))" Icon="banknote" /><Metric Label="Số thao tác" Value="@_rows.Count.ToString()" Icon="history" /></div>
             <Card Class="overflow-hidden p-0 shadow-none">

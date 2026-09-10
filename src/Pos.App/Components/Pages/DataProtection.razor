@@ -2,17 +2,13 @@
 @attribute [RequirePermission(PosPermission.DataBackupManage)]
 @inject IDataProtectionService Protection
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-6xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div>
-                    <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="shield-check" /> An toàn dữ liệu</Badge>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Sao lưu &amp; khôi phục</h1>
-                    <p class="mt-1 text-xs text-muted-foreground">Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh.</p>
-                </div>
-                <Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="database-backup" />Sao lưu ngay</Button>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Sao lưu & khôi phục" Description="Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh." ContainerClass="max-w-6xl">
+        <Kicker><Badge Variant="outline"><Icon Name="shield-check" /> An toàn dữ liệu</Badge></Kicker>
+        <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="database-backup" />Sao lưu ngay</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung sao lưu và khôi phục">
+        <div class="ui-page-content max-w-6xl ui-form-surface">
 
             @if (_message is not null)
             {
@@ -53,7 +49,12 @@
                 <CardHeader><CardTitle>Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>File được kiểm tra version, checksum và SQLite integrity trước khi xếp lịch thay thế.</CardDescription></CardHeader>
                 <CardContent Class="space-y-4">
                     <Alert Variant="destructive"><AlertDescription>Khôi phục sẽ thay toàn bộ dữ liệu hiện tại. Hệ thống luôn tạo safety backup trước, sau đó yêu cầu đóng và mở lại ứng dụng.</AlertDescription></Alert>
-                    <Field><FieldLabel For="restore-file">File .bbbackup</FieldLabel><InputFile id="restore-file" OnChange="SelectRestore" accept=".bbbackup,application/zip" /></Field>
+                    <Field>
+                        <FieldLabel For="restore-file">File .bbbackup</FieldLabel>
+                        <FileInput Id="restore-file" OnChange="SelectRestore" Accept=".bbbackup,application/zip"
+                                   Prompt="Chọn file backup" SelectedFileName="@_restoreFile?.Name"
+                                   Hint="Chỉ dùng file .bbbackup đã xác minh" ChooseLabel="Chọn file" Icon="archive-restore" />
+                    </Field>
                     <Field><FieldLabel For="restore-confirmation">Nhập KHÔI PHỤC để xác nhận</FieldLabel><Input id="restore-confirmation" @bind-Value="_confirmation" autocomplete="off" /></Field>
                 </CardContent>
                 <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@(_busy || _restoreFile is null)"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>

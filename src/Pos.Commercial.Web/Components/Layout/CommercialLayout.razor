@@ -1,0 +1,13 @@
+@inherits LayoutComponentBase
+
+<div class="min-h-screen bg-background">
+    <header class="border-b border-border bg-background">
+        <div class="mx-auto flex min-h-14 max-w-6xl items-center justify-between px-5 lg:px-12">
+            <a href="/" class="font-display text-xl font-semibold text-foreground no-underline">Beans &amp; Bills</a>
+            <Button Href="/account/register" Variant="outline" Size="sm">Đăng nhập</Button>
+        </div>
+    </header>
+    <main id="main-content" tabindex="-1" class="mx-auto max-w-6xl px-5 py-8 lg:px-12 lg:py-12">
+        @Body
+    </main>
+</div>

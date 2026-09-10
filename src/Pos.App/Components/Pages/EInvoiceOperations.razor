@@ -3,13 +3,13 @@
 @inject IEInvoiceOperationsService Operations
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="receipt" /> SePay eInvoice</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đối soát hóa đơn điện tử</h1><p class="mt-1 text-xs text-muted-foreground">So khớp đơn đã thanh toán, trạng thái provider và hàng chờ hóa đơn sai sót.</p></div>
-                <Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái provider và hàng chờ hóa đơn sai sót.">
+        <Kicker><Badge Variant="outline"><Icon Name="receipt" /> SePay eInvoice</Badge></Kicker>
+        <Actions><Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đối soát hóa đơn điện tử">
+        <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")" role="status"><AlertDescription>@_message</AlertDescription></Alert> }
 

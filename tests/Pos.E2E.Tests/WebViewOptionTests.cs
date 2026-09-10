@@ -31,7 +31,7 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
         await Page.Locator("#option-group-min").FillAsync(min);
         await Page.Locator("#option-group-max").FillAsync(max);
         await Button(Editor, "Lưu nhóm").ClickAsync();
-        await Expect(Editor.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        await Expect(Editor.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync();
         await Expect(Editor).ToBeVisibleAsync();
         await Button(Editor, "Hủy").ClickAsync();
         await Expect(Page.Locator("[data-slot='item-title']").Filter(new() { HasText = "Topping E2E" })).ToHaveCountAsync(0);
@@ -45,7 +45,7 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
         await Button(Editor, "Giá trị").ClickAsync();
         await Editor.Locator("input[id^='option-value-label-']").Nth(1).FillAsync(secondLabel);
         await Button(Editor, "Lưu nhóm").ClickAsync();
-        await Expect(Editor.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        await Expect(Editor.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync();
         await Expect(Editor).ToBeVisibleAsync();
     }
 
@@ -58,9 +58,8 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
         await Button(Editor, "Lưu nhóm").ClickAsync();
         await Expect(Editor).ToBeHiddenAsync();
         await Button("Sửa món " + Product).ClickAsync();
-        await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+        await Page.GetByLabel("Chọn nhóm tùy chọn để thêm vào món", new() { Exact = true }).ClickAsync();
         await Page.Locator("#product-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = "Topping E2E" }).ClickAsync();
-        await Button(Dialog("menu-product-editor"), "Gán nhóm").ClickAsync();
         await Page.GetByRole(AriaRole.Switch, new() { Name = "Bắt buộc Topping E2E", Exact = true }).SetCheckedAsync(required);
         await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();
         await Expect(Dialog("menu-product-editor")).ToBeHiddenAsync();

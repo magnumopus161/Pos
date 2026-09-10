@@ -235,10 +235,40 @@ html[data-density="compact"] [data-slot="field-legend"] {
 /* Surfaces */
 html[data-density="compact"] [data-slot="card"] {
     --card-spacing: 0.75rem;
+    color: var(--card-foreground);
+    box-shadow: none;
 }
 
 html[data-density="compact"] [data-slot="card-header"] {
     gap: 0.25rem;
+}
+
+/* Card and item typography is semantic and global. Feature pages may arrange these
+   slots, but must not invent a different type scale or neutral text colour. */
+html[data-density="compact"] :is([data-slot="card-title"], [data-slot="item-title"]) {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+html[data-density="compact"] [data-slot="card-title"] {
+    color: var(--card-foreground);
+}
+
+html[data-density="compact"] :is([data-slot="card-description"], [data-slot="item-description"]) {
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+html[data-density="compact"] [data-slot="card-description"] {
+    color: var(--muted-foreground);
+}
+
+html[data-density="compact"] [data-slot="card-content"] {
+    color: var(--card-foreground);
+    font-size: var(--control-text);
+    line-height: 1.5;
 }
 
 html[data-density="compact"] [data-slot="item"][data-size="default"] {
@@ -328,7 +358,9 @@ html[data-density="compact"] :is(
     [data-slot="field-label"],
     [data-slot="label"]
 ) {
+    color: var(--foreground);
     font-size: 0.75rem;
+    font-weight: 500;
     line-height: 1.25;
 }
 
@@ -420,7 +452,7 @@ html[data-density="compact"] .ui-form-surface [data-slot="card-title"][aria-leve
     letter-spacing: -0.025em;
 }
 
-html[data-density="compact"] .ui-page-header {
+html[data-density="compact"] .ui-page-header:not([data-slot="page-header"]) {
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--border);

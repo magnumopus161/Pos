@@ -22,6 +22,35 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         }
     }
 
+    [Test]
+    public async Task Sepay_credentials_are_saved_within_pos_and_survive_restart_without_redisplay()
+    {
+        await Start("open-shift", "/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Page.GetByTestId("einvoice-credential-open").ClickAsync();
+        await Page.GetByTestId("einvoice-client-id").FillAsync("e2e-client-id");
+        await Page.GetByTestId("einvoice-client-secret").FillAsync("e2e-secret-value");
+        await Page.GetByTestId("einvoice-credential-save").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
+        await Expect(Page.GetByText("Đã lưu credential SePay bằng Windows DPAPI. Hãy kiểm tra lại HĐĐT.")).ToBeVisibleAsync();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
+        await Page.GetByTestId("einvoice-credential-open").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-client-id")).ToHaveValueAsync("");
+        await Expect(Page.GetByTestId("einvoice-client-secret")).ToHaveValueAsync("");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true }).ClickAsync();
+
+        await Page.GetByTestId("einvoice-credential-delete").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Chưa cấu hình");
+    }
+
     [TestCase("-0.01")][TestCase("100.01")][TestCase("")]
     public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value)
     {

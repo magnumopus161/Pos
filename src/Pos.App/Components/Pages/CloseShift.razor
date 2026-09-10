@@ -5,26 +5,16 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-6xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
-                    <Badge Variant="outline" Class="mb-2 w-fit border-warning/30 bg-warning-light text-warning-text shadow-none">
-                        <Icon Name="lock-keyhole" /> Chốt ca hiện tại
-                    </Badge>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Kết ca</h1>
-                    <p class="mt-1 text-xs text-muted-foreground">Đối soát doanh thu, tiền mặt hệ thống và tiền thực tế trước khi bàn giao.</p>
-                </div>
-                <div class="flex gap-2">
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadClickedAsync" Disabled="@_loading">
-                        <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới
-                    </Button>
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ExportDraftAsync" Disabled="@(_draft is null)">
-                        <Icon Name="download" /> Xuất nháp
-                    </Button>
-                </div>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Kết ca" Description="Đối soát doanh thu, tiền mặt hệ thống và tiền thực tế trước khi bàn giao." ContainerClass="max-w-6xl">
+        <Kicker><Badge Variant="outline" Class="border-warning/30 bg-warning-light text-warning-text shadow-none"><Icon Name="lock-keyhole" /> Chốt ca hiện tại</Badge></Kicker>
+        <Actions>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadClickedAsync" Disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
+            <Button Type="button" Variant="outline" Size="sm" OnClick="ExportDraftAsync" Disabled="@(_draft is null)"><Icon Name="download" /> Xuất nháp</Button>
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung kết ca">
+        <div class="ui-page-content max-w-6xl">
 
             @if (_loading)
             {

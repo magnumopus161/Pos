@@ -5,17 +5,13 @@
 @inject IJSRuntime Js
 @inject NavigationManager Navigation
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <main class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <header class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div>
-                    <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="upload" /> Triển khai cửa hàng</Badge>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Nhập dữ liệu &amp; onboarding</h1>
-                    <p class="mt-1 max-w-2xl text-xs text-muted-foreground">Import CSV có preview và rollback theo batch; checklist giúp kiểm tra cấu hình trước go-live.</p>
-                </div>
-                <Button Type="button" Variant="outline" OnClick="DownloadTemplateAsync"><Icon Name="download" />Tải template đang chọn</Button>
-            </header>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Nhập dữ liệu & onboarding" Description="Import CSV có preview và rollback theo batch; checklist giúp kiểm tra cấu hình trước go-live.">
+        <Kicker><Badge Variant="outline"><Icon Name="upload" /> Triển khai cửa hàng</Badge></Kicker>
+        <Actions><Button Type="button" Variant="outline" OnClick="DownloadTemplateAsync"><Icon Name="download" />Tải template đang chọn</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung nhập dữ liệu và onboarding">
+        <main class="ui-page-content ui-form-surface">
 
             @if (_message is not null)
             {
@@ -59,8 +55,9 @@
                                 </Field>
                                 <Field>
                                     <FieldLabel For="import-file">File CSV UTF-8</FieldLabel>
-                                    <InputFile id="import-file" OnChange="SelectFileAsync" accept=".csv,text/csv" />
-                                    <FieldDescription>Tối đa 10 MB. Dry-run không thay đổi dữ liệu.</FieldDescription>
+                                    <FileInput Id="import-file" OnChange="SelectFileAsync" Accept=".csv,text/csv"
+                                               Prompt="Chọn file CSV UTF-8" SelectedFileName="@_fileName"
+                                               Hint="Tối đa 10 MB. Dry-run không thay đổi dữ liệu." ChooseLabel="Chọn file" Icon="file-spreadsheet" />
                                 </Field>
                                 @if (_fileName is not null)
                                 {
