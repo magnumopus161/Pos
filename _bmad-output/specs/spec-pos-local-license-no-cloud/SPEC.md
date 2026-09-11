@@ -8,7 +8,9 @@ sources:
   - src/Pos.App/Components/Pages/SupportDiagnostics.razor
   - src/Pos.App/Components/Pages/DataProtection.razor
   - src/Pos.Core/CloudSync.cs
-  - src/Pos.Commercial.Web/Components/Pages/Home.razor
+  - src/Pos.Portal.Web/PortalPlanCatalog.cs
+  - src/Pos.Portal.Web/PortalCheckout.cs
+  - docs/deployment/LICENSE-PORTAL-HOSTING.md
   - docs/deployment/BACKUP-RESTORE.md
   - docs/testing/features/US-20-DISTRIBUTION-LICENSE.md
 status: draft

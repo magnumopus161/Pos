@@ -1371,6 +1371,12 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         if (!_licenseAllowsNewSale) return;
         _configProduct = product;
         _configSelections.Clear();
+        foreach (var group in ConfigGroups)
+        {
+            var defaults = group.Values.Where(value => value.IsDefault && value.IsAvailable && !value.IsArchived)
+                .OrderBy(value => value.SortOrder).Take(group.MaxSelections).Select(value => value.Id).ToHashSet(StringComparer.Ordinal);
+            if (defaults.Count > 0) _configSelections[group.Id] = defaults;
+        }
         _configNote = "";
         _configQuantity = 1;
         _configError = null;
@@ -1473,7 +1479,15 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private void SelectComboProduct(string slotKey, Product product)
     {
         _comboProducts[slotKey] = product;
-        _comboSelections.Remove(slotKey);
+        var defaultsByGroup = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var group in ComboGroupsFor(product))
+        {
+            var defaults = group.Values.Where(value => value.IsDefault && value.IsAvailable && !value.IsArchived)
+                .OrderBy(value => value.SortOrder).Take(group.MaxSelections).Select(value => value.Id).ToHashSet(StringComparer.Ordinal);
+            if (defaults.Count > 0) defaultsByGroup[group.Id] = defaults;
+        }
+        if (defaultsByGroup.Count == 0) _comboSelections.Remove(slotKey);
+        else _comboSelections[slotKey] = defaultsByGroup;
         ValidateCombo(setError: true);
     }
 

@@ -1,0 +1,79 @@
+@page "/"
+
+<PageTitle>Pos local-first license</PageTitle>
+<section class="grid gap-8 py-10">
+    <div class="grid gap-5 lg:max-w-3xl">
+        <Badge Variant="outline" Class="w-fit">Local-first · Không cloud POS</Badge>
+        <h1 class="font-display text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">POS mua một lần cho quán nhỏ và vừa.</h1>
+        <p class="max-w-2xl text-base leading-7 text-muted-foreground">Pos chạy offline/local, dữ liệu bán hàng nằm ở máy của quán. Website này chỉ dùng để xem gói, mua license và nhận file kích hoạt.</p>
+        <div class="flex flex-wrap gap-3">
+            <Button Href="/portal">Mua license</Button>
+            <Button Href="/pricing" Variant="outline">Xem bảng giá</Button>
+            <Button Href="/download" Variant="outline">Tải và cài app</Button>
+            <Button Href="/contact" Variant="ghost">Hỗ trợ</Button>
+        </div>
+    </div>
+
+    <div id="pricing" class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        @foreach (var plan in PortalPlanCatalog.All)
+        {
+            <Card Size="sm" Class="shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <CardTitle>@plan.Name</CardTitle>
+                            <CardDescription>@PortalCopy.PlanDescription(plan.Code)</CardDescription>
+                        </div>
+                        @if (plan.Code == PortalPlanCatalog.Standard.Code)
+                        {
+                            <Badge>Khuyên dùng</Badge>
+                        }
+                    </div>
+                </CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div>
+                        <div class="font-display text-3xl font-semibold">@PortalCopy.FormatVnd(plan.OneTimePriceVnd)</div>
+                        <div class="text-sm text-muted-foreground">Mua một lần, POS vẫn chạy khi hết support.</div>
+                    </div>
+                    <div class="text-sm text-muted-foreground">Support/update năm sau: @PortalCopy.FormatVnd(plan.AnnualSupportPriceVnd)/năm</div>
+                    <ul class="grid gap-2 text-sm">
+                        @foreach (var module in plan.IncludedModules)
+                        {
+                            <li class="flex items-center gap-2"><Icon Name="check" /> @PortalCopy.ModuleLabel(module)</li>
+                        }
+                    </ul>
+                </CardContent>
+            </Card>
+        }
+    </div>
+
+    <Alert>
+        <AlertTitle>Cam kết đơn giản</AlertTitle>
+        <AlertDescription>Không cloud dashboard, không lưu doanh thu của khách trên server Pos. Nếu máy hỏng, khách khôi phục từ file backup local/USB/OneDrive/Google Drive của chính khách.</AlertDescription>
+    </Alert>
+
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <CardTitle>So sánh nhanh theo module</CardTitle>
+            <CardDescription>Mọi gói đều chạy local/offline; không gói nào bắt buộc cloud.</CardDescription>
+        </CardHeader>
+        <CardContent Class="pt-4">
+            <PlanComparison />
+        </CardContent>
+    </Card>
+
+    <div class="grid gap-3 md:grid-cols-3">
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader><CardTitle>Tải và cài đặt</CardTitle><CardDescription>Các bước cài Pos và kích hoạt license trên máy tính tiền.</CardDescription></CardHeader>
+            <CardFooter Class="border-t border-border"><Button Href="/guides/install" Variant="outline" Size="sm">Hướng dẫn cài đặt</Button></CardFooter>
+        </Card>
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader><CardTitle>Backup và khôi phục</CardTitle><CardDescription>Chọn thư mục backup, bật lịch và khôi phục sang máy mới.</CardDescription></CardHeader>
+            <CardFooter Class="border-t border-border"><Button Href="/guides/backup" Variant="outline" Size="sm">Hướng dẫn backup</Button></CardFooter>
+        </Card>
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader><CardTitle>Liên hệ hỗ trợ</CardTitle><CardDescription>Thông tin cần gửi và các việc nên kiểm tra trước khi gọi hỗ trợ.</CardDescription></CardHeader>
+            <CardFooter Class="border-t border-border"><Button Href="/contact" Variant="outline" Size="sm">Liên hệ</Button></CardFooter>
+        </Card>
+    </div>
+</section>

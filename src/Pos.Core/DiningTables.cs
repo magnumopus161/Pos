@@ -129,8 +129,12 @@ public interface IDiningTableStore
     Task<IReadOnlyList<DiningTable>> TablesAsync(bool includeArchived = false);
     Task SaveAreaAsync(DiningArea area);
     Task ArchiveAreaAsync(string areaId);
+    Task RestoreAreaAsync(string areaId);
+    Task DeleteAreaAsync(string areaId);
     Task SaveTableAsync(DiningTable table);
     Task ArchiveTableAsync(string tableId);
+    Task RestoreTableAsync(string tableId);
+    Task DeleteTableAsync(string tableId);
     Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null);
     Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null);
     Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100);

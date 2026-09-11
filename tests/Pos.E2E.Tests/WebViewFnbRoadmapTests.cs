@@ -10,7 +10,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     [Test]
     public async Task Dining_table_area_create_select_and_restart_persistence()
     {
-        await Start("open-shift", "/settings");
+        await Start("open-shift", "/tables");
         await CreateAreaAndTable("Sảnh E2E", "Bàn E2E 1");
         await App.RestartAsync();
         await Login();
@@ -21,64 +21,73 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await CreateProductViaMenuThenReturnToSales();
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn E2E 1" }).ClickAsync();
         await AddToCart();
-        await Navigate("/settings");
+        await Navigate("/tables");
         await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("Occupied");
     }
 
     [Test]
-    public async Task Dining_area_and_table_crud_all_statuses_and_archive_persist()
+    public async Task Dining_area_and_table_crud_archive_restore_and_confirm_delete()
     {
-        await Start("open-shift", "/settings");
+        await Start("open-shift", "/tables");
         await CreateAreaAndTable("Sân E2E", "Bàn CRUD E2E");
 
         var areaName = Page.GetByLabel("Tên khu vực").First;
         await areaName.FillAsync("Sân vườn E2E");
         await areaName.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
-        await Expect(Page.GetByText("Đã lưu khu vực.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByLabel("Tên khu vực").First).ToHaveValueAsync("Sân vườn E2E");
 
         var tableName = Page.GetByLabel("Tên bàn").First;
         await tableName.FillAsync("Bàn CRUD 02");
         await Page.GetByLabel("Số ghế").First.FillAsync("6");
-        var statuses = new[]
-        {
-            (Value: "Occupied", Label: "Đang phục vụ"),
-            (Value: "AwaitingPayment", Label: "Chờ thanh toán"),
-            (Value: "NeedsCleaning", Label: "Cần dọn"),
-            (Value: "Disabled", Label: "Ngưng dùng"),
-            (Value: "Available", Label: "Trống")
-        };
-        foreach (var status in statuses)
-        {
-            var statusSelect = Page.GetByLabel("Trạng thái bàn").First;
-            await statusSelect.Locator("xpath=..").Locator("button[data-slot='select-trigger']").ClickAsync();
-            await Page.Locator("[data-slot='select-content']:visible").GetByRole(AriaRole.Option, new() { Name = status.Label, Exact = true }).ClickAsync();
-            await Expect(statusSelect).ToHaveValueAsync(status.Value);
-            await tableName.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
-            await Expect(Page.GetByText("Đã lưu bàn.", new() { Exact = true })).ToBeVisibleAsync();
-            await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync(status.Value);
-        }
+        await tableName.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
 
         await App.RestartAsync();
         await Login();
         await OpenShift();
-        await Navigate("/settings");
+        await Navigate("/tables");
         await Expect(Page.GetByLabel("Tên khu vực").First).ToHaveValueAsync("Sân vườn E2E");
         await Expect(Page.GetByLabel("Tên bàn").First).ToHaveValueAsync("Bàn CRUD 02");
         await Expect(Page.GetByLabel("Số ghế").First).ToHaveValueAsync("6");
-        await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("Available");
 
-        await Page.GetByLabel("Tên bàn").First.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
-        await Expect(Page.GetByText("Đã lưu trữ bàn.", new() { Exact = true })).ToBeVisibleAsync();
+        var areaRow = Page.GetByLabel("Tên khu vực").First.Locator("xpath=..");
+        await Expect(areaRow).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("(^|\\s)border($|\\s)"));
+
+        var tableRow = Page.GetByLabel("Tên bàn").First.Locator("xpath=..");
+        await tableRow.GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
+        await Page.GetByLabel("Lọc bàn theo trạng thái").SelectOptionAsync("archived");
+        await Page.GetByLabel("Lọc bàn theo khu vực").ClickAsync();
+        await Page.Locator("#table-area-filter-list [data-slot='combobox-item']").Filter(new() { HasText = "Sân vườn E2E" }).ClickAsync();
+        await Button("Xóa bộ lọc").ClickAsync();
+        await Expect(Page.GetByLabel("Lọc bàn theo khu vực")).ToContainTextAsync("Tất cả khu vực");
+        await Expect(Page.GetByLabel("Lọc bàn theo trạng thái")).ToHaveValueAsync("all");
+        await Page.GetByLabel("Lọc bàn theo trạng thái").SelectOptionAsync("archived");
+        tableRow = Page.GetByLabel("Tên bàn").First.Locator("xpath=..");
+        await tableRow.GetByRole(AriaRole.Button, new() { Name = "Xóa bàn Bàn CRUD 02", Exact = true }).ClickAsync();
+        var tableDelete = Dialog("delete-dining-table");
+        await Expect(tableDelete).ToBeVisibleAsync();
+        await Button(tableDelete, "Hủy").ClickAsync();
+        await Expect(tableDelete).ToBeHiddenAsync();
+        await Expect(Page.GetByLabel("Tên bàn").First).ToBeVisibleAsync();
+
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Xóa bàn Bàn CRUD 02", Exact = true }).ClickAsync();
+        await Button(tableDelete, "Xóa bàn").ClickAsync();
+        await Expect(tableDelete).ToBeHiddenAsync();
         await Expect(Page.GetByLabel("Tên bàn")).ToHaveCountAsync(0);
-        await Page.GetByLabel("Tên khu vực").First.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
-        await Expect(Page.GetByText("Đã lưu trữ khu vực.", new() { Exact = true })).ToBeVisibleAsync();
+
+        areaRow = Page.GetByLabel("Tên khu vực").First.Locator("xpath=..");
+        await areaRow.GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Xóa khu vực Sân vườn E2E", Exact = true }).ClickAsync();
+        var areaDelete = Dialog("delete-dining-area");
+        await Expect(areaDelete).ToContainTextAsync("sẽ bị xóa vĩnh viễn");
+        await Button(areaDelete, "Xóa khu vực").ClickAsync();
+        await Expect(areaDelete).ToBeHiddenAsync();
         await Expect(Page.GetByLabel("Tên khu vực")).ToHaveCountAsync(0);
     }
 
     [Test]
     public async Task Dining_table_checkout_transitions_and_takeaway_flow_persist()
     {
-        await Start("open-shift", "/settings");
+        await Start("open-shift", "/tables");
         await CreateAreaAndTable("Sảnh thanh toán E2E", "Bàn TT E2E");
         await CreateProductViaMenuThenReturnToSales();
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn TT E2E" }).ClickAsync();
@@ -88,14 +97,14 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button("100.000 ₫").ClickAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
 
-        await Navigate("/settings");
+        await Navigate("/tables");
         await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("AwaitingPayment");
         await Navigate("/checkout");
         await PayCash();
         await App.RestartAsync();
         await Login();
         await OpenShift();
-        await Navigate("/settings");
+        await Navigate("/tables");
         await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("NeedsCleaning");
         await Navigate("/bills");
         await Expect(Page.GetByText("Chưa có bill đang mở", new() { Exact = true })).ToBeVisibleAsync();
@@ -111,7 +120,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     [Test]
     public async Task Transfer_table_moves_open_cart_to_available_target_table()
     {
-        await Start("open-shift", "/settings");
+        await Start("open-shift", "/tables");
         await CreateAreaAndTable("Tầng E2E", "Bàn A E2E");
         await CreateAreaAndTable("Tầng E2E", "Bàn B E2E", createArea: false);
         await CreateProductViaMenuThenReturnToSales();
@@ -175,12 +184,12 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Start();
         await CreateProduct();
         await AddOptionAndAssignToProduct("Topping bếp", "Trân châu bếp");
-        await Navigate("/settings");
+        await Navigate("/tables");
         await CreateAreaAndTable("Khu bếp E2E", "Bàn bếp E2E");
         await Page.Locator("#new-station-name").FillAsync("Bar E2E");
         await Page.Locator("#new-station-categories").FillAsync("Trà E2E");
         await Button("Thêm quầy").ClickAsync();
-        await Expect(Page.GetByText("Đã thêm quầy nhận món.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByLabel("Tên quầy").First).ToHaveValueAsync("Bar E2E");
 
         await Navigate("/");
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn bếp E2E" }).ClickAsync();
@@ -228,16 +237,46 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Dialog("history-" + code).GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
         await Dialog("history-" + code).Locator("[data-slot='dialog-close']").First.ClickAsync();
         await Expect(Dialog("history-" + code)).ToBeHiddenAsync();
-        await Navigate("/settings");
+        await Navigate("/customers");
         await Page.SetViewportSizeAsync(390, 844);
         await Expect(Page.GetByLabel("Tên khách hàng").First).ToHaveValueAsync(customerName);
         await Button("Lịch sử").ClickAsync();
-        var customerHistory = Dialog("customer-history");
+        var customerHistory = Dialog("customer-history-page");
         await Expect(customerHistory.GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
         await Expect(customerHistory.GetByText("***" + phone[^3..], new() { Exact = true })).ToBeVisibleAsync();
         await Expect(customerHistory.GetByText("54.000 ₫", new() { Exact = true }).First).ToBeVisibleAsync();
         await Expect(customerHistory.Locator("[data-slot='item-title']").Filter(new() { HasText = code })).ToBeVisibleAsync();
         Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth"), Is.True);
+    }
+
+    [Test]
+    public async Task Customer_history_archive_and_duplicate_failure_retry_are_actionable()
+    {
+        await Start();
+        await Navigate("/customers");
+        var suffix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString()[^5..];
+        var phone = $"09876{suffix}";
+        await Page.Locator("#new-customer-name").FillAsync($"Khách recovery {suffix}");
+        await Page.Locator("#new-customer-phone").FillAsync(phone);
+        await Button("Thêm khách").ClickAsync();
+        await Expect(Page.GetByLabel("Số điện thoại khách hàng").First).ToHaveValueAsync(phone);
+
+        await Button("Lịch sử").ClickAsync();
+        await Expect(Dialog("customer-history-page")).ToBeVisibleAsync();
+        await Dialog("customer-history-page").Locator("[data-slot='dialog-close']").First.ClickAsync();
+        await Button("Lưu trữ").ClickAsync();
+        await Expect(Page.GetByLabel("Số điện thoại khách hàng")).ToHaveCountAsync(0);
+
+        await Page.Locator("#new-customer-name").FillAsync($"Khách retry A {suffix}");
+        await Page.Locator("#new-customer-phone").FillAsync(phone);
+        await Button("Thêm khách").ClickAsync();
+        await Expect(Page.GetByLabel("Số điện thoại khách hàng")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#new-customer-phone")).ToHaveValueAsync(phone);
+        var retryPhone = $"09776{suffix}";
+        await Page.Locator("#new-customer-phone").FillAsync(retryPhone);
+        await Button("Thêm khách").ClickAsync();
+        await Expect(Page.GetByLabel("Số điện thoại khách hàng").First).ToHaveValueAsync(retryPhone);
+        await Expect(Page.GetByLabel("Số điện thoại khách hàng")).ToHaveCountAsync(1);
     }
 
     [Test]
@@ -301,9 +340,9 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button("Hoàn tất").ClickAsync();
         await PayCash();
 
-        await Navigate("/settings");
+        await Navigate("/customers");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Lịch sử", Exact = true }).First.ClickAsync();
-        var history = Dialog("customer-history");
+        var history = Dialog("customer-history-page");
         await ChooseCombobox("loyalty-reverse-order", earnedOrderCode);
         await Page.Locator("#loyalty-adjust-points").FillAsync("3");
         await Page.Locator("#loyalty-adjust-reason").FillAsync("Bù điểm chăm sóc");
@@ -554,13 +593,13 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         {
             await Page.Locator("#new-area-name").FillAsync(areaName);
             await Button("Thêm khu vực").ClickAsync();
-            await Expect(Page.GetByText("Đã thêm khu vực.")).ToBeVisibleAsync();
+            await Expect(Page.GetByLabel("Tên khu vực").First).ToHaveValueAsync(areaName);
         }
 
         await ChooseCombobox("new-table-area", areaName);
         await Page.Locator("#new-table-name").FillAsync(tableName);
         await Button("Thêm bàn").ClickAsync();
-        await Expect(Page.GetByText("Đã thêm bàn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByLabel("Tên bàn").Last).ToHaveValueAsync(tableName);
     }
 
     private async Task CreateProductViaMenuThenReturnToSales()

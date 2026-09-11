@@ -171,7 +171,7 @@ For every row below, manually verify these common states unless explicitly not a
 | S-017 | Commercial home page | Commercial `/` | CTA links to registration and fit journey; responsive; Vietnamese/brand consistency. |
 | S-018 | Commercial registration failed page | Commercial `/account/registration-failed` | Safe cid display; retry link; no account/provider detail; layout accessible. |
 | S-019 | Commercial registration required page | Commercial protected routes | Anonymous guidance; safe register CTA; no broken route. |
-| S-020 | Worker host smoke | `Pos.Commercial.Worker` | Starts with required config; logs readiness; no accidental destructive/outbox behavior. |
+| S-020 | Worker host smoke — **removed 2026-09-11** | `Pos.Commercial.Worker` (deleted) | Project was a no-op placeholder (`"no jobs are enabled"`) and was deleted as unused. Do not run; retained as a historical row only. |
 
 ## Suggested full manual execution order
 

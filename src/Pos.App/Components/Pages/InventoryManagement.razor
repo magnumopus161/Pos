@@ -37,7 +37,7 @@
                             <div class="rounded-md border border-border px-3 py-2 text-sm">
                                 <div class="flex items-center justify-between gap-3"><span class="font-semibold">@row.Ingredient.Name</span><Badge Variant="outline">@row.OnHand.ToString("0.##") @row.Ingredient.Unit</Badge></div>
                                 <p class="text-xs text-muted-foreground">Nhóm @row.Ingredient.Group · Tối thiểu @row.Ingredient.MinimumStock.ToString("0.##") · Giá vốn TB @Money.Format(row.AverageCost)</p>
-                                <div class="mt-2 flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditIngredient(row.Ingredient))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveIngredientAsync(row.Ingredient.Id))">Lưu trữ</Button></div>
+                                <div class="mt-2 flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditIngredient(row.Ingredient))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveIngredientAsync(row.Ingredient.Id))"><Icon Name="folder" />Lưu trữ</Button></div>
                             </div>
                         }
                     </div>
@@ -64,7 +64,7 @@
                         <Field Class="md:col-span-2"><FieldLabel For="supplier-note">Ghi chú</FieldLabel><Input id="supplier-note" @bind-Value="_supplierNote" Placeholder="optional" /></Field>
                         <Button OnClick="SaveSupplierAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="check" />@(_supplierId.Length == 0 ? "Thêm NCC" : "Lưu NCC")</Button>
                     </div>
-                    <div class="space-y-1">@foreach (var supplier in _suppliers) { <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"><span><strong>@supplier.Name</strong><br /><small>@supplier.Phone @supplier.Email · @supplier.Address</small></span><span class="flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditSupplier(supplier))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveSupplierAsync(supplier.Id))">Lưu trữ</Button></span></div> }</div>
+                    <div class="space-y-1">@foreach (var supplier in _suppliers) { <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"><span><strong>@supplier.Name</strong><br /><small>@supplier.Phone @supplier.Email · @supplier.Address</small></span><span class="flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditSupplier(supplier))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveSupplierAsync(supplier.Id))"><Icon Name="folder" />Lưu trữ</Button></span></div> }</div>
                     <div class="grid gap-2 md:grid-cols-[1fr_1fr_.7fr_.7fr_auto] md:items-end">
                         <Field><FieldLabel For="purchase-supplier">NCC</FieldLabel><PosCombobox Id="purchase-supplier" Items="@SupplierChoices" @bind-Value="_purchaseSupplierId" Placeholder="Chọn nhà cung cấp…" Disabled="@(_suppliers.Count == 0)" aria-label="Nhà cung cấp nhập hàng" /></Field>
                         <Field><FieldLabel For="purchase-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="purchase-ingredient" Items="@IngredientChoices" @bind-Value="_purchaseIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu nhập hàng" /></Field>

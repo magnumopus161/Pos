@@ -1,0 +1,135 @@
+@page "/customers"
+@attribute [RequirePermission(PosPermission.CustomersManage)]
+@inject ICustomerStore Customers
+@inject CustomerPurchaseHistoryService CustomerHistory
+@inject AuthSession Auth
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+<div class="ui-page-shell">
+    <PosPageHeader Title="Khách hàng" Description="Quản lý hồ sơ thành viên và lịch sử mua hàng." />
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung quản lý khách hàng">
+        <main class="ui-page-content space-y-4">
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Thêm khách hàng</CardTitle><CardDescription>Tạo hồ sơ thành viên local.</CardDescription></CardHeader>
+                <CardContent Class="grid gap-3 pt-4 md:grid-cols-[1fr_.9fr_.8fr_auto] md:items-end">
+                    <Field><FieldLabel For="new-customer-name">Tên khách</FieldLabel><Input id="new-customer-name" @bind-Value="_name" Placeholder="Ví dụ: An Nguyễn" /></Field>
+                    <Field><FieldLabel For="new-customer-phone">Số điện thoại</FieldLabel><Input id="new-customer-phone" @bind-Value="_phone" Placeholder="0912345678" /></Field>
+                    <Field><FieldLabel For="new-customer-tier">Hạng</FieldLabel><Input id="new-customer-tier" @bind-Value="_tier" /></Field>
+                    <Button OnClick="AddAsync"><Icon Name="plus" />Thêm khách</Button>
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Danh sách khách hàng</CardTitle><CardDescription>@_rows.Count hồ sơ đang hoạt động.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    @if (_rows.Count == 0) { <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khách hàng thành viên.</EmptyDescription></EmptyHeader></Empty> }
+                    @foreach (var row in _rows)
+                    {
+                        <div class="space-y-2 rounded-md border border-border p-3">
+                            <div class="grid gap-2 lg:grid-cols-[1fr_.9fr_.8fr_1fr_.8fr_auto_auto_auto] lg:items-center">
+                                <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" />
+                                <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" />
+                                <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" />
+                                <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" />
+                                <PosDatePicker Id="@($"customer-birthday-{row.Id}")" @bind-Value="row.Birthday" AllowClear="true" Placeholder="Sinh nhật" aria-label="Sinh nhật khách hàng" />
+                                <Button Variant="outline" OnClick="@(() => ShowHistoryAsync(row))"><Icon Name="history" />Lịch sử</Button>
+                                <Button Variant="outline" OnClick="@(() => SaveAsync(row))"><Icon Name="check" />Lưu</Button>
+                                <Button Variant="ghost" OnClick="@(() => ArchiveAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                            </div>
+                            <Input aria-label="Ghi chú khách hàng" @bind-Value="row.Note" Placeholder="Ghi chú nội bộ" />
+                        </div>
+                    }
+                </CardContent>
+            </Card>
+        </main>
+    </div>
+</div>
+
+<Dialog Id="customer-history-page" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden p-0 shadow-none sm:max-w-2xl" CloseLabel="Đóng lịch sử khách hàng">
+    <DialogHeader Class="border-b border-border px-5 py-4 pe-12"><DialogDescription>Lịch sử mua hàng</DialogDescription><DialogTitle>@(_historyName ?? "Khách hàng")</DialogTitle>@if (_historyCustomer is not null) { <p class="text-xs text-muted-foreground">@CustomerPrivacy.MaskPhone(_historyCustomer.Phone)</p> }</DialogHeader>
+    <div class="max-h-[70vh] space-y-3 overflow-y-auto px-5 py-4">
+        @if (_historyLoading) { <Skeleton Class="h-28 w-full" /> }
+        else if (_historyError is not null) { <Alert Variant="destructive"><AlertDescription>@_historyError</AlertDescription></Alert> }
+        else if (_history is not null)
+        {
+            <div class="grid gap-3 sm:grid-cols-3"><Card Size="sm"><CardHeader><CardDescription>Tổng chi tiêu</CardDescription><CardTitle>@Money.Format(_history.Summary.TotalSpend)</CardTitle></CardHeader></Card><Card Size="sm"><CardHeader><CardDescription>Số đơn</CardDescription><CardTitle>@_history.Summary.OrderCount</CardTitle></CardHeader></Card><Card Size="sm"><CardHeader><CardDescription>Lần mua gần nhất</CardDescription><CardTitle>@(_history.Summary.LastPurchasedAt?.ToLocalTime().ToString("dd/MM/yyyy") ?? "Chưa có")</CardTitle></CardHeader></Card></div>
+            @if (LoyaltyLedger is not null)
+            {
+                <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[.6fr_1fr_auto] sm:items-end">
+                    <Field><FieldLabel For="loyalty-adjust-points">Điều chỉnh điểm</FieldLabel><Input id="loyalty-adjust-points" type="number" step="1" @bind-Value="_loyaltyAdjustPoints" /></Field>
+                    <Field><FieldLabel For="loyalty-adjust-reason">Lý do</FieldLabel><Input id="loyalty-adjust-reason" @bind-Value="_loyaltyAdjustReason" /></Field>
+                    <Button Variant="outline" OnClick="AdjustCustomerPointsAsync">Ghi điều chỉnh</Button>
+                </div>
+                @if (_history.Orders.Count > 0)
+                {
+                    <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <Field><FieldLabel For="loyalty-reverse-order">Đơn hoàn/hủy</FieldLabel><PosCombobox Id="loyalty-reverse-order" Items="@LoyaltyOrderChoices" @bind-Value="_loyaltyReverseOrderCode" aria-label="Đơn hoàn hoặc hủy" /></Field>
+                        <Field><FieldLabel For="loyalty-reverse-reason">Lý do đảo điểm</FieldLabel><Input id="loyalty-reverse-reason" @bind-Value="_loyaltyReverseReason" /></Field>
+                        <Button Variant="outline" OnClick="ReverseCustomerOrderPointsAsync">Đảo điểm đơn</Button>
+                    </div>
+                }
+                <div class="max-h-40 space-y-1 overflow-y-auto" aria-label="Sổ điểm thành viên">@foreach (var entry in _historyLoyaltyEntries.OrderByDescending(item => item.CreatedAt)) { <p class="rounded border border-border px-2 py-1 text-xs">@entry.Type · @entry.Points.ToString("+0;-0;0") điểm · @entry.Reason · @entry.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</p> }</div>
+            }
+            @foreach (var order in _history.Orders) { <Item Class="rounded-md border border-border px-3 py-2"><ItemContent><ItemTitle>@order.Code</ItemTitle><ItemDescription>@order.PlacedAt.ToLocalTime().ToString("HH:mm dd/MM/yyyy") · @order.ItemCount món</ItemDescription></ItemContent><ItemActions>@Money.Format(order.Total)</ItemActions></Item> }
+        }
+    </div>
+    <DialogFooter><DialogClose Variant="outline" @onclick="CloseHistory">Đóng</DialogClose></DialogFooter>
+</Dialog>
+
+@code {
+    private List<Row> _rows = [];
+    private string _name = "", _phone = "", _tier = "Thành viên";
+    private bool _historyLoading;
+    private string? _historyName, _historyError;
+    private Row? _historyCustomer;
+    private CustomerPurchaseHistory? _history;
+    private IReadOnlyList<LoyaltyLedgerEntry> _historyLoyaltyEntries = [];
+    private string _loyaltyAdjustPoints = "0", _loyaltyAdjustReason = "", _loyaltyReverseOrderCode = "", _loyaltyReverseReason = "";
+    private ILoyaltyLedgerStore? LoyaltyLedger => Services.GetService(typeof(ILoyaltyLedgerStore)) as ILoyaltyLedgerStore;
+    private IReadOnlyList<Choice> LoyaltyOrderChoices => _history?.Orders.Select(item => new Choice(item.Code, item.Code)).ToArray() ?? [];
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _rows = (await Customers.AllAsync()).Where(x => x.Status == CustomerStatus.Active).Select(x => new Row(x)).ToList();
+    private async Task Run(Func<Task> action) { try { await action(); await JS.InvokeVoidAsync("toast.success", "Đã lưu thay đổi."); } catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); } }
+    private Task AddAsync() => Run(async () => { await Customers.SaveAsync(new(Guid.NewGuid().ToString("N"), _phone, _name.Trim(), string.IsNullOrWhiteSpace(_tier) ? "Thành viên" : _tier.Trim())); _name = _phone = ""; _tier = "Thành viên"; await LoadAsync(); });
+    private Task SaveAsync(Row x) => Run(async () => { DateOnly? birthday = DateOnly.TryParse(x.Birthday, out var date) ? date : null; await Customers.SaveAsync(new(x.Id, x.Phone, x.DisplayName.Trim(), x.TierName.Trim(), Email: x.Email.Trim(), Birthday: birthday, Note: x.Note.Trim())); await LoadAsync(); });
+    private Task ArchiveAsync(string id) => Run(async () => { await Customers.ArchiveAsync(id); await LoadAsync(); });
+    private async Task ShowHistoryAsync(Row x)
+    {
+        _historyLoading = true; _historyName = x.DisplayName; _historyCustomer = x; _history = null; _historyError = null;
+        await JS.InvokeVoidAsync("pos.openDialog", "customer-history-page");
+        try
+        {
+            _history = await CustomerHistory.LoadAsync(x.Id);
+            _historyLoyaltyEntries = LoyaltyLedger is null ? [] : await LoyaltyLedger.EntriesAsync(x.Id);
+            _loyaltyReverseOrderCode = _history.Orders.FirstOrDefault()?.Code ?? "";
+        }
+        catch (Exception ex) { _historyError = ex is UnauthorizedAccessException ? "Tài khoản không có quyền xem lịch sử mua." : "Không tải được lịch sử mua. Hãy thử lại."; }
+        finally { _historyLoading = false; }
+    }
+    private async Task AdjustCustomerPointsAsync()
+    {
+        if (_historyCustomer is null || LoyaltyLedger is null || Auth.User is null) return;
+        try
+        {
+            if (!int.TryParse(_loyaltyAdjustPoints, out var points) || points == 0) throw new InvalidOperationException("Nhập số điểm điều chỉnh khác 0.");
+            await LoyaltyLedger.AdjustAsync(_historyCustomer.Id, points, _loyaltyAdjustReason, Auth.User, Auth.WorkSession?.Id ?? "customers", $"loyalty-adjust:{Guid.NewGuid():N}", DateTimeOffset.Now);
+            _loyaltyAdjustPoints = "0"; _loyaltyAdjustReason = "";
+            await ShowHistoryAsync(_historyCustomer);
+        }
+        catch (Exception ex) { _historyError = ex.Message; }
+    }
+    private async Task ReverseCustomerOrderPointsAsync()
+    {
+        if (_historyCustomer is null || LoyaltyLedger is null || Auth.User is null) return;
+        try
+        {
+            await LoyaltyLedger.ReverseOrderAsync(_historyCustomer.Id, _loyaltyReverseOrderCode, _loyaltyReverseReason, Auth.User, Auth.WorkSession?.Id ?? "customers", $"loyalty-reverse:{_loyaltyReverseOrderCode}", DateTimeOffset.Now);
+            _loyaltyReverseReason = "";
+            await ShowHistoryAsync(_historyCustomer);
+        }
+        catch (Exception ex) { _historyError = ex.Message; }
+    }
+    private void CloseHistory() { _history = null; _historyCustomer = null; _historyError = null; }
+    private sealed class Row { public Row(Customer x) { Id=x.Id; Phone=x.NormalizedPhone; DisplayName=x.DisplayName; TierName=x.TierName; Email=x.Email; Birthday=x.Birthday?.ToString("yyyy-MM-dd") ?? ""; Note=x.Note; } public string Id {get;} public string Phone {get;set;} public string DisplayName {get;set;} public string TierName {get;set;} public string Email {get;set;} public string Birthday {get;set;} public string Note {get;set;} }
+}

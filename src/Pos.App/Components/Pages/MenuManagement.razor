@@ -68,7 +68,7 @@
                                                     else
                                                     {
                                                         <DialogTrigger Target="@CategoryDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCategory(category))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCategory(category))" aria-label="@($"Lưu trữ danh mục {category.Name}")">Lưu trữ</Button>
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCategory(category))" aria-label="@($"Lưu trữ danh mục {category.Name}")"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -121,7 +121,7 @@
                                                     else
                                                     {
                                                         <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))">Lưu trữ</Button>
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -165,7 +165,7 @@
                                                     else
                                                     {
                                                         <DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))">Lưu trữ</Button>
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -269,7 +269,7 @@
                                                     @if (!product.IsArchived)
                                                     {
                                                         <Button Variant="ghost" Size="sm" Class="text-destructive hover:bg-destructive-light hover:text-destructive-text"
-                                                                OnClick="@(() => Archive(product))" aria-label="@($"Lưu trữ món {product.Name}")">Lưu trữ</Button>
+                                                                OnClick="@(() => Archive(product))" aria-label="@($"Lưu trữ món {product.Name}")"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                     else
                                                     {
@@ -404,10 +404,15 @@
                                     <Input id="@($"option-value-order-{value.Id}")" type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" aria-invalid="@(value.OrderError is not null ? "true" : null)" />
                                     @if (value.OrderError is not null) { <FieldError role="alert">@value.OrderError</FieldError> }
                                 </Field>
-                                <Field Orientation="horizontal" Class="col-span-8 h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0 sm:col-span-3" data-purpose="switch-field">
-                                    <Label><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</Label>
-                                </Field>
-                                <Button Type="button" Variant="ghost" Size="sm" Class="col-span-4 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
+                                <div class="col-span-12 grid gap-2 sm:col-span-4 sm:grid-cols-2">
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0" data-purpose="switch-field">
+                                        <Label><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</Label>
+                                    </Field>
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0" data-purpose="switch-field">
+                                        <Label><Switch Size="sm" Checked="@value.IsDefault" CheckedChanged="@((bool selected) => UpdateOptionValueDefault(value.Id, selected))" Disabled="@(!value.IsAvailable)" aria-label="@($"Mặc định {value.Label}")" />Mặc định</Label>
+                                    </Field>
+                                </div>
+                                <Button Type="button" Variant="ghost" Size="sm" Class="col-span-12 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
                             </div>
                         }
                     </CardContent>
@@ -539,29 +544,10 @@
                     </RadioGroup>
                 </Field>
 
-                @if (_bulkMode == "add")
-                {
-                    <Field>
-                        <FieldLabel>Yêu cầu lựa chọn</FieldLabel>
-                        <RadioGroup Class="grid grid-cols-2 gap-2" aria-label="Yêu cầu nhóm tùy chọn hàng loạt">
-                            <Label Class="@BulkRequiredClass(false)" For="bulk-required-optional">
-                                <RadioGroupItem id="bulk-required-optional" name="bulk-required" value="optional" Checked="@(!_bulkIsRequired)" CheckedChanged="@((bool selected) => SetBulkRequired(false, selected))" />
-                                <span class="font-medium">Tùy chọn</span>
-                            </Label>
-                            <Label Class="@BulkRequiredClass(true)" For="bulk-required-required">
-                                <RadioGroupItem id="bulk-required-required" name="bulk-required" value="required" Checked="@_bulkIsRequired" CheckedChanged="@((bool selected) => SetBulkRequired(true, selected))" />
-                                <span class="font-medium">Bắt buộc</span>
-                            </Label>
-                        </RadioGroup>
-                        <FieldDescription>Áp dụng trạng thái này cho các nhóm mới được thêm; assignment đã có được giữ nguyên.</FieldDescription>
-                    </Field>
-                }
-
                 <Field>
                     <FieldLabel>Nhóm tùy chọn</FieldLabel>
                     <div class="space-y-2 rounded-lg border border-border bg-background p-2">
                         <Combobox Target="bulk-option-group-list" Multiple Class="w-full">
-                            @foreach (var groupId in BulkSelectedOptionGroupIds) { <input type="hidden" name="bulk-option-groups" value="@groupId" data-combobox-value /> }
                             <ComboboxTrigger Target="bulk-option-group-list" Class="w-full justify-between"
                                              disabled="@(BulkAvailableOptionGroups.Count == 0)"
                                              aria-label="Chọn nhóm tùy chọn áp dụng">
@@ -577,19 +563,32 @@
                                     {
                                         var bulkGroup = group;
                                         <ComboboxItem @key="bulkGroup.Id" Value="@bulkGroup.Id" Selected="@_bulkOptionGroupIds.Contains(bulkGroup.Id)"
-                                                      @onclick="@SelectionClick(() => ToggleBulkOptionGroup(bulkGroup.Id))">@bulkGroup.Label</ComboboxItem>
+                                                      @onclick="@(() => ToggleBulkOptionGroup(bulkGroup.Id))">@bulkGroup.Label</ComboboxItem>
                                     }
                                 </ComboboxList>
                             </ComboboxContent>
                         </Combobox>
                         @if (BulkSelectedOptionGroups.Count > 0)
                         {
-                            <div class="flex flex-wrap gap-1">
+                            <div class="space-y-2" aria-label="Cấu hình nhóm tùy chọn đã chọn">
                                 @foreach (var group in BulkSelectedOptionGroups)
                                 {
-                                    <Badge Variant="outline" Class="max-w-64 truncate">@group.Label</Badge>
+                                    <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="bulk-option-requirement">
+                                        <div class="min-w-0">
+                                            <FieldLabel For="@($"bulk-required-{group.Id}")" Class="truncate">@group.Label</FieldLabel>
+                                            <FieldDescription>@(BulkOptionIsRequired(group.Id) ? "Bắt buộc" : "Tùy chọn")</FieldDescription>
+                                        </div>
+                                        @if (_bulkMode == "add")
+                                        {
+                                            <Switch id="@($"bulk-required-{group.Id}")" Size="sm" Checked="@BulkOptionIsRequired(group.Id)" CheckedChanged="@((bool required) => SetBulkOptionRequired(group.Id, required))" aria-label="@($"Bắt buộc {group.Label}")" />
+                                        }
+                                    </Field>
                                 }
                             </div>
+                            @if (_bulkMode == "add")
+                            {
+                                <FieldDescription>Mỗi nhóm có thể đặt Tùy chọn hoặc Bắt buộc riêng. Assignment đã có được giữ nguyên.</FieldDescription>
+                            }
                         }
                     </div>
                 </Field>
@@ -598,7 +597,6 @@
                     <FieldLabel>Món áp dụng (@_bulkProductIds.Count)</FieldLabel>
                     <div class="space-y-2 rounded-lg border border-border bg-background p-2">
                         <Combobox Target="bulk-product-list" Multiple Class="w-full">
-                            @foreach (var productId in BulkSelectedProductIds) { <input type="hidden" name="bulk-products" value="@productId" data-combobox-value /> }
                             <ComboboxTrigger Target="bulk-product-list" Class="w-full justify-between"
                                              disabled="@(BulkAvailableProducts.Count == 0)"
                                              aria-label="Chọn món áp dụng">
@@ -896,7 +894,7 @@
     private readonly HashSet<string> _bulkOptionGroupIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _bulkProductIds = new(StringComparer.Ordinal);
     private string _bulkMode = "add";
-    private bool _bulkIsRequired;
+    private readonly Dictionary<string, bool> _bulkRequiredByOptionGroup = new(StringComparer.Ordinal);
     private string _bulkCategoryChoice = "";
     private string? _bulkError;
     private bool _bulkDialogOpen;
@@ -1260,7 +1258,7 @@
         _optionGroupOrder = group.SortOrder.ToString();
         _optionGroupAvailable = group.IsAvailable;
         ClearOptionGroupValidation();
-        _optionValues = [.. group.Values.OrderBy(value => value.SortOrder).Select(value => new OptionValueEditor(value.Id, value.Label, value.PriceAdjustment.ToString("0.##"), value.SortOrder.ToString(), value.IsAvailable, value.IsArchived))];
+        _optionValues = [.. group.Values.OrderBy(value => value.SortOrder).Select(value => new OptionValueEditor(value.Id, value.Label, value.PriceAdjustment.ToString("0.##"), value.SortOrder.ToString(), value.IsAvailable, value.IsArchived, value.IsDefault))];
     }
 
     private string OptionModeClass(string mode) =>
@@ -1304,16 +1302,19 @@
     private IReadOnlyList<Choice> BulkCategoryChoices => ActiveCategories.Select(category => new Choice(category.Id, category.Name)).ToList();
     private bool CanApplyBulkOptions => _bulkProductIds.Count > 0 && _bulkOptionGroupIds.Count > 0;
 
-    private string BulkRequiredClass(bool required) => $"ui-choice-card {(required == _bulkIsRequired ? "ui-choice-card-active" : "")}";
+    private bool BulkOptionIsRequired(string optionGroupId) => _bulkRequiredByOptionGroup.GetValueOrDefault(optionGroupId);
 
-    private void SetBulkRequired(bool required, bool selected)
-    {
-        if (selected) _bulkIsRequired = required;
-    }
+    private void SetBulkOptionRequired(string optionGroupId, bool required) => _bulkRequiredByOptionGroup[optionGroupId] = required;
 
     private void ToggleBulkOptionGroup(string id)
     {
-        if (!_bulkOptionGroupIds.Add(id)) _bulkOptionGroupIds.Remove(id);
+        if (_bulkOptionGroupIds.Add(id))
+            _bulkRequiredByOptionGroup[id] = false;
+        else
+        {
+            _bulkOptionGroupIds.Remove(id);
+            _bulkRequiredByOptionGroup.Remove(id);
+        }
     }
 
     private void ToggleBulkProduct(string id)
@@ -1337,7 +1338,7 @@
         _bulkProductIds.Clear();
         _bulkCategoryChoice = "";
         _bulkMode = "add";
-        _bulkIsRequired = false;
+        _bulkRequiredByOptionGroup.Clear();
         _bulkError = null;
         _bulkDialogOpen = true;
     }
@@ -1360,7 +1361,7 @@
         var productCount = _bulkProductIds.Count;
         var result = _bulkMode == "remove"
             ? await CatalogAdmin.RemoveOptionGroupsFromProductsAsync(_bulkProductIds, _bulkOptionGroupIds)
-            : await CatalogAdmin.ApplyOptionGroupsToProductsAsync(_bulkProductIds, _bulkOptionGroupIds, _bulkIsRequired);
+            : await CatalogAdmin.ApplyOptionGroupsToProductsAsync(_bulkProductIds, _bulkOptionGroupIds, _bulkRequiredByOptionGroup);
         if (!result.Success)
         {
             _bulkError = result.Error;
@@ -1382,8 +1383,14 @@
     private void UpdateOptionValueLabel(string id, string label) => UpdateOptionValue(id, value => { value.Label = label ?? ""; value.LabelError = null; });
     private void UpdateOptionValuePrice(string id, string price) => UpdateOptionValue(id, value => { value.PriceAdjustmentText = price ?? ""; value.PriceError = null; });
     private void UpdateOptionValueOrder(string id, string order) => UpdateOptionValue(id, value => { value.SortOrderText = order ?? ""; value.OrderError = null; });
-    private void UpdateOptionValueAvailability(string id, bool isAvailable) => UpdateOptionValue(id, value => value.IsAvailable = isAvailable);
-    private void RemoveOptionValue(string id) => UpdateOptionValue(id, value => { value.IsArchived = true; value.IsAvailable = false; });
+    private void UpdateOptionValueAvailability(string id, bool isAvailable) => UpdateOptionValue(id, value => { value.IsAvailable = isAvailable; if (!isAvailable) value.IsDefault = false; });
+    private void UpdateOptionValueDefault(string id, bool selected)
+    {
+        if (_optionGroupMode == nameof(OptionSelectionMode.Single) && selected)
+            foreach (var other in _optionValues.Where(item => item.Id != id)) other.IsDefault = false;
+        UpdateOptionValue(id, value => value.IsDefault = selected);
+    }
+    private void RemoveOptionValue(string id) => UpdateOptionValue(id, value => { value.IsArchived = true; value.IsAvailable = false; value.IsDefault = false; });
 
     private void UpdateOptionValue(string id, Action<OptionValueEditor> update)
     {
@@ -1418,7 +1425,7 @@
             if (!decimal.TryParse(editor.PriceAdjustmentText, out var adjustment)) editor.PriceError = "Nhập mức điều chỉnh giá hợp lệ.";
             if (!int.TryParse(editor.SortOrderText, out var valueOrder) || valueOrder < 0) editor.OrderError = "Thứ tự phải là số nguyên từ 0.";
             if (editor.LabelError is null && editor.PriceError is null && editor.OrderError is null)
-                values.Add(new MenuOptionValue(editor.Id, editor.Label, adjustment, valueOrder, editor.IsAvailable, editor.IsArchived));
+                values.Add(new MenuOptionValue(editor.Id, editor.Label, adjustment, valueOrder, editor.IsAvailable, editor.IsArchived, editor.IsDefault));
         }
         foreach (var duplicates in _optionValues.Where(value => !value.IsArchived && !string.IsNullOrWhiteSpace(value.Label))
                      .GroupBy(value => Category.NormalizeName(value.Label)).Where(group => group.Count() > 1))
@@ -1766,7 +1773,7 @@
         public void ClearErrors() => LabelError = QuantityError = SurchargeError = EligibilityError = null;
     }
 
-    private sealed class OptionValueEditor(string id, string label, string priceAdjustmentText, string sortOrderText, bool isAvailable, bool isArchived)
+    private sealed class OptionValueEditor(string id, string label, string priceAdjustmentText, string sortOrderText, bool isAvailable, bool isArchived, bool isDefault = false)
     {
         public string Id { get; } = id;
         public string Label { get; set; } = label;
@@ -1777,5 +1784,6 @@
         public string? OrderError { get; set; }
         public bool IsAvailable { get; set; } = isAvailable;
         public bool IsArchived { get; set; } = isArchived;
+        public bool IsDefault { get; set; } = isDefault;
     }
 }

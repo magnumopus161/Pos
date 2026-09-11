@@ -162,6 +162,13 @@ public static class MauiProgram
 			sp.GetRequiredService<IFinancialCorrectionStore>(),
 			sp.GetRequiredService<ILoyaltyBalanceReader>(),
 			sp.GetRequiredService<SqliteSettingsStore>()));
+		builder.Services.AddSingleton<IBranchReportService>(sp => new AuthorizedBranchReportService(
+			new BranchReportService(
+				sp.GetRequiredService<IDailyRevenueReportService>(),
+				sp.GetRequiredService<SqliteSettingsStore>(),
+				sp.GetRequiredService<ICashLedgerStore>(),
+				defaultDirectory: Path.Combine(dataDir, "branch-reports")),
+			sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),

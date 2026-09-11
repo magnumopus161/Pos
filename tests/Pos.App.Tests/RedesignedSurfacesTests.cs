@@ -490,6 +490,8 @@ public sealed class MenuManagementTests : BunitContext
 
         cut.Find("#bulk-option-group-list [data-slot='combobox-item'][data-value='size']").Click();
         cut.Find("#bulk-option-group-list [data-slot='combobox-item'][data-value='topping']").Click();
+        Assert.Contains("Tùy chọn", cut.Find("[data-purpose='bulk-option-requirement']").TextContent);
+        cut.Find("#bulk-required-topping").Change(true);
         cut.Find("#bulk-product-list [data-slot='combobox-item'][data-value='milk-tea']").Click();
         cut.Find("#bulk-product-list [data-slot='combobox-item'][data-value='coffee']").Click();
 
@@ -497,8 +499,12 @@ public sealed class MenuManagementTests : BunitContext
 
         var milkTea = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "milk-tea").OrderBy(assignment => assignment.SortOrder).ToList();
         Assert.Equal(["size", "topping"], milkTea.Select(assignment => assignment.OptionGroupId).ToList());
+        Assert.False(milkTea.Single(assignment => assignment.OptionGroupId == "size").IsRequired);
+        Assert.True(milkTea.Single(assignment => assignment.OptionGroupId == "topping").IsRequired);
         var coffee = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "coffee").OrderBy(assignment => assignment.SortOrder).ToList();
         Assert.Equal(["size", "topping"], coffee.Select(assignment => assignment.OptionGroupId).ToList());
+        Assert.False(coffee.Single(assignment => assignment.OptionGroupId == "size").IsRequired); // assignment cũ giữ nguyên
+        Assert.True(coffee.Single(assignment => assignment.OptionGroupId == "topping").IsRequired);
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Áp tùy chọn hàng loạt")).Click();
         cut.Find("#bulk-mode-remove").Change(true);

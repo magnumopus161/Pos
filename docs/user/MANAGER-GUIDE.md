@@ -32,6 +32,13 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 - Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Sau restart, kiểm tra order/ca/report rồi tạo backup mới trước khi mở bán.
 - File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
 
+## Báo cáo chi nhánh (chuỗi nhỏ, không cloud)
+
+- Mỗi chi nhánh chạy database riêng. Cuối kỳ, mở **Báo cáo chi nhánh**, chọn đúng kỳ và lưu file `.posreport` vào thư mục gửi cho quản lý chuỗi.
+- File có checksum SHA-256 nên nếu bị sửa sẽ bị từ chối khi tổng hợp. Không chỉnh sửa file bằng tay.
+- Tại quản lý chuỗi, cần quyền `Data.ImportManage` để chọn nhiều file và xem tổng hợp. File trùng export ID sẽ bị bỏ qua, không cộng trùng doanh thu.
+- Không có đồng bộ realtime: phải tự đối chiếu đủ số chi nhánh và đọc cảnh báo file lỗi trước khi dùng số liệu.
+
 ## Không được làm
 
 Không chia sẻ secret, không ép restore khi payment unresolved, không xem preview/loopback là chứng nhận thiết bị. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.

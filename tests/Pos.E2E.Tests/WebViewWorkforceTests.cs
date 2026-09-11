@@ -37,6 +37,7 @@ public sealed class WebViewWorkforceTests : WebViewFeatureFixture
         await Expect(Page.Locator("[data-schedule-id]").Filter(new() { HasText = "Ca tối E2E" })).ToBeVisibleAsync();
 
         await Page.Locator("[data-attendance-id]").First.GetByRole(AriaRole.Button, new() { Name = "Sửa" }).ClickAsync();
+        await Page.WaitForFunctionAsync("() => document.querySelector('#correct-out-time')?.value?.length > 0");
         var currentOut = TimeOnly.Parse(await Page.Locator("#correct-out-time").InputValueAsync());
         await Page.Locator("#correct-out-time").FillAsync(currentOut.AddHours(1).ToString("HH:mm"));
         await Page.Locator("#correct-reason").FillAsync("Bổ sung giờ ra chính xác");

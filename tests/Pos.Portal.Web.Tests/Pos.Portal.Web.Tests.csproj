@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The order-lifecycle tests open the real SQLite orders database, so the native engine must be
+         a direct dependency of this test host instead of relying on it flowing transitively. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Pos.Core is referenced by the tests only, to prove that a licence signed by the website is accepted
+      by the desktop verifier and that the two payload definitions never drift. Pos.Portal.Web is referenced
+      so the order, licensing and payment logic is tested directly instead of through a copy.
+      The website itself still references neither.
+    -->
+    <ProjectReference Include="..\..\src\Pos.Core\Pos.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pos.Portal.Web\Pos.Portal.Web.csproj" />
+  </ItemGroup>
+
+</Project>

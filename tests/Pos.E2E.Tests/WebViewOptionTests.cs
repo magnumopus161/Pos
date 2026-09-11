@@ -104,12 +104,12 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
         await Expect(dialog.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync();
         await Expect(dialog).ToBeVisibleAsync();
 
-        await Expect(Page.GetByLabel("Yêu cầu nhóm tùy chọn hàng loạt", new() { Exact = true })).ToBeVisibleAsync();
-        await Page.Locator("#bulk-required-required").CheckAsync();
         await Page.GetByLabel("Chọn nhóm tùy chọn áp dụng", new() { Exact = true }).ClickAsync();
         await Page.Locator("#bulk-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = "Topping E2E" }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator("#bulk-option-group-list").First).ToBeHiddenAsync();
+        await Expect(Page.GetByLabel("Bắt buộc Topping E2E", new() { Exact = true })).ToBeVisibleAsync();
+        await Page.GetByLabel("Bắt buộc Topping E2E", new() { Exact = true }).CheckAsync();
 
         await Page.GetByLabel("Chọn món áp dụng", new() { Exact = true }).ClickAsync();
         await Page.Locator("#bulk-product-list [data-slot='combobox-item']").Filter(new() { HasText = "Trà sữa E2E" }).ClickAsync();
@@ -134,7 +134,6 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
         // Lần 2: gỡ tùy chọn khỏi một món.
         await Page.Locator("button[data-target='menu-bulk-options']").First.ClickAsync();
         await Page.Locator("#bulk-mode-remove").CheckAsync();
-        await Expect(Page.GetByLabel("Yêu cầu nhóm tùy chọn hàng loạt", new() { Exact = true })).ToHaveCountAsync(0);
         await Page.GetByLabel("Chọn nhóm tùy chọn áp dụng", new() { Exact = true }).ClickAsync();
         await Page.Locator("#bulk-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = "Topping E2E" }).ClickAsync();
         await Page.Keyboard.PressAsync("Escape");

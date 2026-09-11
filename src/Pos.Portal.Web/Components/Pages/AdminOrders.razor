@@ -1,0 +1,244 @@
+@page "/admin"
+@using System.Security.Cryptography
+@using System.Text
+@inject PortalCheckoutService Checkout
+@inject PortalOptions Options
+@inject PortalLicenseSigner Signer
+
+<PageTitle>Quản trị đơn license · Pos</PageTitle>
+
+<div class="grid gap-6">
+    <div class="grid gap-3">
+        <Badge Variant="outline" Class="w-fit">Nội bộ người bán</Badge>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Quản trị đơn license</h1>
+        <p class="max-w-3xl leading-7 text-muted-foreground">
+            Xác nhận thanh toán chuyển khoản, phát hành lại license và kiểm tra khóa ký. Trang này không
+            hiển thị dữ liệu bán hàng của quán.
+        </p>
+    </div>
+
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <CardTitle>Mở khóa quản trị</CardTitle>
+            <CardDescription>Nhập mã quản trị đã cấu hình trên máy chủ (POS_PORTAL_ADMIN_TOKEN).</CardDescription>
+        </CardHeader>
+        <CardContent Class="pt-4">
+            <EditForm Model="AdminForm" FormName="admin" OnSubmit="HandleAsync" class="grid gap-4">
+                @if (_authError is not null)
+                {
+                    <Alert Variant="destructive" role="alert"><AlertDescription>@_authError</AlertDescription></Alert>
+                }
+
+                <div class="grid gap-4 md:grid-cols-2">
+                    <Field Invalid="@(_authError is not null)">
+                        <FieldLabel For="admin-token">Mã quản trị</FieldLabel>
+                        <Input id="admin-token" name="Admin.Token" autocomplete="off" @bind-Value="AdminForm.Token"
+                               aria-invalid="@(_authError is not null ? "true" : null)" />
+                    </Field>
+                </div>
+
+                <div><Button>Xem đơn hàng</Button></div>
+            </EditForm>
+        </CardContent>
+    </Card>
+
+    @if (_authorized)
+    {
+        <div class="grid gap-3 md:grid-cols-2">
+            <Card Size="sm" Class="shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Khóa ký license</CardTitle>
+                    <CardDescription>Dán giá trị này vào POS_LICENSE_PUBLIC_KEY_PEM trên máy chạy Pos của khách.</CardDescription>
+                </CardHeader>
+                <CardContent Class="pt-4">
+                    @if (_keyError is not null)
+                    {
+                        <Alert Variant="destructive" role="alert"><AlertDescription>@_keyError</AlertDescription></Alert>
+                    }
+                    else
+                    {
+                        <pre class="overflow-x-auto rounded-md border border-border bg-secondary/40 p-3 text-xs leading-5">@_publicKeyPem</pre>
+                    }
+                </CardContent>
+            </Card>
+            <Card Size="sm" Class="shadow-none">
+                <CardHeader Class="border-b border-border">
+                    <CardTitle>Cấu hình cổng thanh toán</CardTitle>
+                    <CardDescription>Địa chỉ nhận thông báo thanh toán để khai báo trên trang quản trị của cổng thanh toán.</CardDescription>
+                </CardHeader>
+                <CardContent Class="grid gap-2 pt-4 text-sm text-muted-foreground">
+                    <div>Cổng đang dùng: <strong>@Options.Provider</strong></div>
+                    <pre class="overflow-x-auto rounded-md border border-border bg-secondary/40 p-3 text-xs leading-5">@Options.AbsoluteUrl("/api/payments/payos/webhook")</pre>
+                    <div>Cổng thanh toán phải gọi được địa chỉ này qua HTTPS, nếu không license sẽ không tự phát hành.</div>
+                </CardContent>
+            </Card>
+        </div>
+    }
+
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <CardTitle>Đơn gần đây</CardTitle>
+            <CardDescription>@_orders.Count đơn mới nhất. Xác nhận thanh toán sẽ phát hành license ngay.</CardDescription>
+        </CardHeader>
+        <CardContent Class="grid gap-4 pt-4">
+            @if (_message is not null)
+            {
+                <Alert>
+                    <AlertDescription>@_message</AlertDescription>
+                </Alert>
+            }
+
+            @* This form is rendered even before the token is accepted: a static Razor form can only be
+               dispatched while its handler is present on the page. *@
+            <EditForm Model="OrderFormView" FormName="admin-orders" OnSubmit="HandleAsync" class="grid gap-4">
+                <Input Type="hidden" name="OrderForm.Token" @bind-Value="OrderFormView.Token" />
+
+                @if (_orders.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">@(_authorized ? "Chưa có đơn nào." : "Nhập mã quản trị ở trên để xem đơn.")</p>
+                }
+                else
+                {
+                    <Table aria-label="Đơn license gần đây">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Mã đơn</TableHead>
+                                <TableHead>Gói</TableHead>
+                                <TableHead>Người mua</TableHead>
+                                <TableHead>Trạng thái</TableHead>
+                                <TableHead>Tạo lúc</TableHead>
+                                <TableHead>Thanh toán</TableHead>
+                                <TableHead Class="text-right">Thao tác</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            @foreach (var order in _orders)
+                            {
+                                <TableRow>
+                                    <TableCell>
+                                        <div class="font-semibold">@order.Reference</div>
+                                        <div class="text-xs text-muted-foreground">@Money(order.AmountVnd)</div>
+                                    </TableCell>
+                                    <TableCell>@order.PlanName</TableCell>
+                                    <TableCell>
+                                        <div>@order.BuyerName</div>
+                                        <div class="text-xs text-muted-foreground">@order.BuyerPhone · @order.OrganizationName</div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge Variant="@StatusVariant(order)">@StatusLabel(order)</Badge>
+                                        @if (!string.IsNullOrWhiteSpace(order.OperatorNote))
+                                        {
+                                            <div class="text-xs text-muted-foreground">@order.OperatorNote</div>
+                                        }
+                                    </TableCell>
+                                    <TableCell>@Local(order.CreatedAtUtc)</TableCell>
+                                    <TableCell>@(order.PaidAtUtc is { } paidAt ? Local(paidAt) : "—")</TableCell>
+                                    <TableCell Class="text-right">
+                                        <div class="flex flex-wrap justify-end gap-2">
+                                            @if (!order.IsPaid)
+                                            {
+                                                <Button Size="sm" Type="submit" name="OrderForm.Action" value="@($"confirm:{order.Reference}")">Xác nhận đã nhận tiền</Button>
+                                            }
+                                            <Button Size="sm" Variant="outline" Href="@($"/license/{order.Reference}?token={order.DownloadToken}")">Tải license</Button>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            }
+                        </TableBody>
+                    </Table>
+                }
+
+                <div class="flex flex-wrap gap-3">
+                    <Button Variant="outline" Type="submit" name="OrderForm.Action" value="refresh">Tải lại danh sách</Button>
+                </div>
+            </EditForm>
+        </CardContent>
+    </Card>
+</div>
+
+@code {
+    [SupplyParameterFromForm(FormName = "admin")] public AdminInput? Admin { get; set; }
+    [SupplyParameterFromForm(FormName = "admin-orders")] public AdminInput? OrderForm { get; set; }
+
+    /// <summary>Never-null views of the posted forms; markup names stay prefixed with the parameter names.</summary>
+    AdminInput AdminForm => Admin ??= new();
+    AdminInput OrderFormView => OrderForm ??= new();
+
+    bool _authorized;
+    string? _authError;
+    string? _message;
+    string? _keyError;
+    string _publicKeyPem = "";
+    IReadOnlyList<PortalOrder> _orders = [];
+
+    async Task HandleAsync()
+    {
+        // The token form and the row-actions form are separate; whichever was posted carries the token.
+        var token = string.IsNullOrWhiteSpace(OrderFormView.Token) ? AdminForm.Token : OrderFormView.Token;
+        if (!Authorized(token))
+        {
+            _authorized = false;
+            _authError = "Mã quản trị không đúng.";
+            return;
+        }
+
+        _authorized = true;
+        _authError = null;
+        _orders = await Checkout.ListRecentAsync();
+
+        try
+        {
+            _publicKeyPem = Signer.PublicKeyPem;
+            _keyError = null;
+        }
+        catch (Exception exception)
+        {
+            _keyError = exception.Message;
+        }
+
+        var action = string.IsNullOrWhiteSpace(OrderFormView.Action) ? AdminForm.Action : OrderFormView.Action;
+        if (action is not null && action.StartsWith("confirm:", StringComparison.Ordinal))
+        {
+            var reference = action["confirm:".Length..];
+            var confirmed = await Checkout.ConfirmPaymentAsync(reference, OrderFormView.Note);
+            _orders = await Checkout.ListRecentAsync();
+            _message = confirmed is null
+                ? $"Không tìm thấy đơn {reference}."
+                : confirmed.IsPaid
+                    ? $"Đơn {confirmed.Reference} đã được xác nhận và license đã phát hành."
+                    : $"Đơn {confirmed.Reference} chưa thể xác nhận (trạng thái {StatusLabel(confirmed)}).";
+        }
+    }
+
+    bool Authorized(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(Options.AdminToken) || string.IsNullOrWhiteSpace(token)) return false;
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(Options.AdminToken), Encoding.UTF8.GetBytes(token.Trim()));
+    }
+
+    static string StatusLabel(PortalOrder order) => order.State switch
+    {
+        PortalOrderState.Paid => "Đã thanh toán",
+        PortalOrderState.AmountMismatch => "Sai số tiền",
+        PortalOrderState.Cancelled => "Đã hủy",
+        _ => "Chờ thanh toán",
+    };
+
+    static string StatusVariant(PortalOrder order) => order.State switch
+    {
+        PortalOrderState.Paid => "default",
+        PortalOrderState.AmountMismatch => "destructive",
+        _ => "outline",
+    };
+
+    static string Money(int value) => PortalCopy.FormatVnd(value);
+    static string Local(DateTimeOffset value) => value.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+
+    public sealed class AdminInput
+    {
+        public string Token { get; set; } = "";
+        public string? Action { get; set; }
+        public string? Note { get; set; }
+    }
+}

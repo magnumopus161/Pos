@@ -1,0 +1,188 @@
+@page "/don-hang"
+@page "/don-hang/{Reference}"
+@inject PortalCheckoutService Checkout
+
+<PageTitle>Tra cứu đơn và tải license · Pos</PageTitle>
+
+<div class="grid gap-6">
+    <div class="grid gap-3">
+        <Badge Variant="outline" Class="w-fit">Tra cứu đơn</Badge>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Tra cứu đơn và tải license</h1>
+        <p class="max-w-3xl leading-7 text-muted-foreground">Nhập mã đơn và số điện thoại đã dùng khi mua để xem trạng thái thanh toán và tải file <code>.bblicense</code>.</p>
+    </div>
+
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <CardTitle>Thông tin đơn hàng</CardTitle>
+            <CardDescription>License chỉ được phát hành sau khi thanh toán được xác nhận.</CardDescription>
+        </CardHeader>
+        <CardContent Class="pt-4">
+            <EditForm Model="Form" FormName="order-lookup" OnSubmit="SearchAsync" class="grid gap-4">
+                @if (_error is not null)
+                {
+                    <Alert Variant="destructive" role="alert"><AlertDescription>@_error</AlertDescription></Alert>
+                }
+
+                <div class="grid gap-4 md:grid-cols-2">
+                    <Field Invalid="@(_fieldError == "reference")">
+                        <FieldLabel For="order-reference">Mã đơn</FieldLabel>
+                        <Input id="order-reference" name="Lookup.Reference" autocomplete="off" placeholder="POS-XXXXXX"
+                               @bind-Value="Form.Reference"
+                               aria-invalid="@(_fieldError == "reference" ? "true" : null)" />
+                        @if (_fieldError == "reference")
+                        {
+                            <FieldError role="alert">Nhập mã đơn dạng POS-XXXXXX.</FieldError>
+                        }
+                    </Field>
+
+                    <Field Invalid="@(_fieldError == "phone")">
+                        <FieldLabel For="order-phone">Số điện thoại</FieldLabel>
+                        <Input id="order-phone" name="Lookup.Phone" inputmode="tel" autocomplete="tel"
+                               @bind-Value="Form.Phone"
+                               aria-invalid="@(_fieldError == "phone" ? "true" : null)" />
+                        @if (_fieldError == "phone")
+                        {
+                            <FieldError role="alert">Số điện thoại không khớp với đơn hàng.</FieldError>
+                        }
+                    </Field>
+                </div>
+
+                <div><Button>Tải thông tin đơn</Button></div>
+            </EditForm>
+        </CardContent>
+    </Card>
+
+    @if (_order is not null)
+    {
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader Class="border-b border-border">
+                <CardTitle>Đơn @_order.Reference</CardTitle>
+                <CardDescription>@_order.PlanName · @Money(_order.AmountVnd) · tạo lúc @Local(_order.CreatedAtUtc)</CardDescription>
+            </CardHeader>
+            <CardContent Class="grid gap-4 pt-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <Badge Variant="@StatusVariant">@StatusLabel</Badge>
+                    <span class="text-sm text-muted-foreground">Tổ chức: @_order.OrganizationName</span>
+                    @if (_order.PaidAtUtc is { } paidAt)
+                    {
+                        <span class="text-sm text-muted-foreground">Thanh toán: @Local(paidAt)</span>
+                    }
+                </div>
+
+                @if (_order.State == PortalOrderState.AmountMismatch)
+                {
+                    <Alert Variant="destructive" role="alert">
+                        <AlertTitle>Cần kiểm tra thanh toán</AlertTitle>
+                        <AlertDescription>Số tiền nhận được không khớp giá niêm yết của gói. Liên hệ hỗ trợ kèm mã đơn @_order.Reference để được xử lý.</AlertDescription>
+                    </Alert>
+                }
+                else if (_order.IsPaid)
+                {
+                    <Alert>
+                        <AlertTitle>License đã sẵn sàng</AlertTitle>
+                        <AlertDescription>Tải file bên dưới rồi mở Pos → <strong>Hỗ trợ</strong> → chọn file <strong>.bblicense</strong> → <strong>Kích hoạt</strong>. License mua một lần, dùng tiếp sau khi hết hạn hỗ trợ/cập nhật.</AlertDescription>
+                    </Alert>
+                    <div class="flex flex-wrap gap-3">
+                        <Button Href="@($"/license/{_order.Reference}?token={_order.DownloadToken}")">Tải license (.bblicense)</Button>
+                        <Button Href="/guides/install" Variant="outline">Hướng dẫn cài đặt</Button>
+                    </div>
+                }
+                else if (_order.PaymentPending)
+                {
+                    @if (!string.IsNullOrWhiteSpace(_order.ProviderCheckoutUrl))
+                    {
+                        <div class="flex flex-wrap gap-3">
+                            <Button Href="@_order.ProviderCheckoutUrl">Thanh toán @Money(_order.AmountVnd)</Button>
+                        </div>
+                    }
+                    else
+                    {
+                        <Alert>
+                            <AlertTitle>Đang chờ thanh toán</AlertTitle>
+                            <AlertDescription>Chuyển khoản @Money(_order.AmountVnd) với nội dung <strong>@_order.Reference</strong>. License được phát hành ngay khi người bán xác nhận đã nhận tiền.</AlertDescription>
+                        </Alert>
+                    }
+                }
+                else
+                {
+                    <Alert>
+                        <AlertTitle>Đơn đã hủy</AlertTitle>
+                        <AlertDescription>Đơn này không còn hiệu lực. Tạo đơn mới tại trang mua license nếu vẫn muốn mua.</AlertDescription>
+                    </Alert>
+                }
+            </CardContent>
+        </Card>
+    }
+
+    <div class="flex flex-wrap gap-3">
+        <Button Href="/portal" Variant="outline">Mua license mới</Button>
+        <Button Href="/contact" Variant="ghost">Liên hệ hỗ trợ</Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Reference { get; set; }
+    [SupplyParameterFromForm(FormName = "order-lookup")] public LookupInput? Lookup { get; set; }
+
+    /// <summary>Never-null view of the posted form; names in markup must stay prefixed with "Lookup".</summary>
+    LookupInput Form => Lookup ??= new();
+
+    PortalOrder? _order;
+    string? _error;
+    string? _fieldError;
+
+    protected override void OnInitialized()
+    {
+        // Prefill from the payment return url; a posted value always wins.
+        if (string.IsNullOrWhiteSpace(Form.Reference) && !string.IsNullOrWhiteSpace(Reference))
+            Form.Reference = Reference!;
+    }
+
+    async Task SearchAsync()
+    {
+        _error = null;
+        _fieldError = null;
+        _order = null;
+
+        var reference = PortalOrderStore.NormalizeReference(Form.Reference);
+        if (reference.Length < 4)
+        {
+            _fieldError = "reference";
+            return;
+        }
+
+        var order = await Checkout.FindForLookupAsync(reference, Form.Phone);
+        if (order is null)
+        {
+            _error = "Không tìm thấy đơn khớp mã đơn và số điện thoại. Kiểm tra lại mã đơn trong tin nhắn xác nhận hoặc liên hệ hỗ trợ.";
+            _fieldError = "phone";
+            return;
+        }
+
+        _order = order;
+    }
+
+    string StatusLabel => _order?.State switch
+    {
+        PortalOrderState.Paid => "Đã thanh toán",
+        PortalOrderState.AmountMismatch => "Cần kiểm tra thanh toán",
+        PortalOrderState.Cancelled => "Đã hủy",
+        _ => "Chờ thanh toán",
+    };
+
+    string StatusVariant => _order?.State switch
+    {
+        PortalOrderState.Paid => "default",
+        PortalOrderState.AmountMismatch => "destructive",
+        _ => "outline",
+    };
+
+    static string Money(int value) => PortalCopy.FormatVnd(value);
+    static string Local(DateTimeOffset value) => value.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+
+    public sealed class LookupInput
+    {
+        public string Reference { get; set; } = "";
+        public string Phone { get; set; } = "";
+    }
+}

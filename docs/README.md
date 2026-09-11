@@ -16,9 +16,10 @@
 ## Hướng dẫn tính năng chuyên biệt
 
 - [Gói Pos local-first](product/LOCAL-FIRST-PACKAGES.md)
-- [License & Purchase Portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — bảng giá, tải/cài, backup và liên hệ; chỉ bán license, không lưu dữ liệu POS
+- [Báo cáo chi nhánh offline](testing/features/BRANCH-REPORTS-OFFLINE.md) — xuất `.posreport` theo chi nhánh và tổng hợp tại quản lý chuỗi, không cần cloud
+- [License & Purchase Portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — bảng giá, mua license, thanh toán tự động hoặc chuyển khoản, tải `.bblicense`; chỉ lưu đơn mua, không lưu dữ liệu POS
 - [Đặt bàn, waitlist và tiền cọc](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
-- [Dashboard từ xa](user/REMOTE-DASHBOARD.md) — legacy/internal; không nằm trong gói thương mại local-first/no-cloud
+- [Dashboard từ xa](user/REMOTE-DASHBOARD.md) — legacy/internal, **ứng dụng dashboard đã bị xóa 2026-09-11**; không nằm trong gói thương mại local-first/no-cloud
 - [QR tự gọi món](user/TABLE-QR-SELF-ORDER.md)
 - [Mobile waiter](user/MOBILE-WAITER.md)
 - [Thanh toán và đối soát](user/PAYMENTS-RECONCILIATION.md)
@@ -37,6 +38,7 @@
 - [Configuration catalog — nguồn sự thật duy nhất](deployment/CONFIGURATION.md)
 - [Update và rollback](deployment/UPDATE-ROLLBACK.md)
 - [Backup và restore](deployment/BACKUP-RESTORE.md)
+- [Host và vận hành website license](deployment/LICENSE-PORTAL-HOSTING.md) — HTTPS, khóa ký, cổng thanh toán, webhook, backup database đơn hàng
 - [Hardware compatibility](deployment/HARDWARE-COMPATIBILITY.md)
 - [Go-live checklist](deployment/GO-LIVE-CHECKLIST.md)
 - [Rollback rehearsal](deployment/ROLLBACK-REHEARSAL.md)

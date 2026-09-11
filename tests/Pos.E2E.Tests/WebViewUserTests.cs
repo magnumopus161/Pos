@@ -115,6 +115,7 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     [TestCase("/history", "Lịch sử")]
     [TestCase("/reports/daily", "Báo cáo")]
     [TestCase("/menu-management", "Quản lý món")]
+    [TestCase("/customers", "Khách hàng")]
     [TestCase("/settings", "Cài đặt")]
     [TestCase("/users", "Tài khoản")]
     public async Task Cashier_has_no_privileged_navigation_and_direct_route_is_denied(string route, string navigation)

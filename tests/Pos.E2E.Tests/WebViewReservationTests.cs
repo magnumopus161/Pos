@@ -10,7 +10,7 @@ public sealed class WebViewReservationTests : WebViewFeatureFixture
     [Test]
     public async Task Booking_create_edit_conflict_override_masked_search_and_restart_persist()
     {
-        await Start("open-shift", "/settings");
+        await Start("open-shift", "/tables");
         await CreateAreaAndTable("Sảnh booking E2E", "Bàn booking E2E");
         await Navigate("/reservations");
         await CreateBooking("Khách booking E2E", "0901234567");
@@ -57,7 +57,7 @@ public sealed class WebViewReservationTests : WebViewFeatureFixture
     {
         await Start("open-shift", "/menu-management");
         await CreateProduct("Món booking E2E", "50000");
-        await Navigate("/settings");
+        await Navigate("/tables");
         await CreateAreaAndTable("Khu waitlist E2E", "Bàn waitlist E2E");
         await Navigate("/reservations");
 
@@ -116,11 +116,11 @@ public sealed class WebViewReservationTests : WebViewFeatureFixture
     {
         await Page.Locator("#new-area-name").FillAsync(area);
         await Button("Thêm khu vực").ClickAsync();
-        await Expect(Page.GetByText("Đã thêm khu vực.")).ToBeVisibleAsync();
+        await Expect(Page.GetByLabel("Tên khu vực").First).ToHaveValueAsync(area);
         await ChooseCombobox("new-table-area", area);
         await Page.Locator("#new-table-name").FillAsync(table);
         await Button("Thêm bàn").ClickAsync();
-        await Expect(Page.GetByText("Đã thêm bàn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByLabel("Tên bàn").First).ToHaveValueAsync(table);
     }
 
     private async Task CreateBooking(string name, string phone, bool expectConflict = false)

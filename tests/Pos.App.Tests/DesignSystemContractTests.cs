@@ -86,7 +86,7 @@ public sealed partial class DesignSystemContractTests
         {
             "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
             "Lọc theo trạng thái", "promotion-kind", "receipt-adapter", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
-            "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
+            "Trạng thái bàn", "Lọc bàn theo trạng thái", "Lọc quầy theo trạng thái", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
             "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
             "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
         };
@@ -112,8 +112,7 @@ public sealed partial class DesignSystemContractTests
     [Fact]
     public void Every_page_uses_library_form_components_and_global_compact_label_type()
     {
-        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components/Pages"), "*.razor", SearchOption.AllDirectories));
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => NativeFormElementRegex().Matches(File.ReadAllText(path))
                 .Where(match => !Regex.IsMatch(match.Value, @"^<input\b[^>]*\btype\s*=\s*""hidden""", RegexOptions.IgnoreCase))
                 .Select(match => $"{Relative(path)} uses native form markup '{match.Value}'. Use the equivalent Unpoly.Blazor.Shadcn component."))
@@ -157,17 +156,21 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Cloud_sync_uses_optional_outbox_HMAC_and_library_dashboard_controls()
+    public void Legacy_cloud_dashboard_is_removed_and_cloud_settings_stay_hidden()
     {
         var settings = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/Settings.razor"));
         var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
-        var cloud = File.ReadAllText(RepositoryPath("src/Pos.Cloud/Program.cs"));
 
+        // The cloud dashboard web app is no longer part of the local-first/no-cloud product.
+        var sourceRoot = RepositoryPath("src");
+        Assert.False(File.Exists(Path.Combine(sourceRoot, "Pos.Cloud", "Pos.Cloud.csproj")), "src/Pos.Cloud must stay removed: Pos ships no vendor cloud dashboard.");
+        Assert.False(File.Exists(Path.Combine(sourceRoot, "Pos.Commercial.Worker", "Pos.Commercial.Worker.csproj")), "The unused commercial placeholder worker must stay removed.");
+        Assert.False(File.Exists(Path.Combine(RepositoryPath("tests"), "Pos.E2E.Tests", "WebViewCloudSyncTests.cs")), "The cloud dashboard E2E suite must stay removed with the dashboard app.");
+
+        // The legacy client-side settings card stays opt-in/internal only.
         Assert.Contains("POS_ENABLE_LEGACY_CLOUD_SETTINGS", settings);
         Assert.Contains("legacy/internal", settings);
         Assert.Contains("CloudSyncCoordinator", runtime);
-        Assert.Contains("X-Pos-Signature", cloud);
-        Assert.Contains("AddAuthentication", cloud);
         Assert.DoesNotContain("cloud-password", settings, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -200,6 +203,28 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Branch_reports_page_uses_shared_shell_library_controls_and_offline_service()
+    {
+        var page = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/BranchReports.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+
+        Assert.Contains("@page \"/branch-reports\"", page);
+        Assert.Contains("[RequirePermission(PosPermission.ReportsOrders)]", page);
+        Assert.Contains("PosPageHeader", page);
+        Assert.Contains("ui-page-shell", page);
+        Assert.Contains("ui-page-scroll", page);
+        Assert.Contains("ui-page-content", page);
+        Assert.Contains("PosDatePicker", page);
+        Assert.Contains("FileInput", page);
+        Assert.Contains("IBranchReportService", page);
+        Assert.Contains("PosPermission.DataImportManage", page);
+        Assert.Contains("posreport", page);
+        Assert.DoesNotContain("type=\"date\"", page);
+        Assert.DoesNotContain("<select", page);
+        Assert.Contains("/branch-reports", nav);
+    }
+
+    [Fact]
     public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
     {
         var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
@@ -210,8 +235,7 @@ public sealed partial class DesignSystemContractTests
     }
 
     private static IEnumerable<string> RazorFiles() =>
-        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components"), "*.razor", SearchOption.AllDirectories));
+        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories);
 
     private static string RepositoryPath(params string[] parts)
     {

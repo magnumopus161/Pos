@@ -9,6 +9,8 @@
 > **RETEST REQUIRED — 2026-09-11:** dialog (mặc định `Dismissable=false`) **không còn đóng khi bấm ra ngoài hoặc Esc** — chỉ đóng bằng nút Hủy/✕; điều này áp dụng toàn app mọi dialog chưa chỉ định explicit. Test lại các dialog modal quen thuộc (user/role editor, menu/product editor, chi tiết đơn, cấu hình) theo đúng cách đóng mới.
 
 > **RETEST REQUIRED — 2026-09-11:** scrollbar toàn app đã ẩn nút mũi tên trên/dưới (`::-webkit-scrollbar-button`); khu vực "Hình ảnh món" trong product editor đã `ShowFileIcon="false"` (chỉ giữ thumbnail preview + nút Chọn/Thay đổi). Test scroll trên list/page/dialog và product editor.
+>
+> **RETEST REQUIRED — 2026-09-11:** `/settings` không còn chứa quản lý bàn/bếp hoặc khách hàng. Navigation mới đưa quản lý bàn/bếp tới `/tables` và khách hàng tới `/customers`, chỉ hiển thị theo `DiningManage`/`KitchenManage`/`CustomersManage`; kiểm tra desktop, mobile, direct route và active state.
 
 ## Cách dùng checklist
 
@@ -39,7 +41,7 @@ Dùng setting synthetic: VAT 0/8/10/100, seller name/address placeholder, receip
 
 | ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US34-01 | Happy path | Duyệt toàn bộ nav desktop/mobile; vào `/settings`; chỉnh VAT, payment methods, receipt config, shift templates; mở các dialog chuẩn. | Header/shell nhất quán; controls dùng Shadcn/shared components; settings persist; mobile sheet đóng đúng; active state/icon density chuẩn. | RETEST REQUIRED | ____ |
+| US34-01 | Happy path | Duyệt toàn bộ nav desktop/mobile; vào `/settings`, `/tables`, `/customers`; chỉnh VAT, payment methods, receipt config, shift templates; mở các dialog chuẩn. | Header/shell nhất quán; Settings không còn card bàn/bếp/khách hàng; route mới có active state đúng; controls dùng Shadcn/shared components; settings persist; mobile sheet đóng đúng. | RETEST REQUIRED | Navigation và page split mới cần xác nhận. |
 | US34-02 | Invalid/boundary | VAT ngoài range; tắt hết payment methods; time overlap shift; invalid printer host/port; form labels/errors. | Validation field-local, không ghi setting sai; không dùng native date/select/file khi library có equivalent. | RETEST REQUIRED | ____ |
 | US34-03 | Disabled/unavailable | Printer/drawer/network unavailable; reduced motion; missing optional provider. | Trạng thái unavailable rõ, retry được, không báo success giả; local POS core vẫn hoạt động. | NOT RUN | ____ |
 | US34-04 | Permission denial | Cashier mở settings/support/hardware/menu routes bằng nav/direct URL. | Nav/action ẩn hoặc access denied; diagnostics/export không chạy trước authorization. | NOT RUN | ____ |

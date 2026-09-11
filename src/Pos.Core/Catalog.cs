@@ -33,7 +33,8 @@ public sealed record MenuOptionValue(
     decimal PriceAdjustment,
     int SortOrder,
     bool IsAvailable = true,
-    bool IsArchived = false)
+    bool IsArchived = false,
+    bool IsDefault = false)
 {
     public string NormalizedLabel => Category.NormalizeName(Label);
 }
@@ -260,6 +261,11 @@ public sealed class CatalogAdministration(
         }
 
         var activeValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived);
+        var defaultValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived && value.IsDefault);
+        if (group.Mode == OptionSelectionMode.Single && defaultValueCount > 1)
+            return CatalogResult.Fail("Nhóm chọn một chỉ được có tối đa một giá trị mặc định.");
+        if (defaultValueCount > group.MaxSelections)
+            return CatalogResult.Fail("Số giá trị mặc định không được vượt quá số lựa chọn tối đa.");
         if (group.IsAvailable && !group.IsArchived && productOptionAssignments is not null && !string.IsNullOrWhiteSpace(group.Id))
         {
             var assignments = await productOptionAssignments.AllAsync();
@@ -509,7 +515,7 @@ public sealed class CatalogAdministration(
     public async Task<CatalogResult> ApplyOptionGroupsToProductsAsync(
         IReadOnlyCollection<string> productIds,
         IReadOnlyCollection<string> optionGroupIds,
-        bool isRequired = false)
+        IReadOnlyDictionary<string, bool>? requiredByOptionGroup = null)
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
         if (productOptionAssignments is null) throw new InvalidOperationException("Product option assignment store is not configured.");
@@ -545,6 +551,7 @@ public sealed class CatalogAdministration(
             foreach (var group in validGroups)
             {
                 if (previous.Contains(group.Id)) continue;
+                var isRequired = requiredByOptionGroup?.GetValueOrDefault(group.Id) ?? false;
                 merged.Add(new ProductOptionAssignment(productId, group.Id, nextOrder++, IsRequired: isRequired));
             }
 

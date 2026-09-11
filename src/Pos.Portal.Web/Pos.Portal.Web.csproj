@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      This project is the standalone Pos licence website: marketing pages, pricing, the purchase flow
+      and the payment/licence endpoints. It deliberately has no reference to Pos.Core/Pos.Data/Pos.Cloud
+      or to any commercial backend so that it can be built and hosted on its own.
+      PortalPricingTests in Pos.Core.Tests keeps PortalPlanCatalog in sync with the in-app licence catalogue.
+      PortalLicenseCompatibilityTests signs with this project and verifies with Pos.Core, which is how the
+      duplicated licence payload stays importable by the app without a runtime project reference.
+    -->
+    <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Orders only: package, buyer contact, payment state and the issued licence. Never POS sales data. -->
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Pos.App\wwwroot\brand.css" Link="wwwroot\brand.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\compact.css" Link="wwwroot\compact.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\fonts.css" Link="wwwroot\fonts.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.App\wwwroot\fonts\**\*" Link="wwwroot\fonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
+    <Exec Command="npx --yes @tailwindcss/cli@4 -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+</Project>

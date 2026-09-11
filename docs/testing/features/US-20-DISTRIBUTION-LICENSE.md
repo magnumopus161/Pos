@@ -4,6 +4,8 @@
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 >
+> **Cập nhật 2026-09-11 (nguồn license):** `.bblicense` nay do website license `src/Pos.Portal.Web` phát hành tự động sau khi thanh toán được xác nhận (PayOS webhook hoặc người bán xác nhận ở `/admin`), ký bằng khóa P-256 của người bán. App không đổi định dạng file: chỉ cần `POS_LICENSE_PUBLIC_KEY_PEM` đúng với khóa công khai hiển thị ở `/admin`. Khi test lại, lấy file license từ `/don-hang` (mã đơn + số điện thoại) thay vì file gửi tay; hướng dẫn host/khóa nằm trong [LICENSE-PORTAL-HOSTING.md](../../deployment/LICENSE-PORTAL-HOSTING.md).
+>
 > **RETEST REQUIRED — 2026-09-11:** license entitlement được mở rộng cho mô hình local-first/no-cloud: customer/organization, modules, store/device limits, supportUntil và perpetual; `/support` giờ hiển thị gói bản quyền, thời hạn hỗ trợ/cập nhật, giới hạn chi nhánh/thiết bị và số module đã cấp. Test lại import license cũ, license mua đứt hết support vẫn bán được, subscription hết hạn/grace bị chặn đúng, hiển thị đúng gói/thời hạn, và backup/support vẫn truy cập khi hết hạn.
 
 ## Cách dùng checklist

@@ -1,6 +1,8 @@
 # Dashboard quản lý từ xa và cloud sync (US-12)
 
-**Áp dụng:** development build, schema cloud snapshot 1 · **Owner:** Product/Operations · **Xác minh:** 2026-09-08
+**Áp dụng:** legacy/internal — ứng dụng dashboard đã bị xóa · **Owner:** Product/Operations · **Xác minh:** 2026-09-11
+
+> **ĐÃ XÓA ỨNG DỤNG DASHBOARD — 2026-09-11:** `src/Pos.Cloud` và E2E `WebViewCloudSyncTests` đã bị xóa khỏi repo theo hướng local-first/no-cloud. Tài liệu này chỉ còn mô tả phần client legacy trong app, chỉ hiện khi đặt `POS_ENABLE_LEGACY_CLOUD_SETTINGS=1`, không thuộc gói bán và sẽ bị xóa cùng outbox cloud. Không triển khai, không bán và không quảng cáo dashboard cloud.
 
 ## Mục đích và giới hạn
 

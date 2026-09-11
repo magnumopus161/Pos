@@ -52,4 +52,4 @@ If `/support` reports that distribution state was changed, deleted, or belongs t
 
 ## Commercial Platform impact
 
-Commercial Story 1.1 does not change MSIX installer identity, desktop update channels, local SQLite migration, payment-safe update blocking or license/offline-grace behavior. Commercial Web has a separate PostgreSQL migration and rollback path in `COMMERCIAL-PLATFORM.md`; rehearse that path independently before enabling customer registration outside development/testing.
+**Removed 2026-09-11.** The commercial SaaS backend (PostgreSQL schema, OIDC registration and its migration/rollback path) was deleted with the local-first/no-cloud pivot. Desktop update behaviour is therefore unaffected by any commercial component: `src/Pos.Portal.Web` is a standalone website with no external database and no migration path of its own: it is updated by redeploying the site, keeping the same `POS_PORTAL_DATA_DIR` orders file. Its licence orders must be backed up separately from customer backups as described in [LICENSE-PORTAL-HOSTING.md](LICENSE-PORTAL-HOSTING.md). Guidance for dismantling an existing Commercial deployment is in `COMMERCIAL-PLATFORM.md`.

@@ -62,6 +62,7 @@ internal sealed class OptionValueRow
     [Indexed] public int SortOrder { get; set; }
     [Indexed] public bool IsAvailable { get; set; } = true;
     [Indexed] public bool IsArchived { get; set; }
+    [Indexed] public bool IsDefault { get; set; }
 }
 
 [Table("combos")]
@@ -456,7 +457,8 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         row.PriceAdjustment,
         row.SortOrder,
         row.IsAvailable,
-        row.IsArchived);
+        row.IsArchived,
+        row.IsDefault);
 
     private static OptionGroupRow ToRow(MenuOptionGroup group) => new()
     {
@@ -481,6 +483,7 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         SortOrder = value.SortOrder,
         IsAvailable = value.IsAvailable,
         IsArchived = value.IsArchived,
+        IsDefault = value.IsDefault,
     };
 }
 

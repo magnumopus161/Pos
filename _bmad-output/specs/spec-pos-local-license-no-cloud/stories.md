@@ -5,7 +5,7 @@
 | Priority | Stories | Purpose |
 |---|---|---|
 | P0 | US-L1 → US-L5 | Reposition product, license model, store/device identity, backup/restore and cloud deprecation |
-| P1 | US-L6 → US-L9 | License portal, admin console, pricing/download pages and manual payment flow |
+| P1 | US-L6 → US-L9 | License portal, admin console, pricing/download pages and licence payment (gateway webhook or reconciled bank transfer) |
 | P2 | US-L10 → US-L12 | Multi-branch offline reporting, activation reset workflow and optional future expansion guardrails |
 
 ---
@@ -115,18 +115,30 @@
 - Admin can reset activations for machine replacement.
 - All admin actions write audit log with actor, time, action and entity reference.
 
-## US-L9 [P1] — Simple manual payment flow
+## US-L9 [P1] — Payment for a licence purchase
 
-**As the vendor,** I want to support manual bank transfer confirmation before automated payment integrations, **so that** launch is simpler.
+**As a buyer,** I want to pay for a package and receive the licence without manual back-and-forth, **so that** the vendor can sell at low volume without a full commercial platform.
 
 ### Acceptance criteria
 
-- Order has unique transfer content/reference.
-- Customer sees bank transfer instructions after placing order.
-- Admin can confirm payment after checking bank transaction manually.
-- License is issued only after paid confirmation.
-- Duplicate confirmation is idempotent and does not create duplicate licenses.
-- Payment instructions never include secret server credentials.
+- The website records each purchase as an order: package, buyer name/phone/optional email, store/organization name, amount, payment state and the issued licence.
+- The amount always comes from the published catalogue; no price or amount is accepted from the browser.
+- With a payment gateway configured, a hosted payment link is created and payment is confirmed only from a signature-verified provider notification.
+- Without a gateway, the buyer sees bank-transfer instructions and the operator confirms the transfer on an operator-only page.
+- A notification whose amount differs from the published price never marks the order paid; it is flagged for manual reconciliation.
+- Repeated or replayed notifications confirm an order once and never issue a second licence.
+- A confirmed payment issues a perpetual `.bblicense` with one year of support/update, the package modules and the published store/device limits, downloadable by the buyer with the order reference and purchase phone.
+- Downloading requires a confirmed payment and the order's own token; an unpaid or mismatched request returns no licence.
+- The website's data is limited to orders and buyer contact; POS sales data never reaches it.
+- Automated tests cover order creation and validation, amount mismatch, duplicate notifications, invalid signatures, operator confirmation, download authorization, licence compatibility with the desktop verifier, and persistence across a restart.
+
+### Implementation record (2026-09-11)
+
+- `POS_PAYMENT_PROVIDER=payos` uses a hosted checkout link plus a checksum-verified webhook; `POS_PAYMENT_PROVIDER=manual` keeps the bank-transfer flow with operator confirmation at `/admin`.
+- Orders live in a SQLite file under `POS_PORTAL_DATA_DIR`; licences are signed with the P-256 key in `POS_LICENSE_PRIVATE_KEY_PEM` and stored once so re-downloads stay stable.
+- Buyer self-service: `/don-hang` (order reference + phone) and `GET /license/{reference}?token=…`. Operator reconciliation: `/admin` with `POS_PORTAL_ADMIN_TOKEN`.
+- Keys, hosting, key custody and vendor-side backup are documented in `docs/deployment/LICENSE-PORTAL-HOSTING.md`; the manual checklist is LICWEB-01…LICWEB-20 in `docs/testing/features/LICENSE-PORTAL-WEBSITE.md`.
+- Remaining manual work: device/licence reset, package upgrades, and a clean-profile rehearsal by someone other than the author before General Availability.
 
 ## US-L10 [P2] — Offline multi-branch license support
 
@@ -166,3 +178,11 @@
 - Old cloud-only worker/migrations/infrastructure are removed from solution only after replacement coverage exists, or documented as future/internal.
 - CI/build scripts no longer reference removed projects.
 - Documentation and configuration catalog reflect removed/deprecated environment variables.
+
+### Implementation record (2026-09-11)
+
+- The licence website is now the standalone project `src/Pos.Portal.Web`: no `Pos.Core`/`Pos.Data`/`Pos.Cloud` reference, no database, no account login, no OIDC. It builds on its own (`dotnet build src/Pos.Portal.Web/Pos.Portal.Web.csproj`) and serves `/`, `/pricing`, `/download`, `/guides/install`, `/guides/backup`, `/contact`, `/portal` and `/health/live`.
+- Deleted from the repository and `Pos.slnx`: `src/Pos.Cloud`, `src/Pos.Commercial`, `src/Pos.Commercial.Contracts`, `src/Pos.Commercial.Infrastructure`, `src/Pos.Commercial.Migrations`, `src/Pos.Commercial.Worker`, `tests/Pos.Commercial.Tests`, `tests/Pos.Commercial.IntegrationTests`, `tests/Pos.Commercial.E2E.Tests`, `tests/Pos.E2E.Tests/WebViewCloudSyncTests.cs`, and `Directory.Packages.props` (central package management existed only for the commercial projects).
+- Coverage replacing the removed projects: `tests/Pos.Portal.Web.Tests` (9 tests: portal contracts, standalone-project isolation, deleted-backend regression, no account routes) and `tests/Pos.Core.Tests/PortalPricingTests.cs` (published website prices must equal `Pos.Core.LicensePlans`).
+- `POS_COMMERCIAL_DATABASE`, `ConnectionStrings:Commercial`, `Commercial:Database`, all `Commercial:Oidc:*` keys, `POS_CLOUD_*` keys and `POS_E2E_CLOUD_PATH` are retired and recorded as removed in `docs/deployment/CONFIGURATION.md`. No script, workflow or documentation gate references a removed project.
+- Remaining accepted gap: manual licence issuance/payment and the customer self-service download flow stay deferred; `docs/testing/features/LICENSE-PORTAL-WEBSITE.md` must be re-run manually because login/authorization cases were removed.

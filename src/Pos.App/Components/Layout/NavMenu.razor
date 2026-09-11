@@ -83,7 +83,7 @@
         new("Đặt bàn", "calendar", "/reservations", "reservations", false, PosPermission.ReservationsView),
         new("QR tự gọi món", "qr-code", "/self-orders", "self-orders", false, PosPermission.SettingsManage),
         new("Đơn online", "receipt", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
-        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.SalesAccess),
+        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.KitchenManage),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
         new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
@@ -93,9 +93,12 @@
         new("Đối soát thanh toán", "wallet-cards", "/payment-reconciliation", "payment-reconciliation", false, PosPermission.PaymentReconciliationView),
         new("Hóa đơn điện tử", "receipt", "/einvoices", "einvoices", false, PosPermission.InvoicesManage),
         new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
+        new("Báo cáo chi nhánh", "receipt", "/branch-reports", "branch-reports", false, PosPermission.ReportsOrders),
         new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
+        new("Khách hàng", "user", "/customers", "customers", false, PosPermission.CustomersManage),
         new("Bảng giá", "receipt", "/pricing", "pricing", false, PosPermission.PricingManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
+        new("Bàn & bếp", "layout-grid", "/tables", "tables", false, PosPermission.DiningManage),
         new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
         new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
@@ -107,7 +110,8 @@
 
     private bool CanSee(NavItem item) => Auth.HasPermission(item.Permission) ||
         (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)) ||
-        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SettingsManage));
+        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
+        (item.Href == "/tables" && Auth.HasPermission(PosPermission.KitchenManage));
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));

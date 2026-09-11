@@ -64,6 +64,6 @@ Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 
 ## Giới hạn đã biết
 
-Role/permission là local POS authorization, không thay thế Commercial Web identity hoặc enterprise IAM. Password UAT local chỉ cần non-empty.
+Role/permission là local POS authorization, không thay thế enterprise IAM. (Ghi chú 2026-09-11: Commercial Web identity đã bị xoá cùng nền tảng Commercial.) Password UAT local chỉ cần non-empty.
 
 Giới hạn nhập: tên hiển thị 100 ký tự, username 64 ký tự, tên vai trò 80 ký tự và mô tả vai trò 500 ký tự. Xóa role luôn yêu cầu xác nhận; role đang được tài khoản sử dụng vẫn không thể xóa.

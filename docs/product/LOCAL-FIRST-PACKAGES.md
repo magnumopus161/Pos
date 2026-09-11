@@ -31,7 +31,7 @@ Pos is positioned for small and medium F&B venues that want local/offline operat
 
 ## License & Purchase Portal website
 
-The website in `src/Pos.Commercial.Web` is the License & Purchase Portal. It only sells and delivers licenses; it never stores POS operational data.
+The website in `src/Pos.Portal.Web` is the License & Purchase Portal. It is a single standalone project: no `Pos.Core`/`Pos.Data` reference, no external database, no account login and no vendor cloud. It shows prices and sells licences, so it keeps one small orders database of its own (package, buyer contact, payment state, issued licence) and never stores POS operational data. Its published price list (`PortalPlanCatalog`) is a deliberate copy of the in-app catalogue, and `tests/Pos.Core.Tests/PortalPricingTests.cs` fails as soon as the two drift apart.
 
 | Route | Purpose |
 |---|---|
@@ -41,9 +41,31 @@ The website in `src/Pos.Commercial.Web` is the License & Purchase Portal. It onl
 | `/guides/install` | Install, activate, set local store identity, configure backup, run a test shift |
 | `/guides/backup` | Backup destination choice, automatic schedule, restore to a new machine and Device ID reassignment |
 | `/contact` | What to send to support (local identity, correlation ID, redacted diagnostic) and what must never be shared |
-| `/portal` | Authenticated customer area for account, order/payment status, license file/key retrieval and device reset requests |
+| `/portal` | Public page describing the manual purchase flow: choose package, bank transfer, receive `.bblicense` |
 
-Portal data is limited to account, order, payment, license and device-reset records. `docs/user/COMMERCIAL-ACCOUNT-GUIDE.md` describes the account side; `docs/deployment/COMMERCIAL-PLATFORM.md` describes hosting.
+Updated 2026-09-11: the portal keeps only licence-purchase records — package, buyer name/phone/optional email, store name, payment state/reference and the issued licence — in `POS_PORTAL_DATA_DIR`, and nothing else. It never holds POS sales data, and a customer installation never depends on it to keep selling. Retention, permissions and backup of that file are in [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md). `docs/user/COMMERCIAL-ACCOUNT-GUIDE.md` describes the website for support staff; `docs/deployment/COMMERCIAL-PLATFORM.md` records the removed SaaS backend and how to decommission an old deployment.
+
+### Payment and licence issuance
+
+The website records the purchase and issues the licence itself:
+
+- `/portal` collects the package, buyer name, phone, optional email and store/organization name. The amount always comes from `PortalPlanCatalog`; nothing is accepted from the browser.
+- `POS_PAYMENT_PROVIDER=payos` creates a hosted payment link and confirms payment from a signature-verified webhook. `POS_PAYMENT_PROVIDER=manual` shows bank instructions and lets the operator confirm the transfer in `/admin`.
+- A confirmed payment issues a perpetual `.bblicense` signed with the vendor's P-256 key: one year of support/update from the payment date, package modules, and store/device limits taken from the published package. Re-downloads return the same stored file.
+- `/don-hang` returns the licence only for the matching order reference **and** the phone number used at purchase; `GET /license/{reference}?token=…` additionally requires the order's download token and a confirmed payment.
+- `/admin` (operator only, `POS_PORTAL_ADMIN_TOKEN`) lists recent orders, confirms bank transfers, re-serves a licence link, shows the public verifier key for customer machines, and prints the payment webhook URL.
+
+The website's data stays limited to orders: package, buyer contact, payment state and issued licence. POS sales data never reaches it, and no customer installation depends on it to keep selling. Hosting, key custody, webhook registration and vendor-side backup are documented in [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md).
+
+## Offline multi-branch reporting
+
+Each branch runs its own local SQLite POS and can export a period report file for head office:
+
+- Route in the desktop app: **Báo cáo chi nhánh** (`/branch-reports`).
+- Export requires report access; importing/aggregating branch files requires the data-import permission.
+- File format: `.posreport`, UTF-8 JSON, maximum 8 MB, containing organization/store/device identity, period, gross/net revenue, order count, VAT, payment mix, cash summary, top products and a SHA-256 content hash.
+- Import validates the checksum and schema version, ignores duplicate export IDs so revenue is not counted twice, and lists rejected files with a reason.
+- No branch data leaves the shop unless the owner copies the file; Pos never uploads it.
 
 ## Implementation reference
 

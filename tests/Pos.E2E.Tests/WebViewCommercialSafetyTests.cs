@@ -38,7 +38,11 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await File.WriteAllTextAsync(Path.Combine(assets, "operator-note.txt"), "after-backup");
         await Navigate("/data-protection");
         await Page.Locator("#restore-file").SetInputFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
+        await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeEnabledAsync();
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
         await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
 

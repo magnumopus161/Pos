@@ -33,9 +33,37 @@ Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORD
 
 Confirm the local paid order/report first; cloud status never determines whether a sale succeeded. In **Cài đặt → Dashboard từ xa & cloud sync**, record only the safe state, pending count and timestamps—never the endpoint or secret. If disabled intentionally, take no action. If retrying, verify the cloud `/health`, DNS/TLS/firewall and that the referenced environment variable exists on the POS and matches the cloud secret; restart only after an approved environment change. Use **Đồng bộ ngay** once after recovery. A restart must retain pending events, and a successful run must reduce the queue without doubling dashboard revenue. If the dashboard is over 15 minutes stale after one controlled retry, preserve POS/cloud logs without credentials, stop changing configuration and escalate to Deployment. Local sales continue unless a separate POS incident exists.
 
-## Commercial account registration cannot complete
+## Customer cannot buy a Pos licence
 
-Ask for the on-screen correlation ID and approximate time only. Do not ask for passwords, provider one-time codes, authorization callback URLs, access/refresh/ID tokens, client secrets, full email addresses or provider screenshots unless they are redacted. If the message says email verification is required, guide the customer to verify email at the identity provider and retry. If the provider is unavailable or the callback failed, retry once after checking Commercial Web health, PostgreSQL connectivity and OIDC provider status. Stop after one retry, preserve server logs with secret redaction, and escalate to Deployment/Security with the correlation ID. No desktop POS sale, payment, license, hardware or local SQLite recovery action is required for this incident.
+The licence website (`src/Pos.Portal.Web`) has no accounts, so there is no registration to fail. Open `/portal`: if it shows **Chưa bật được bước thanh toán**, the host is missing the signing key or the payment credentials — check the startup log for `Licence purchase is not fully configured`, fix the environment values and restart. Information pages are unaffected, and the customer keeps selling in the local app meanwhile.
+
+Never ask the customer for passwords, OTP codes, card numbers, bank passwords or identity provider tokens. To sell by hand, set `POS_PAYMENT_PROVIDER=manual` with `POS_PORTAL_BANK_TRANSFER_INFO`, or take the transfer yourself and confirm it in `/admin`.
+
+## Customer paid but has no licence
+
+1. Ask for the order reference (`POS-XXXXXX`) and the payment time only. Do not ask for bank credentials or screenshots containing unrelated personal data.
+2. Open `/admin` and find the order.
+   - **Chờ thanh toán** with the money confirmed in the provider/bank report: press **Xác nhận đã nhận tiền**. The licence is issued immediately and the customer downloads it from `/don-hang` with the order reference and their phone number.
+   - **Sai số tiền**: the provider reported a different amount than the published price. Reconcile against the provider report, then refund or collect the difference. Never edit the amount on the order.
+   - **Sai số tiền** or **Chờ thanh toán** with no money: do not issue anything; ask the customer to complete the payment.
+   - Money not visible in any report: treat it as a payment incident and escalate to Deployment with the order reference, provider reference and timestamp.
+3. If the customer lost the download link, use the **Tải license** button on the order row and send it through the approved support channel. The link carries the order token, so send it only to the buyer.
+4. If the licence will not import, compare **Hỗ trợ** in the app with `/pricing` and `PortalPlanCatalog`. `PortalPricingTests` keeps both price lists equal, so a mismatch means the file is wrong, not the published price.
+5. If the app reports **Chưa xác định** for the package, the licence carries an unknown package code: re-issue from the order after confirming the catalogue still matches.
+
+## Payment webhook is not arriving
+
+Confirm the provider's webhook URL is exactly the one printed on `/admin` (`https://<host>/api/payments/payos/webhook`) and that it is reachable over HTTPS from the provider. Check the host log:
+
+- `Rejected payment notification` — the notification failed signature verification: `POS_PAYOS_CHECKSUM_KEY` does not match the merchant dashboard value.
+- Nothing logged at all — the request never reached the host: check DNS, TLS certificate, reverse-proxy rules and firewall.
+- `Payment notification for unknown order code` — the payment belongs to another environment (for example a sandbox pointing at production), or the orders database was restored from an older copy.
+
+Never mark an order paid without evidence from the provider or bank. After fixing the configuration, ask the provider to re-send the notification, or confirm the order manually in `/admin`.
+
+## Licence signing key is missing or mismatched
+
+If the startup log reports `POS_LICENSE_PRIVATE_KEY_PEM does not match POS_LICENSE_PUBLIC_KEY_PEM`, the key was replaced without updating the app's verifier: licences issued now would not import. Restore the correct key pair, or deploy the new public key (`/admin` shows it) to every installation before issuing again. If the private key is lost, the previously issued licences keep working — the desktop verifies signatures offline — but new licences require a new key pair and an app-side verifier update. Follow the key custody steps in [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md) and never paste key material into a ticket.
 
 ## Payment or invoice Pending/Unknown
 

@@ -1,6 +1,6 @@
 # US-32 — Quản lý món, danh mục, VAT, option và combo
 
-**Capability:** US-32 — Menu/catalog administration · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11 (focused automation; independent UAT còn thiếu US32-02)
+**Capability:** US-32 — Menu/catalog administration · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11 (manual US32-01/02/03; focused automation US32-04/05/06)
 
 > Bổ sung vì menu management, product options và combo đã có nhiều automated tests nhưng trước đây chỉ nằm rải trong roadmap US-01→US-30.
 >
@@ -10,7 +10,9 @@
 >
 > **FIX IMPLEMENTED — 2026-09-11:** tên danh mục, món, nhóm tùy chọn và combo không được trùng với cả mục đang dùng lẫn mục đã lưu trữ; lỗi combo được gắn trực tiếp dưới field tên/giá/thứ tự/slot/số lượng/phụ thu/thành phần. US32-02 vẫn là **RETEST REQUIRED** đến khi tester xác nhận UI.
 >
-> **NEW — 2026-09-11:** dialog **Áp tùy chọn hàng loạt** thêm/gỡ nhiều nhóm tùy chọn cho nhiều món, bỏ qua assignment đã có, hỗ trợ chọn nhanh theo danh mục; khi thêm phải chọn trạng thái **Tùy chọn** hoặc **Bắt buộc** (mặc định Tùy chọn). Assignment đã tồn tại được giữ nguyên.
+> **RETEST REQUIRED — 2026-09-11:** đã sửa số đếm combobox trong dialog **Áp tùy chọn hàng loạt** và bổ sung giá trị mặc định cho nhóm tùy chọn. Admin có thể không đặt default; nhóm chọn một tối đa một default, nhóm chọn nhiều có thể có nhiều default trong giới hạn tối đa. Khi mở cấu hình bán món/combo, default được chọn sẵn và người bán vẫn có thể thay đổi theo quy tắc nhóm.
+>
+> Dialog hàng loạt thêm/gỡ nhiều nhóm cho nhiều món, bỏ qua assignment đã có và hỗ trợ chọn nhanh theo danh mục. Khi thêm, **từng nhóm đã chọn** có Switch riêng để đặt **Tùy chọn** hoặc **Bắt buộc** (mặc định Tùy chọn); assignment đã tồn tại được giữ nguyên.
 
 ## Cách dùng checklist
 
@@ -41,7 +43,7 @@ Dùng product `UAT Trà sữa`, combo `UAT Combo`, VAT 0%, 8%, 10%, 100%, giá i
 
 | ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US32-01 | Happy path | Tạo category; tạo product với ảnh/VAT/category; tạo option single/multiple với giá cộng/trừ; assign vào product; tạo combo nhiều slot; bán thử món/combo. | Product/category/option/combo lưu và hiển thị ở sales; option required/min/max hoạt động; combo component/options/price/VAT đúng; snapshot giữ giá/tên cũ sau edit. | PASS | Manual 2026-09-11: người yêu cầu xác nhận “US32-01 ok”. |
+| US32-01 | Happy path | Tạo category; tạo product với ảnh/VAT/category; tạo option single/multiple với giá cộng/trừ và default tùy chọn; assign vào product; tạo combo nhiều slot; bán thử món/combo. | Product/category/option/combo lưu và hiển thị ở sales; default được chọn sẵn nhưng có thể đổi; option required/min/max hoạt động; combo component/options/price/VAT đúng; snapshot giữ giá/tên cũ sau edit. | PASS | Manual 2026-09-11: người yêu cầu xác nhận “US32-01 ok” sau thay đổi default và combobox hàng loạt. |
 | US32-02 | Invalid/boundary | Giá âm/decimal/text/overflow; VAT ngoài 0–100; duplicate/blank category/product/option value; min/max option không hợp lệ; combo thiếu slot/component; ảnh sai loại/quá lớn nếu có limit. | Field-local errors trong dialog; không ghi một phần; combobox state không mất lựa chọn; file input dùng library component. | PASS | Manual 2026-09-11: người yêu cầu xác nhận “US32-02 ok”. |
 | US32-03 | Disabled/unavailable | Archive category/product/option/combo; mark unavailable; **Khôi phục** và **Xóa** mục đã lưu trữ (xóa cần xác nhận). | Món archived/unavailable không bán mới nhưng history vẫn đọc được; mục đã lưu trữ hiển thị trong danh sách với trạng thái “Đã lưu trữ”; nhóm tùy chọn đã lưu được gỡ khỏi các món đang gán và không xuất hiện trong danh sách gán cho món; xóa thành công tự đóng dialog, xóa thất bại giữ dialog mở; xóa vĩnh viễn mục đã lưu trữ khi xác nhận. | PASS | Manual 2026-09-11: người yêu cầu xác nhận “US32-03 ok” sau bản sửa nút Xóa và đóng dialog. |
 | US32-04 | Permission denial | Cashier/minimal mở `/menu-management` hoặc direct action. | Route/action bị chặn; không mutate catalog. | PASS (AUTOMATED) | 2026-09-11: `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed trong focused WebView run 11/11. |

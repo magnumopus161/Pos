@@ -344,7 +344,10 @@ public sealed class CatalogCategoryTests
             new Product("p-3", "Cà phê tắt", 30_000m, "Đồ uống", null, false, true, "cat-1"));
         var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore, assignmentStore, combos: null, products: productStore);
 
-        var result = await admin.ApplyOptionGroupsToProductsAsync(["p-1", "p-2", "p-3"], ["size", "topping"], isRequired: true);
+        var result = await admin.ApplyOptionGroupsToProductsAsync(
+            ["p-1", "p-2", "p-3"],
+            ["size", "topping"],
+            new Dictionary<string, bool> { ["size"] = false, ["topping"] = true });
         Assert.True(result.Success);
 
         var p1 = await assignmentStore.ByProductAsync("p-1");
@@ -355,7 +358,7 @@ public sealed class CatalogCategoryTests
 
         var p2 = await assignmentStore.ByProductAsync("p-2");
         Assert.Equal(2, p2.Count);
-        Assert.Contains(p2, item => item.OptionGroupId == "size" && item.IsRequired);
+        Assert.Contains(p2, item => item.OptionGroupId == "size" && !item.IsRequired);
         Assert.Contains(p2, item => item.OptionGroupId == "topping" && item.IsRequired);
 
         Assert.Empty(await assignmentStore.ByProductAsync("p-3"));
@@ -363,6 +366,30 @@ public sealed class CatalogCategoryTests
         var again = await admin.ApplyOptionGroupsToProductsAsync(["p-1"], ["size", "topping"]);
         Assert.True(again.Success);
         Assert.Equal(2, (await assignmentStore.ByProductAsync("p-1")).Count);
+    }
+
+    [Fact]
+    public async Task Option_group_defaults_are_optional_and_validate_mode_and_maximum()
+    {
+        var store = new MemoryOptionGroupStore();
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), store);
+        var single = new MenuOptionGroup("single", "Size", OptionSelectionMode.Single, 1, 1, 0, Values:
+        [
+            new MenuOptionValue("m", "M", 0, 0, IsDefault: true),
+            new MenuOptionValue("l", "L", 5_000, 1, IsDefault: true)
+        ]);
+        var invalidSingle = await admin.SaveOptionGroupAsync(single);
+        Assert.False(invalidSingle.Success);
+        Assert.Contains("tối đa một", invalidSingle.Error);
+
+        var multiple = single with { Id = "multiple", Label = "Topping", Mode = OptionSelectionMode.Multiple, MinSelections = 0, MaxSelections = 1 };
+        var invalidMultiple = await admin.SaveOptionGroupAsync(multiple);
+        Assert.False(invalidMultiple.Success);
+        Assert.Contains("không được vượt quá", invalidMultiple.Error);
+
+        var valid = await admin.SaveOptionGroupAsync(multiple with { Values = [multiple.Values[0], multiple.Values[1] with { IsDefault = false }] });
+        Assert.True(valid.Success, valid.Error);
+        Assert.True(Assert.Single((await store.AllAsync()).Single().Values, value => value.IsDefault).IsDefault);
     }
 
     [Fact]
@@ -437,7 +464,7 @@ public sealed class CatalogCategoryTests
         var store = new SqliteOptionGroupStore(path);
         await store.SaveAsync(new MenuOptionGroup("group", "Độ đá", OptionSelectionMode.Single, 1, 1, 0, true, false,
         [
-            new MenuOptionValue("normal", "Đá bình thường", 0m, 0),
+            new MenuOptionValue("normal", "Đá bình thường", 0m, 0, IsDefault: true),
             new MenuOptionValue("less", "Ít đá", -1_000m, 1),
         ]));
 
@@ -448,6 +475,7 @@ public sealed class CatalogCategoryTests
         Assert.Equal(1, saved.MinSelections);
         Assert.Equal(1, saved.MaxSelections);
         Assert.Contains(saved.Values, value => value.Id == "less" && value.PriceAdjustment == -1_000m);
+        Assert.Contains(saved.Values, value => value.Id == "normal" && value.IsDefault);
     }
 
     [Fact]

@@ -1,54 +1,57 @@
-# Commercial Platform deployment notes
+# Commercial platform — REMOVED 2026-09-11
 
-**Applies to:** Commercial Platform Story 1.1 development build · **Schema:** Commercial IdentityAccess initial migration · **Owner:** Deployment · **Last verified:** 2026-09-10 · **Evidence:** Release build and unit tests; PostgreSQL/E2E evidence pending available Docker/Testcontainers.
+**Applies to:** nothing (project deleted) · **Owner:** Deployment · **Last verified:** 2026-09-11
 
-## Runtime prerequisites
+> **REMOVED 2026-09-11.** The Pos commercial SaaS backend — `src/Pos.Commercial`,
+> `src/Pos.Commercial.Contracts`, `src/Pos.Commercial.Infrastructure`,
+> `src/Pos.Commercial.Migrations`, `tests/Pos.Commercial.Tests`,
+> `tests/Pos.Commercial.IntegrationTests` and `tests/Pos.Commercial.E2E.Tests` — was deleted from the
+> repository when Pos moved to a local-first/no-cloud product. There is no PostgreSQL database, no
+> OIDC identity provider, no data protection key ring and no customer account service to deploy.
+> **Do not provision, document or sell this platform.** The historic notes are kept below only so
+> someone with an existing deployment knows what to decommission.
 
-- .NET SDK/runtime aligned with `global.json` (`10.0.300` feature band or newer compatible 10.0 SDK for development/build evidence).
-- PostgreSQL 18-compatible database for Commercial schemas.
-- HTTPS OIDC provider supporting Authorization Code + PKCE, verified-email claims and stable issuer/subject identifiers.
-- Shared ASP.NET Core Data Protection key storage in PostgreSQL. Outside Development/Testing, configure a certificate with `Commercial:Oidc:DataProtectionCertificatePath` and store its password through the deployment secret mechanism.
+## What replaces it
 
-## Required configuration
+| Old commercial platform | Replacement |
+| --- | --- |
+| Customer account registration and login | None. The public website has no accounts; purchases are handled manually. |
+| PostgreSQL licence/customer database | None. Licences are issued manually and delivered as a `.bblicense` file. |
+| Commercial Web `/portal` behind login | `src/Pos.Portal.Web` `/portal` — public purchase page: choose a package, pay through the gateway (or bank transfer confirmed at `/admin`), then download the signed `.bblicense` from `/don-hang`. |
+| Cloud dashboard and sales-data ingestion | Removed. The shop machine owns its data; branch reporting uses `.posreport` files. |
 
-See `docs/deployment/CONFIGURATION.md` for canonical definitions:
+Pos now ships four projects only: `Pos.App`, `Pos.Core`, `Pos.Data` and the standalone
+`Pos.Portal.Web` website. See [LOCAL-FIRST-PACKAGES.md](../product/LOCAL-FIRST-PACKAGES.md) and
+[LICENSE-PORTAL-WEBSITE.md](../testing/features/LICENSE-PORTAL-WEBSITE.md).
 
-- `POS_COMMERCIAL_DATABASE` or `ConnectionStrings:Commercial` / `Commercial:Database`
-- `Commercial:Oidc:Authority`
-- `Commercial:Oidc:ClientId`
-- `Commercial:Oidc:ClientSecret`
-- `Commercial:Oidc:DataProtectionCertificatePath`
-- `Commercial:Oidc:DataProtectionCertificatePassword`
+## Decommissioning an existing deployment
 
-Production startup fails closed if database/OIDC settings are absent or if Data Protection certificate configuration is missing outside Development/Testing.
+1. Stop and uninstall the Commercial Web service and any Commercial Worker host.
+2. Keep the PostgreSQL backup for the record retention period required by your business, then drop
+   the `identity_access` and `platform` schemas. They hold account and session data only — never POS
+   sales data.
+3. Remove the OIDC client registration, its secret and the redirect URI from the identity provider.
+4. Remove the Data Protection certificate and `Commercial:*` configuration from the host and the
+   secret store.
+5. Do not remove anything from customer machines: the desktop app only ever held its own local
+   SQLite database and backups.
 
-## Tenant architecture decision note
+## Historic configuration (no longer used)
 
-**Decision status:** deferred, but cloud services should be designed tenant-ready before GA.
+`POS_COMMERCIAL_DATABASE`, `ConnectionStrings:Commercial`, `Commercial:Database`,
+`Commercial:Oidc:Authority`, `Commercial:Oidc:ClientId`, `Commercial:Oidc:ClientSecret`,
+`Commercial:Oidc:DataProtectionCertificatePath`,
+`Commercial:Oidc:DataProtectionCertificatePassword`. All are recorded as removed in
+[CONFIGURATION.md](CONFIGURATION.md).
 
-Current guidance:
+## Historic operations notes (archived)
 
-- Keep each local POS desktop installation single-tenant, with separate local database, configuration, backup and license context per customer/store.
-- For shared Commercial/cloud services, prefer a multi-tenant model because the product will be sold to multiple businesses.
-- Use this hierarchy for future cloud design: `Tenant/Organization -> Store/Branch -> Device/Register`.
-- Tenant-owned cloud data should be scoped by `TenantId`; store-specific records should also carry `StoreId` where applicable.
-- APIs must resolve tenant context from trusted authentication/session/licensing claims, not only from request bodies.
-- Unique constraints, audit logs, exports, backups, support impersonation and deletion workflows must be tenant-scoped.
-- A shared PostgreSQL database with tenant-scoped rows is acceptable initially; separate database/schema per large enterprise tenant can be evaluated later.
+- The old host failed closed at startup when database/OIDC settings were missing, and required a
+  Data Protection certificate outside Development/Testing.
+- Redirect URI was `<host>/signin-oidc`; the session cookie was `__Host-bb-commercial`.
+- Tokens, authorization codes, client secrets and full customer email addresses were never to be
+  logged or attached to support tickets.
 
-Revisit this decision before implementing cloud sync, remote dashboard, license server, online ordering, cloud analytics, loyalty/promotion cloud, support portal or reseller/partner administration.
-
-## Migration, backup and rollback impact
-
-- Story 1.1 introduces PostgreSQL schemas only for `identity_access` and `platform`; it does not migrate the desktop SQLite database.
-- Run Commercial migrations forward only before exposing the web app.
-- Back up PostgreSQL and the Data Protection key rows together before updates; restoring one without the other can invalidate active opaque sessions.
-- Rollback must use an app version compatible with the current Commercial schema. If a migration has run and rollback compatibility is unproven, stop Commercial traffic and restore the paired database/key backup instead of editing tables manually.
-- No impact to local POS hardware, MSIX installer identity, desktop SQLite backup, licenses, receipts, e-invoices or payment reconciliation.
-
-## Security operations
-
-- Never log or ticket OIDC authorization codes, access tokens, ID tokens, refresh tokens, client secrets or full customer email addresses.
-- Configure provider redirect URI to the Commercial Web `/signin-oidc` callback for the deployed host.
-- Restrict database access to the Commercial service principal and migration operator.
-- Treat support screenshots as PII-sensitive if they show customer email or provider pages; redact before retention.
+*Historic background: the platform once intended a tenant-ready cloud design
+(`Tenant/Organization -> Store/Branch -> Device/Register`). That direction was dropped with the
+local-first pivot and must not be reintroduced without a new approved spec.*

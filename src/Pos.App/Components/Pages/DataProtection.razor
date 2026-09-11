@@ -144,15 +144,20 @@
         _message = null;
         _error = false;
         if (_restoreFile is null) return;
+        var tempPath = Path.Combine(Path.GetTempPath(), $"pos-restore-validation-{Guid.NewGuid():N}.bbbackup");
         try
         {
-            await using var stream = _restoreFile.OpenReadStream(2L * 1024 * 1024 * 1024);
+            await using (var source = _restoreFile.OpenReadStream(2L * 1024 * 1024 * 1024))
+            await using (var destination = File.Create(tempPath))
+                await CopyBrowserFileAsync(source, destination);
+            await using var stream = File.OpenRead(tempPath);
             _restoreValidation = await Protection.ValidateAsync(stream);
         }
         catch (Exception ex)
         {
             _restoreValidation = new BackupValidation(false, Error: ex.Message);
         }
+        finally { if (File.Exists(tempPath)) File.Delete(tempPath); }
     }
 
     private static string DisplayStoreIdentity(LocalStoreIdentity? identity)
@@ -166,14 +171,33 @@
         return string.IsNullOrWhiteSpace(label) ? "chưa đặt tổ chức/chi nhánh/thiết bị" : label;
     }
 
+    private static async Task CopyBrowserFileAsync(Stream source, Stream destination)
+    {
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var count = await source.ReadAsync(buffer.AsMemory());
+            if (count == 0) break;
+            await destination.WriteAsync(buffer.AsMemory(0, count));
+        }
+    }
+
     private async Task QueueRestoreAsync()
     {
         if (CannotQueueRestore) return;
         await Run(async () =>
         {
-            await using var stream = _restoreFile!.OpenReadStream(2L * 1024 * 1024 * 1024);
-            var safety = await Protection.QueueRestoreAsync(stream, _confirmation);
-            return $"Safety backup: {safety}. Đóng và mở lại ứng dụng để hoàn tất";
+            var tempPath = Path.Combine(Path.GetTempPath(), $"pos-restore-queue-{Guid.NewGuid():N}.bbbackup");
+            try
+            {
+                await using (var source = _restoreFile!.OpenReadStream(2L * 1024 * 1024 * 1024))
+                await using (var destination = File.Create(tempPath))
+                    await CopyBrowserFileAsync(source, destination);
+                await using var stream = File.OpenRead(tempPath);
+                var safety = await Protection.QueueRestoreAsync(stream, _confirmation);
+                return $"Safety backup: {safety}. Đóng và mở lại ứng dụng để hoàn tất";
+            }
+            finally { if (File.Exists(tempPath)) File.Delete(tempPath); }
         }, "Restore đã sẵn sàng");
     }
 }

@@ -46,7 +46,7 @@ Thứ tự này dùng cho full manual regression trên database/profile sạch: 
 | 34 | [US-12 — Dashboard từ xa và cloud sync](features/US-12-CLOUD-DASHBOARD.md) | Đồng bộ/read-only dashboard sau khi local data ổn định. |
 | 35 | [US-22 — Cổng chất lượng và bảo mật phát hành](features/US-22-RELEASE-GATE.md) | Chạy cuối cùng để gom evidence, waiver và quyết định release. |
 
-Phần Commercial Web ngoài US-01→US-30: [Commercial account registration](features/COMMERCIAL-ACCOUNT-REGISTRATION.md) chạy sau khi POS local regression có baseline ổn định.
+Website license Pos ngoài US-01→US-30: [License portal website](features/LICENSE-PORTAL-WEBSITE.md). Bộ [Commercial account registration](features/COMMERCIAL-ACCOUNT-REGISTRATION.md) đã bị **xoá ngày 2026-09-11** cùng nền tảng Commercial; mọi case trong đó là `BLOCKED` và không được tính là bằng chứng.
 
 ## Cách chạy và theo dõi tiến độ
 
