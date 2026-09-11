@@ -408,6 +408,10 @@ public static class AccessPolicy
 {
     public const string CashierRoleId = "role-cashier";
     public const string AdministratorRoleId = "role-administrator";
+    public const int MaxDisplayNameLength = 100;
+    public const int MaxUsernameLength = 64;
+    public const int MaxRoleNameLength = 80;
+    public const int MaxRoleDescriptionLength = 500;
     public static IReadOnlySet<PosPermission> CashierDefaults { get; } = new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.ShiftsClose };
     public static IReadOnlySet<PosPermission> Defaults(UserRole role) => role == UserRole.Administrator ? PermissionClaimCatalog.EveryPermission : CashierDefaults;
     public static string RoleLabel(UserRole role) => role == UserRole.Administrator ? "Quản trị viên" : "Thu ngân";
@@ -423,6 +427,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 {
     public const long MaxOpeningCash = 999_999_999_999;
     public const string GenericLoginFailure = "Tên đăng nhập hoặc mật khẩu không đúng.";
+    public const string InactiveLoginFailure = "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.";
     private readonly ILoginThrottle _loginThrottle = loginThrottle ?? new LocalLoginThrottle();
     public UserAccount? User { get; private set; }
     public WorkSession? WorkSession { get; private set; }
@@ -453,12 +458,14 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         var normalized = AccessPolicy.NormalizeUsername(username);
         if (_loginThrottle.GetState(normalized).IsLocked) return (false, GenericLoginFailure);
         var account = await users.FindByUsernameAsync(normalized);
-        if (account is null || !account.IsActive || !account.RoleIsActive || !passwords.Verify(password, account.PasswordHash))
+        if (account is null || !passwords.Verify(password, account.PasswordHash))
         {
             _loginThrottle.RecordFailure(normalized);
             return (false, GenericLoginFailure);
         }
         _loginThrottle.Reset(normalized);
+        if (!account.IsActive || !account.RoleIsActive)
+            return (false, InactiveLoginFailure);
         if (passwords.NeedsRehash(account.PasswordHash))
         {
             account = account with { PasswordHash = passwords.Hash(password), UpdatedAt = DateTimeOffset.Now };
@@ -523,8 +530,18 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         if (User is null) return;
         var current = await users.FindByIdAsync(User.Id);
         if (current?.IsActive != true || !current.RoleIsActive) { Logout(); return; }
-        // Quyền được snapshot tới lần đăng nhập sau; chỉ trạng thái tài khoản/vai trò được kiểm tra ngay.
-        User = User with { IsActive = current.IsActive, RoleIsActive = current.RoleIsActive, RoleName = current.RoleName };
+        // Quyền được snapshot tới lần đăng nhập sau. Thông tin nhận diện phải cập nhật ngay
+        // để shell/sidebar không giữ tên cũ sau khi người dùng sửa chính tài khoản đang đăng nhập.
+        var refreshed = User with
+        {
+            Username = current.Username,
+            NormalizedUsername = current.NormalizedUsername,
+            DisplayName = current.DisplayName,
+            IsActive = current.IsActive,
+            RoleIsActive = current.RoleIsActive,
+            RoleName = current.RoleName
+        };
+        SetIdentity(refreshed);
         Changed?.Invoke();
     }
 
@@ -550,13 +567,13 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public static string? ValidateCredentials(string displayName, string username, string password)
     {
         if (string.IsNullOrWhiteSpace(displayName)) return "Vui lòng nhập tên hiển thị.";
-        if (string.IsNullOrWhiteSpace(username) || AccessPolicy.CleanUsername(username).Length < 3) return "Tên đăng nhập phải có ít nhất 3 ký tự.";
+        if (displayName.Trim().Normalize(NormalizationForm.FormKC).Length > AccessPolicy.MaxDisplayNameLength)
+            return $"Tên hiển thị không được vượt quá {AccessPolicy.MaxDisplayNameLength} ký tự.";
+        var cleanUsername = AccessPolicy.CleanUsername(username);
+        if (string.IsNullOrWhiteSpace(cleanUsername) || cleanUsername.Length < 3) return "Tên đăng nhập phải có ít nhất 3 ký tự.";
+        if (cleanUsername.Length > AccessPolicy.MaxUsernameLength)
+            return $"Tên đăng nhập không được vượt quá {AccessPolicy.MaxUsernameLength} ký tự.";
         if (string.IsNullOrWhiteSpace(password)) return "Vui lòng nhập mật khẩu.";
-        if (password.Length < 8) return "Mật khẩu phải có ít nhất 8 ký tự.";
-        var normalized = password.Trim().Normalize(NormalizationForm.FormKC).ToUpperInvariant();
-        string[] common = ["123456", "12345678", "123456789", "PASSWORD", "PASSWORD1", "QWERTY", "ADMIN", "ADMIN123", "MATKHAU", "MATKHAU123", "11111111", "00000000"];
-        if (common.Contains(normalized) || normalized == AccessPolicy.NormalizeUsername(username) || normalized == displayName.Trim().Normalize(NormalizationForm.FormKC).ToUpperInvariant())
-            return "Mật khẩu quá phổ biến hoặc dễ đoán. Vui lòng chọn mật khẩu mạnh hơn.";
         return null;
     }
 }
@@ -611,13 +628,19 @@ public sealed class RoleAdministration(IRoleStore roles, AuthSession auth)
         EnsureAuthorized();
         var clean = AccessPolicy.CleanRoleName(name);
         if (string.IsNullOrWhiteSpace(clean)) return AdministrationResult.Fail("Vui lòng nhập tên vai trò.");
+        if (clean.Length > AccessPolicy.MaxRoleNameLength)
+            return AdministrationResult.Fail($"Tên vai trò không được vượt quá {AccessPolicy.MaxRoleNameLength} ký tự.");
+        var cleanDescription = description.Trim().Normalize(NormalizationForm.FormKC);
+        if (cleanDescription.Length > AccessPolicy.MaxRoleDescriptionLength)
+            return AdministrationResult.Fail($"Mô tả vai trò không được vượt quá {AccessPolicy.MaxRoleDescriptionLength} ký tự.");
+        if (claims.Count == 0) return AdministrationResult.Fail("Vui lòng chọn ít nhất một quyền cho vai trò.");
         if (claims.Any(x => !PermissionClaimCatalog.IsKnown(x))) return AdministrationResult.Fail("Danh sách quyền chứa claim không được hỗ trợ.");
         var existing = id is null ? null : await roles.FindByIdAsync(id);
         if (claims.Except(existing?.Claims ?? new HashSet<PosPermission>()).Except(auth.User!.Permissions).Any())
             return AdministrationResult.Fail("Bạn không thể cấp quyền mà mình không có.");
         var now = DateTimeOffset.Now;
         var role = new RoleRecord(existing?.Id ?? Guid.NewGuid().ToString("N"), clean, AccessPolicy.NormalizeRoleName(clean),
-            description.Trim().Normalize(NormalizationForm.FormKC), active, claims.ToHashSet(), existing?.CreatedAt ?? now, now);
+            cleanDescription, active, claims.ToHashSet(), existing?.CreatedAt ?? now, now);
         return await roles.SaveManagedAsync(role, auth.User!.Id, auth.User.Permissions, confirmAccessReduction);
     }
 

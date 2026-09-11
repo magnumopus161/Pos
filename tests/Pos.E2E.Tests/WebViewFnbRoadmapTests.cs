@@ -226,7 +226,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Navigate("/history");
         await Page.Locator($"button[data-target='history-{code}']").ClickAsync();
         await Expect(Dialog("history-" + code).GetByText(customerName, new() { Exact = true })).ToBeVisibleAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Dialog("history-" + code).Locator("[data-slot='dialog-close']").First.ClickAsync();
+        await Expect(Dialog("history-" + code)).ToBeHiddenAsync();
         await Navigate("/settings");
         await Page.SetViewportSizeAsync(390, 844);
         await Expect(Page.GetByLabel("Tên khách hàng").First).ToHaveValueAsync(customerName);
@@ -271,7 +272,6 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button("Hủy draft").ClickAsync();
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
         await Page.Locator("#customer-phone-search").FillAsync(phone);
-        await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
         await Expect(Dialog("customer-lookup").GetByText("0 điểm", new() { Exact = false })).ToBeVisibleAsync();
         await Button(Dialog("customer-lookup"), "Gắn").ClickAsync();
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
@@ -285,7 +285,6 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Navigate("/");
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thành viên" }).ClickAsync();
         await Page.Locator("#customer-phone-search").FillAsync(phone);
-        await Button(Dialog("customer-lookup"), "Tìm").ClickAsync();
         await Expect(Dialog("customer-lookup").GetByText("7 điểm", new() { Exact = false })).ToBeVisibleAsync();
         await Button(Dialog("customer-lookup"), "Gắn").ClickAsync();
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();

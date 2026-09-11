@@ -34,6 +34,108 @@ public sealed class CatalogCategoryTests
         Assert.Equal(5_000m, combo.Slots[0].ProductSurcharge);
         Assert.True(combo.Slots[0].AllowOptionSurcharges);
         Assert.False(combo.Slots[1].AllowProductOptions);
+        await store.DeleteAsync("old");
+        Assert.Single(await store.AllAsync());
+    }
+
+    [Fact]
+    public async Task Archiving_option_group_detaches_product_assignments_and_delete_restores_cyclic_flow()
+    {
+        var categoryStore = new MemoryCategoryStore();
+        var optionStore = new MemoryOptionGroupStore();
+        var assignments = new MemoryProductOptionAssignmentStore(
+            new ProductOptionAssignment("product-1", "topping", 0, true),
+            new ProductOptionAssignment("product-1", "size", 1, false));
+        var admin = new CatalogAdministration(categoryStore, optionStore, assignments);
+
+        var group = new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 0, 3, 0, true, false,
+        [
+            new MenuOptionValue("t1", "Trân châu", 5_000m, 0),
+            new MenuOptionValue("t2", "Bánh plan", 8_000m, 1),
+        ]);
+        await optionStore.SaveAsync(group);
+
+        // Lưu trữ → assignment bị gỡ khỏi món, group biến mất khỏi danh sách món có thể gán.
+        await admin.ArchiveOptionGroupAsync("topping");
+        var archived = Assert.Single(await optionStore.AllAsync());
+        Assert.True(archived.IsArchived);
+        Assert.DoesNotContain(await assignments.AllAsync(), item => item.OptionGroupId == "topping");
+
+        // Khôi phục: mở lại group + giá trị, không được trùng tên với group đang dùng.
+        await optionStore.SaveAsync(new MenuOptionGroup("other", "Topping", OptionSelectionMode.Single, 1, 1, 0, true, false,
+            [new MenuOptionValue("x", "Xiên", 0, 0)]));
+        Assert.False((await admin.RestoreOptionGroupAsync("topping")).Success);
+
+        var restore = await admin.RestoreOptionGroupAsync("topping");
+        Assert.False(restore.Success); // trùng tên với nhóm đang hoạt động → bị chặn
+        await optionStore.DeleteAsync("other");
+        Assert.True((await admin.RestoreOptionGroupAsync("topping")).Success);
+        var restored = await optionStore.AllAsync();
+        var restoredGroup = Assert.Single(restored.Where(item => item.Id == "topping"));
+        Assert.False(restoredGroup.IsArchived);
+        Assert.True(restoredGroup.IsAvailable);
+        Assert.All(restoredGroup.Values, value => Assert.False(value.IsArchived));
+
+        // Xóa chỉ áp dụng cho group đã lưu trữ.
+        Assert.False((await admin.DeleteOptionGroupAsync("topping")).Success);
+        await admin.ArchiveOptionGroupAsync("topping");
+        Assert.True((await admin.DeleteOptionGroupAsync("topping")).Success);
+        Assert.DoesNotContain(await optionStore.AllAsync(), item => item.Id == "topping");
+    }
+
+    [Fact]
+    public async Task Combo_restore_and_delete_require_archived_state_and_unique_name()
+    {
+        var categoryStore = new MemoryCategoryStore();
+        var comboStore = new MemoryComboStore();
+        var admin = new CatalogAdministration(categoryStore, combos: comboStore);
+        await admin.SaveComboAsync(new ComboProduct("combo-1", "Combo trà chiều", 80_000m, 0, true, false,
+        [
+            new ComboSlot("drink", "Đồ uống", 1, 0, ["tea"]),
+        ]));
+
+        Assert.True((await admin.RestoreComboAsync("combo-1")).Success); // đang hoạt động: no-op Ok
+        Assert.False((await admin.DeleteComboAsync("combo-1")).Success);
+        await admin.ArchiveComboAsync("combo-1");
+
+        Assert.True((await admin.RestoreComboAsync("combo-1")).Success);
+        var restored = Assert.Single(await comboStore.AllAsync());
+        Assert.False(restored.IsArchived);
+        Assert.True(restored.IsAvailable);
+
+        await admin.ArchiveComboAsync("combo-1");
+        Assert.True((await admin.DeleteComboAsync("combo-1")).Success);
+        Assert.Empty(await comboStore.AllAsync());
+    }
+
+    [Fact]
+    public async Task Product_restore_and_delete_require_archived_state_and_category_delete_is_guarded()
+    {
+        var categoryStore = new MemoryCategoryStore(new Category("cat-1", "Đồ uống", true, false));
+        var productStore = new MemoryProductStore(new Product("p-1", "Cà phê sữa", 35_000m, "Đồ uống", null, true, false, "cat-1"));
+        var admin = new CatalogAdministration(categoryStore, products: productStore);
+
+        // Xóa danh mục đang có món: chặn.
+        Assert.False((await admin.DeleteCategoryAsync("cat-1")).Success);
+
+        // Món chỉ xóa/khôi phục được khi đã lưu trữ.
+        Assert.False((await admin.DeleteProductAsync("p-1")).Success);
+        Assert.True((await admin.RestoreProductAsync("p-1")).Success); // đang hoạt động: no-op Ok
+        await productStore.ArchiveAsync("p-1");
+
+        Assert.True((await admin.RestoreProductAsync("p-1")).Success);
+        var restored = Assert.Single(await productStore.AllAsync());
+        Assert.False(restored.IsArchived);
+        Assert.True(restored.IsAvailable);
+
+        await productStore.ArchiveAsync("p-1");
+        Assert.True((await admin.DeleteProductAsync("p-1")).Success);
+        Assert.Empty(await productStore.AllAsync());
+
+        // Sau khi hết món tham chiếu, danh mục đã lưu trữ xóa được.
+        await categoryStore.ArchiveAsync("cat-1");
+        Assert.True((await admin.DeleteCategoryAsync("cat-1")).Success);
+        Assert.Empty(await categoryStore.AllAsync());
     }
 
     [Fact]
@@ -222,9 +324,9 @@ public sealed class CatalogCategoryTests
         Assert.Equal(category.Name, saved.Category);
     }
 
-    private sealed class MemoryCategoryStore : ICategoryStore
+    private sealed class MemoryCategoryStore(params Category[] seed) : ICategoryStore
     {
-        private readonly List<Category> _values = [];
+        private readonly List<Category> _values = [.. seed];
         public Task<IReadOnlyList<Category>> AllAsync() => Task.FromResult<IReadOnlyList<Category>>([.. Category.OrderAlphabetically(_values)]);
         public Task SaveAsync(Category category)
         {
@@ -236,6 +338,11 @@ public sealed class CatalogCategoryTests
         {
             var index = _values.FindIndex(item => item.Id == id);
             if (index >= 0) _values[index] = _values[index] with { IsArchived = true, IsActive = false };
+            return Task.CompletedTask;
+        }
+        public Task DeleteAsync(string id)
+        {
+            _values.RemoveAll(item => item.Id == id);
             return Task.CompletedTask;
         }
     }
@@ -255,6 +362,59 @@ public sealed class CatalogCategoryTests
         {
             var index = _values.FindIndex(item => item.Id == id);
             if (index >= 0) _values[index] = _values[index] with { IsArchived = true, IsAvailable = false };
+            return Task.CompletedTask;
+        }
+        public Task DeleteAsync(string id)
+        {
+            _values.RemoveAll(item => item.Id == id);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemoryComboStore(params ComboProduct[] seed) : IComboStore
+    {
+        private readonly List<ComboProduct> _values = [.. seed];
+        public Task<IReadOnlyList<ComboProduct>> AllAsync() => Task.FromResult<IReadOnlyList<ComboProduct>>(_values.OrderBy(item => item.SortOrder).ToList());
+        public Task<IReadOnlyList<ComboProduct>> SellableAsync() => Task.FromResult<IReadOnlyList<ComboProduct>>(_values.Where(item => item.IsAvailable && !item.IsArchived).ToList());
+        public Task SaveAsync(ComboProduct combo)
+        {
+            _values.RemoveAll(item => item.Id == combo.Id);
+            _values.Add(combo);
+            return Task.CompletedTask;
+        }
+        public Task ArchiveAsync(string id)
+        {
+            var index = _values.FindIndex(item => item.Id == id);
+            if (index >= 0) _values[index] = _values[index] with { IsArchived = true, IsAvailable = false };
+            return Task.CompletedTask;
+        }
+        public Task DeleteAsync(string id)
+        {
+            _values.RemoveAll(item => item.Id == id);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemoryProductStore(params Product[] seed) : IProductStore
+    {
+        private readonly List<Product> _values = [.. seed];
+        public Task<IReadOnlyList<Product>> AllAsync() => Task.FromResult<IReadOnlyList<Product>>([.. _values]);
+        public Task<IReadOnlyList<Product>> SellableAsync() => Task.FromResult<IReadOnlyList<Product>>(_values.Where(item => item.IsAvailable && !item.IsArchived).ToList());
+        public Task SaveAsync(Product product)
+        {
+            _values.RemoveAll(item => item.Id == product.Id);
+            _values.Add(product);
+            return Task.CompletedTask;
+        }
+        public Task ArchiveAsync(string id)
+        {
+            var index = _values.FindIndex(item => item.Id == id);
+            if (index >= 0) _values[index] = _values[index] with { IsArchived = true, IsAvailable = false };
+            return Task.CompletedTask;
+        }
+        public Task DeleteAsync(string id)
+        {
+            _values.RemoveAll(item => item.Id == id);
             return Task.CompletedTask;
         }
     }

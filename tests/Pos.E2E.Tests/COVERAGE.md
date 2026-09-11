@@ -41,7 +41,7 @@ US-30 changes no route, shared UI, product behavior, persistence or E2E bootstra
 
 All new test orchestration and assertions are C# / NUnit. Playwright .NET drives the **real Windows MAUI application's WebView2**, not a substitute website or bUnit render. Small JavaScript expressions inside C# query browser-only APIs (computed styles, fonts, focus). axe-core is a JavaScript accessibility engine invoked through its C# package. Appium tests remain available for the native accessibility tree and window integration.
 
-Each new test owns a process, temporary SQLite directory and WebView2 profile. Authenticated surface audits use the existing Debug-only bootstrap; the first-run functional flow does not bypass setup or login. Tests do not use the shop's database. MAUI Preferences are not fully isolated by the SQLite/profile directory: the existing bootstrap clears the remembered username. Run on a dedicated Windows test account, not a live cashier workstation.
+Each new test owns a process, temporary SQLite directory and WebView2 profile. Authenticated surface audits use the existing Debug-only bootstrap; the first-run functional flow does not bypass setup or login. Tests do not use the shop's database. Run on a dedicated Windows test account, not a live cashier workstation.
 
 ### Implemented
 
@@ -168,7 +168,7 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 
 | Area | Still required beyond implemented cases |
 |---|---|
-| Setup/auth | Remember-account persistence, password reveal, throttle/lockout and expiration, concurrent first setup, Unicode/length boundaries |
+| Setup/auth | Password reveal, throttle/lockout and expiration, concurrent first setup, Unicode/length boundaries |
 | Authorization | All permission claims; hidden navigation AND blocked direct routes/actions; role changes; admin safeguards |
 | Shifts | Overnight business-date/time boundaries, disabled/all-disabled templates, handover notes, closed-shift immutability |
 | Categories | Rename, duplicate, deactivate, archive with assigned products, ordering/filter persistence |

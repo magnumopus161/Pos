@@ -36,6 +36,22 @@ public sealed class DocumentationQualityTests : IDisposable
     }
 
     [Fact]
+    public void Guide_without_per_case_progress_columns_fails()
+    {
+        ArrangeCompleteRepository();
+        var guide = Path.Combine(_root, "docs", "testing", "features", "US-05-CAPABILITY.md");
+        File.WriteAllText(guide, File.ReadAllText(guide)
+            .Replace("| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |", "| Loại | Các bước | Kết quả bắt buộc |", StringComparison.Ordinal)
+            .Replace("|---|---|---|---|---|---|", "|---|---|---|", StringComparison.Ordinal)
+            .Replace("| US05-01 | Happy path | Run the scenario. | Expected result. | NOT RUN | ____ |", "| Happy path | Run the scenario. | Expected result. |", StringComparison.Ordinal));
+
+        var result = DocumentationGateEvaluator.Evaluate(_root);
+
+        Assert.False(result.Passed);
+        Assert.Contains(result.Errors, error => error.Contains("US-05") && error.Contains("per-case checklist"));
+    }
+
+    [Fact]
     public void Suspicious_literal_secret_assignment_fails()
     {
         ArrangeCompleteRepository();
@@ -62,6 +78,11 @@ public sealed class DocumentationQualityTests : IDisposable
 
         **Capability:** Capability {number} · **Applies to:** current build · **Schema:** 1 · **Owner:** QA · **Last verified:** Not independently verified
 
+        ## Cách dùng checklist
+        Điền thông tin lượt chạy và trạng thái từng case.
+        | App version/commit | Database/profile | Tester | Ngày giờ |
+        |---|---|---|---|
+        | ____ | ____ | ____ | ____ |
         ## Phạm vi
         Scope.
         ## Điều kiện tiên quyết
@@ -69,7 +90,14 @@ public sealed class DocumentationQualityTests : IDisposable
         ## Dữ liệu kiểm thử
         Synthetic data.
         ## Kịch bản kiểm thử
-        Happy path; Invalid/boundary; Disabled/unavailable; Permission denial; Restart/offline; Failure/retry/recovery.
+        | ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+        |---|---|---|---|---|---|
+        | US{number:00}-01 | Happy path | Run the scenario. | Expected result. | NOT RUN | ____ |
+        | US{number:00}-02 | Invalid/boundary | Run invalid values. | Validation. | NOT RUN | ____ |
+        | US{number:00}-03 | Disabled/unavailable | Disable dependency. | Unavailable safely. | NOT RUN | ____ |
+        | US{number:00}-04 | Permission denial | Use restricted account. | Access denied. | NOT RUN | ____ |
+        | US{number:00}-05 | Restart/offline | Restart offline. | State persists. | NOT RUN | ____ |
+        | US{number:00}-06 | Failure/retry/recovery | Retry failure. | No duplication. | NOT RUN | ____ |
         ## Ảnh hưởng liên quan
         Effects.
         ## Dọn dẹp

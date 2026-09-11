@@ -26,7 +26,7 @@
 ## Kiểm thử
 
 - [Quy trình manual UAT](testing/README.md)
-- [US-01 đến US-30](testing/features/)
+- [US roadmap và foundational test guides](testing/features/)
 - [Automated WebView coverage](../tests/Pos.E2E.Tests/COVERAGE.md)
 
 ## Triển khai và cấu hình

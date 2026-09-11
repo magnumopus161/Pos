@@ -319,10 +319,6 @@
                         </Table>
                     </div>
                     <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 mặc định dùng ngày bắt đầu ca.</AlertDescription></Alert>
-                    @if (_shiftMessage is not null)
-                    {
-                        <FieldDescription Class="@(_shiftError ? "text-destructive-text" : "text-positive-text")" role="status">@_shiftMessage</FieldDescription>
-                    }
                 </CardContent>
                 <CardFooter Class="justify-end border-t border-border">
                     <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Khôi phục mặc định</Button>
@@ -342,7 +338,6 @@
                     <Field Class="sm:col-span-2"><FieldLabel For="shift-business-date-policy">Ngày kinh doanh</FieldLabel><Select id="shift-business-date-policy" @bind-Value="_shiftEditor.BusinessDatePolicy"><SelectItem Value="ShiftStartDate">Ngày bắt đầu ca</SelectItem><SelectItem Value="CalendarDate">Ngày theo lịch tại thời điểm mở</SelectItem></Select></Field>
                     <Field Class="sm:col-span-2"><FieldLabel For="shift-editor-note">Ghi chú</FieldLabel><Input id="shift-editor-note" @bind-Value="_shiftEditor.Note" Placeholder="Không bắt buộc" /></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2"><FieldLabel>Hoạt động</FieldLabel><Switch Size="sm" @bind-Checked="_shiftEditor.Active" aria-label="Ca đang hoạt động" /></Field>
-                    @if (_shiftEditorError is not null) { <FieldError Class="sm:col-span-2" role="alert">@_shiftEditorError</FieldError> }
                 </div>
                 <DialogFooter><DialogClose Variant="outline">Hủy</DialogClose><Button Type="button" OnClick="SaveShiftEditorAsync">Lưu ca làm việc</Button></DialogFooter>
             </Dialog>
@@ -808,7 +803,6 @@
     private List<ShiftRow> _shiftRows = [];
     private ShiftRow _shiftEditor = new();
     private string? _editingShiftId;
-    private string? _shiftEditorError;
     private List<AreaRow> _areaRows = [];
     private List<TableRow> _tableRows = [];
     private List<StationRow> _stationRows = [];
@@ -849,8 +843,6 @@
     private string _loyaltyAdjustReason = "";
     private string _loyaltyReverseOrderCode = "";
     private string _loyaltyReverseReason = "";
-    private string? _shiftMessage;
-    private bool _shiftError;
     private bool _featureInventory;
     private bool _featureRecipe;
     private bool _featurePurchasing;
@@ -1359,7 +1351,6 @@
     private void NewShift()
     {
         _editingShiftId = null;
-        _shiftEditorError = null;
         var now = DateTimeOffset.Now;
         _shiftEditor = new ShiftRow
         {
@@ -1371,13 +1362,11 @@
     private void EditShift(ShiftRow row)
     {
         _editingShiftId = row.Id;
-        _shiftEditorError = null;
         _shiftEditor = row.Copy();
     }
 
     private async Task SaveShiftEditorAsync()
     {
-        _shiftEditorError = null;
         try
         {
             var candidate = _shiftRows.Select(row => row.Copy()).ToList();
@@ -1390,13 +1379,12 @@
             var templates = ToShiftTemplates(candidate);
             await SettingsStore.SetWorkShiftTemplatesAsync(templates);
             LoadShiftRows(templates);
-            _shiftError = false;
-            _shiftMessage = $"Đã lưu ca {edited.Name.Trim()}.";
             await JS.InvokeVoidAsync("pos.closeDialog", "shift-editor");
+            await JS.InvokeVoidAsync("toast.success", $"Đã lưu ca {edited.Name.Trim()}.");
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
+        catch (Exception ex)
         {
-            _shiftEditorError = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", ex.Message);
         }
     }
 
@@ -1419,21 +1407,18 @@
 
     private async Task<bool> SaveShifts(string successMessage = "Đã lưu cấu hình ca làm việc.")
     {
-        _shiftMessage = null;
         try
         {
             for (var index = 0; index < _shiftRows.Count; index++) _shiftRows[index].SortOrder = (index + 1) * 10;
             var templates = ToShiftTemplates(_shiftRows);
             await SettingsStore.SetWorkShiftTemplatesAsync(templates);
             LoadShiftRows(templates);
-            _shiftError = false;
-            _shiftMessage = successMessage;
+            await JS.InvokeVoidAsync("toast.success", successMessage);
             return true;
         }
         catch (Exception ex)
         {
-            _shiftError = true;
-            _shiftMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", ex.Message);
             return false;
         }
     }

@@ -20,11 +20,6 @@ internal sealed class E2eStartupOptions
         Mode = Read(args, "--e2e-mode=") ?? "open-shift";
         Route = Read(args, "--e2e-route=") ?? "/";
         Dialog = Read(args, "--e2e-dialog=");
-        if (Enabled)
-        {
-            try { Microsoft.Maui.Storage.Preferences.Default.Remove("pos.remembered-username"); }
-            catch { }
-        }
     }
 
     public async Task ApplyAsync(AuthSession auth)

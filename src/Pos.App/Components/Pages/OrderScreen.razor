@@ -522,11 +522,9 @@
     <div class="space-y-4 px-5 py-4 text-sm">
         <Field Invalid="@(_customerError is not null)">
             <FieldLabel For="customer-phone-search">Số điện thoại hoặc tên</FieldLabel>
-            <div class="flex gap-2">
-                <Input id="customer-phone-search" @bind-Value="_customerPhoneSearch" Placeholder="Nhập tên hoặc ít nhất 3 số cuối" autocomplete="off" />
-                <Button Type="button" Variant="outline" Class="shrink-0 shadow-none" Disabled="@_customerSearching" OnClick="SearchCustomersAsync">Tìm</Button>
-            </div>
-            <FieldDescription>Chỉ hiển thị số đã che khi gắn vào order để bảo vệ thông tin khách hàng.</FieldDescription>
+            <DebouncedInput id="customer-phone-search" Value="@_customerPhoneSearch" ValueChanged="SearchCustomersAsync" Delay="300"
+                            Placeholder="Nhập tên hoặc ít nhất 3 số cuối" autocomplete="off" aria-label="Tìm thành viên" />
+            <FieldDescription>@(_customerSearching ? "Đang tìm thành viên…" : "Kết quả tự cập nhật khi ngừng gõ. Chỉ hiển thị số đã che để bảo vệ thông tin khách hàng.")</FieldDescription>
         </Field>
 
         @if (Order.CustomerSnapshot is not null)
@@ -1163,11 +1161,20 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _ => status.ToString()
     };
 
-    private async Task SearchCustomersAsync()
+    private async Task SearchCustomersAsync(string? value)
     {
+        _customerPhoneSearch = value ?? "";
         _customerError = null;
-        _customerSearched = true;
         _customerResults = [];
+        var query = _customerPhoneSearch.Trim();
+        if (query.Length == 0)
+        {
+            _customerSearched = false;
+            _customerSearching = false;
+            return;
+        }
+
+        _customerSearched = true;
         var auth = Auth;
         var lookup = CustomerLookup;
         if (auth?.User is null) { _customerError = "Chưa đăng nhập."; return; }
@@ -1175,7 +1182,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         try
         {
             _customerSearching = true;
-            _customerResults = await lookup.SearchAsync(_customerPhoneSearch, auth.User);
+            _customerResults = await lookup.SearchAsync(query, auth.User);
         }
         catch (Exception ex) { _customerError = ex.Message; }
         finally { _customerSearching = false; }

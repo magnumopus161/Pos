@@ -18,7 +18,7 @@
             <div class="grid gap-2 sm:grid-cols-[minmax(14rem,1fr)_12rem_12rem]" aria-label="Bộ lọc thực đơn">
                 <div class="relative">
                     <Icon Name="search" Class="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <DebouncedInput @bind-Value="Search" Delay="200" Placeholder="Tìm tên món hoặc danh mục..." Class="ps-9" data-icon-start aria-label="Tìm món" />
+                    <DebouncedInput @bind-Value="Search" Delay="200" ResetToken="_searchResetToken" Placeholder="Tìm tên món hoặc danh mục..." Class="ps-9" data-icon-start aria-label="Tìm món" />
                 </div>
                 <PosCombobox Id="menu-category-filter" Items="@CategoryFilterChoices" @bind-Value="CategoryFilter" aria-label="Lọc theo danh mục" />
                 <Select @key="StatusFilterKey" @bind-Value="StatusFilter" aria-label="Lọc theo trạng thái">
@@ -99,7 +99,7 @@
                                         <Item Size="sm" Class="rounded-lg border border-border bg-background">
                                             <ItemContent>
                                                 <ItemTitle>@group.Label</ItemTitle>
-                                                <ItemDescription>@OptionGroupSummary(group)</ItemDescription>
+                                                <ItemDescription>@(group.IsArchived ? "Đã lưu trữ" : OptionGroupSummary(group))</ItemDescription>
                                                 <div class="mt-2 flex flex-wrap gap-1">
                                                     @foreach (var value in group.Values.Where(value => !value.IsArchived).OrderBy(value => value.SortOrder))
                                                     {
@@ -109,9 +109,14 @@
                                             </ItemContent>
                                             <ItemActions>
                                                 <ButtonGroup>
-                                                    <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
-                                                    @if (!group.IsArchived)
+                                                    @if (group.IsArchived)
                                                     {
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreOptionGroup(group))" aria-label="@($"Khôi phục nhóm tùy chọn {group.Label}")">Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteOptionGroupDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteOptionGroup(group))" aria-label="@($"Xóa nhóm tùy chọn {group.Label}")">Xóa</AlertDialogTrigger>
+                                                    }
+                                                    else
+                                                    {
+                                                        <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
                                                         <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))">Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
@@ -119,6 +124,10 @@
                                         </Item>
                                     }
                                 </div>
+                                @if (_optionGroupListError is not null)
+                                {
+                                    <FieldError role="alert">@_optionGroupListError</FieldError>
+                                }
                             </CardContent>
                         </CollapsibleContent>
                     </Collapsible>
@@ -141,15 +150,37 @@
                                     @foreach (var combo in VisibleCombos)
                                     {
                                         <Item Size="sm" Class="rounded-lg border border-border bg-background">
-                                            <ItemContent><ItemTitle>@combo.Name</ItemTitle><ItemDescription>@Money.Format(combo.Price) · @combo.Slots.Count slot · @(combo.IsAvailable ? "Đang bán" : "Tạm tắt")</ItemDescription></ItemContent>
-                                            <ItemActions><ButtonGroup><DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))">Lưu trữ</Button></ButtonGroup></ItemActions>
+                                            <ItemContent><ItemTitle>@combo.Name</ItemTitle><ItemDescription>@(combo.IsArchived ? "Đã lưu trữ" : $"{Money.Format(combo.Price)} · {combo.Slots.Count} slot · {(combo.IsAvailable ? "Đang bán" : "Tạm tắt")}")</ItemDescription></ItemContent>
+                                            <ItemActions>
+                                                <ButtonGroup>
+                                                    @if (combo.IsArchived)
+                                                    {
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCombo(combo))" aria-label="@($"Khôi phục combo {combo.Name}")">Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteComboDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteCombo(combo))" aria-label="@($"Xóa combo {combo.Name}")">Xóa</AlertDialogTrigger>
+                                                    }
+                                                    else
+                                                    {
+                                                        <DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger>
+                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))">Lưu trữ</Button>
+                                                    }
+                                                </ButtonGroup>
+                                            </ItemActions>
                                         </Item>
                                     }
                                 </div>
+                                @if (_comboListError is not null)
+                                {
+                                    <FieldError role="alert">@_comboListError</FieldError>
+                                }
                             </CardContent>
                         </CollapsibleContent>
                     </Collapsible>
                 </Card>
+
+                @if (_productTableError is not null)
+                {
+                    <FieldError role="alert">@_productTableError</FieldError>
+                }
 
                 @if (_products.Count == 0)
                 {
@@ -235,6 +266,11 @@
                                                     {
                                                         <Button Variant="ghost" Size="sm" Class="text-destructive hover:bg-destructive-light hover:text-destructive-text"
                                                                 OnClick="@(() => Archive(product))" aria-label="@($"Lưu trữ món {product.Name}")">Lưu trữ</Button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreProduct(product))" aria-label="@($"Khôi phục món {product.Name}")">Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteProductDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteProduct(product))" aria-label="@($"Xóa món {product.Name}")">Xóa</AlertDialogTrigger>
                                                     }
                                                 </div>
                                             </TableCell>
@@ -550,7 +586,7 @@
                             <FileInput Id="product-image-input" OnChange="SelectImage" Accept="image/png,image/jpeg,image/svg+xml,image/webp"
                                        Prompt="@(string.IsNullOrWhiteSpace(_image) ? "Chọn ảnh món" : "Ảnh món đã được chọn")"
                                        Hint="PNG, JPG, SVG hoặc WebP, tối đa 5 MB" ChooseLabel="@(string.IsNullOrWhiteSpace(_image) ? "Chọn ảnh" : "Thay đổi")"
-                                       Icon="image" ShowSelectedFileName="false" AriaInvalid="@(_productImageError is not null ? "true" : null)"
+                                       Icon="image" ShowSelectedFileName="false" ShowFileIcon="false" AriaInvalid="@(_productImageError is not null ? "true" : null)"
                                        ControlClass="border-0 bg-transparent p-0 shadow-none hover:bg-transparent focus-within:ring-0" />
                             @if (!string.IsNullOrWhiteSpace(_image))
                             {
@@ -576,18 +612,75 @@
     </Dialog>
 </div>
 
+<AlertDialog Id="@DeleteCategoryDialogId" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+    <AlertDialogHeader Class="px-5 pb-3 pt-5">
+        <AlertDialogTitle>Xóa danh mục?</AlertDialogTitle>
+        <AlertDialogDescription>Danh mục <strong>@(_categoryPendingDeletion?.Name ?? "")</strong> sẽ bị xóa vĩnh viễn. Không thể xóa danh mục còn chứa món.</AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+        <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+        <AlertDialogAction Type="button" Variant="destructive" Size="sm" @onclick="DeleteCategoryConfirmed">Xóa danh mục</AlertDialogAction>
+    </AlertDialogFooter>
+</AlertDialog>
+
+<AlertDialog Id="@DeleteOptionGroupDialogId" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+    <AlertDialogHeader Class="px-5 pb-3 pt-5">
+        <AlertDialogTitle>Xóa nhóm tùy chọn?</AlertDialogTitle>
+        <AlertDialogDescription>Nhóm <strong>@(_optionGroupPendingDeletion?.Label ?? "")</strong> sẽ bị xóa vĩnh viễn cùng các giá trị tùy chọn của nó.</AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+        <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+        <AlertDialogAction Type="button" Variant="destructive" Size="sm" @onclick="DeleteOptionGroupConfirmed">Xóa nhóm</AlertDialogAction>
+    </AlertDialogFooter>
+</AlertDialog>
+
+<AlertDialog Id="@DeleteComboDialogId" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+    <AlertDialogHeader Class="px-5 pb-3 pt-5">
+        <AlertDialogTitle>Xóa combo?</AlertDialogTitle>
+        <AlertDialogDescription>Combo <strong>@(_comboPendingDeletion?.Name ?? "")</strong> sẽ bị xóa vĩnh viễn.</AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+        <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+        <AlertDialogAction Type="button" Variant="destructive" Size="sm" @onclick="DeleteComboConfirmed">Xóa combo</AlertDialogAction>
+    </AlertDialogFooter>
+</AlertDialog>
+
+<AlertDialog Id="@DeleteProductDialogId" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+    <AlertDialogHeader Class="px-5 pb-3 pt-5">
+        <AlertDialogTitle>Xóa món?</AlertDialogTitle>
+        <AlertDialogDescription>Món <strong>@(_productPendingDeletion?.Name ?? "")</strong> sẽ bị xóa vĩnh viễn khỏi thực đơn; lịch sử đơn cũ vẫn giữ tên món đã bán.</AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+        <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+        <AlertDialogAction Type="button" Variant="destructive" Size="sm" @onclick="DeleteProductConfirmed">Xóa món</AlertDialogAction>
+    </AlertDialogFooter>
+</AlertDialog>
+
 @code {
     private const int PageSize = 10;
     private const string EditorDialogId = "menu-product-editor";
     private const string CategoryDialogId = "menu-category-editor";
     private const string OptionGroupDialogId = "menu-option-group-editor";
     private const string ComboDialogId = "menu-combo-editor";
+    private const string DeleteCategoryDialogId = "menu-category-delete";
+    private const string DeleteOptionGroupDialogId = "menu-option-group-delete";
+    private const string DeleteComboDialogId = "menu-combo-delete";
+    private const string DeleteProductDialogId = "menu-product-delete";
     private IReadOnlyList<Product> _products = [];
     private IReadOnlyList<ComboProduct> _combos = [];
     private IReadOnlyList<Category> _categories = [];
     private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
     private IReadOnlyList<ProductOptionAssignment> _productOptionAssignments = [];
+    private string? _categoryListError;
+    private string? _optionGroupListError;
+    private string? _comboListError;
+    private string? _productTableError;
+    private Category? _categoryPendingDeletion;
+    private MenuOptionGroup? _optionGroupPendingDeletion;
+    private ComboProduct? _comboPendingDeletion;
+    private Product? _productPendingDeletion;
     private string _search = "";
+    private int _searchResetToken;
     private string _categoryFilter = "all";
     private string _statusFilter = "all";
     private int _page = 1;
@@ -605,7 +698,6 @@
     private string _categoryName = "";
     private bool _categoryActive = true;
     private string? _categoryError;
-    private string? _categoryListError;
     private bool _keepCategoriesOpen;
     private string? _editingOptionGroupId;
     private string _optionGroupLabel = "";
@@ -634,11 +726,11 @@
         .Concat(ActiveCategories.Select(item => new Choice(item.Id, item.Name))).ToArray();
     private IReadOnlyList<Category> VisibleCategories => [.. Category.OrderAlphabetically(_categories)];
     private IReadOnlyList<Choice> ProductCategoryChoices => ActiveCategories.Select(category => new Choice(category.Id, category.Name)).ToList();
-    private IReadOnlyList<MenuOptionGroup> VisibleOptionGroups => _optionGroups.Where(group => !group.IsArchived).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
+    private IReadOnlyList<MenuOptionGroup> VisibleOptionGroups => _optionGroups.OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
     private IReadOnlyList<MenuOptionGroup> AssignableOptionGroups => _optionGroups.Where(group => group.IsAvailable && !group.IsArchived && _assignmentEditors.All(assignment => assignment.OptionGroupId != group.Id)).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
     private string ProductOptionGroupSelectionLabel => _assignmentEditors.Count == 0 ? "Chọn nhóm tùy chọn…" : $"{_assignmentEditors.Count} nhóm đã chọn";
     private IReadOnlyList<ProductOptionAssignmentEditor> OrderedAssignmentEditors => _assignmentEditors.OrderBy(assignment => assignment.SortOrder).ToList();
-    private IReadOnlyList<ComboProduct> VisibleCombos => _combos.Where(combo => !combo.IsArchived).OrderBy(combo => combo.SortOrder).ThenBy(combo => combo.Name).ToList();
+    private IReadOnlyList<ComboProduct> VisibleCombos => _combos.OrderBy(combo => combo.SortOrder).ThenBy(combo => combo.Name).ToList();
     private IReadOnlyList<Product> SellableProducts => _products.Where(product => product.IsAvailable && !product.IsArchived).OrderBy(product => product.Name).ToList();
     private IReadOnlyList<Product> FilteredProducts => _products.Where(MatchesFilters).ToList();
     private IReadOnlyList<Product> PagedProducts => FilteredProducts.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
@@ -687,9 +779,11 @@
 
     private void ClearFilters()
     {
+        _searchResetToken++;
         _search = "";
         _categoryFilter = "all";
         _statusFilter = "all";
+        _productTableError = null;
         _page = 1;
     }
 
@@ -771,6 +865,38 @@
         await Products.ArchiveAsync(product.Id);
         if (_editingId == product.Id) Cancel();
         await Reload();
+    }
+
+    private async Task RestoreProduct(Product product)
+    {
+        _productTableError = null;
+        var result = await CatalogAdmin.RestoreProductAsync(product.Id);
+        if (!result.Success)
+        {
+            _productTableError = result.Error;
+            return;
+        }
+
+        await Reload();
+    }
+
+    private void ConfirmDeleteProduct(Product product) => _productPendingDeletion = product;
+
+    private async Task DeleteProductConfirmed()
+    {
+        if (_productPendingDeletion is null) return;
+        _productTableError = null;
+        var result = await CatalogAdmin.DeleteProductAsync(_productPendingDeletion.Id);
+        if (!result.Success)
+        {
+            _productTableError = result.Error;
+        }
+        else
+        {
+            _productPendingDeletion = null;
+            _page = 1;
+            await Reload();
+        }
     }
 
     private void SelectProductCategory(string categoryId)
@@ -855,6 +981,27 @@
         _keepCategoriesOpen = true;
         await Reload();
         await JS.InvokeVoidAsync("pos.closeDialog", CategoryDialogId);
+    }
+
+    private void ConfirmDeleteCategory(Category category)
+    {
+        _categoryPendingDeletion = category;
+        _categoryListError = null;
+    }
+
+    private async Task DeleteCategoryConfirmed()
+    {
+        if (_categoryPendingDeletion is null) return;
+        _categoryListError = null;
+        var result = await CatalogAdmin.DeleteCategoryAsync(_categoryPendingDeletion.Id);
+        if (!result.Success)
+        {
+            _categoryListError = result.Error;
+            return;
+        }
+
+        _categoryPendingDeletion = null;
+        await Reload();
     }
 
     private async Task ArchiveCategory(Category category)
@@ -995,7 +1142,42 @@
 
     private async Task ArchiveOptionGroup(MenuOptionGroup group)
     {
+        _optionGroupListError = null;
         await CatalogAdmin.ArchiveOptionGroupAsync(group.Id);
+        await Reload();
+    }
+
+    private async Task RestoreOptionGroup(MenuOptionGroup group)
+    {
+        _optionGroupListError = null;
+        var result = await CatalogAdmin.RestoreOptionGroupAsync(group.Id);
+        if (!result.Success)
+        {
+            _optionGroupListError = result.Error;
+            return;
+        }
+
+        await Reload();
+    }
+
+    private void ConfirmDeleteOptionGroup(MenuOptionGroup group)
+    {
+        _optionGroupPendingDeletion = group;
+        _optionGroupListError = null;
+    }
+
+    private async Task DeleteOptionGroupConfirmed()
+    {
+        if (_optionGroupPendingDeletion is null) return;
+        _optionGroupListError = null;
+        var result = await CatalogAdmin.DeleteOptionGroupAsync(_optionGroupPendingDeletion.Id);
+        if (!result.Success)
+        {
+            _optionGroupListError = result.Error;
+            return;
+        }
+
+        _optionGroupPendingDeletion = null;
         await Reload();
     }
 
@@ -1131,7 +1313,42 @@
 
     private async Task ArchiveCombo(ComboProduct combo)
     {
+        _comboListError = null;
         await CatalogAdmin.ArchiveComboAsync(combo.Id);
+        await Reload();
+    }
+
+    private async Task RestoreCombo(ComboProduct combo)
+    {
+        _comboListError = null;
+        var result = await CatalogAdmin.RestoreComboAsync(combo.Id);
+        if (!result.Success)
+        {
+            _comboListError = result.Error;
+            return;
+        }
+
+        await Reload();
+    }
+
+    private void ConfirmDeleteCombo(ComboProduct combo)
+    {
+        _comboPendingDeletion = combo;
+        _comboListError = null;
+    }
+
+    private async Task DeleteComboConfirmed()
+    {
+        if (_comboPendingDeletion is null) return;
+        _comboListError = null;
+        var result = await CatalogAdmin.DeleteComboAsync(_comboPendingDeletion.Id);
+        if (!result.Success)
+        {
+            _comboListError = result.Error;
+            return;
+        }
+
+        _comboPendingDeletion = null;
         await Reload();
     }
 

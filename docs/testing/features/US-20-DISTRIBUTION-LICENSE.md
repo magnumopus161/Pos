@@ -4,6 +4,17 @@
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
+## Cách dùng checklist
+
+1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
+2. Chạy các case `US20-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
+3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
+4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+
+| App version/commit | Database/profile | Tester | Ngày giờ |
+|---|---|---|---|
+| ____ | ____ | ____ | ____ |
+
 ## Phạm vi
 
 Kiểm thử thủ công `/support` cho installer, update, rollback và license. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
@@ -21,14 +32,14 @@ Dùng mã `UAT-US20-A`, khách `Khách thử 20`, số `0900000020`, số tiền
 
 ## Kịch bản kiểm thử
 
-| Loại | Các bước | Kết quả bắt buộc |
-|---|---|---|
-| Happy path | Chạy `scripts/test-windows-upgrade.ps1` với old/new MSIX đã ký và full candidate SHA; sau đó đăng nhập đúng quyền và mở `/support`. | Evidence xác nhận profile sạch, đúng SHA/signer/identity/version, old app đã tạo schema thật, candidate báo database/routing ready, backup trước migration giữ sentinel, database/asset còn nguyên và uninstall giữ dữ liệu; UI hiển thị đúng version/channel/license. |
-| Invalid/boundary | Thử manifest cùng build, build thấp hơn, checksum sai, package không ký, sai publisher/identity/version hoặc candidate SHA rút gọn. | Tất cả fail closed trước khi cung cấp package để cài; không ghi đè package đã xác minh và không đổi dữ liệu cửa hàng. |
-| Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. |
-| Permission denial | Dùng tài khoản thiếu `SupportDiagnostics / SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. |
-| Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. |
-| Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. |
+| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+|---|---|---|---|---|---|
+| US20-01 | Happy path | Chạy `scripts/test-windows-upgrade.ps1` với old/new MSIX đã ký và full candidate SHA; sau đó đăng nhập đúng quyền và mở `/support`. | Evidence xác nhận profile sạch, đúng SHA/signer/identity/version, old app đã tạo schema thật, candidate báo database/routing ready, backup trước migration giữ sentinel, database/asset còn nguyên và uninstall giữ dữ liệu; UI hiển thị đúng version/channel/license. | NOT RUN | ____ |
+| US20-02 | Invalid/boundary | Thử manifest cùng build, build thấp hơn, checksum sai, package không ký, sai publisher/identity/version hoặc candidate SHA rút gọn. | Tất cả fail closed trước khi cung cấp package để cài; không ghi đè package đã xác minh và không đổi dữ liệu cửa hàng. | NOT RUN | ____ |
+| US20-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
+| US20-04 | Permission denial | Dùng tài khoản thiếu `SupportDiagnostics / SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
+| US20-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
+| US20-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
 
 ## Ảnh hưởng liên quan
 

@@ -83,6 +83,24 @@
             if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
         };
         window.pos.closeDialog = (id) => document.getElementById(id)?.close();
+        // Keep digits-only fields strict at the DOM boundary. Blazor's oninput handler
+        // can otherwise briefly accept a non-digit character when the user types a
+        // letter as the first/last character or pastes mixed content into a WebView.
+        document.addEventListener('keydown', event => {
+            const input = event.target;
+            if (!(input instanceof HTMLInputElement) || input.dataset.digitsOnly !== 'true') return;
+            if (event.key.length === 1 && !/\d/.test(event.key)) event.preventDefault();
+        }, true);
+        document.addEventListener('input', event => {
+            const input = event.target;
+            if (!(input instanceof HTMLInputElement) || input.dataset.digitsOnly !== 'true') return;
+            const maxDigits = Number.parseInt(input.dataset.maxDigits || '', 10);
+            const digits = input.value.replace(/\D/g, '').slice(0, Number.isFinite(maxDigits) ? maxDigits : undefined);
+            const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            if (formatted === input.value) return;
+            input.value = formatted;
+            input.setSelectionRange(formatted.length, formatted.length);
+        }, true);
         // WebView2 may focus <body> after tabbing past a native dialog's final control.
         // Keep modal focus cyclic; native <dialog> still owns Escape and focus restoration.
         document.addEventListener('keydown', event => {

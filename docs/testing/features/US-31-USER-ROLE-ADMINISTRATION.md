@@ -1,0 +1,69 @@
+# US-31 — Quản lý người dùng, vai trò và phân quyền
+
+**Capability:** US-31 — User/role administration · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11
+
+> Bổ sung từ test case hiện có vì quản lý account/role là foundational POS feature nhưng không nằm trong US-01→US-30 roadmap gap ban đầu.
+
+## Cách dùng checklist
+
+1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
+2. Chạy các case `US31-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
+3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
+4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+
+| App version/commit | Database/profile | Tester | Ngày giờ |
+|---|---|---|---|
+| ____ | ____ | ____ | ____ |
+
+## Phạm vi
+
+Kiểm thử `/users`, role editor, permission editor, deactivation/reactivation, duplicate username, password update/keep, self-protection và access denied. Ngoài phạm vi: cloud OIDC, HR payroll và production IAM.
+
+## Điều kiện tiên quyết
+
+- Đã hoàn tất [US-00](US-00-STARTUP-AUTH-SESSION-SHIFT.md) và có admin đang login.
+- Chuẩn bị tài khoản/role theo [TEST-ACCOUNTS.md](../TEST-ACCOUNTS.md).
+- Backup database trước khi thử deactivate/admin permission edge cases.
+
+## Dữ liệu kiểm thử
+
+Tạo users synthetic: `cashier`, `minimal`, `locked`, `catalog`, `data-support`; password `1` hoặc giá trị non-empty khác. Tạo role synthetic `UAT Role <timestamp>` để tránh đụng role thật.
+
+## Kịch bản kiểm thử
+
+| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+|---|---|---|---|---|---|
+| US31-01 | Happy path | Admin tạo role, chọn permission, tạo user; sửa tên hiển thị của chính admin đang đăng nhập và quan sát sidebar không reload/login lại; edit role; khi giảm quyền role đang được gán, bấm `Xác nhận và lưu`; login user mới; quay lại admin reactivate/deactivate. | User/role lưu đúng; sidebar cập nhật tên/avatar ngay sau self-edit; xác nhận giảm quyền thực sự lưu và đóng dialog; permission materialize sau login; dialog compact/accessibility đúng; password không hiển thị lại. | PASS — 2026-09-11 | User xác nhận OK sau fix `Xác nhận và lưu` (không reset state xác nhận khi lưu). Automated: `Confirming_permission_reduction_saves_the_assigned_role`, `Editing_current_account_updates_sidebar_without_relogin`. |
+| US31-02 | Invalid/boundary | Bỏ trống display name/username/role name/password khi bắt buộc; tạo role không chọn quyền; username duplicate khác hoa/thường/Unicode; tên hiển thị >100, username >64, tên role >80 hoặc mô tả role >500 ký tự. | Field-local validation; role phải có ít nhất một quyền; không ghi một phần; duplicate username bị chặn case-insensitive/normalized; UI nêu rõ giới hạn. | PASS — 2026-09-11 | User xác nhận OK sau khi bổ sung validation role phải có quyền và giới hạn độ dài. Automated: `Role_without_permissions_is_rejected_field_locally`. |
+| US31-03 | Disabled/unavailable | Deactivate user; inactive role; thử login bằng đúng mật khẩu hoặc tiếp tục dùng session cũ sau khi role bị tắt. | Login/action fail closed; đúng credentials nhận thông báo tài khoản bị vô hiệu hóa; username sai hoặc password sai vẫn dùng thông báo generic. | PASS — 2026-09-11 | User xác nhận OK. Automated: `DeactivatedLoginTests`, `Assigned_role_cannot_be_deleted_and_inactive_role_blocks_login`. |
+| US31-04 | Permission denial | Dùng cashier/minimal mở `/users` bằng nav/direct URL hoặc gọi action quản trị. | Không thấy nav/action; direct route access denied; không I/O trước authorization. | PASS — 2026-09-11 (E2E) | `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied` (gồm `/users`); không manual vì UI cố tính ẩn nav. |
+| US31-05 | Restart/offline | Tạo role/user, restart app, login lại từng role. | Role/permission/user state bền vững local; không cần cloud. | PASS — 2026-09-11 | User xác nhận OK sau restart. |
+| US31-06 | Failure/retry/recovery | Cancel dialog sau edit; double-click save; lỗi duplicate/concurrent role update; thử xóa role đang được assign hoặc làm mất critical admin permission cuối cùng. | Cancel không mutate; save idempotent; role assigned không bị xóa; không mất last full admin/owner authority. | PASS — 2026-09-11 (E2E) | Automated: `Role_create_search_edit_and_cancel_preserves_saved_name` (cancel edit/delete không mutate), `Duplicate_username_is_rejected_and_current_admin_cannot_disable_self`; Core: `Assigned_role_cannot_be_deleted...`, `Final_full_administrator_role_cannot_lose_a_known_claim`. |
+
+## Ảnh hưởng liên quan
+
+Đối chiếu nav, route protection, audit/log nếu có, và mọi permission-sensitive module: menu, cash ledger, inventory, reports, support. Không dùng tài khoản test trên dữ liệu thật.
+
+## Dọn dẹp
+
+Deactivate hoặc xóa database chứa users synthetic. Khôi phục role admin đầy đủ trước khi kết thúc để tránh khóa tester khỏi app.
+
+## Automated test mapping
+
+- Core: `RoleAuthorizationTests`, `AuthenticationTests`, `DeactivatedLoginTests`, `FailedLoginThrottleTests`.
+- App: `LocalLoginTests`, `SessionLogoutTests`, `DesignSystemContractTests`, user/role tests trong `RedesignedSurfacesTests`.
+- WebView: `WebViewUserTests`, `WebViewNavigationTests`, `WebViewBoundaryTests.Anonymous_direct_routes_require_login`.
+
+## Bằng chứng thủ công
+
+| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
+|---|---|---|---|---|---|---|
+| ____ | 2026-09-11 | current build | Windows | User (manual) + E2E | Pass | US31-01, 02, 03, 05 manual; US31-04, 06 bằng E2E |
+
+Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
+
+## Giới hạn đã biết
+
+Role/permission là local POS authorization, không thay thế Commercial Web identity hoặc enterprise IAM. Password UAT local chỉ cần non-empty.
+
+Giới hạn nhập: tên hiển thị 100 ký tự, username 64 ký tự, tên vai trò 80 ký tự và mô tả vai trò 500 ký tự. Xóa role luôn yêu cầu xác nhận; role đang được tài khoản sử dụng vẫn không thể xóa.

@@ -135,6 +135,7 @@ public interface ICategoryStore
     Task<IReadOnlyList<Category>> AllAsync();
     Task SaveAsync(Category category);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public interface IOptionGroupStore
@@ -142,6 +143,7 @@ public interface IOptionGroupStore
     Task<IReadOnlyList<MenuOptionGroup>> AllAsync();
     Task SaveAsync(MenuOptionGroup group);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public interface IProductOptionAssignmentStore
@@ -157,13 +159,15 @@ public interface IComboStore
     Task<IReadOnlyList<ComboProduct>> SellableAsync();
     Task SaveAsync(ComboProduct combo);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public sealed class CatalogAdministration(
     ICategoryStore categories,
     IOptionGroupStore? optionGroups = null,
     IProductOptionAssignmentStore? productOptionAssignments = null,
-    IComboStore? combos = null)
+    IComboStore? combos = null,
+    IProductStore? products = null)
 {
     public async Task<CatalogResult> SaveCategoryAsync(string? id, string name, bool isActive)
     {
@@ -186,6 +190,23 @@ public sealed class CatalogAdministration(
     }
 
     public Task ArchiveCategoryAsync(string id) => categories.ArchiveAsync(id);
+
+    public async Task<CatalogResult> DeleteCategoryAsync(string id)
+    {
+        var all = await categories.AllAsync();
+        var category = all.FirstOrDefault(item => item.Id == id);
+        if (category is null) return CatalogResult.Fail("Không tìm thấy danh mục.");
+        if (!category.IsArchived) return CatalogResult.Fail("Chỉ xóa được danh mục đã lưu trữ.");
+        if (products is not null)
+        {
+            var catalogProducts = await products.AllAsync();
+            if (catalogProducts.Any(item => item.CategoryId == id))
+                return CatalogResult.Fail($"Không thể xóa vì danh mục '{category.Name}' còn chứa món.");
+        }
+
+        await categories.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
 
     public async Task<CatalogResult> RestoreCategoryAsync(string id)
     {
@@ -265,10 +286,63 @@ public sealed class CatalogAdministration(
         return CatalogResult.Ok;
     }
 
-    public Task ArchiveOptionGroupAsync(string id)
+    public async Task ArchiveOptionGroupAsync(string id)
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
-        return optionGroups.ArchiveAsync(id);
+        await optionGroups.ArchiveAsync(id);
+        await DetachOptionGroupAssignmentsAsync(id);
+    }
+
+    public async Task<CatalogResult> RestoreOptionGroupAsync(string id)
+    {
+        if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
+        var all = await optionGroups.AllAsync();
+        var group = all.FirstOrDefault(item => item.Id == id);
+        if (group is null) return CatalogResult.Fail("Không tìm thấy nhóm tùy chọn để khôi phục.");
+        if (!group.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && Category.NormalizeName(item.Label) == Category.NormalizeName(group.Label));
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có nhóm tùy chọn cùng tên.");
+
+        await optionGroups.SaveAsync(group with
+        {
+            IsArchived = false,
+            IsAvailable = true,
+            Values = [.. group.Values.Select(value => value with { IsArchived = false, IsAvailable = true })],
+        });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteOptionGroupAsync(string id)
+    {
+        if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
+        var all = await optionGroups.AllAsync();
+        var group = all.FirstOrDefault(item => item.Id == id);
+        if (group is null) return CatalogResult.Fail("Không tìm thấy nhóm tùy chọn.");
+        if (!group.IsArchived) return CatalogResult.Fail("Chỉ xóa được nhóm tùy chọn đã lưu trữ.");
+
+        await DetachOptionGroupAssignmentsAsync(id);
+        await optionGroups.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    private async Task DetachOptionGroupAssignmentsAsync(string id)
+    {
+        if (productOptionAssignments is null) return;
+        var assignments = await productOptionAssignments.AllAsync();
+        foreach (var productId in assignments.Where(item => item.OptionGroupId == id)
+                     .Select(item => item.ProductId).Distinct(StringComparer.Ordinal))
+        {
+            var remaining = assignments
+                .Where(item => item.ProductId == productId && item.OptionGroupId != id)
+                .OrderBy(item => item.SortOrder)
+                .ToList();
+            for (var index = 0; index < remaining.Count; index++)
+                remaining[index] = remaining[index] with { SortOrder = index };
+            await productOptionAssignments.SaveForProductAsync(productId, remaining);
+        }
     }
 
     public async Task<CatalogResult> SaveComboAsync(ComboProduct combo)
@@ -314,6 +388,59 @@ public sealed class CatalogAdministration(
         return combos.ArchiveAsync(id);
     }
 
+    public async Task<CatalogResult> RestoreComboAsync(string id)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        var all = await combos.AllAsync();
+        var combo = all.FirstOrDefault(item => item.Id == id);
+        if (combo is null) return CatalogResult.Fail("Không tìm thấy combo để khôi phục.");
+        if (!combo.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && item.NormalizedName == combo.NormalizedName);
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có combo cùng tên.");
+
+        await combos.SaveAsync(combo with { IsArchived = false, IsAvailable = true });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteComboAsync(string id)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        var all = await combos.AllAsync();
+        var combo = all.FirstOrDefault(item => item.Id == id);
+        if (combo is null) return CatalogResult.Fail("Không tìm thấy combo.");
+        if (!combo.IsArchived) return CatalogResult.Fail("Chỉ xóa được combo đã lưu trữ.");
+
+        await combos.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> RestoreProductAsync(string id)
+    {
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+        var all = await products.AllAsync();
+        var product = all.FirstOrDefault(item => item.Id == id);
+        if (product is null) return CatalogResult.Fail("Không tìm thấy món để khôi phục.");
+        if (!product.IsArchived) return CatalogResult.Ok;
+
+        await products.SaveAsync(product with { IsArchived = false, IsAvailable = true });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteProductAsync(string id)
+    {
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+        var all = await products.AllAsync();
+        var product = all.FirstOrDefault(item => item.Id == id);
+        if (product is null) return CatalogResult.Fail("Không tìm thấy món.");
+        if (!product.IsArchived) return CatalogResult.Fail("Chỉ xóa được món đã lưu trữ.");
+
+        await products.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
     public async Task<CatalogResult> SaveProductOptionAssignmentsAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments)
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
@@ -351,6 +478,7 @@ public interface IProductStore
     Task<IReadOnlyList<Product>> SellableAsync();
     Task SaveAsync(Product product);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public interface ISettingsStore

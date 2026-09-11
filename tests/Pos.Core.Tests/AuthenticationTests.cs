@@ -47,16 +47,16 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public async Task Setup_rejects_invalid_and_common_credentials()
+    public async Task Setup_rejects_missing_identity_but_accepts_any_non_empty_password()
     {
         var users = new MemoryUsers();
         var auth = Session(users);
 
         Assert.False((await auth.SetupAdministratorAsync("", "admin", "admin-password")).Success);
         Assert.False((await auth.SetupAdministratorAsync("Quản trị", "ad", "admin-password")).Success);
-        Assert.False((await auth.SetupAdministratorAsync("Quản trị", "admin", "short")).Success);
-        Assert.False((await auth.SetupAdministratorAsync("Quản trị", "admin", "12345678")).Success);
         Assert.Empty(await users.AllAsync());
+
+        Assert.True((await auth.SetupAdministratorAsync("Quản trị", "admin", "1")).Success);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
-    public async Task Login_uses_generic_failure_for_unknown_bad_password_and_inactive_accounts()
+    public async Task Login_distinguishes_inactive_account_only_after_valid_credentials()
     {
         var users = new MemoryUsers();
         var auth = Session(users);
@@ -111,7 +111,7 @@ public sealed class AuthenticationTests
 
         Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("missing", "admin-password")).Error);
         Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("admin", "wrong-password")).Error);
-        Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
         Assert.False(auth.IsAuthenticated);
     }
 
@@ -162,6 +162,63 @@ public sealed class AuthenticationTests
         Assert.True((await auth.OpenShiftAsync(WorkShift.Morning, 1_000_000)).Success);
         Assert.Equal(1_000_000, auth.WorkSession!.OpeningCash);
         Assert.Single(shifts.Values);
+    }
+
+    [Fact]
+    public async Task Concurrent_shift_open_and_restart_retry_preserve_account_permissions_and_only_opening_cash()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pos-shift-idempotency-" + Guid.NewGuid().ToString("N") + ".db3");
+        try
+        {
+            var users = new SqliteUserStore(path);
+            var shifts = new SqliteWorkSessionStore(path);
+            var hasher = new Pbkdf2PasswordHasher();
+            var auth = new AuthSession(users, shifts, hasher);
+            Assert.True((await auth.SetupAdministratorAsync("Quản trị", "admin", "1")).Success);
+            Assert.True((await auth.LoginAsync("admin", "1")).Success);
+            var accountId = auth.User!.Id;
+            var permissions = auth.User.Permissions.ToHashSet();
+
+            var results = await Task.WhenAll(
+                auth.OpenShiftAsync(WorkShift.Morning, 1_000_000),
+                auth.OpenShiftAsync(WorkShift.Morning, 1_000_000));
+
+            Assert.All(results, result => Assert.True(result.Success));
+            Assert.Equal(accountId, auth.WorkSession!.UserId);
+            Assert.Equal("Quản trị", auth.WorkSession.DisplayName);
+            Assert.True(permissions.SetEquals(auth.User.Permissions));
+            Assert.True(auth.HasPermission(PosPermission.SettingsManage));
+            Assert.True(auth.HasPermission(PosPermission.UsersManage));
+
+            var restarted = new AuthSession(new SqliteUserStore(path), new SqliteWorkSessionStore(path), hasher);
+            Assert.True((await restarted.LoginAsync("admin", "1")).Success);
+            Assert.Equal(accountId, restarted.User!.Id);
+            Assert.Equal(auth.WorkSession.Id, restarted.WorkSession!.Id);
+            Assert.True(permissions.SetEquals(restarted.User.Permissions));
+            Assert.True((await restarted.OpenShiftAsync(WorkShift.Morning, 1_000_000)).Success);
+
+            var workSessions = await shifts.ByBusinessDateAsync(auth.WorkSession.BusinessDate);
+            var savedSession = Assert.Single(workSessions);
+            Assert.Equal(accountId, savedSession.UserId);
+            Assert.Equal(auth.WorkSession.Id, savedSession.Id);
+
+            var cashMovements = await new SqliteCashLedgerStore(path).BySessionAsync(savedSession.Id);
+            var openingCash = Assert.Single(cashMovements);
+            Assert.Equal(CashMovementType.OpeningCash, openingCash.Type);
+            Assert.Equal(1_000_000m, openingCash.Amount);
+            Assert.Equal(accountId, openingCash.ActorId);
+            Assert.Equal(savedSession.Id, openingCash.WorkSessionId);
+
+            var orders = new SqliteOrderStore(path);
+            Assert.Empty(await orders.ByDateAsync(savedSession.BusinessDate));
+            Assert.Equal(0, await orders.CountByDateAsync(savedSession.BusinessDate));
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+            try { File.Delete(path + "-shm"); } catch { }
+            try { File.Delete(path + "-wal"); } catch { }
+        }
     }
 
     [Fact]

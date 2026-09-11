@@ -305,6 +305,12 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
         await _db.UpdateAsync(row);
     }
 
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.DeleteAsync<CategoryRow>(id);
+    }
+
     private async Task ReadyAsync()
     {
         if (_ready) return;
@@ -386,6 +392,17 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
                 value.IsAvailable = false;
                 connection.Update(value);
             }
+        });
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Delete<OptionGroupRow>(id);
+            foreach (var value in connection.Table<OptionValueRow>().Where(value => value.GroupId == id).ToList())
+                connection.Delete(value);
         });
     }
 
@@ -484,6 +501,12 @@ public sealed class SqliteComboStore(string databasePath) : IComboStore
         row.IsArchived = true;
         row.IsAvailable = false;
         await _db.UpdateAsync(row);
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.DeleteAsync<ComboRow>(id);
     }
 
     private async Task ReadyAsync()
@@ -607,6 +630,17 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         row.IsArchived = true;
         row.IsAvailable = false;
         await _db.UpdateAsync(row);
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Delete<ProductRow>(id);
+            foreach (var assignment in connection.Table<ProductOptionAssignmentRow>().Where(item => item.ProductId == id).ToList())
+                connection.Delete(assignment);
+        });
     }
 
     private async Task ReadyAsync()

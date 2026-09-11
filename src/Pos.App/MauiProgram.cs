@@ -166,7 +166,8 @@ public static class MauiProgram
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),
 			sp.GetRequiredService<IProductOptionAssignmentStore>(),
-			sp.GetRequiredService<IComboStore>()));
+			sp.GetRequiredService<IComboStore>(),
+			sp.GetRequiredService<IProductStore>()));
 		builder.Services.AddSingleton<IOrderStore>(sp =>
 			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ISettingsStore>(sp =>

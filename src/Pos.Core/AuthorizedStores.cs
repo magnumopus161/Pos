@@ -212,6 +212,12 @@ public sealed class AuthorizedCategoryStore(ICategoryStore inner, AuthSession au
         return inner.ArchiveAsync(id);
     }
 
+    public Task DeleteAsync(string id)
+    {
+        RequireCatalogManage();
+        return inner.DeleteAsync(id);
+    }
+
     private void RequireCatalogManage()
     {
         if (!auth.HasPermission(PosPermission.CatalogManage)) throw new UnauthorizedAccessException();
@@ -237,6 +243,12 @@ public sealed class AuthorizedOptionGroupStore(IOptionGroupStore inner, AuthSess
     {
         RequireCatalogManage();
         return inner.ArchiveAsync(id);
+    }
+
+    public Task DeleteAsync(string id)
+    {
+        RequireCatalogManage();
+        return inner.DeleteAsync(id);
     }
 
     private void RequireCatalogManage()
@@ -294,6 +306,12 @@ public sealed class AuthorizedComboStore(IComboStore inner, AuthSession auth) : 
         return inner.ArchiveAsync(id);
     }
 
+    public Task DeleteAsync(string id)
+    {
+        Require(PosPermission.CatalogManage);
+        return inner.DeleteAsync(id);
+    }
+
     private void Require(PosPermission permission)
     {
         if (!auth.HasPermission(permission)) throw new UnauthorizedAccessException();
@@ -324,6 +342,12 @@ public sealed class AuthorizedProductStore(IProductStore inner, AuthSession auth
     {
         Require(PosPermission.CatalogManage);
         return inner.ArchiveAsync(id);
+    }
+
+    public Task DeleteAsync(string id)
+    {
+        Require(PosPermission.CatalogManage);
+        return inner.DeleteAsync(id);
     }
 
     private void Require(PosPermission permission)

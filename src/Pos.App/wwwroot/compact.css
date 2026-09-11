@@ -110,11 +110,11 @@ html[data-density="compact"] [data-slot="input"][data-login-input="both"] {
     padding-inline-end: 2.25rem;
 }
 
-/* Input luôn chỉ có đúng một đường viền 1px. Không cộng thêm focus ring bên
-   ngoài vì border 1px + halo 1px vẫn nhìn thành viền 2px. !important chủ ý
-   ghi đè focus-visible:ring-[3px] từ recipe của component. */
-html[data-density="compact"] [data-slot="input"]:hover,
-html[data-density="compact"] [data-slot="input"]:focus-visible,
+/* Input, Textarea và InputGroup dùng cùng một focus contract: đúng một đường
+   viền 1px, không cộng thêm halo/ring bên ngoài. !important chủ ý ghi đè
+   focus-visible:ring-[3px] từ recipe mặc định của component. */
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):hover,
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:hover,
 html[data-density="compact"] [data-slot="input-group"]:focus-within {
     border-width: 1px !important;
@@ -123,12 +123,12 @@ html[data-density="compact"] [data-slot="input-group"]:focus-within {
     --tw-ring-shadow: 0 0 transparent !important;
 }
 
-html[data-density="compact"] [data-slot="input"]:focus-visible,
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:focus-within {
     border-color: var(--ring);
 }
 
-html[data-density="compact"] [data-slot="input"][aria-invalid="true"]:focus-visible {
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"]:focus-visible {
     border-color: var(--destructive);
 }
 

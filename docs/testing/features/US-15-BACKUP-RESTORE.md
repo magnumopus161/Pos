@@ -4,6 +4,17 @@
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
+## Cách dùng checklist
+
+1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
+2. Chạy các case `US15-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
+3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
+4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+
+| App version/commit | Database/profile | Tester | Ngày giờ |
+|---|---|---|---|
+| ____ | ____ | ____ | ____ |
+
 ## Phạm vi
 
 Kiểm thử thủ công `/data-protection` cho sao lưu, phục hồi và xuất dữ liệu. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
@@ -21,14 +32,14 @@ Dùng mã `UAT-US15-A`, khách `Khách thử 15`, số `0900000015`, số tiền
 
 ## Kịch bản kiểm thử
 
-| Loại | Các bước | Kết quả bắt buộc |
-|---|---|---|
-| Happy path | Đăng nhập đúng quyền, mở `/data-protection`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; backup có checksum/integrity; restore có safety backup và rollback. Sau refresh, dữ liệu và tổng liên quan khớp. |
-| Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. |
-| Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. |
-| Permission denial | Dùng tài khoản thiếu `SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. |
-| Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. |
-| Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. |
+| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+|---|---|---|---|---|---|
+| US15-01 | Happy path | Đăng nhập đúng quyền, mở `/data-protection`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; backup có checksum/integrity; restore có safety backup và rollback. Sau refresh, dữ liệu và tổng liên quan khớp. | NOT RUN | ____ |
+| US15-02 | Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
+| US15-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
+| US15-04 | Permission denial | Dùng tài khoản thiếu `SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
+| US15-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
+| US15-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
 
 ## Ảnh hưởng liên quan
 

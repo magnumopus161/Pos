@@ -3,6 +3,19 @@
 **Capability:** US-23 — Đặt bàn, waitlist và tiền cọc · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+>
+> **RETEST REQUIRED — 2026-09-11:** tìm booking dùng debounce thực sự và tự tải kết quả không cần Enter/blur. Test lại tìm theo tên, ít nhất 3 số điện thoại, bàn, không khớp và xóa query.
+
+## Cách dùng checklist
+
+1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
+2. Chạy các case `US23-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
+3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
+4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+
+| App version/commit | Database/profile | Tester | Ngày giờ |
+|---|---|---|---|
+| ____ | ____ | ____ | ____ |
 
 ## Phạm vi
 
@@ -21,14 +34,14 @@ Dùng mã `UAT-US23-A`, khách `Khách thử 23`, số `0900000023`, số tiền
 
 ## Kịch bản kiểm thử
 
-| Loại | Các bước | Kết quả bắt buộc |
-|---|---|---|
-| Happy path | Đăng nhập đúng quyền, mở `/reservations`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; lưu lifecycle/audit và liability cọc; áp dụng atomically, không tính doanh thu trước. Sau refresh, dữ liệu và tổng liên quan khớp. |
-| Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. |
-| Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. |
-| Permission denial | Dùng tài khoản thiếu `Reservations.View/Manage/Deposits`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. |
-| Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. |
-| Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. |
+| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+|---|---|---|---|---|---|
+| US23-01 | Happy path | Đăng nhập đúng quyền, mở `/reservations`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; lưu lifecycle/audit và liability cọc; áp dụng atomically, không tính doanh thu trước. Sau refresh, dữ liệu và tổng liên quan khớp. | RETEST REQUIRED | ____ |
+| US23-02 | Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. | RETEST REQUIRED | ____ |
+| US23-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
+| US23-04 | Permission denial | Dùng tài khoản thiếu `Reservations.View/Manage/Deposits`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
+| US23-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
+| US23-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
 
 ## Ảnh hưởng liên quan
 

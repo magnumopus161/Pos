@@ -36,7 +36,7 @@ The runner verifies the digest before copying manual evidence into the retained 
 - [ ] Candidate commit/tag is immutable, clean, and all evidence names that exact commit.
 - [ ] Severity-1/2 issue count is zero for checkout, payment, recovery, backup/restore, permission, and migration.
 - [ ] Core, App, full functional/keyboard WebView suite: zero failed and zero skipped.
-- [ ] Documentation gate: 30/30 guides, required files/sections/scenarios, links, environment catalog, and secret checks pass.
+- [ ] Documentation gate: all required roadmap guides plus supplemental foundational guides, required files/sections/scenarios, links, environment catalog, and secret checks pass.
 - [ ] Independent non-author dry-run of customer/deployment instructions on a clean machine/profile/database is signed.
 - [ ] Migration from a supported old database and backup/change/restore pass.
 - [ ] Signed package and signed update manifest match their recorded checksums.

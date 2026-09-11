@@ -229,6 +229,39 @@ public sealed class RoleAuthorizationTests
     }
 
     [Fact]
+    public async Task Editing_current_account_refreshes_display_identity_without_relogin()
+    {
+        var context = await Context.CreateAsync();
+        var current = context.Auth.User!;
+        var changed = 0;
+        context.Auth.Changed += () => changed++;
+
+        var result = await context.Users.SaveAsync(current.Id, "Quản trị đã đổi", current.Username, null, current.RoleId, true);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("Quản trị đã đổi", context.Auth.User!.DisplayName);
+        Assert.Equal("Quản trị đã đổi", context.Auth.Principal.Identity!.Name);
+        Assert.Equal(1, changed);
+        Assert.True(context.Auth.HasPermission(PosPermission.UsersManage));
+    }
+
+    [Fact]
+    public async Task Role_requires_a_permission_and_enforces_name_length()
+    {
+        var context = await Context.CreateAsync();
+
+        var empty = await context.Roles.SaveAsync(null, "Không quyền", "", true, new HashSet<PosPermission>());
+        var tooLong = await context.Roles.SaveAsync(null, new string('R', AccessPolicy.MaxRoleNameLength + 1), "", true,
+            new HashSet<PosPermission> { PosPermission.ReportsHistory });
+
+        Assert.False(empty.Success);
+        Assert.Equal("Vui lòng chọn ít nhất một quyền cho vai trò.", empty.Error);
+        Assert.False(tooLong.Success);
+        Assert.Contains(AccessPolicy.MaxRoleNameLength.ToString(), tooLong.Error);
+        Assert.DoesNotContain(await context.Roles.AllAsync(), role => role.Name == "Không quyền");
+    }
+
+    [Fact]
     public async Task Assigned_role_cannot_be_deleted_and_inactive_role_blocks_login()
     {
         var context = await Context.CreateAsync();
@@ -250,7 +283,7 @@ public sealed class RoleAuthorizationTests
         context.Auth.Logout();
         var login = await context.Auth.LoginAsync("accountant", "accountant-password");
         Assert.False(login.Success);
-        Assert.Equal(AuthSession.GenericLoginFailure, login.Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, login.Error);
     }
 
     [Fact]

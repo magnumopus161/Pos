@@ -30,9 +30,14 @@ public static partial class DocumentationGateEvaluator
 
     private static readonly string[] RequiredGuideSections =
     [
-        "## Phạm vi", "## Điều kiện tiên quyết", "## Dữ liệu kiểm thử", "## Kịch bản kiểm thử",
-        "## Ảnh hưởng liên quan", "## Dọn dẹp", "## Automated test mapping",
-        "## Bằng chứng thủ công", "## Giới hạn đã biết"
+        "## Cách dùng checklist", "## Phạm vi", "## Điều kiện tiên quyết", "## Dữ liệu kiểm thử",
+        "## Kịch bản kiểm thử", "## Ảnh hưởng liên quan", "## Dọn dẹp",
+        "## Automated test mapping", "## Bằng chứng thủ công", "## Giới hạn đã biết"
+    ];
+
+    private static readonly string[] ManualStatuses =
+    [
+        "PASS", "FAIL", "BLOCKED", "NOT RUN", "RETEST REQUIRED"
     ];
 
     public static DocumentationGateResult Evaluate(string repositoryRoot)
@@ -59,9 +64,10 @@ public static partial class DocumentationGateEvaluator
                 errors.Add($"Expected exactly one feature guide with prefix {prefix}; found {matches.Length}.");
                 continue;
             }
-
-            ValidateFeatureGuide(root, matches[0], errors);
         }
+
+        foreach (var guide in guides)
+            ValidateFeatureGuide(root, guide, errors);
 
         ValidateLinks(root, errors);
         var environmentKeyCount = ValidateEnvironmentCatalog(root, errors);
@@ -82,6 +88,24 @@ public static partial class DocumentationGateEvaluator
         foreach (var scenario in new[] { "Happy path", "Invalid/boundary", "Disabled/unavailable", "Permission denial", "Restart/offline", "Failure/retry/recovery" })
             if (!text.Contains(scenario, StringComparison.OrdinalIgnoreCase))
                 errors.Add($"{relative}: missing scenario '{scenario}'.");
+
+        if (!text.Contains("| ID |", StringComparison.Ordinal) ||
+            !text.Contains("| Trạng thái |", StringComparison.Ordinal) ||
+            !text.Contains("| Evidence / Issue |", StringComparison.Ordinal))
+            errors.Add($"{relative}: manual scenarios must use a per-case checklist with ID, Trạng thái, and Evidence / Issue columns.");
+
+        var expectedPrefix = Path.GetFileName(path)[3..5];
+        var caseRows = ManualCaseRowRegex().Matches(text);
+        if (caseRows.Count == 0)
+            errors.Add($"{relative}: manual checklist has no test case rows (expected IDs such as US{expectedPrefix}-01).");
+        foreach (Match row in caseRows)
+        {
+            if (!row.Groups[1].Value.Equals(expectedPrefix, StringComparison.Ordinal))
+                errors.Add($"{relative}: test case '{row.Groups[0].Value.Trim()}' does not match guide US-{expectedPrefix}.");
+            var status = row.Groups[3].Value.Trim();
+            if (!ManualStatuses.Contains(status, StringComparer.Ordinal))
+                errors.Add($"{relative}: test case US{row.Groups[1].Value}-{row.Groups[2].Value} has invalid status '{status}'.");
+        }
     }
 
     private static void ValidateLinks(string root, List<string> errors)
@@ -139,6 +163,9 @@ public static partial class DocumentationGateEvaluator
 
     private static string Resolve(string root, string relative) => Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    [GeneratedRegex(@"(?m)^\|\s*US(\d{2})-(\d{2,})\s*\|.*?\|\s*(PASS|FAIL|BLOCKED|NOT RUN|RETEST REQUIRED)(?:\s+—[^|]+)?\s*\|\s*[^|]*\|\s*$")]
+    private static partial Regex ManualCaseRowRegex();
 
     [GeneratedRegex(@"\[[^\]]+\]\(([^)]+)\)")]
     private static partial Regex MarkdownLinkRegex();

@@ -2,7 +2,7 @@
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
 
-@if (_allowed)
+@if (_allowed && RenderAuthorizedRoute)
 {
     <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
     <FocusOnNavigate RouteData="RouteData" Selector="h1" />
@@ -16,6 +16,7 @@ else
 
 @code {
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+    [Parameter] public bool RenderAuthorizedRoute { get; set; } = true;
 
     private bool _allowed;
 
@@ -101,7 +102,12 @@ else
 
         if (!Auth.HasOpenShift)
         {
-            if (isOpenShift) _allowed = true;
+            // An administrator must be able to recover when every shift template was
+            // disabled. Settings remains permission-protected; all operational routes
+            // still require an open shift.
+            if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
+                _allowed = true;
+            else if (isOpenShift) _allowed = true;
             else Navigation.NavigateTo("/open-shift");
             return;
         }
