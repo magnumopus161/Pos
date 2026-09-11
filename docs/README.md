@@ -15,8 +15,10 @@
 
 ## Hướng dẫn tính năng chuyên biệt
 
+- [Gói Pos local-first](product/LOCAL-FIRST-PACKAGES.md)
+- [License & Purchase Portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — bảng giá, tải/cài, backup và liên hệ; chỉ bán license, không lưu dữ liệu POS
 - [Đặt bàn, waitlist và tiền cọc](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
-- [Dashboard từ xa](user/REMOTE-DASHBOARD.md)
+- [Dashboard từ xa](user/REMOTE-DASHBOARD.md) — legacy/internal; không nằm trong gói thương mại local-first/no-cloud
 - [QR tự gọi món](user/TABLE-QR-SELF-ORDER.md)
 - [Mobile waiter](user/MOBILE-WAITER.md)
 - [Thanh toán và đối soát](user/PAYMENTS-RECONCILIATION.md)

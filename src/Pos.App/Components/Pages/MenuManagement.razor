@@ -12,7 +12,10 @@
 <div class="ui-page-shell">
     <PosPageHeader Title="Quản lý món" Description="Chỉnh sửa thực đơn và trạng thái bán">
         <Actions>
-            <DialogTrigger Target="@EditorDialogId" @onclick="NewProduct" Class="shrink-0"><Icon Name="plus" />Thêm món</DialogTrigger>
+            <ButtonGroup Class="shrink-0">
+                <DialogTrigger Target="@BulkOptionsDialogId" Variant="outline" @onclick="NewBulkOptions"><Icon Name="list-filter" />Áp tùy chọn hàng loạt</DialogTrigger>
+                <DialogTrigger Target="@EditorDialogId" @onclick="NewProduct" Class="shrink-0"><Icon Name="plus" />Thêm món</DialogTrigger>
+            </ButtonGroup>
         </Actions>
         <ChildContent>
             <div class="grid gap-2 sm:grid-cols-[minmax(14rem,1fr)_12rem_12rem]" aria-label="Bộ lọc thực đơn">
@@ -60,6 +63,7 @@
                                                     @if (category.IsArchived)
                                                     {
                                                         <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCategory(category))" aria-label="@($"Khôi phục danh mục {category.Name}")">Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteCategoryDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteCategory(category))" aria-label="@($"Xóa danh mục {category.Name}")">Xóa</AlertDialogTrigger>
                                                     }
                                                     else
                                                     {
@@ -427,9 +431,21 @@
         <ScrollArea Class="flex-1 px-5 py-4">
             <div class="space-y-4">
                 <div class="grid gap-3 md:grid-cols-[minmax(12rem,1fr)_8rem_6rem_auto] md:items-end">
-                    <Field><FieldLabel For="combo-name">Tên combo</FieldLabel><Input id="combo-name" @bind-Value="_comboName" Placeholder="Ví dụ: Combo trà chiều" /></Field>
-                    <Field><FieldLabel For="combo-price">Giá combo</FieldLabel><Input id="combo-price" type="number" min="0" step="1000" @bind-Value="_comboPrice" /></Field>
-                    <Field><FieldLabel For="combo-order">Thứ tự</FieldLabel><Input id="combo-order" type="number" min="0" step="1" @bind-Value="_comboOrder" /></Field>
+                    <Field Invalid="@(_comboNameError is not null)">
+                        <FieldLabel For="combo-name">Tên combo</FieldLabel>
+                        <Input id="combo-name" @bind-Value="_comboName" Placeholder="Ví dụ: Combo trà chiều" aria-invalid="@(_comboNameError is not null ? "true" : null)" />
+                        @if (_comboNameError is not null) { <FieldError role="alert">@_comboNameError</FieldError> }
+                    </Field>
+                    <Field Invalid="@(_comboPriceError is not null)">
+                        <FieldLabel For="combo-price">Giá combo</FieldLabel>
+                        <Input id="combo-price" type="number" min="0" step="1000" @bind-Value="_comboPrice" aria-invalid="@(_comboPriceError is not null ? "true" : null)" />
+                        @if (_comboPriceError is not null) { <FieldError role="alert">@_comboPriceError</FieldError> }
+                    </Field>
+                    <Field Invalid="@(_comboOrderError is not null)">
+                        <FieldLabel For="combo-order">Thứ tự</FieldLabel>
+                        <Input id="combo-order" type="number" min="0" step="1" @bind-Value="_comboOrder" aria-invalid="@(_comboOrderError is not null ? "true" : null)" />
+                        @if (_comboOrderError is not null) { <FieldError role="alert">@_comboOrderError</FieldError> }
+                    </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label><Switch Size="sm" @bind-Checked="_comboAvailable" />Đang bán</Label></Field>
                 </div>
                 <div class="space-y-3">
@@ -439,16 +455,28 @@
                         <Card Size="sm" Class="gap-3 shadow-none">
                             <CardContent Class="space-y-3 pt-3">
                                 <div class="grid gap-2 lg:grid-cols-[minmax(12rem,1fr)_5rem_8rem] lg:items-end">
-                                    <Field><FieldLabel For="@($"combo-slot-label-{slot.Id}")">Tên slot</FieldLabel><Input id="@($"combo-slot-label-{slot.Id}")" Value="@slot.Label" ValueChanged="@((string text) => slot.Label = text)" Placeholder="Đồ uống" /></Field>
-                                    <Field><FieldLabel For="@($"combo-slot-quantity-{slot.Id}")">SL</FieldLabel><Input id="@($"combo-slot-quantity-{slot.Id}")" type="number" min="1" step="1" Value="@slot.RequiredQuantityText" ValueChanged="@((string text) => slot.RequiredQuantityText = text)" /></Field>
-                                    <Field><FieldLabel For="@($"combo-slot-surcharge-{slot.Id}")">Phụ thu/món</FieldLabel><Input id="@($"combo-slot-surcharge-{slot.Id}")" type="number" min="0" step="1000" Value="@slot.ProductSurchargeText" ValueChanged="@((string text) => slot.ProductSurchargeText = text)" /></Field>
+                                    <Field Invalid="@(slot.LabelError is not null)">
+                                        <FieldLabel For="@($"combo-slot-label-{slot.Id}")">Tên slot</FieldLabel>
+                                        <Input id="@($"combo-slot-label-{slot.Id}")" Value="@slot.Label" ValueChanged="@((string text) => slot.Label = text)" Placeholder="Đồ uống" aria-invalid="@(slot.LabelError is not null ? "true" : null)" />
+                                        @if (slot.LabelError is not null) { <FieldError role="alert">@slot.LabelError</FieldError> }
+                                    </Field>
+                                    <Field Invalid="@(slot.QuantityError is not null)">
+                                        <FieldLabel For="@($"combo-slot-quantity-{slot.Id}")">SL</FieldLabel>
+                                        <Input id="@($"combo-slot-quantity-{slot.Id}")" type="number" min="1" step="1" Value="@slot.RequiredQuantityText" ValueChanged="@((string text) => slot.RequiredQuantityText = text)" aria-invalid="@(slot.QuantityError is not null ? "true" : null)" />
+                                        @if (slot.QuantityError is not null) { <FieldError role="alert">@slot.QuantityError</FieldError> }
+                                    </Field>
+                                    <Field Invalid="@(slot.SurchargeError is not null)">
+                                        <FieldLabel For="@($"combo-slot-surcharge-{slot.Id}")">Phụ thu/món</FieldLabel>
+                                        <Input id="@($"combo-slot-surcharge-{slot.Id}")" type="number" min="0" step="1000" Value="@slot.ProductSurchargeText" ValueChanged="@((string text) => slot.ProductSurchargeText = text)" aria-invalid="@(slot.SurchargeError is not null ? "true" : null)" />
+                                        @if (slot.SurchargeError is not null) { <FieldError role="alert">@slot.SurchargeError</FieldError> }
+                                    </Field>
                                 </div>
                                 <div class="grid gap-2 sm:grid-cols-3">
                                     <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Option</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductOptions" CheckedChanged="@((bool value) => slot.AllowProductOptions = value)" /></Field>
                                     <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Phụ thu món</FieldLabel><Switch Size="sm" Checked="@slot.AllowProductSurcharge" CheckedChanged="@((bool value) => slot.AllowProductSurcharge = value)" /></Field>
                                     <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-0" data-purpose="switch-field"><FieldLabel>Phụ thu option</FieldLabel><Switch Size="sm" Checked="@slot.AllowOptionSurcharges" CheckedChanged="@((bool value) => slot.AllowOptionSurcharges = value)" /></Field>
                                 </div>
-                                <div class="grid gap-3 md:grid-cols-2">
+                                <div class="grid gap-3 md:grid-cols-2" data-invalid="@(slot.EligibilityError is not null ? "true" : null)">
                                     <Field>
                                         <FieldLabel>Danh mục hợp lệ</FieldLabel>
                                         <Combobox Target="@ComboCategoryListId(slot)" Multiple Class="w-full">
@@ -470,17 +498,164 @@
                                                 <ComboboxList><ComboboxEmpty>Không tìm thấy món.</ComboboxEmpty>@foreach (var product in SellableProducts) { <ComboboxItem Value="@product.Id" Keywords="@($"{product.Name} {ProductCategoryName(product)}")" Selected="@slot.ProductIds.Contains(product.Id)" @onclick="@SelectionClick(() => ToggleComboSlotProduct(slot, product.Id))">@product.Name <span class="ml-auto text-xs text-muted-foreground">@ProductCategoryName(product)</span></ComboboxItem> }</ComboboxList>
                                             </ComboboxContent>
                                         </Combobox>
+                                        @if (slot.EligibilityError is not null) { <FieldError role="alert">@slot.EligibilityError</FieldError> }
                                     </Field>
                                 </div>
                                 <ButtonGroup><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder == 0)" OnClick="@(() => MoveComboSlot(slot.Id, -1))" aria-label="Đưa slot lên"><Icon Name="chevron-up" /></Button><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder >= _comboSlotEditors.Count - 1)" OnClick="@(() => MoveComboSlot(slot.Id, 1))" aria-label="Đưa slot xuống"><Icon Name="chevron-down" /></Button><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveComboSlot(slot.Id))">Gỡ slot</Button></ButtonGroup>
                             </CardContent>
                         </Card>
                     }
+                    @if (_comboSlotsError is not null) { <FieldError role="alert">@_comboSlotsError</FieldError> }
                 </div>
                 @if (_comboError is not null) { <FieldError role="alert">@_comboError</FieldError> }
             </div>
         </ScrollArea>
         <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary" Size="sm" @onclick="CancelCombo">Hủy</DialogClose><Button Type="button" Size="sm" OnClick="SaveCombo">Lưu combo</Button></DialogFooter>
+    </Dialog>
+
+    <Dialog Id="@BulkOptionsDialogId"
+            Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-[640px]"
+            CloseLabel="Đóng cửa sổ áp tùy chọn" data-purpose="bulk-options-dialog" data-density="compact">
+        @if (_bulkDialogOpen)
+        {
+        <DialogHeader Class="border-b border-border px-5 pb-3 pt-5 pe-14">
+            <DialogTitle Class="font-display text-xl font-bold tracking-tight text-foreground">Áp tùy chọn hàng loạt</DialogTitle>
+            <DialogDescription Class="text-xs leading-relaxed">Thêm hoặc gỡ cùng một bộ nhóm tùy chọn cho nhiều món trong một lần.</DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea Class="flex-1 px-5 pb-2 pt-4">
+            <div class="space-y-4">
+                <Field>
+                    <FieldLabel>Thao tác</FieldLabel>
+                    <RadioGroup Class="grid grid-cols-2 gap-2" aria-label="Thao tác áp dụng hàng loạt">
+                        <Label Class="@BulkModeClass("add")" For="bulk-mode-add">
+                            <RadioGroupItem id="bulk-mode-add" name="bulk-mode" value="add" Checked="@(_bulkMode == "add")" CheckedChanged="@((bool selected) => SetBulkMode("add", selected))" />
+                            <span class="font-medium">Thêm tùy chọn</span>
+                        </Label>
+                        <Label Class="@BulkModeClass("remove")" For="bulk-mode-remove">
+                            <RadioGroupItem id="bulk-mode-remove" name="bulk-mode" value="remove" Checked="@(_bulkMode == "remove")" CheckedChanged="@((bool selected) => SetBulkMode("remove", selected))" />
+                            <span class="font-medium">Gỡ tùy chọn</span>
+                        </Label>
+                    </RadioGroup>
+                </Field>
+
+                @if (_bulkMode == "add")
+                {
+                    <Field>
+                        <FieldLabel>Yêu cầu lựa chọn</FieldLabel>
+                        <RadioGroup Class="grid grid-cols-2 gap-2" aria-label="Yêu cầu nhóm tùy chọn hàng loạt">
+                            <Label Class="@BulkRequiredClass(false)" For="bulk-required-optional">
+                                <RadioGroupItem id="bulk-required-optional" name="bulk-required" value="optional" Checked="@(!_bulkIsRequired)" CheckedChanged="@((bool selected) => SetBulkRequired(false, selected))" />
+                                <span class="font-medium">Tùy chọn</span>
+                            </Label>
+                            <Label Class="@BulkRequiredClass(true)" For="bulk-required-required">
+                                <RadioGroupItem id="bulk-required-required" name="bulk-required" value="required" Checked="@_bulkIsRequired" CheckedChanged="@((bool selected) => SetBulkRequired(true, selected))" />
+                                <span class="font-medium">Bắt buộc</span>
+                            </Label>
+                        </RadioGroup>
+                        <FieldDescription>Áp dụng trạng thái này cho các nhóm mới được thêm; assignment đã có được giữ nguyên.</FieldDescription>
+                    </Field>
+                }
+
+                <Field>
+                    <FieldLabel>Nhóm tùy chọn</FieldLabel>
+                    <div class="space-y-2 rounded-lg border border-border bg-background p-2">
+                        <Combobox Target="bulk-option-group-list" Multiple Class="w-full">
+                            @foreach (var groupId in BulkSelectedOptionGroupIds) { <input type="hidden" name="bulk-option-groups" value="@groupId" data-combobox-value /> }
+                            <ComboboxTrigger Target="bulk-option-group-list" Class="w-full justify-between"
+                                             disabled="@(BulkAvailableOptionGroups.Count == 0)"
+                                             aria-label="Chọn nhóm tùy chọn áp dụng">
+                                <ComboboxValue data-placeholder="Chọn nhóm tùy chọn…" data-count-label="{n} nhóm đã chọn">@BulkOptionGroupSelectionLabel</ComboboxValue>
+                            </ComboboxTrigger>
+                            <ComboboxContent Id="bulk-option-group-list" Class="w-80">
+                                <div class="border-b border-border p-2">
+                                    <ComboboxInput Target="bulk-option-group-list" Placeholder="Tìm nhóm tùy chọn…" ShowTrigger="false" aria-label="Tìm nhóm tùy chọn" />
+                                </div>
+                                <ComboboxList>
+                                    <ComboboxEmpty>Không có nhóm tùy chọn phù hợp.</ComboboxEmpty>
+                                    @foreach (var group in BulkAvailableOptionGroups)
+                                    {
+                                        var bulkGroup = group;
+                                        <ComboboxItem @key="bulkGroup.Id" Value="@bulkGroup.Id" Selected="@_bulkOptionGroupIds.Contains(bulkGroup.Id)"
+                                                      @onclick="@SelectionClick(() => ToggleBulkOptionGroup(bulkGroup.Id))">@bulkGroup.Label</ComboboxItem>
+                                    }
+                                </ComboboxList>
+                            </ComboboxContent>
+                        </Combobox>
+                        @if (BulkSelectedOptionGroups.Count > 0)
+                        {
+                            <div class="flex flex-wrap gap-1">
+                                @foreach (var group in BulkSelectedOptionGroups)
+                                {
+                                    <Badge Variant="outline" Class="max-w-64 truncate">@group.Label</Badge>
+                                }
+                            </div>
+                        }
+                    </div>
+                </Field>
+
+                <Field>
+                    <FieldLabel>Món áp dụng (@_bulkProductIds.Count)</FieldLabel>
+                    <div class="space-y-2 rounded-lg border border-border bg-background p-2">
+                        <Combobox Target="bulk-product-list" Multiple Class="w-full">
+                            @foreach (var productId in BulkSelectedProductIds) { <input type="hidden" name="bulk-products" value="@productId" data-combobox-value /> }
+                            <ComboboxTrigger Target="bulk-product-list" Class="w-full justify-between"
+                                             disabled="@(BulkAvailableProducts.Count == 0)"
+                                             aria-label="Chọn món áp dụng">
+                                <ComboboxValue data-placeholder="Chọn món…" data-count-label="{n} món đã chọn">@BulkProductSelectionLabel</ComboboxValue>
+                            </ComboboxTrigger>
+                            <ComboboxContent Id="bulk-product-list" Class="w-80">
+                                <div class="border-b border-border p-2">
+                                    <ComboboxInput Target="bulk-product-list" Placeholder="Tìm món…" ShowTrigger="false" aria-label="Tìm món áp dụng" />
+                                </div>
+                                <ComboboxList>
+                                    <ComboboxEmpty>Không có món phù hợp.</ComboboxEmpty>
+                                    @foreach (var product in BulkAvailableProducts)
+                                    {
+                                        var bulkProduct = product;
+                                        <ComboboxItem @key="bulkProduct.Id" Value="@bulkProduct.Id"
+                                                      Keywords="@($"{bulkProduct.Name} {ProductCategoryName(bulkProduct)}")"
+                                                      Selected="@_bulkProductIds.Contains(bulkProduct.Id)"
+                                                      @onclick="@SelectionClick(() => ToggleBulkProduct(bulkProduct.Id))">
+                                            @bulkProduct.Name <span class="ml-auto text-xs text-muted-foreground">@ProductCategoryName(bulkProduct)</span>
+                                        </ComboboxItem>
+                                    }
+                                </ComboboxList>
+                            </ComboboxContent>
+                        </Combobox>
+                        <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                            <PosCombobox Id="bulk-category-adder" Items="@BulkCategoryChoices" Value="@_bulkCategoryChoice" ValueChanged="OnBulkCategoryChosen"
+                                         Placeholder="Thêm cả món trong danh mục…" aria-label="Thêm cả món trong danh mục" />
+                            @if (_bulkProductIds.Count > 0)
+                            {
+                                <Button Type="button" Size="sm" Variant="ghost" Class="text-destructive justify-self-start sm:justify-self-end" OnClick="ClearBulkProducts">Xóa lựa chọn</Button>
+                            }
+                        </div>
+                        @if (BulkSelectedProducts.Count > 0)
+                        {
+                            <div class="flex max-h-28 flex-wrap gap-1 overflow-y-auto rounded-lg border border-border bg-card p-2">
+                                @foreach (var product in BulkSelectedProducts)
+                                {
+                                    <Badge Variant="outline" Class="max-w-64 truncate">@product.Name</Badge>
+                                }
+                            </div>
+                        }
+                    </div>
+                </Field>
+
+                @if (_bulkError is not null)
+                {
+                    <FieldError role="alert">@_bulkError</FieldError>
+                }
+            </div>
+        </ScrollArea>
+
+        <DialogFooter Class="border-t border-border px-5 py-3">
+            <DialogClose Variant="secondary" Size="sm" @onclick="CloseBulkOptions">Hủy</DialogClose>
+            <Button Type="button" Size="sm" Variant="@(_bulkMode == "remove" ? "destructive" : null)"
+                    OnClick="ApplyBulkOptions">@(_bulkMode == "remove" ? "Gỡ tùy chọn" : "Thêm tùy chọn")</Button>
+        </DialogFooter>
+        }
     </Dialog>
 
     <Dialog Id="@EditorDialogId"
@@ -666,6 +841,7 @@
     private const string DeleteOptionGroupDialogId = "menu-option-group-delete";
     private const string DeleteComboDialogId = "menu-combo-delete";
     private const string DeleteProductDialogId = "menu-product-delete";
+    private const string BulkOptionsDialogId = "menu-bulk-options";
     private IReadOnlyList<Product> _products = [];
     private IReadOnlyList<ComboProduct> _combos = [];
     private IReadOnlyList<Category> _categories = [];
@@ -715,7 +891,15 @@
     private string _comboOrder = "0";
     private bool _comboAvailable = true;
     private string? _comboError;
+    private string? _comboNameError, _comboPriceError, _comboOrderError, _comboSlotsError;
     private List<ComboSlotEditor> _comboSlotEditors = [];
+    private readonly HashSet<string> _bulkOptionGroupIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _bulkProductIds = new(StringComparer.Ordinal);
+    private string _bulkMode = "add";
+    private bool _bulkIsRequired;
+    private string _bulkCategoryChoice = "";
+    private string? _bulkError;
+    private bool _bulkDialogOpen;
 
     private string Search { get => _search; set { _search = value ?? ""; _page = 1; } }
     private string CategoryFilter { get => _categoryFilter; set { _categoryFilter = value ?? "all"; _page = 1; } }
@@ -833,6 +1017,15 @@
         if (string.IsNullOrWhiteSpace(_name)) _productNameError = "Nhập tên món.";
         if (!decimal.TryParse(_price, out var price) || price < 0m) _productPriceError = "Nhập giá bán hợp lệ, không nhỏ hơn 0.";
         if (category is null) _productCategoryError = "Chọn một danh mục đang dùng.";
+
+        var normalizedName = Category.NormalizeName(_name);
+        var duplicate = _products.FirstOrDefault(product => product.Id != (_editingId ?? "")
+            && Category.NormalizeName(product.Name) == normalizedName);
+        if (duplicate is not null)
+            _productNameError = duplicate.IsArchived
+                ? "Tên món đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa món đó trước."
+                : "Tên món đã tồn tại.";
+
         if (_productNameError is not null || _productPriceError is not null || _productCategoryError is not null) return;
 
         var existing = _editingId is null ? null : _products.First(x => x.Id == _editingId);
@@ -846,8 +1039,16 @@
             return;
         }
 
-        await Products.SaveAsync(new Product(productId, _name.Trim(), price, category!.Name,
+        var saveResult = await CatalogAdmin.SaveProductAsync(new Product(productId, _name.Trim(), price, category!.Name,
             string.IsNullOrWhiteSpace(_image) ? null : _image.Trim(), _isAvailable, existing?.IsArchived ?? false, category.Id));
+        if (!saveResult.Success)
+        {
+            if (saveResult.Error?.Contains("tên món", StringComparison.OrdinalIgnoreCase) == true)
+                _productNameError = saveResult.Error;
+            else
+                _productTableError = saveResult.Error;
+            return;
+        }
         await Reload();
         Cancel();
         await JS.InvokeVoidAsync("pos.closeDialog", EditorDialogId);
@@ -896,6 +1097,7 @@
             _productPendingDeletion = null;
             _page = 1;
             await Reload();
+            await JS.InvokeVoidAsync("pos.closeDialog", DeleteProductDialogId);
         }
     }
 
@@ -1002,6 +1204,7 @@
 
         _categoryPendingDeletion = null;
         await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", DeleteCategoryDialogId);
     }
 
     private async Task ArchiveCategory(Category category)
@@ -1072,6 +1275,107 @@
             _optionGroupMax = "1";
         }
         _optionGroupMode = mode;
+    }
+
+    private string BulkModeClass(string mode) =>
+        $"flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 transition-colors {(string.Equals(_bulkMode, mode, StringComparison.Ordinal) ? "border-primary bg-primary/5 text-foreground" : "border-border bg-background text-muted-foreground hover:border-primary/40")}";
+
+    private void SetBulkMode(string mode, bool selected)
+    {
+        if (!selected) return;
+        _bulkMode = mode;
+        _bulkError = null;
+    }
+
+    private IReadOnlyList<MenuOptionGroup> BulkAvailableOptionGroups =>
+        _optionGroups.Where(group => group.IsAvailable && !group.IsArchived).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
+    private IReadOnlyList<MenuOptionGroup> BulkSelectedOptionGroups =>
+        _optionGroups.Where(group => _bulkOptionGroupIds.Contains(group.Id)).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
+    private IReadOnlyList<string> BulkSelectedOptionGroupIds => _bulkOptionGroupIds.OrderBy(id => id, StringComparer.Ordinal).ToList();
+    private string BulkOptionGroupSelectionLabel =>
+        _bulkOptionGroupIds.Count == 0 ? "Chọn nhóm tùy chọn…" : $"{_bulkOptionGroupIds.Count} nhóm đã chọn";
+    private IReadOnlyList<Product> BulkAvailableProducts =>
+        _products.Where(product => !product.IsArchived).OrderBy(product => product.Name, Category.DisplayNameComparer).ThenBy(product => product.Id, StringComparer.Ordinal).ToList();
+    private IReadOnlyList<Product> BulkSelectedProducts =>
+        _products.Where(product => _bulkProductIds.Contains(product.Id)).OrderBy(product => product.Name, Category.DisplayNameComparer).ThenBy(product => product.Id, StringComparer.Ordinal).ToList();
+    private IReadOnlyList<string> BulkSelectedProductIds => _bulkProductIds.OrderBy(id => id, StringComparer.Ordinal).ToList();
+    private string BulkProductSelectionLabel =>
+        _bulkProductIds.Count == 0 ? "Chọn món…" : $"{_bulkProductIds.Count} món đã chọn";
+    private IReadOnlyList<Choice> BulkCategoryChoices => ActiveCategories.Select(category => new Choice(category.Id, category.Name)).ToList();
+    private bool CanApplyBulkOptions => _bulkProductIds.Count > 0 && _bulkOptionGroupIds.Count > 0;
+
+    private string BulkRequiredClass(bool required) => $"ui-choice-card {(required == _bulkIsRequired ? "ui-choice-card-active" : "")}";
+
+    private void SetBulkRequired(bool required, bool selected)
+    {
+        if (selected) _bulkIsRequired = required;
+    }
+
+    private void ToggleBulkOptionGroup(string id)
+    {
+        if (!_bulkOptionGroupIds.Add(id)) _bulkOptionGroupIds.Remove(id);
+    }
+
+    private void ToggleBulkProduct(string id)
+    {
+        if (!_bulkProductIds.Add(id)) _bulkProductIds.Remove(id);
+    }
+
+    private void OnBulkCategoryChosen(string value)
+    {
+        _bulkCategoryChoice = "";
+        if (string.IsNullOrWhiteSpace(value)) return;
+        foreach (var product in _products.Where(item => !item.IsArchived && item.CategoryId == value))
+            _bulkProductIds.Add(product.Id);
+    }
+
+    private void ClearBulkProducts() => _bulkProductIds.Clear();
+
+    private void NewBulkOptions()
+    {
+        _bulkOptionGroupIds.Clear();
+        _bulkProductIds.Clear();
+        _bulkCategoryChoice = "";
+        _bulkMode = "add";
+        _bulkIsRequired = false;
+        _bulkError = null;
+        _bulkDialogOpen = true;
+    }
+
+    private void CloseBulkOptions()
+    {
+        _bulkError = null;
+        _bulkDialogOpen = false;
+    }
+
+    private async Task ApplyBulkOptions()
+    {
+        _bulkError = null;
+        if (!CanApplyBulkOptions)
+        {
+            _bulkError = "Chọn ít nhất một món và một nhóm tùy chọn.";
+            return;
+        }
+
+        var productCount = _bulkProductIds.Count;
+        var result = _bulkMode == "remove"
+            ? await CatalogAdmin.RemoveOptionGroupsFromProductsAsync(_bulkProductIds, _bulkOptionGroupIds)
+            : await CatalogAdmin.ApplyOptionGroupsToProductsAsync(_bulkProductIds, _bulkOptionGroupIds, _bulkIsRequired);
+        if (!result.Success)
+        {
+            _bulkError = result.Error;
+            return;
+        }
+
+        await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", BulkOptionsDialogId);
+        _bulkOptionGroupIds.Clear();
+        _bulkProductIds.Clear();
+        _bulkDialogOpen = false;
+        if (_bulkMode == "remove")
+            await JS.InvokeVoidAsync("toast.success", $"Đã gỡ tùy chọn khỏi {productCount} món.");
+        else
+            await JS.InvokeVoidAsync("toast.success", $"Đã áp tùy chọn cho {productCount} món.");
     }
 
     private void AddOptionValue() => _optionValues.Add(NewOptionValueEditor(_optionValues.Count));
@@ -1179,6 +1483,7 @@
 
         _optionGroupPendingDeletion = null;
         await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", DeleteOptionGroupDialogId);
     }
 
     private void CancelOptionGroup()
@@ -1220,8 +1525,8 @@
         _comboPrice = "";
         _comboOrder = VisibleCombos.Count.ToString();
         _comboAvailable = true;
-        _comboError = null;
         _comboSlotEditors = [NewComboSlotEditor(0)];
+        ClearComboValidation();
     }
 
     private void EditCombo(ComboProduct combo)
@@ -1231,7 +1536,6 @@
         _comboPrice = combo.Price.ToString("0.##");
         _comboOrder = combo.SortOrder.ToString();
         _comboAvailable = combo.IsAvailable;
-        _comboError = null;
         _comboSlotEditors = [.. combo.Slots.OrderBy(slot => slot.SortOrder).Select(slot => new ComboSlotEditor(
             slot.Id,
             slot.Label,
@@ -1243,6 +1547,7 @@
             slot.SortOrder,
             slot.EligibleCategoryIds,
             slot.EligibleProductIds))];
+        ClearComboValidation();
     }
 
     private void AddComboSlot() => _comboSlotEditors.Add(NewComboSlotEditor(_comboSlotEditors.Count));
@@ -1271,44 +1576,61 @@
 
     private async Task SaveCombo()
     {
-        if (!decimal.TryParse(_comboPrice, out var price) || price < 0 || !int.TryParse(_comboOrder, out var order) || order < 0)
-        {
-            _comboError = "Nhập tên, giá và thứ tự combo hợp lệ.";
-            return;
-        }
+        ClearComboValidation();
+        if (string.IsNullOrWhiteSpace(_comboName)) _comboNameError = "Nhập tên combo.";
+        if (!decimal.TryParse(_comboPrice, out var price) || price < 0m) _comboPriceError = "Nhập giá combo hợp lệ, không nhỏ hơn 0.";
+        if (!int.TryParse(_comboOrder, out var order) || order < 0) _comboOrderError = "Nhập thứ tự hợp lệ, không nhỏ hơn 0.";
+
+        var normalizedName = Category.NormalizeName(_comboName);
+        var duplicate = _combos.FirstOrDefault(combo => combo.Id != (_editingComboId ?? "") && combo.NormalizedName == normalizedName);
+        if (duplicate is not null)
+            _comboNameError = duplicate.IsArchived
+                ? "Tên combo đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa mục đó trước."
+                : "Combo đã tồn tại.";
+
+        if (_comboSlotEditors.Count == 0) _comboSlotsError = "Combo cần ít nhất một slot.";
 
         var slots = new List<ComboSlot>();
         foreach (var editor in _comboSlotEditors.OrderBy(slot => slot.SortOrder))
         {
-            if (!int.TryParse(editor.RequiredQuantityText, out var quantity) || quantity <= 0)
-            {
-                _comboError = "Số lượng slot phải lớn hơn 0.";
-                return;
-            }
-            if (!decimal.TryParse(editor.ProductSurchargeText, out var productSurcharge) || productSurcharge < 0m)
-            {
-                _comboError = "Phụ thu món không hợp lệ.";
-                return;
-            }
-            slots.Add(new ComboSlot(editor.Id, editor.Label, quantity, slots.Count,
+            if (string.IsNullOrWhiteSpace(editor.Label)) editor.LabelError = "Nhập tên slot.";
+            if (!int.TryParse(editor.RequiredQuantityText, out var quantity) || quantity <= 0) editor.QuantityError = "Số lượng phải lớn hơn 0.";
+            if (!decimal.TryParse(editor.ProductSurchargeText, out var productSurcharge) || productSurcharge < 0m) editor.SurchargeError = "Phụ thu không được âm.";
+            if (editor.ProductIds.Count == 0 && editor.CategoryIds.Count == 0) editor.EligibilityError = "Chọn ít nhất một món hoặc danh mục.";
+
+            slots.Add(new ComboSlot(editor.Id, editor.Label, Math.Max(quantity, 0), slots.Count,
                 editor.ProductIds.ToList(),
                 editor.CategoryIds.ToList(),
                 editor.AllowProductOptions,
                 editor.AllowProductSurcharge,
-                productSurcharge,
+                Math.Max(productSurcharge, 0m),
                 editor.AllowOptionSurcharges));
         }
+
+        if (_comboNameError is not null || _comboPriceError is not null || _comboOrderError is not null
+            || _comboSlotsError is not null || _comboSlotEditors.Any(slot => slot.HasError))
+            return;
 
         var existing = _editingComboId is null ? null : _combos.FirstOrDefault(combo => combo.Id == _editingComboId);
         var result = await CatalogAdmin.SaveComboAsync(new ComboProduct(_editingComboId ?? "", _comboName, price, order, _comboAvailable, existing?.IsArchived ?? false, slots));
         if (!result.Success)
         {
-            _comboError = result.Error;
+            if (result.Error?.Contains("combo", StringComparison.OrdinalIgnoreCase) == true && result.Error.Contains("tồn tại", StringComparison.Ordinal))
+                _comboNameError = result.Error;
+            else
+                _comboError = result.Error;
             return;
         }
         CancelCombo();
         await Reload();
         await JS.InvokeVoidAsync("pos.closeDialog", ComboDialogId);
+    }
+
+    private void ClearComboValidation()
+    {
+        _comboNameError = _comboPriceError = _comboOrderError = _comboSlotsError = null;
+        _comboError = null;
+        foreach (var slot in _comboSlotEditors) slot.ClearErrors();
     }
 
     private async Task ArchiveCombo(ComboProduct combo)
@@ -1350,12 +1672,13 @@
 
         _comboPendingDeletion = null;
         await Reload();
+        await JS.InvokeVoidAsync("pos.closeDialog", DeleteComboDialogId);
     }
 
     private void CancelCombo()
     {
         _editingComboId = null;
-        _comboError = null;
+        _comboNameError = _comboPriceError = _comboOrderError = _comboSlotsError = _comboError = null;
         _comboSlotEditors = [];
     }
 
@@ -1435,6 +1758,12 @@
         public string ProductSurchargeText { get; set; } = productSurchargeText;
         public bool AllowOptionSurcharges { get; set; } = allowOptionSurcharges;
         public int SortOrder { get; set; } = sortOrder;
+        public string? LabelError { get; set; }
+        public string? QuantityError { get; set; }
+        public string? SurchargeError { get; set; }
+        public string? EligibilityError { get; set; }
+        public bool HasError => LabelError is not null || QuantityError is not null || SurchargeError is not null || EligibilityError is not null;
+        public void ClearErrors() => LabelError = QuantityError = SurchargeError = EligibilityError = null;
     }
 
     private sealed class OptionValueEditor(string id, string label, string priceAdjustmentText, string sortOrderText, bool isAvailable, bool isArchived)

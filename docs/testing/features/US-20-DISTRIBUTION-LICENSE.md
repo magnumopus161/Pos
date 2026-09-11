@@ -3,6 +3,8 @@
 **Capability:** US-20 — Installer, update, rollback và license · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+>
+> **RETEST REQUIRED — 2026-09-11:** license entitlement được mở rộng cho mô hình local-first/no-cloud: customer/organization, modules, store/device limits, supportUntil và perpetual; `/support` giờ hiển thị gói bản quyền, thời hạn hỗ trợ/cập nhật, giới hạn chi nhánh/thiết bị và số module đã cấp. Test lại import license cũ, license mua đứt hết support vẫn bán được, subscription hết hạn/grace bị chặn đúng, hiển thị đúng gói/thời hạn, và backup/support vẫn truy cập khi hết hạn.
 
 ## Cách dùng checklist
 
@@ -34,11 +36,11 @@ Dùng mã `UAT-US20-A`, khách `Khách thử 20`, số `0900000020`, số tiền
 
 | ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US20-01 | Happy path | Chạy `scripts/test-windows-upgrade.ps1` với old/new MSIX đã ký và full candidate SHA; sau đó đăng nhập đúng quyền và mở `/support`. | Evidence xác nhận profile sạch, đúng SHA/signer/identity/version, old app đã tạo schema thật, candidate báo database/routing ready, backup trước migration giữ sentinel, database/asset còn nguyên và uninstall giữ dữ liệu; UI hiển thị đúng version/channel/license. | NOT RUN | ____ |
+| US20-01 | Happy path | Chạy `scripts/test-windows-upgrade.ps1` với old/new MSIX đã ký và full candidate SHA; sau đó đăng nhập đúng quyền và mở `/support`. | Evidence xác nhận profile sạch, đúng SHA/signer/identity/version, old app đã tạo schema thật, candidate báo database/routing ready, backup trước migration giữ sentinel, database/asset còn nguyên và uninstall giữ dữ liệu; UI hiển thị đúng version/channel, gói bản quyền, trạng thái, ngày hết hạn hỗ trợ/cập nhật, giới hạn chi nhánh/thiết bị và số module đã cấp. | RETEST REQUIRED | ____ |
 | US20-02 | Invalid/boundary | Thử manifest cùng build, build thấp hơn, checksum sai, package không ký, sai publisher/identity/version hoặc candidate SHA rút gọn. | Tất cả fail closed trước khi cung cấp package để cài; không ghi đè package đã xác minh và không đổi dữ liệu cửa hàng. | NOT RUN | ____ |
 | US20-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
 | US20-04 | Permission denial | Dùng tài khoản thiếu `SupportDiagnostics / SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
-| US20-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
+| US20-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local và cached signed entitlement phục hồi; license mua đứt không bị khóa khi hết support; pending/unknown không thành success; retry không nhân đôi. | RETEST REQUIRED | ____ |
 | US20-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
 
 ## Ảnh hưởng liên quan

@@ -132,6 +132,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
         Services.AddSingleton<ICloseShiftService>(new AccessibilityCloseShiftService(auth));
+        Services.AddSingleton<IDataProtectionService>(new AccessibilityDataProtectionService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
@@ -389,5 +390,23 @@ public sealed class AccessibilityAuditTests : BunitContext
     {
         public Task<Pos.Core.DailyRevenueReport> GenerateAsync(DailyRevenueFilter filter) =>
             Task.FromResult(Pos.Core.DailyRevenueReport.Empty(filter, DateTimeOffset.Now));
+    }
+
+    private sealed class AccessibilityDataProtectionService : IDataProtectionService
+    {
+        public Task<BackupStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BackupStatus(new BackupSchedule()));
+        public Task SetScheduleAsync(BackupSchedule schedule, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<string> CreateBackupAsync(string? destinationDirectory = null, bool automatic = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-backup.bbbackup");
+        public Task<string?> CreateCloseShiftBackupIfConfiguredAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
+        public Task<BackupValidation> ValidateAsync(Stream package, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BackupValidation(false, Error: "Không kiểm tra file trong kiểm thử accessibility."));
+        public Task<string> QueueRestoreAsync(Stream package, string confirmation, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-safety.bbbackup");
+        public Task<string> ExportBusinessDataAsync(string? destinationDirectory = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-export.zip");
+        public Task RunScheduledBackupIfDueAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

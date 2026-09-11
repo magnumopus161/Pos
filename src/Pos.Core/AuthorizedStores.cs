@@ -450,6 +450,19 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         return inner.SetCloudSyncSettingsAsync(settings);
     }
 
+    public Task<LocalStoreIdentity> GetLocalStoreIdentityAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetLocalStoreIdentityAsync();
+    }
+
+    public Task SetLocalStoreIdentityAsync(LocalStoreIdentity identity)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetLocalStoreIdentityAsync(identity);
+    }
+
     public Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync()
     {
         if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))

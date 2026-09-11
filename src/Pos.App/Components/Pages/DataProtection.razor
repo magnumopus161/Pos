@@ -14,6 +14,13 @@
             {
                 <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert>
             }
+            @if (BackupHealth.NeedsAttention)
+            {
+                <Alert Class="border-warning/30 bg-warning-light text-warning-text">
+                    <AlertTitle>Cần kiểm tra an toàn dữ liệu</AlertTitle>
+                    <AlertDescription>@BackupHealth.Message</AlertDescription>
+                </Alert>
+            }
 
             <div class="grid gap-4 lg:grid-cols-2">
                 <Card Size="sm" Class="shadow-none">
@@ -27,7 +34,7 @@
                         {
                             <Alert Variant="destructive"><AlertDescription>@_status.LastError</AlertDescription></Alert>
                         }
-                        <Field><FieldLabel For="backup-directory">Thư mục lưu backup</FieldLabel><Input id="backup-directory" @bind-Value="_destination" /><FieldDescription>Đường dẫn local hoặc ổ đĩa ngoài có quyền ghi.</FieldDescription></Field>
+                        <Field><FieldLabel For="backup-directory">Thư mục lưu backup</FieldLabel><Input id="backup-directory" @bind-Value="_destination" /><FieldDescription>Nên dùng USB, ổ đĩa phụ, NAS hoặc thư mục OneDrive/Google Drive đồng bộ; không chỉ lưu cùng ổ với database.</FieldDescription></Field>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <Field Orientation="horizontal" Class="items-center gap-2"><Switch id="backup-enabled" @bind-Checked="_scheduleEnabled" /><FieldLabel For="backup-enabled">Backup tự động</FieldLabel></Field>
                             <Field><FieldLabel For="backup-hours">Chu kỳ (giờ)</FieldLabel><Input id="backup-hours" Type="number" min="1" max="744" @bind-Value="_intervalHours" /></Field>
@@ -51,13 +58,30 @@
                     <Alert Variant="destructive"><AlertDescription>Khôi phục sẽ thay toàn bộ dữ liệu hiện tại. Hệ thống luôn tạo safety backup trước, sau đó yêu cầu đóng và mở lại ứng dụng.</AlertDescription></Alert>
                     <Field>
                         <FieldLabel For="restore-file">File .bbbackup</FieldLabel>
-                        <FileInput Id="restore-file" OnChange="SelectRestore" Accept=".bbbackup,application/zip"
+                        <FileInput Id="restore-file" OnChange="SelectRestoreAsync" Accept=".bbbackup,application/zip"
                                    Prompt="Chọn file backup" SelectedFileName="@_restoreFile?.Name"
                                    Hint="Chỉ dùng file .bbbackup đã xác minh" ChooseLabel="Chọn file" Icon="archive-restore" />
                     </Field>
+                    @if (_restoreValidation is not null)
+                    {
+                        <Alert Variant="@(_restoreValidation.IsValid ? "default" : "destructive")">
+                            <AlertTitle>@(_restoreValidation.IsValid ? "Backup hợp lệ" : "Backup không hợp lệ")</AlertTitle>
+                            <AlertDescription>@RestorePreviewText</AlertDescription>
+                        </Alert>
+                    }
+                    @if (RequiresDeviceIdentityConfirmation)
+                    {
+                        <Field Orientation="horizontal" Class="items-start gap-2 rounded-md border border-warning/30 bg-warning-light px-3 py-3">
+                            <Checkbox id="restore-device-identity" @bind-Checked="_deviceIdentityConfirmed" />
+                            <div class="space-y-1">
+                                <FieldLabel For="restore-device-identity">Tôi xác nhận đây là máy thay thế hoặc bản sao có chủ đích</FieldLabel>
+                                <FieldDescription>Backup sẽ mang Device ID <strong>@RestoreDeviceId</strong>. Sau khi khôi phục sang máy mới, phải đổi định danh thiết bị trong Cài đặt trước khi tiếp tục vận hành.</FieldDescription>
+                            </div>
+                        </Field>
+                    }
                     <Field><FieldLabel For="restore-confirmation">Nhập KHÔI PHỤC để xác nhận</FieldLabel><Input id="restore-confirmation" @bind-Value="_confirmation" autocomplete="off" /></Field>
                 </CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@(_busy || _restoreFile is null)"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@CannotQueueRestore"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
             </Card>
         </div>
     </div>
@@ -69,11 +93,20 @@
     private bool _scheduleEnabled;
     private string _intervalHours = "24";
     private IBrowserFile? _restoreFile;
+    private BackupValidation? _restoreValidation;
     private string _confirmation = "";
+    private bool _deviceIdentityConfirmed;
     private string? _message;
     private bool _error;
     private bool _busy;
     private string LastSuccess => _status?.LastSuccessfulAt is { } value ? value.ToString("dd/MM/yyyy HH:mm") : "Chưa có";
+    private BackupHealth BackupHealth => BackupHealthPolicy.Evaluate(_status ?? new(new()), DateTimeOffset.Now);
+    private string RestoreDeviceId => _restoreValidation?.Manifest?.StoreIdentity?.DeviceId ?? "";
+    private bool RequiresDeviceIdentityConfirmation => !string.IsNullOrWhiteSpace(RestoreDeviceId);
+    private bool CannotQueueRestore => _busy || _restoreFile is null || _restoreValidation?.IsValid != true || (RequiresDeviceIdentityConfirmation && !_deviceIdentityConfirmed);
+    private string RestorePreviewText => _restoreValidation?.Manifest is { } manifest
+        ? $"Tạo lúc {manifest.CreatedAt:dd/MM/yyyy HH:mm}; app {manifest.ApplicationVersion}; schema {manifest.SchemaVersion}; chi nhánh {DisplayStoreIdentity(manifest.StoreIdentity)}."
+        : _restoreValidation?.Error ?? "Chưa kiểm tra file backup.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -103,13 +136,42 @@
         catch (Exception ex) { _error = true; _message = ex.Message; }
         finally { _busy = false; }
     }
-    private void SelectRestore(InputFileChangeEventArgs args) { _restoreFile = args.File; _message = null; }
-    private async Task QueueRestoreAsync()
+    private async Task SelectRestoreAsync(InputFileChangeEventArgs args)
     {
+        _restoreFile = args.File;
+        _restoreValidation = null;
+        _deviceIdentityConfirmed = false;
+        _message = null;
+        _error = false;
         if (_restoreFile is null) return;
-        await Run(async () =>
+        try
         {
             await using var stream = _restoreFile.OpenReadStream(2L * 1024 * 1024 * 1024);
+            _restoreValidation = await Protection.ValidateAsync(stream);
+        }
+        catch (Exception ex)
+        {
+            _restoreValidation = new BackupValidation(false, Error: ex.Message);
+        }
+    }
+
+    private static string DisplayStoreIdentity(LocalStoreIdentity? identity)
+    {
+        if (identity is null) return "chưa có metadata";
+        var store = !string.IsNullOrWhiteSpace(identity.StoreName) ? identity.StoreName : identity.StoreCode;
+        var organization = !string.IsNullOrWhiteSpace(identity.OrganizationName) ? identity.OrganizationName : identity.OrganizationId;
+        var device = !string.IsNullOrWhiteSpace(identity.DeviceName) ? identity.DeviceName : identity.DeviceId;
+        var parts = new[] { organization, store, device }.Where(value => !string.IsNullOrWhiteSpace(value));
+        var label = string.Join(" / ", parts);
+        return string.IsNullOrWhiteSpace(label) ? "chưa đặt tổ chức/chi nhánh/thiết bị" : label;
+    }
+
+    private async Task QueueRestoreAsync()
+    {
+        if (CannotQueueRestore) return;
+        await Run(async () =>
+        {
+            await using var stream = _restoreFile!.OpenReadStream(2L * 1024 * 1024 * 1024);
             var safety = await Protection.QueueRestoreAsync(stream, _confirmation);
             return $"Safety backup: {safety}. Đóng và mở lại ứng dụng để hoàn tất";
         }, "Restore đã sẵn sàng");

@@ -215,11 +215,16 @@ public sealed class CatalogCategoryTests
         Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && !item.IsArchived && item.IsActive);
 
         await admin.ArchiveCategoryAsync(category.Id);
-        Assert.True((await admin.SaveCategoryAsync(null, "Bánh ngọt", true)).Success);
-        var conflict = await admin.RestoreCategoryAsync(category.Id);
-        Assert.False(conflict.Success);
-        Assert.Contains("cùng tên", conflict.Error);
-        Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && item.IsArchived);
+
+        // Ten cua muc da luu tru van duoc giu cho: khong the tao danh muc trung ten.
+        var archivedDuplicate = await admin.SaveCategoryAsync(null, "bánh ngọt", true);
+        Assert.False(archivedDuplicate.Success);
+        Assert.Contains("đã lưu trữ", archivedDuplicate.Error);
+        Assert.Single(await store.AllAsync(), item => item.Name == "Bánh ngọt");
+
+        var restoredAgain = await admin.RestoreCategoryAsync(category.Id);
+        Assert.True(restoredAgain.Success, restoredAgain.Error);
+        Assert.Contains(await store.AllAsync(), item => item.Id == category.Id && !item.IsArchived);
     }
 
     [Fact]
@@ -254,6 +259,156 @@ public sealed class CatalogCategoryTests
         });
         Assert.False(disablingLastValue.Success);
         Assert.Contains("gán bắt buộc", disablingLastValue.Error);
+    }
+
+    [Fact]
+    public async Task Duplicate_product_names_are_rejected_including_archived_ones()
+    {
+        var productStore = new MemoryProductStore(
+            new Product("p-1", "Cà phê sữa", 35_000m, "Đồ uống", null, true, false, "cat-1"),
+            new Product("p-2", "Trà đào", 40_000m, "Đồ uống", null, true, true, "cat-1"));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), products: productStore);
+
+        var duplicateActive = await admin.SaveProductAsync(new Product("", "cà   phê sữa", 30_000m, "Đồ uống", null, true, false, "cat-1"));
+        Assert.False(duplicateActive.Success);
+        Assert.Contains("Tên món đã tồn tại", duplicateActive.Error);
+
+        var duplicateArchived = await admin.SaveProductAsync(new Product("", "Trà đào", 30_000m, "Đồ uống", null, true, false, "cat-1"));
+        Assert.False(duplicateArchived.Success);
+        Assert.Contains("đã lưu trữ", duplicateArchived.Error);
+
+        var renamedSelf = await admin.SaveProductAsync(new Product("p-1", "Cà phê sữa", 36_000m, "Đồ uống", null, true, false, "cat-1"));
+        Assert.True(renamedSelf.Success, renamedSelf.Error);
+
+        // Legacy data may already contain an active/archived conflict; restore must fail closed.
+        await productStore.SaveAsync(new Product("p-3", "Trà đào", 42_000m, "Đồ uống", null, true, false, "cat-1"));
+        var restoreConflict = await admin.RestoreProductAsync("p-2");
+        Assert.False(restoreConflict.Success);
+        Assert.Contains("cùng tên", restoreConflict.Error);
+        await productStore.DeleteAsync("p-3");
+
+        var created = await admin.SaveProductAsync(new Product("", "Bạc xỉu", 32_000m, "Đồ uống", null, true, false, "cat-1"));
+        Assert.True(created.Success, created.Error);
+        Assert.Contains(await productStore.AllAsync(), item => item.Name == "Bạc xỉu");
+    }
+
+    [Fact]
+    public async Task Duplicate_combo_names_are_rejected_including_archived_ones()
+    {
+        var comboStore = new MemoryComboStore(
+            new ComboProduct("c-1", "Combo trà chiều", 99_000m, 0, true, false,
+                [new ComboSlot("s-1", "Đồ uống", 1, 0, ["p-1"], [])]),
+            new ComboProduct("c-2", "Combo tối", 79_000m, 1, true, true,
+                [new ComboSlot("s-2", "Đồ uống", 1, 0, ["p-1"], [])]));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), combos: comboStore);
+
+        var duplicateActive = await admin.SaveComboAsync(new ComboProduct("", "combo trà chiều", 90_000m, 0, true, false,
+            [new ComboSlot("s-3", "Đồ uống", 1, 0, ["p-1"], [])]));
+        Assert.False(duplicateActive.Success);
+        Assert.Contains("Combo đã tồn tại", duplicateActive.Error);
+
+        var duplicateArchived = await admin.SaveComboAsync(new ComboProduct("", "combo tối", 90_000m, 2, true, false,
+            [new ComboSlot("s-4", "Đồ uống", 1, 0, ["p-1"], [])]));
+        Assert.False(duplicateArchived.Success);
+        Assert.Contains("đã lưu trữ", duplicateArchived.Error);
+    }
+
+    [Fact]
+    public async Task Duplicate_option_group_names_are_rejected_including_archived_ones()
+    {
+        var optionStore = new MemoryOptionGroupStore(
+            new MenuOptionGroup("g-1", "Size", OptionSelectionMode.Single, 1, 1, 0, true, true, [new MenuOptionValue("m", "M", 0, 0)]),
+            new MenuOptionGroup("g-2", "Topping", OptionSelectionMode.Single, 1, 1, 1, true, false, [new MenuOptionValue("pearl", "Trân châu", 5_000, 0)]));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore);
+
+        var duplicateActive = await admin.SaveOptionGroupAsync(new MenuOptionGroup("", "topping", OptionSelectionMode.Single, 1, 1, 1, true, false, [new MenuOptionValue("jelly", "Thạch", 5_000, 0)]));
+        Assert.False(duplicateActive.Success);
+        Assert.Contains("Nhóm tùy chọn đã tồn tại", duplicateActive.Error);
+
+        var duplicateArchived = await admin.SaveOptionGroupAsync(new MenuOptionGroup("", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("l", "L", 5_000, 0)]));
+        Assert.False(duplicateArchived.Success);
+        Assert.Contains("đã lưu trữ", duplicateArchived.Error);
+    }
+
+    [Fact]
+    public async Task Apply_option_groups_to_many_products_adds_each_group_once_and_skips_archived_products()
+    {
+        var optionStore = new MemoryOptionGroupStore(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]),
+            new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 1, 2, 1, true, false, [new MenuOptionValue("pearl", "Trân châu", 5_000, 0)]));
+        var assignmentStore = new MemoryProductOptionAssignmentStore(
+            new ProductOptionAssignment("p-1", "size", 0));
+        var productStore = new MemoryProductStore(
+            new Product("p-1", "Cà phê sữa", 35_000m, "Đồ uống", null, true, false, "cat-1"),
+            new Product("p-2", "Trà sữa", 40_000m, "Đồ uống", null, true, false, "cat-1"),
+            new Product("p-3", "Cà phê tắt", 30_000m, "Đồ uống", null, false, true, "cat-1"));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore, assignmentStore, combos: null, products: productStore);
+
+        var result = await admin.ApplyOptionGroupsToProductsAsync(["p-1", "p-2", "p-3"], ["size", "topping"], isRequired: true);
+        Assert.True(result.Success);
+
+        var p1 = await assignmentStore.ByProductAsync("p-1");
+        Assert.Equal(2, p1.Count);
+        Assert.Contains(p1, item => item.OptionGroupId == "size" && !item.IsRequired); // assignment cũ giữ nguyên
+        Assert.Contains(p1, item => item.OptionGroupId == "topping" && item.IsRequired);
+        Assert.Equal(1, p1.Single(item => item.OptionGroupId == "topping").SortOrder);
+
+        var p2 = await assignmentStore.ByProductAsync("p-2");
+        Assert.Equal(2, p2.Count);
+        Assert.Contains(p2, item => item.OptionGroupId == "size" && item.IsRequired);
+        Assert.Contains(p2, item => item.OptionGroupId == "topping" && item.IsRequired);
+
+        Assert.Empty(await assignmentStore.ByProductAsync("p-3"));
+
+        var again = await admin.ApplyOptionGroupsToProductsAsync(["p-1"], ["size", "topping"]);
+        Assert.True(again.Success);
+        Assert.Equal(2, (await assignmentStore.ByProductAsync("p-1")).Count);
+    }
+
+    [Fact]
+    public async Task Remove_option_groups_from_products_only_removes_selected_groups_and_validates_input()
+    {
+        var optionStore = new MemoryOptionGroupStore(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]),
+            new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 1, 2, 1, true, false, [new MenuOptionValue("pearl", "Trân châu", 5_000, 0)]));
+        var assignmentStore = new MemoryProductOptionAssignmentStore(
+            new ProductOptionAssignment("p-1", "size", 0),
+            new ProductOptionAssignment("p-1", "topping", 1),
+            new ProductOptionAssignment("p-2", "size", 0));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore, assignmentStore);
+
+        var result = await admin.RemoveOptionGroupsFromProductsAsync(["p-1", "p-2"], ["topping"]);
+        Assert.True(result.Success);
+
+        var p1 = await assignmentStore.ByProductAsync("p-1");
+        var assignment = Assert.Single(p1);
+        Assert.Equal("size", assignment.OptionGroupId);
+        Assert.Equal(0, assignment.SortOrder);
+
+        var p2 = Assert.Single(await assignmentStore.ByProductAsync("p-2"));
+        Assert.Equal("size", p2.OptionGroupId);
+
+        Assert.False((await admin.RemoveOptionGroupsFromProductsAsync([], ["topping"])).Success);
+        Assert.False((await admin.RemoveOptionGroupsFromProductsAsync(["p-1"], [])).Success);
+    }
+
+    [Fact]
+    public async Task Apply_option_groups_rejects_empty_selection_and_invalid_or_archived_groups()
+    {
+        var optionStore = new MemoryOptionGroupStore(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]),
+            new MenuOptionGroup("gone", "Size cũ", OptionSelectionMode.Single, 1, 1, 1, false, true, [new MenuOptionValue("c", "C", 0, 0)]));
+        var assignmentStore = new MemoryProductOptionAssignmentStore();
+        var productStore = new MemoryProductStore(new Product("p-1", "Cà phê sữa", 35_000m, "Đồ uống", null, true, false, "cat-1"));
+        var admin = new CatalogAdministration(new MemoryCategoryStore(), optionStore, assignmentStore, combos: null, products: productStore);
+
+        Assert.False((await admin.ApplyOptionGroupsToProductsAsync(["p-1"], [])).Success);
+        Assert.False((await admin.ApplyOptionGroupsToProductsAsync([], ["size"])).Success);
+
+        var archivedGroup = await admin.ApplyOptionGroupsToProductsAsync(["p-1"], ["gone"]);
+        Assert.False(archivedGroup.Success);
+        Assert.Contains("không hợp lệ", archivedGroup.Error);
+        Assert.Empty(await assignmentStore.ByProductAsync("p-1"));
     }
 
     [Fact]

@@ -9,7 +9,8 @@
     <ProjectReference Include="..\Pos.Commercial\Pos.Commercial.csproj" />
     <ProjectReference Include="..\Pos.Commercial.Infrastructure\Pos.Commercial.Infrastructure.csproj" />
     <ProjectReference Include="..\Pos.Commercial.Contracts\Pos.Commercial.Contracts.csproj" />
-    <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+    <ProjectReference Include="..\Pos.Core\Pos.Core.csproj" />
+    <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\Pos.App\wwwroot\brand.css" Link="wwwroot\brand.css" CopyToOutputDirectory="PreserveNewest" />
@@ -18,6 +19,6 @@
     <Content Include="..\Pos.App\wwwroot\fonts\**\*" Link="wwwroot\fonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
-    <Exec Command="npm exec --prefix &quot;$(MSBuildProjectDirectory)\..\..&quot; --offline -- tailwindcss -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <Exec Command="npx --yes @tailwindcss/cli@4 -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 </Project>

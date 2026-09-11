@@ -23,26 +23,56 @@
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <div>
-                        <CardTitle>Thông tin cửa hàng</CardTitle>
-                        <CardDescription>Chi tiết chi nhánh đang hoạt động trong phiên POS</CardDescription>
+                        <CardTitle>Định danh cửa hàng local</CardTitle>
+                        <CardDescription>Gắn dữ liệu, backup và license với đúng tổ chức/chi nhánh/thiết bị. Không gửi dữ liệu bán hàng lên cloud.</CardDescription>
                     </div>
                     <CardAction>
-                        <Badge Class="bg-positive-light text-positive-text border-positive/20">Đang hoạt động</Badge>
+                        <Badge Variant="outline">@LocalStoreStatusLabel</Badge>
                     </CardAction>
                 </CardHeader>
-                <CardContent Class="grid gap-6 sm:grid-cols-2">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tên cửa hàng</p>
-                        <p class="mt-1.5 font-semibold">Beans &amp; Bills</p>
-                    </div>
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vai trò hiện tại</p>
-                        <p class="mt-1.5 font-semibold flex items-center gap-2">
-                            Quản lý ca
-                            <Badge Variant="outline">Quyền POS</Badge>
-                        </p>
-                    </div>
+                <CardContent Class="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field>
+                        <FieldLabel For="local-organization-name">Tên tổ chức / chủ quán</FieldLabel>
+                        <Input id="local-organization-name" MaxLength="120" @bind-Value="_localOrganizationName" Placeholder="Chuỗi Cafe Nhỏ" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-organization-id">Mã tổ chức</FieldLabel>
+                        <Input id="local-organization-id" @bind-Value="_localOrganizationId" Placeholder="org-001" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-license-id">Mã license</FieldLabel>
+                        <Input id="local-license-id" @bind-Value="_localLicenseId" Placeholder="lic-local" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-store-name">Tên chi nhánh</FieldLabel>
+                        <Input id="local-store-name" MaxLength="120" @bind-Value="_localStoreName" Placeholder="Chi nhánh Quận 1" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-store-code">Mã chi nhánh</FieldLabel>
+                        <Input id="local-store-code" MaxLength="32" @bind-Value="_localStoreCode" Placeholder="Q1" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-store-id">Store ID</FieldLabel>
+                        <Input id="local-store-id" @bind-Value="_localStoreId" Placeholder="store-q1" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-device-name">Tên thiết bị</FieldLabel>
+                        <Input id="local-device-name" MaxLength="80" @bind-Value="_localDeviceName" Placeholder="Máy thu ngân 1" />
+                    </Field>
+                    <Field>
+                        <FieldLabel For="local-device-id">Device ID</FieldLabel>
+                        <Input id="local-device-id" @bind-Value="_localDeviceId" Placeholder="device-pos-1" />
+                    </Field>
+                    @if (_localStoreMessage is not null)
+                    {
+                        <Alert Variant="@(_localStoreError ? "destructive" : "default")" Class="sm:col-span-2 lg:col-span-3">
+                            <AlertDescription>@_localStoreMessage</AlertDescription>
+                        </Alert>
+                    }
                 </CardContent>
+                <CardFooter Class="justify-end gap-2 border-t border-border">
+                    <Button OnClick="SaveLocalStoreIdentityAsync"><Icon Name="check" />Lưu định danh</Button>
+                </CardFooter>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -68,34 +98,37 @@
                 </CardFooter>
             </Card>
 
-            <Card Size="sm" Class="shadow-none">
-                <CardHeader Class="border-b border-border">
-                    <div>
-                        <CardTitle>Dashboard từ xa &amp; cloud sync (US-12)</CardTitle>
-                        <CardDescription>Tùy chọn, mặc định tắt. POS vẫn bán hàng bình thường khi cloud không hoạt động.</CardDescription>
-                    </div>
-                    <CardAction><Badge Variant="outline">@CloudStatusLabel</Badge></CardAction>
-                </CardHeader>
-                <CardContent Class="grid gap-4 pt-4 sm:grid-cols-2">
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2">
-                        <Label Class="w-full justify-between"><span>Bật đồng bộ cloud</span><Switch Size="sm" @bind-Checked="_cloudEnabled" /></Label>
-                    </Field>
-                    <Field><FieldLabel For="cloud-endpoint">Địa chỉ API</FieldLabel><Input id="cloud-endpoint" placeholder="https://cloud.example.com" @bind-Value="_cloudEndpoint" /><FieldDescription>HTTPS bắt buộc; HTTP chỉ dành cho loopback phát triển.</FieldDescription></Field>
-                    <Field><FieldLabel For="cloud-store-id">Mã cửa hàng</FieldLabel><Input id="cloud-store-id" placeholder="store-001" @bind-Value="_cloudStoreId" /></Field>
-                    <Field><FieldLabel For="cloud-secret-ref">Biến môi trường chứa secret</FieldLabel><Input id="cloud-secret-ref" placeholder="POS_CLOUD_INGEST_SECRET" @bind-Value="_cloudSecretReference" /><FieldDescription>Chỉ lưu tên biến, không lưu secret.</FieldDescription></Field>
-                    <Field><FieldLabel For="cloud-interval">Chu kỳ (giây)</FieldLabel><Input id="cloud-interval" type="number" min="15" max="300" @bind-Value="_cloudInterval" /></Field>
-                    @if (_cloudStatus is not null)
-                    {
-                        <Alert Class="sm:col-span-2"><AlertTitle>@CloudStatusLabel</AlertTitle><AlertDescription>@_cloudStatus.Message @CloudStatusDetails</AlertDescription></Alert>
-                    }
-                    @if (_cloudMessage is not null) { <FieldDescription Class="@CloudMessageClass">@_cloudMessage</FieldDescription> }
-                </CardContent>
-                <CardFooter Class="justify-end gap-2 border-t border-border">
-                    <Button Variant="outline" OnClick="RefreshCloudStatusAsync">Làm mới trạng thái</Button>
-                    <Button Variant="outline" OnClick="SyncCloudNowAsync" Disabled="@(!_cloudEnabled)">Đồng bộ ngay</Button>
-                    <Button OnClick="SaveCloudSettingsAsync"><Icon Name="check" />Lưu cloud</Button>
-                </CardFooter>
-            </Card>
+            @if (ShowLegacyCloudSettings)
+            {
+                <Card Size="sm" Class="shadow-none">
+                    <CardHeader Class="border-b border-border">
+                        <div>
+                            <CardTitle>Dashboard từ xa &amp; cloud sync (legacy/internal)</CardTitle>
+                            <CardDescription>Tính năng cloud cũ đã ẩn khỏi gói thương mại local-first; chỉ bật cho kiểm thử nội bộ.</CardDescription>
+                        </div>
+                        <CardAction><Badge Variant="outline">@CloudStatusLabel</Badge></CardAction>
+                    </CardHeader>
+                    <CardContent Class="grid gap-4 pt-4 sm:grid-cols-2">
+                        <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2">
+                            <Label Class="w-full justify-between"><span>Bật đồng bộ cloud</span><Switch Size="sm" @bind-Checked="_cloudEnabled" /></Label>
+                        </Field>
+                        <Field><FieldLabel For="cloud-endpoint">Địa chỉ API</FieldLabel><Input id="cloud-endpoint" placeholder="https://cloud.example.com" @bind-Value="_cloudEndpoint" /><FieldDescription>HTTPS bắt buộc; HTTP chỉ dành cho loopback phát triển.</FieldDescription></Field>
+                        <Field><FieldLabel For="cloud-store-id">Mã cửa hàng</FieldLabel><Input id="cloud-store-id" placeholder="store-001" @bind-Value="_cloudStoreId" /></Field>
+                        <Field><FieldLabel For="cloud-secret-ref">Biến môi trường chứa secret</FieldLabel><Input id="cloud-secret-ref" placeholder="POS_CLOUD_INGEST_SECRET" @bind-Value="_cloudSecretReference" /><FieldDescription>Chỉ lưu tên biến, không lưu secret.</FieldDescription></Field>
+                        <Field><FieldLabel For="cloud-interval">Chu kỳ (giây)</FieldLabel><Input id="cloud-interval" type="number" min="15" max="300" @bind-Value="_cloudInterval" /></Field>
+                        @if (_cloudStatus is not null)
+                        {
+                            <Alert Class="sm:col-span-2"><AlertTitle>@CloudStatusLabel</AlertTitle><AlertDescription>@_cloudStatus.Message @CloudStatusDetails</AlertDescription></Alert>
+                        }
+                        @if (_cloudMessage is not null) { <FieldDescription Class="@CloudMessageClass">@_cloudMessage</FieldDescription> }
+                    </CardContent>
+                    <CardFooter Class="justify-end gap-2 border-t border-border">
+                        <Button Variant="outline" OnClick="RefreshCloudStatusAsync">Làm mới trạng thái</Button>
+                        <Button Variant="outline" OnClick="SyncCloudNowAsync" Disabled="@(!_cloudEnabled)">Đồng bộ ngay</Button>
+                        <Button OnClick="SaveCloudSettingsAsync"><Icon Name="check" />Lưu cloud</Button>
+                    </CardFooter>
+                </Card>
+            }
 
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
@@ -843,6 +876,17 @@
     private string _loyaltyAdjustReason = "";
     private string _loyaltyReverseOrderCode = "";
     private string _loyaltyReverseReason = "";
+    private string _localOrganizationId = "";
+    private string _localOrganizationName = "";
+    private string _localStoreId = "";
+    private string _localStoreCode = "";
+    private string _localStoreName = "";
+    private string _localDeviceId = "";
+    private string _localDeviceName = "";
+    private string _localLicenseId = "";
+    private string? _localStoreMessage;
+    private bool _localStoreError;
+    private string LocalStoreStatusLabel => string.IsNullOrWhiteSpace(_localStoreName) ? "Chưa đặt chi nhánh" : $"{_localStoreCode} · {_localStoreName}".Trim(' ', '·');
     private bool _featureInventory;
     private bool _featureRecipe;
     private bool _featurePurchasing;
@@ -859,6 +903,7 @@
     private CloudSyncStatus? _cloudStatus;
     private string? _cloudMessage;
     private bool _cloudError;
+    private static bool ShowLegacyCloudSettings => string.Equals(Environment.GetEnvironmentVariable("POS_ENABLE_LEGACY_CLOUD_SETTINGS"), "1", StringComparison.Ordinal);
     private CloudSyncCoordinator? CloudSync => Services.GetService<CloudSyncCoordinator>();
     private string CloudStatusLabel => _cloudStatus?.State switch
     {
@@ -922,10 +967,14 @@
         _labelPort = labelSettings.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _labelWidthMm = labelSettings.WidthMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _labelHeightMm = labelSettings.HeightMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        LoadLocalStoreIdentity(await SettingsStore.GetLocalStoreIdentityAsync());
         LoadLoyaltyPolicy(await SettingsStore.GetLoyaltyPolicyAsync());
         LoadFeatureToggles(await SettingsStore.GetFeatureToggleSettingsAsync());
-        LoadCloudSettings(await SettingsStore.GetCloudSyncSettingsAsync());
-        await RefreshCloudStatusAsync();
+        if (ShowLegacyCloudSettings)
+        {
+            LoadCloudSettings(await SettingsStore.GetCloudSyncSettingsAsync());
+            await RefreshCloudStatusAsync();
+        }
 
         LoadShiftRows(await SettingsStore.GetWorkShiftTemplatesAsync());
         await LoadDiningTablesAsync();
@@ -1238,6 +1287,45 @@
         {
             _loyaltyError = true;
             _loyaltyMessage = ex.Message;
+        }
+    }
+
+    private void LoadLocalStoreIdentity(LocalStoreIdentity identity)
+    {
+        var normalized = identity.Validate();
+        _localOrganizationId = normalized.OrganizationId;
+        _localOrganizationName = normalized.OrganizationName;
+        _localStoreId = normalized.StoreId;
+        _localStoreCode = normalized.StoreCode;
+        _localStoreName = normalized.StoreName;
+        _localDeviceId = normalized.DeviceId;
+        _localDeviceName = normalized.DeviceName;
+        _localLicenseId = normalized.LicenseId;
+    }
+
+    private async Task SaveLocalStoreIdentityAsync()
+    {
+        _localStoreMessage = null;
+        try
+        {
+            var identity = new LocalStoreIdentity(
+                OrganizationId: _localOrganizationId,
+                OrganizationName: _localOrganizationName,
+                StoreId: _localStoreId,
+                StoreCode: _localStoreCode,
+                StoreName: _localStoreName,
+                DeviceId: _localDeviceId,
+                DeviceName: _localDeviceName,
+                LicenseId: _localLicenseId).Validate();
+            await SettingsStore.SetLocalStoreIdentityAsync(identity);
+            LoadLocalStoreIdentity(identity);
+            _localStoreError = false;
+            _localStoreMessage = "Đã lưu định danh local. Backup mới sẽ kèm thông tin chi nhánh/thiết bị này.";
+        }
+        catch (Exception ex)
+        {
+            _localStoreError = true;
+            _localStoreMessage = ex.Message;
         }
     }
 

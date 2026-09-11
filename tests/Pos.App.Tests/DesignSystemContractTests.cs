@@ -163,11 +163,40 @@ public sealed partial class DesignSystemContractTests
         var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
         var cloud = File.ReadAllText(RepositoryPath("src/Pos.Cloud/Program.cs"));
 
-        Assert.Contains("Bật đồng bộ cloud", settings);
+        Assert.Contains("POS_ENABLE_LEGACY_CLOUD_SETTINGS", settings);
+        Assert.Contains("legacy/internal", settings);
         Assert.Contains("CloudSyncCoordinator", runtime);
         Assert.Contains("X-Pos-Signature", cloud);
         Assert.Contains("AddAuthentication", cloud);
         Assert.DoesNotContain("cloud-password", settings, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Data_safety_warns_for_stale_backups_and_runs_after_close_shift()
+    {
+        var protectionPage = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/DataProtection.razor"));
+        var closeShift = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/CloseShift.razor"));
+
+        Assert.Contains("BackupHealthPolicy.Evaluate", protectionPage);
+        Assert.Contains("Cần kiểm tra an toàn dữ liệu", protectionPage);
+        Assert.Contains("RequiresDeviceIdentityConfirmation", protectionPage);
+        Assert.Contains("Tôi xác nhận đây là máy thay thế hoặc bản sao có chủ đích", protectionPage);
+        Assert.Contains("_restoreValidation?.IsValid != true", protectionPage);
+        Assert.Contains("CreateCloseShiftBackupIfConfiguredAsync", closeShift);
+        Assert.Contains("_shiftClosed = true", closeShift);
+        Assert.Contains("Ca đã kết thành công nhưng backup sau kết ca thất bại", closeShift);
+    }
+
+    [Fact]
+    public void Support_diagnostics_displays_local_license_plan_support_and_limits()
+    {
+        var supportPage = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/SupportDiagnostics.razor"));
+
+        Assert.Contains("Gói bản quyền", supportPage);
+        Assert.Contains("Hỗ trợ / cập nhật đến", supportPage);
+        Assert.Contains("Giới hạn cài đặt", supportPage);
+        Assert.Contains("LicensePlans.ByCode", supportPage);
+        Assert.Contains("_localStoreIdentity = await SettingsStore.GetLocalStoreIdentityAsync();", supportPage);
     }
 
     [Fact]

@@ -2,6 +2,8 @@
 
 **Capability:** US-00 — Startup/auth/session/shift · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11 — login/logout/mở ca/khôi phục ca/login sai/inactive/tiền đầu ca hợp lệ đã test
 
+> **RETEST REQUIRED — 2026-09-11 (kết ca):** khi lịch backup đã cấu hình, kết ca thành công giờ tạo backup; nếu backup lỗi, ca vẫn đóng đúng một lần và UI giữ cảnh báo thay vì điều hướng. Các PASS login/mở ca không bị ảnh hưởng, nhưng mọi bằng chứng kết ca trước thay đổi không còn là bằng chứng hiện tại.
+
 ## Cách dùng checklist
 
 1. Điền thông tin lần chạy bên dưới.
@@ -79,7 +81,7 @@ Sau khi PASS, kiểm tra user/session/work session đúng account, route permiss
 
 ## Dọn dẹp
 
-Kết ca qua UI nếu test đã tạo ca có giao dịch. Chỉ reset/xóa ca trực tiếp trên database UAT khi ca hoàn toàn rỗng và đã xác nhận không có dữ liệu downstream.
+Kết ca qua UI nếu test đã tạo ca có giao dịch. Khi lịch backup bật, xác nhận có package mới; nếu backup lỗi, không kết ca lần hai và kiểm tra report ca trước khi chạy backup thủ công. Chỉ reset/xóa ca trực tiếp trên database UAT khi ca hoàn toàn rỗng và đã xác nhận không có dữ liệu downstream.
 
 ## Automated test mapping
 

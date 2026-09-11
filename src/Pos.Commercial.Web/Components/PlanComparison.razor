@@ -1,0 +1,77 @@
+@* Bảng so sánh module dùng chung cho trang chủ và trang bảng giá. *@
+<div class="overflow-x-auto">
+    <table class="w-full min-w-[36rem] border-collapse text-sm">
+        <caption class="sr-only">So sánh module theo từng gói license Pos</caption>
+        <thead>
+            <tr class="border-b border-border text-left">
+                <th scope="col" class="py-2 pr-3 font-medium text-muted-foreground">Module</th>
+                @foreach (var plan in LicensePlans.All)
+                {
+                    <th scope="col" class="px-3 py-2 font-medium">@plan.Name</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var module in Modules)
+            {
+                <tr class="border-b border-border/60">
+                    <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">@ModuleLabel(module)</th>
+                    @foreach (var plan in LicensePlans.All)
+                    {
+                        var included = plan.IncludesModule(module);
+                        <td class="px-3 py-2">
+                            <span class="inline-flex items-center gap-1 @(included ? "text-foreground" : "text-muted-foreground")">
+                                <Icon Name="@(included ? "check" : "minus")" />
+                                <span class="sr-only">@(included ? "Có trong gói" : "Không có trong gói")</span>
+                                <span aria-hidden="true">@(included ? "Có" : "—")</span>
+                            </span>
+                        </td>
+                    }
+                </tr>
+            }
+            <tr class="border-b border-border/60">
+                <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">Chi nhánh / thiết bị kèm theo</th>
+                @foreach (var plan in LicensePlans.All)
+                {
+                    <td class="px-3 py-2">@plan.IncludedStores chi nhánh · @plan.IncludedDevices thiết bị</td>
+                }
+            </tr>
+            <tr>
+                <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">Cloud dashboard / cloud POS</th>
+                @foreach (var plan in LicensePlans.All)
+                {
+                    <td class="px-3 py-2 text-muted-foreground">Không bắt buộc</td>
+                }
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private static readonly string[] Modules =
+    [
+        LicenseModules.Sales,
+        LicenseModules.Backup,
+        LicenseModules.Tables,
+        LicenseModules.Kitchen,
+        LicenseModules.Inventory,
+        LicenseModules.Loyalty,
+        LicenseModules.Promotions,
+        LicenseModules.Reports,
+        LicenseModules.MultiBranchReports,
+    ];
+
+    private static string ModuleLabel(string module) => module switch
+    {
+        LicenseModules.Sales => "Bán hàng tại quầy",
+        LicenseModules.Backup => "Backup/restore dữ liệu local",
+        LicenseModules.Tables => "Bàn/khu vực và chuyển bàn",
+        LicenseModules.Kitchen => "Bếp/bar và phiếu chế biến",
+        LicenseModules.Inventory => "Kho, công thức và nhà cung cấp",
+        LicenseModules.Loyalty => "Khách hàng, tích điểm và hạng",
+        LicenseModules.Promotions => "Khuyến mãi, coupon, combo",
+        LicenseModules.Reports => "Báo cáo doanh thu và vận hành",
+        LicenseModules.MultiBranchReports => "Tổng hợp chi nhánh bằng file",
+        _ => module,
+    };
+}

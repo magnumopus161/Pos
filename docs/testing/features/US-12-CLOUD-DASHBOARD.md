@@ -3,6 +3,8 @@
 **Capability:** US-12 — Dashboard từ xa và cloud sync · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+>
+> **LEGACY/INTERNAL — 2026-09-11:** theo spec local-first no-cloud, cloud dashboard/cloud sync không còn nằm trong gói thương mại bán cho khách. UI cấu hình chỉ hiện khi đặt `POS_ENABLE_LEGACY_CLOUD_SETTINGS=1` để regression test nội bộ. Các case dưới đây là legacy/internal và không phải bằng chứng tính năng bán ra.
 
 ## Cách dùng checklist
 
@@ -17,7 +19,7 @@
 
 ## Phạm vi
 
-Kiểm thử thủ công `/settings và Pos.Cloud` cho dashboard từ xa và cloud sync. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+Kiểm thử thủ công `/settings và Pos.Cloud` cho dashboard từ xa và cloud sync khi bật `POS_ENABLE_LEGACY_CLOUD_SETTINGS=1`. Ngoài phạm vi: gói thương mại local-first/no-cloud, thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
 
 ## Điều kiện tiên quyết
 

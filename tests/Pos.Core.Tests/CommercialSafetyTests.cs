@@ -22,10 +22,24 @@ public sealed class CommercialSafetyTests
             }
             Directory.CreateDirectory(Path.Combine(root, "user-assets"));
             await File.WriteAllTextAsync(Path.Combine(root, "user-assets", "logo.txt"), "original-logo");
+            var identity = new LocalStoreIdentity(
+                OrganizationId: "org-chain", OrganizationName: "Chuỗi nhỏ", StoreId: "store-q1",
+                StoreCode: "Q1", StoreName: "Chi nhánh Quận 1", DeviceId: "device-1", DeviceName: "Máy thu ngân", LicenseId: "lic-1");
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                db.Execute("CREATE TABLE IF NOT EXISTS settings (Key TEXT PRIMARY KEY, DecimalValue NUMERIC NOT NULL DEFAULT 0, TextValue TEXT NOT NULL DEFAULT '', StringValue TEXT NOT NULL DEFAULT '')");
+                db.Execute("INSERT OR REPLACE INTO settings (Key, StringValue) VALUES (?, ?)", "local-store-identity", System.Text.Json.JsonSerializer.Serialize(identity));
+            }
 
             var protection = new LocalDataProtectionService(root, dbPath, auth.Auth);
             var backup = await protection.CreateBackupAsync(Path.Combine(root, "external-backups"));
             Assert.DoesNotMatch("\\.partial$", backup);
+            await using (var package = File.OpenRead(backup))
+            {
+                var validation = await protection.ValidateAsync(package);
+                Assert.Equal("store-q1", validation.Manifest?.StoreIdentity?.StoreId);
+                Assert.Equal("Chi nhánh Quận 1", validation.Manifest?.StoreIdentity?.StoreName);
+            }
             await File.WriteAllTextAsync(Path.Combine(root, "user-assets", "logo.txt"), "changed-logo");
             using (var db = new SQLiteConnection(dbPath)) db.Execute("DELETE FROM orders");
 
@@ -61,10 +75,48 @@ public sealed class CommercialSafetyTests
             Assert.NotNull((await service.GetStatusAsync()).LastSuccessfulAt);
             await service.RunScheduledBackupIfDueAsync();
             Assert.Single(Directory.GetFiles(destination, "*.bbbackup"));
+            var closeShiftBackup = await service.CreateCloseShiftBackupIfConfiguredAsync();
+            Assert.NotNull(closeShiftBackup);
+            Assert.Equal(2, Directory.GetFiles(destination, "*.bbbackup").Length);
             var export = await service.ExportBusinessDataAsync(Path.Combine(root, "exports"));
             using var archive = System.IO.Compression.ZipFile.OpenRead(export);
             Assert.Contains(archive.Entries, x => x.FullName == "orders.csv");
             Assert.Contains(archive.Entries, x => x.FullName == "cash-ledger.csv");
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Backup_health_warns_when_disabled_failed_or_stale()
+    {
+        var now = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(BackupHealthState.AutomaticBackupOff,
+            BackupHealthPolicy.Evaluate(new(new(false, 24, "backups")), now).State);
+        Assert.Equal(BackupHealthState.NeverSucceeded,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups")), now).State);
+        Assert.Equal(BackupHealthState.Stale,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-49)), now).State);
+        Assert.Equal(BackupHealthState.Failed,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-1), LastError: "Disk full", LastAttemptAt: now), now).State);
+        Assert.Equal(BackupHealthState.Healthy,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-23)), now).State);
+    }
+
+    [Fact]
+    public async Task Close_shift_backup_is_skipped_when_schedule_is_not_configured()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var dbPath = Path.Combine(root, "pos.db3");
+            using (var db = new SQLiteConnection(dbPath)) db.CreateTable<ProofRow>();
+            var auth = await AuthContext.CreateAsync();
+            var service = new LocalDataProtectionService(root, dbPath, auth.Auth);
+
+            Assert.Null(await service.CreateCloseShiftBackupIfConfiguredAsync());
+            Assert.Empty(Directory.Exists(Path.Combine(root, "backups"))
+                ? Directory.GetFiles(Path.Combine(root, "backups"), "*.bbbackup")
+                : []);
         }
         finally { TryDelete(root); }
     }

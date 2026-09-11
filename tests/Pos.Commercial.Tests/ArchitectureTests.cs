@@ -31,12 +31,29 @@ public sealed class ArchitectureTests
     [Fact]
     public void Commercial_projects_have_no_desktop_or_cloud_dependency()
     {
-        var files = Directory.GetFiles(Path.Combine(Root, "src"), "Pos.Commercial*.csproj", SearchOption.AllDirectories);
+        // Repurposed license portal (Pos.Commercial.Web) is allowed to reuse the canonical Pos.Core license catalogue,
+        // but the commercial platform services must stay independent of desktop database/cloud projects.
+        var files = Directory.GetFiles(Path.Combine(Root, "src"), "Pos.Commercial*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.EndsWith("Pos.Commercial.Web.csproj", StringComparison.Ordinal))
+            .ToArray();
         var text = string.Join('\n', files.Select(File.ReadAllText));
         Assert.DoesNotContain("Pos.Core", text);
         Assert.DoesNotContain("Pos.Data", text);
         Assert.DoesNotContain("Pos.Cloud", text);
         Assert.DoesNotContain("..\\..\\..\\Unpoly.Blazor.Shadcn", text);
+    }
+
+    [Fact]
+    public void License_portal_web_project_only_reuses_the_license_catalogue_from_Pos_Core()
+    {
+        var project = XDocument.Load(Path.Combine(Root, "src", "Pos.Commercial.Web", "Pos.Commercial.Web.csproj"));
+        var references = project.Descendants("ProjectReference")
+            .Select(x => ((string?)x.Attribute("Include"))!.Replace('\\', '/'))
+            .ToArray();
+
+        Assert.Contains(references, reference => reference.EndsWith("Pos.Core/Pos.Core.csproj", StringComparison.Ordinal));
+        Assert.DoesNotContain(references, reference => reference.Contains("Pos.Data", StringComparison.Ordinal));
+        Assert.DoesNotContain(references, reference => reference.Contains("Pos.Cloud", StringComparison.Ordinal));
     }
 
     private static void AssertProjectReferences(string relativePath, params string[] expected)

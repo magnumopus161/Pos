@@ -116,6 +116,9 @@
           "Pos.Commercial.Contracts": "[1.0.0, )"
         }
       },
+      "pos.core": {
+        "type": "Project"
+      },
       "unpoly.blazor.shadcn": {
         "type": "Project",
         "dependencies": {

@@ -192,6 +192,67 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
+    public void Local_first_license_plans_keep_low_one_time_pricing_and_no_cloud_module()
+    {
+        Assert.Equal(["mini", "lite", "standard", "pro-fnb"], LicensePlans.All.Select(plan => plan.Code).ToArray());
+        Assert.Equal(690_000, LicensePlans.Mini.OneTimePriceVnd);
+        Assert.Equal(2_490_000, LicensePlans.ProFnb.OneTimePriceVnd);
+        Assert.True(LicensePlans.ProFnb.IncludesModule(LicenseModules.MultiBranchReports));
+        Assert.DoesNotContain(LicensePlans.All.SelectMany(plan => plan.IncludedModules), module => module.Contains("cloud", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Import_license_caches_local_organization_and_license_identity()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        var settings = new SqliteSettingsStore(_dbPath);
+        await settings.SetLocalStoreIdentityAsync(new LocalStoreIdentity(
+            StoreId: "store-q1", StoreCode: "Q1", StoreName: "Chi nhánh Quận 1", DeviceId: "device-1", DeviceName: "Máy thu ngân 1"));
+        var envelope = SignedEnvelopeVerifier.SignForTesting(new LicenseEntitlement("lic-local", "Standard", now.AddDays(-1), now.AddYears(99),
+            CustomerId: "cus-local", OrganizationId: "org-local", OrganizationName: "Quán Local", Perpetual: true), signer);
+
+        var service = Service(new EnvelopeHandler(null), licenseKey: signer.ExportSubjectPublicKeyInfoPem());
+        var imported = await service.ImportLicenseAsync(envelope);
+        var identity = await settings.GetLocalStoreIdentityAsync();
+
+        Assert.Equal(LicenseState.Active, imported.State);
+        Assert.Equal("org-local", identity.OrganizationId);
+        Assert.Equal("Quán Local", identity.OrganizationName);
+        Assert.Equal("store-q1", identity.StoreId);
+        Assert.Equal("device-1", identity.DeviceId);
+        Assert.Equal("lic-local", identity.LicenseId);
+    }
+
+    [Fact]
+    public void Perpetual_license_keeps_sales_enabled_after_support_window()
+    {
+        var now = DateTimeOffset.Parse("2026-09-11T10:00:00Z");
+        var entitlement = new LicenseEntitlement("lic-local", "Standard", now.AddYears(-1), now.AddYears(99),
+            OfflineGraceDays: 3650,
+            CustomerId: "cus-local",
+            OrganizationId: "org-local",
+            OrganizationName: "Quán Local",
+            Modules: ["sales", "backup", "tables"],
+            StoreLimit: 3,
+            DeviceLimit: 6,
+            SupportUntil: now.AddDays(-1),
+            Perpetual: true);
+
+        var status = LicensePolicy.Evaluate(entitlement, now.AddYears(-2), now.AddDays(-2), now, now);
+
+        Assert.Equal(LicenseState.Active, status.State);
+        Assert.True(status.CanStartSale);
+        Assert.Equal("Standard", status.Edition);
+        Assert.True(status.Perpetual);
+        Assert.Equal(now.AddDays(-1), status.SupportUntil);
+        Assert.Equal(["sales", "backup", "tables"], status.LicensedModules);
+        Assert.Equal(3, status.StoreLimit);
+        Assert.Equal(6, status.DeviceLimit);
+        Assert.Contains("vẫn sử dụng được", status.Message);
+    }
+
+    [Fact]
     public async Task Deleting_initialized_distribution_state_does_not_restart_trial()
     {
         var service = Service(new EnvelopeHandler(null), "deleted-state");
@@ -228,6 +289,54 @@ public sealed class DistributionTests : IDisposable
         var rollback = LicensePolicy.Evaluate(null, now.AddDays(-31), null, now, now.AddDays(-20));
         Assert.Equal(LicenseState.Expired, rollback.State);
         Assert.False(rollback.CanStartSale);
+    }
+
+    [Fact]
+    public void Subscription_license_blocks_new_sales_only_after_expiry_and_grace()
+    {
+        var now = DateTimeOffset.Parse("2026-09-11T10:00:00Z");
+        var entitlement = new LicenseEntitlement("sub-1", "Standard", now.AddYears(-1), now.AddDays(-3), 14);
+        var inGrace = LicensePolicy.Evaluate(entitlement, now.AddYears(-2), now.AddDays(-1), now, now);
+        Assert.Equal(LicenseState.OfflineGrace, inGrace.State);
+        Assert.True(inGrace.CanStartSale);
+
+        var pastGrace = new LicenseEntitlement("sub-1", "Standard", now.AddYears(-1), now.AddDays(-20), 14);
+        var expired = LicensePolicy.Evaluate(pastGrace, now.AddYears(-2), now.AddDays(-1), now, now);
+        Assert.Equal(LicenseState.Expired, expired.State);
+        Assert.False(expired.CanStartSale);
+        Assert.False(expired.Perpetual);
+        Assert.Equal("Standard", expired.Edition);
+    }
+
+    [Fact]
+    public void Legacy_license_payload_without_local_first_fields_defaults_safely()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.Parse("2026-09-11T10:00:00Z");
+        var legacyPayload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            LicenseId = "legacy-1",
+            Edition = "Standard",
+            IssuedAt = now.AddDays(-1),
+            ExpiresAt = now.AddDays(30),
+            OfflineGraceDays = 14
+        });
+        var envelope = new SignedEnvelope(Convert.ToBase64String(legacyPayload),
+            Convert.ToBase64String(signer.SignData(legacyPayload, HashAlgorithmName.SHA256)));
+
+        var entitlement = SignedEnvelopeVerifier.Verify<LicenseEntitlement>(envelope, signer.ExportSubjectPublicKeyInfoPem());
+        Assert.Empty(entitlement.Modules);
+        Assert.Equal(1, entitlement.StoreLimit);
+        Assert.Equal(1, entitlement.DeviceLimit);
+        Assert.False(entitlement.Perpetual);
+        Assert.Null(entitlement.SupportUntil);
+
+        var status = LicensePolicy.Evaluate(entitlement, now.AddYears(-2), now, now, now);
+        Assert.Equal(LicenseState.Active, status.State);
+        Assert.True(status.CanStartSale);
+        Assert.Equal("Standard", status.Edition);
+        Assert.Equal(1, status.StoreLimit);
+        Assert.Empty(status.LicensedModules);
     }
 
     private static void WritePackageManifest(string path, string entryName, string root, string xmlNamespace)

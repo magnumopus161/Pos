@@ -16,6 +16,22 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
 5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
 
+## Quản lý menu, tùy chọn và combo
+
+- Tên danh mục, món, nhóm tùy chọn và combo phải duy nhất, kể cả so với mục **Đã lưu trữ**. Khi trùng mục đã lưu trữ, hãy khôi phục mục đó hoặc xác nhận xóa vĩnh viễn trước; không tạo tên biến thể để lách kiểm tra.
+- Với nhiều món dùng chung option, mở **Áp tùy chọn hàng loạt**, chọn **Thêm** hoặc **Gỡ**, chọn nhóm và món; có thể thêm nhanh toàn bộ món của một danh mục. Kiểm tra badge option trên từng món sau khi áp dụng.
+- **Lưu trữ** giữ mục để khôi phục. **Xóa** chỉ có trên mục đã lưu trữ và cần xác nhận; sao lưu trước thao tác xóa hàng loạt hoặc dữ liệu khách hàng quan trọng.
+- Lưu trữ nhóm tùy chọn sẽ gỡ assignment của nhóm khỏi các món. Lịch sử đơn đã thanh toán vẫn dùng snapshot cũ; không sửa catalog để thay đổi lịch sử.
+- Nếu dialog báo lỗi, sửa ngay field viền đỏ và thông báo bên dưới. **Hủy** không lưu dữ liệu; sau conflict có thể sửa dữ liệu rồi lưu lại mà không tạo bản ghi trùng.
+
+## An toàn dữ liệu local
+
+- Mở **Sao lưu & khôi phục**, chọn USB/ổ phụ/NAS hoặc thư mục OneDrive/Google Drive do cửa hàng sở hữu, sau đó bật lịch backup. Không chỉ lưu cùng ổ vật lý với database.
+- Chạy **Sao lưu ngay** lần đầu và xác nhận không còn cảnh báo chưa có backup. Ứng dụng cảnh báo nếu lịch tắt, backup chưa từng thành công, lần chạy gần nhất lỗi hoặc quá hạn.
+- Khi lịch đã cấu hình, kết ca thành công sẽ tạo thêm backup. Nếu ca đã kết nhưng backup lỗi, giữ nguyên kết quả ca, ghi lại thông báo và sửa thư mục/quyền ghi rồi chạy backup thủ công; không kết ca lần nữa để thử.
+- Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Sau restart, kiểm tra order/ca/report rồi tạo backup mới trước khi mở bán.
+- File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
+
 ## Không được làm
 
 Không chia sẻ secret, không ép restore khi payment unresolved, không xem preview/loopback là chứng nhận thiết bị. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.

@@ -28,9 +28,18 @@ public sealed class WebViewComboTests : WebViewFeatureFixture
         await NewCombo();
         await Page.Locator("#combo-price").FillAsync(price);
         await Editor.Locator("input[id^='combo-slot-quantity-']").FillAsync(quantity);
-        await Editor.Locator("input[id^='combo-slot-surcharge-']").FillAsync(surcharge);
+        var quantityInput = Editor.Locator("input[id^='combo-slot-quantity-']");
+        var surchargeInput = Editor.Locator("input[id^='combo-slot-surcharge-']");
+        await surchargeInput.FillAsync(surcharge);
         await Button(Editor, "Lưu combo").ClickAsync();
-        await Expect(Editor.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+
+        var invalidInput = price is "" or "-1"
+            ? Page.Locator("#combo-price")
+            : quantity is "0" or "1.5"
+                ? quantityInput
+                : surchargeInput;
+        await Expect(invalidInput).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(invalidInput.Locator("..").GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(Editor).ToBeVisibleAsync();
     }
 

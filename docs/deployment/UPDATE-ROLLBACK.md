@@ -25,6 +25,10 @@ Before database initialization for a new schema marker, startup:
 
 A failure blocks startup with recovery guidance and does not replace the original database. Existing queued restore safety behavior remains unchanged.
 
+### Menu/catalog update impact (2026-09-11)
+
+Bulk option assignment, unique-name validation across archived records, and archive restore/permanent-delete actions do **not** change schema 1, data paths, environment variables, installer properties, restart requirements or backup format. Existing catalog rows remain compatible. Before update, take the normal verified backup; after update, smoke-test `/menu-management`, one product-option assignment and one restart. Rollback to another schema-1-compatible build preserves catalog data, but older builds may not expose the new restore/delete and bulk actions. Do not use an older build to bypass duplicate-name validation or manually delete SQLite rows.
+
 ## Candidate rehearsal
 
 On a dedicated clean Windows account, run:

@@ -18,8 +18,8 @@ public sealed class WebViewCloudSyncTests : WebViewFeatureFixture
     [Test]
     public async Task Disabled_or_unreachable_cloud_never_blocks_sale_and_pending_retry_survives_restart()
     {
-        await StartWithEnvironment("/settings", new Dictionary<string, string> { [SecretName] = Secret });
-        await Expect(Page.GetByText("Dashboard từ xa & cloud sync (US-12)")).ToBeVisibleAsync();
+        await StartWithEnvironment("/settings", new Dictionary<string, string> { [SecretName] = Secret, ["POS_ENABLE_LEGACY_CLOUD_SETTINGS"] = "1" });
+        await Expect(Page.GetByText("Dashboard từ xa & cloud sync (legacy/internal)")).ToBeVisibleAsync();
         await Expect(Page.Locator("[data-slot='badge']").Filter(new() { HasText = "Đang tắt" })).ToBeVisibleAsync();
 
         await Navigate("/menu-management");
