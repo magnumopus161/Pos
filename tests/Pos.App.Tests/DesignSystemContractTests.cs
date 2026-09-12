@@ -88,7 +88,8 @@ public sealed partial class DesignSystemContractTests
             "Lọc theo trạng thái", "promotion-kind", "receipt-adapter", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
             "Trạng thái bàn", "Lọc bàn theo trạng thái", "Lọc quầy theo trạng thái", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
             "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
-            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
+            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution",
+            "Lọc trạng thái nguyên liệu", "Lọc loại phiếu", "Lọc trạng thái nhà cung cấp", "Lọc loại công thức"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => SelectOpenRegex().Matches(File.ReadAllText(path))

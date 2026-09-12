@@ -1,5 +1,9 @@
 # AGENTS.md
 
+> **Start here:** read [`MEMORY.md`](MEMORY.md) before working in this repository. It holds the durable product
+> direction, architecture invariants, licence/payment contracts, environment gotchas, tooling traps, the verified
+> test baseline and the open items. Update it (in the same change) whenever one of those facts changes.
+
 ## Project rules
 
 ### UI component usage

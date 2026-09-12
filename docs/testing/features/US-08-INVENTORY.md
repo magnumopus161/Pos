@@ -1,69 +1,123 @@
 # US-08 — Kho nguyên liệu
 
-**Capability:** US-08 — Kho nguyên liệu · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-08 — Kho nguyên liệu · **Route:** `/inventory` · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
-> Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Chỉ đánh dấu `PASS` sau khi thực hiện đúng từng bước và ghi evidence. Dùng database/profile UAT riêng, không dùng dữ liệu cửa hàng thật.
 
 ## Cách dùng checklist
 
-1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
-2. Chạy các case `US08-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
-3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
-4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+Thực hiện từng dòng theo thứ tự, ghi commit/profile/tester và evidence đã redaction. Dùng `PASS` chỉ sau khi retest độc lập hoặc khi case được chỉ định rõ là automated-only; dùng `RETEST REQUIRED`, `FAIL`, `BLOCKED` hoặc `NOT RUN` đúng với bằng chứng hiện có.
+
+## Phạm vi
+
+- **Happy path:** tạo/sửa nguyên liệu, điều chỉnh–xuất–kiểm kê, nhóm, nhà cung cấp, công thức và phân trang.
+- **Invalid/boundary:** dữ liệu rỗng/sai, tồn âm, khoảng ngày và công thức trùng.
+- **Disabled/unavailable:** module tắt, tính năng phụ tắt và control không khả dụng.
+- **Permission denial:** tài khoản thiếu `SettingsManage` không được mở trang hoặc thao tác.
+- **Restart/offline:** dữ liệu SQLite, trạng thái module, tồn và ledger phải bền vững khi restart; luồng không cần mạng.
+- **Failure/retry/recovery:** nhấn lặp, refresh, retry và khôi phục entity không được nhân đôi dữ liệu.
+
+## Thông tin lượt chạy
 
 | App version/commit | Database/profile | Tester | Ngày giờ |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-## Phạm vi
-
-Kiểm thử thủ công `/inventory` cho kho nguyên liệu. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
-
 ## Điều kiện tiên quyết
 
-- Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
-- Hai tài khoản synthetic: một có quyền `SettingsManage`, một không có quyền; mở ca nếu màn hình yêu cầu.
-- Bật/tắt module theo đúng scenario; provider/thiết bị chỉ dùng sandbox, preview, loopback hoặc model đã được phê duyệt.
-- Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
+1. Đăng nhập tài khoản có quyền `SettingsManage` và mở ca nếu được yêu cầu.
+2. Vào **Cài đặt → Tính năng tùy chọn**.
+3. Bật **Bật kho nguyên liệu (US-8)** và tắt **Cho phép tồn âm**, sau đó bấm **Lưu tính năng**.
+4. Mở `/inventory`.
+5. Nếu đã có nguyên liệu tên `Sữa tươi UAT-US08`, dùng profile UAT khác hoặc đổi hậu tố nhưng phải ghi lại tên thực tế.
 
 ## Dữ liệu kiểm thử
 
-Dùng mã `UAT-US08-A`, khách `Khách thử 08`, số `0900000008`, số tiền nhỏ và ngày test. Không dùng credential/token thật. Chụp baseline số order, cash, stock, loyalty, invoice và audit trước khi chạy.
+| Dữ liệu | Giá trị |
+|---|---|
+| Tên nguyên liệu | `Sữa tươi UAT-US08` |
+| Đơn vị | `ml` |
+| Nhóm | `Sữa` |
+| Tồn tối thiểu | `200` |
+| Phiếu tăng đầu kỳ | Điều chỉnh `1000`, lý do `Khởi tạo UAT-US08` |
+| Phiếu xuất | Xuất `250`, lý do `Pha chế thử UAT-US08` |
+| Tồn mong đợi | `750 ml` |
+
+## Hiểu nhanh các thuật ngữ
+
+- **Tồn tối thiểu**: chỉ là ngưỡng cảnh báo “sắp hết”, không phải số lượng đang có. Sửa từ `200` thành `300` ở US08-02 **không làm tồn kho thay đổi**.
+- **Điều chỉnh**: cộng hoặc trừ một lượng chênh lệch đã biết. Ví dụ nhập `1000` nghĩa là cộng thêm 1000; nhập `-50` nghĩa là trừ 50. Dùng khi khởi tạo số dư hoặc sửa sai có lý do.
+- **Xuất**: lấy nguyên liệu ra khỏi kho cho hao hụt, dùng thử hoặc mục đích không phát sinh tự động từ bán hàng. Nhập `250` thì hệ thống tự ghi delta `-250`.
+- **Kiểm kê**: nhập **số lượng thực tế đang đếm được**, không nhập phần tăng/giảm. Nếu hệ thống đang là 750 và kiểm kê nhập 800, hệ thống tự ghi chênh lệch `+50` để tồn cuối là 800.
+- **Ledger / Sổ biến động**: nhật ký bất biến của mọi lần tăng/giảm. Tồn hiện tại được tính bằng tổng các delta trong sổ này.
+
+## Thay đổi cần retest: Nhóm nguyên liệu và bố cục một cột
+
+Trang Kho hiện dùng bố cục **một cột**. “Nhóm” đã trở thành entity riêng: có tên, thứ tự, trạng thái lưu trữ/khôi phục và xóa có điều kiện. Dữ liệu nhóm dạng chuỗi cũ được tự động gom theo tên và liên kết sang `GroupId`; trường Nhóm của nguyên liệu dùng `PosCombobox`, không còn nhập tự do.
 
 ## Kịch bản kiểm thử
 
-| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+| ID | Mục đích | Các bước phải làm | Kết quả phải kiểm tra | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US08-01 | Happy path | Đăng nhập đúng quyền, mở `/inventory`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; ghi phiếu movement bất biến; tồn hiện tại bằng toàn bộ ledger. Sau refresh, dữ liệu và tổng liên quan khớp. | NOT RUN | ____ |
-| US08-02 | Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US08-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
-| US08-04 | Permission denial | Dùng tài khoản thiếu `SettingsManage`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
-| US08-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
-| US08-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
+| US08-01 | Tạo nguyên liệu | Tại thẻ **Nguyên liệu (US-8)** nhập lần lượt: tên `Sữa tươi UAT-US08`, đơn vị `ml`, nhóm `Sữa`, tồn tối thiểu `200`; bấm **Thêm**. | Toast **Đã lưu nguyên liệu.** xuất hiện; danh sách có đúng một dòng tên này; badge tồn là `0 ml`; dòng mô tả ghi nhóm `Sữa` và tối thiểu `200`. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-02 | Sửa thông tin/ngưỡng cảnh báo (không sửa tồn) | Bấm **Sửa** tại nguyên liệu vừa tạo; đổi nhóm thành `Sữa UAT`, tồn tối thiểu thành `300`; bấm **Lưu**. Sau đó bấm **Sửa** lần nữa, đổi về nhóm `Sữa`, tồn tối thiểu `200` và lưu. | Cùng một dòng được cập nhật, không sinh nguyên liệu thứ hai; sau bước cuối hiển thị nhóm `Sữa`, tối thiểu `200`, tồn vẫn `0 ml`. Sau khi bấm **Sửa**, nút **Hủy sửa** phải đưa form về chế độ **Thêm** mà không lưu thay đổi. | PASS | Manual 2026-09-12: user confirmed OK, including corrected edit/create flow. |
+| US08-03 | Khởi tạo tồn bằng phiếu Điều chỉnh | Trong phần tạo phiếu: chọn `Sữa tươi UAT-US08`; loại **Điều chỉnh**; số lượng `1000`; lý do `Khởi tạo UAT-US08`; bấm **Lưu phiếu**. Lưu ý: **Tồn tối thiểu** là ngưỡng cảnh báo, không phải số lượng nhập tối thiểu; do đó điều chỉnh `+10` từ tồn `0` vẫn hợp lệ nhưng tồn `10` phải được nhận diện là dưới ngưỡng `200`. | Hiện toast **Đã lưu phiếu kho.**; tồn thành `1000 ml`; Sổ biến động có thêm đúng một dòng **Điều chỉnh · Sữa tươi UAT-US08 · +1000 · Khởi tạo UAT-US08**. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-04 | Xuất kho | Chọn cùng nguyên liệu; loại **Xuất**; số lượng `250`; lý do `Pha chế thử UAT-US08`; bấm **Lưu phiếu**. | Hiện **Đã lưu phiếu kho.**; tồn giảm từ `1000` còn `750 ml`; ledger có thêm đúng một dòng **Xuất … -250 … Pha chế thử UAT-US08**; phiếu `+1000` vẫn còn. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-05 | Kiểm kê | Chọn cùng nguyên liệu; loại **Kiểm kê**; nhập số lượng `800`; lý do `Kiểm kê UAT-US08`; bấm **Lưu phiếu**. | Hiện **Đã lưu phiếu kiểm kê và chênh lệch.**; tồn từ `750` thành `800 ml`; ledger ghi chênh lệch `+50`, không phải `+800`. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-06 | Validation nguyên liệu | Ghi lại tồn và số dòng ledger. Lần lượt thử: tên nguyên liệu rỗng; đơn vị rỗng; tồn tối thiểu `abc`; tồn tối thiểu `-1`. Bấm **Thêm/Lưu** sau mỗi lần và sửa dữ liệu trước lần tiếp theo. | Mỗi dữ liệu không hợp lệ bị từ chối bằng thông báo tiếng Việt; không thêm/sửa nguyên liệu; tồn và số dòng ledger không đổi. Nếu trường hợp nào vẫn lưu được thì đánh `FAIL` và ghi chính xác dữ liệu đã nhập. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-07 | Validation phiếu và chặn tồn âm | Ghi lại tồn hiện tại. Lần lượt thử: bỏ trống lý do; phiếu **Xuất** số lượng `-1`; phiếu **Xuất** số lượng `10000` khi **Cho phép tồn âm** đang tắt. | Không phiếu nào được lưu; trường hợp thiếu lý do báo **Nhập lý do biến động kho.**; số lượng sai báo lỗi; xuất quá tồn bị từ chối; tồn và ledger không đổi. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-08 | Tắt module | Vào Settings, tắt **Bật kho nguyên liệu (US-8)** và bấm **Lưu tính năng**; kiểm tra sidebar ngay khi toast xuất hiện; nhập trực tiếp `/inventory`; restart app rồi kiểm tra lại. Cuối cùng bật lại module. | Link **Kho** biến mất ngay sau khi lưu; direct route `/inventory` quay về màn bán hàng và không render UI kho; trạng thái tắt còn hiệu lực sau restart; dữ liệu kho không bị xóa và xuất hiện lại khi bật module. | PASS | Manual 2026-09-12: người yêu cầu xác nhận “US08-08 ok”. Automated rerun 2026-09-12: `Disabled_inventory_module_hides_navigation_and_direct_route_across_restart`, 5-test inventory group passed; `TestResults/us08-inventory-passing.trx`. |
+| US08-09 | Permission denial | Đăng xuất; đăng nhập tài khoản không có `SettingsManage`; kiểm tra sidebar và nhập trực tiếp `/inventory`. | Không có navigation quản lý kho; direct route hiển thị/chuyển đến **Access denied**; không thấy form quản lý; kiểm tra lại bằng tài khoản quản trị cho thấy tồn và ledger không đổi. | PASS (AUTOMATED) | 2026-09-12: `Cashier_has_no_privileged_navigation_and_direct_route_is_denied("/inventory","Kho")` thuộc focused run 11/11 passed. |
+| US08-10 | Restart và tính bền vững | Ghi tồn hiện tại và chụp hai/ba dòng ledger UAT; đóng hoàn toàn app; mở lại, đăng nhập, mở `/inventory`. | Nguyên liệu vẫn chỉ có một bản ghi; tồn đúng bằng giá trị trước restart; mỗi movement chỉ có một dòng; restart không tự tạo movement. Không cần ngắt mạng vì đây là luồng local. | PASS (AUTOMATED) | 2026-09-12: `Inventory_movement_double_submit_is_idempotent_and_retry_does_not_duplicate_stock` xác nhận nguyên liệu, tồn `100 g` và đúng một ledger row sau reload lẫn process restart; `TestResults/us08-inventory-passing.trx`. |
+| US08-11 | Retry/không nhân đôi | Chạy bằng E2E: mô phỏng nhấn **Lưu phiếu** lặp, sau đó refresh và đối chiếu tồn với ledger. | Chỉ tạo đúng một movement; tồn không bị cộng hai lần; refresh vẫn giữ đúng một dòng. | PASS (AUTOMATED) | 2026-09-12: `Inventory_movement_double_submit_is_idempotent_and_retry_does_not_duplicate_stock` passed trong focused group 5/5; `TestResults/us08-inventory-passing.trx`. |
+| US08-12 | Lưu trữ/khôi phục nguyên liệu | Bấm **Lưu trữ** ở `Sữa tươi UAT-US08`; chọn lọc **Đã lưu trữ**; bấm **Khôi phục**; quay về lọc **Đang dùng**. | Nút **Lưu trữ** dùng destructive variant và icon thư mục nhất quán; toast báo lưu trữ; dòng chuyển khỏi danh sách đang dùng nhưng hiện trong danh sách lưu trữ; nút **Khôi phục** có icon; ledger không mất; khôi phục đưa đúng dòng trở lại combobox và không nhân đôi. | PASS | Manual 2026-09-12: người yêu cầu xác nhận US08-12 OK. |
+| US08-13 | Tìm/lọc/phân trang nguyên liệu | Tạo ít nhất 11 nguyên liệu thuộc 2 nhóm; gõ một phần tên khi không nhấn Enter; lọc nhóm, lọc sắp hết/đã lưu trữ; chuyển Sau/Trước; bấm Xóa bộ lọc. | Tìm kiếm chạy sau debounce; filter kết hợp đúng; mỗi trang tối đa 10 dòng; footer ghi đúng số đang hiển thị/tổng; đổi filter quay về trang 1. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-14 | Tìm/lọc/phân trang ledger | Có ít nhất 11 movement thuộc nhiều nguyên liệu và loại; tìm theo lý do/tên nguyên liệu; lọc loại phiếu và nguyên liệu; chuyển trang và xóa filter. | Chỉ render tối đa 10 movement/trang; tổng/filter đúng; movement bất biến, không bị sửa/xóa bởi thao tác lọc. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US08-15 | Tìm/lọc/phân trang nhà cung cấp | Bật **Bật NCC & nhập hàng (US-10)** trước khi chạy. Xác nhận bộ lọc mặc định là **Tất cả**; tạo ít nhất 11 NCC; tìm theo tên/SĐT/email; lưu trữ một NCC; xác nhận bộ lọc không tự đổi; khôi phục và chuyển trang. | Khi US-10 tắt, toàn bộ thẻ NCC/nhập hàng bị ẩn. Khi bật US-10, tối đa 10 dòng/trang; sau lưu trữ UI giữ nguyên bộ lọc **Tất cả**, bản ghi hiện badge **Đã lưu trữ** và nút **Khôi phục** có icon; lịch sử nhập vẫn giữ; khôi phục đổi lại badge **Đang hoạt động** và đưa NCC trở lại ô chọn nhập hàng. | PASS (AUTOMATED) | 2026-09-12: retest after optional-card hiding; focused WebView supplier/archive test passed. |
+| US08-16 | Soạn, sửa, xóa, tìm/lọc và phân trang công thức theo món | Bật **Bật công thức trừ kho (US-9)** trước khi chạy. Chọn một món/tùy chọn; thêm nhiều dòng nguyên liệu vào bản nháp; thử thêm trùng; lưu một lần; tại nhóm công thức bấm **Sửa**, đổi định lượng một nguyên liệu và cập nhật; bấm **Xóa**, hủy một lần rồi xác nhận xóa toàn bộ; kiểm tra tìm/lọc. | Khi US-9 tắt, toàn bộ thẻ công thức bị ẩn. Khi bật US-9, món chỉ cần chọn một lần; bản nháp được lưu cùng nhau; trùng báo tại trường; **Sửa** mở đúng món và cho cập nhật từng định lượng; **Xóa** có hộp xác nhận, tự đóng sau xác nhận và xóa toàn bộ nhóm cho đơn mới nhưng không đổi movement lịch sử; tối đa 10 nhóm/trang. | PASS (AUTOMATED) | 2026-09-12: retest after optional-card hiding; focused WebView recipe editor test passed. |
+| US08-17 | Quản lý nhóm nguyên liệu | Tạo nhóm `Sữa UAT-US08`; thử tạo lại tên ` sữa uat-us08 `; chọn nhóm cho nguyên liệu; sửa thứ tự; lưu trữ nhóm; kiểm tra combobox; khôi phục; thử xóa khi còn nguyên liệu tham chiếu. | Tên chuẩn hóa không được trùng; nguyên liệu lưu bằng GroupId; nhóm lưu trữ không còn trong combobox nhưng tên lịch sử vẫn hiển thị; nút **Khôi phục** của nhóm có icon và hoạt động; không thể xóa nhóm đang có nguyên liệu; dữ liệu còn đúng sau restart. | PASS | Manual 2026-09-12: user confirmed “US08-17 ok” after the ingredient-group **Khôi phục** icon fix. |
+| US08-18 | Bố cục Kho một cột | Mở `/inventory` ở desktop và viewport hẹp với US-10/US-9/US-11 lần lượt tắt và bật. | Mỗi card đang bật chiếm một hàng; card của module đang tắt bị ẩn; không còn lưới hai cột ở desktop; không tràn ngang hoặc chồng control ở viewport hẹp. | PASS | Manual 2026-09-12: user confirmed “US08-18 ok” after optional-card hiding and one-column layout retest. |
 
-## Ảnh hưởng liên quan
+## Công thức tính để đối chiếu
 
-Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **ghi phiếu movement bất biến; tồn hiện tại bằng toàn bộ ledger**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
+- Sau US08-03: `0 + 1000 = 1000 ml`.
+- Sau US08-04: `1000 - 250 = 750 ml`.
+- US08-05 kiểm kê lên `800 ml` phải tạo delta `800 - 750 = +50`.
+- Tồn hiện tại phải bằng tổng `QuantityDelta` của toàn bộ movement thuộc nguyên liệu.
 
 ## Dọn dẹp
 
-Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger bất biến. Phục hồi toggle/provider test, xóa preview/export tạm sau khi giữ evidence, xác minh database integrity và đóng ca test. Không restore đè khi còn payment Pending/Unknown.
+- Không xóa trực tiếp movement ledger.
+- Có thể lưu trữ nguyên liệu synthetic sau khi hoàn tất evidence.
+- Bật lại cấu hình module/tồn âm đúng trạng thái ban đầu.
+- Đóng ca UAT nếu lượt test đã mở ca riêng.
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
-- Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
-- Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+Các case sau không dùng xác nhận thủ công thay thế:
+
+- `US08-08`: module-disabled navigation/direct route/restart.
+- `US08-09`: permission denial/direct route.
+- `US08-10`: restart/persistence.
+- `US08-11`: failure/retry/idempotency.
+
+Chạy với `POS_RUN_WEBVIEW_E2E=1`; skipped là **NOT RUN**, không phải PASS. Ghi tên test, tổng passed/failed và đường dẫn `.trx` vào evidence trước khi đổi trạng thái.
+
+## Ảnh hưởng liên quan
+
+- **Bán hàng/cảnh báo món:** tồn và công thức có thể đổi badge hết món và khả năng bán theo cấu hình.
+- **Báo cáo/giá vốn:** phiếu nhập và movement ảnh hưởng giá vốn bình quân, lãi gộp và audit ledger.
+- **Backup/update:** dữ liệu nằm trong SQLite local và phải được bao gồm trong quy trình backup; migration nhóm nguyên liệu cần kiểm tra trên dữ liệu nâng cấp.
+- **Triển khai/cấu hình:** không có environment variable mới; các feature toggle hiện hữu vẫn áp dụng và không yêu cầu dịch vụ mạng.
 
 ## Bằng chứng thủ công
 
-| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
+| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Kết quả | Evidence đã redaction |
 |---|---|---|---|---|---|---|
-| ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
+| ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
 
 Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 
 ## Giới hạn đã biết
 
-Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.
+Chưa có dry-run độc lập trên máy/profile/database sạch. Tài liệu này không phải chứng nhận production. Nếu hành vi thực tế khác kết quả mong đợi, đánh `FAIL`, giữ database UAT và ghi issue thay vì điều chỉnh dữ liệu để làm case pass.

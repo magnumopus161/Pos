@@ -256,10 +256,13 @@
                 </div>
             </div>
 
-            <DialogTrigger Target="customer-lookup" Type="button" Variant="outline" Class="w-full justify-between shadow-none">
-                <span class="inline-flex items-center gap-2"><Icon Name="user-round-search" />Thành viên</span>
-                <span class="tabular-nums">@(Order.CustomerSnapshot?.DisplayName ?? "Khách lẻ")</span>
-            </DialogTrigger>
+            @if (_featureToggles.CustomersEnabled)
+            {
+                <DialogTrigger Target="customer-lookup" Type="button" Variant="outline" Class="w-full justify-between shadow-none">
+                    <span class="inline-flex items-center gap-2"><Icon Name="user-round-search" />Thành viên</span>
+                    <span class="tabular-nums">@(Order.CustomerSnapshot?.DisplayName ?? "Khách lẻ")</span>
+                </DialogTrigger>
+            }
 
             <DialogTrigger Target="discounts-promotions" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@Order.IsEmpty">
                 <span class="inline-flex items-center gap-2"><Icon Name="badge-percent" />Giảm giá & khuyến mãi</span>
@@ -391,7 +394,7 @@
 
     <DialogFooter Class="border-t border-border bg-card px-5 py-4">
         <DialogClose Variant="secondary" @onclick="CancelConfigure">Hủy</DialogClose>
-        <DialogClose Disabled="@(!CanConfirmConfiguration)" @onclick="ConfirmConfiguration">Thêm vào giỏ</DialogClose>
+        <Button Type="button" Disabled="@(!CanConfirmConfiguration)" OnClick="ConfirmConfigurationAsync">Thêm vào giỏ</Button>
     </DialogFooter>
 </Dialog>
 
@@ -1166,6 +1169,11 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _customerPhoneSearch = value ?? "";
         _customerError = null;
         _customerResults = [];
+        if (!_featureToggles.CustomersEnabled)
+        {
+            _customerError = "Module khách hàng đang tắt.";
+            return;
+        }
         var query = _customerPhoneSearch.Trim();
         if (query.Length == 0)
         {
@@ -1335,8 +1343,11 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private ProductAvailability? AvailabilityFor(string productId) => _availability.FirstOrDefault(item => item.ProductId == productId);
 
     private bool IsHardBlocked(Product product) => _featureToggles.HardBlockOutOfStock
+        && !HasConfigurableVariants(product)
         && AvailabilityFor(product.Id)?.State == ProductStockState.OutOfStock
         && !(_featureToggles.AllowNegativeStock && Auth?.HasPermission(PosPermission.InventoryOverride) == true);
+
+    private bool HasConfigurableVariants(Product product) => _assignments.Any(assignment => assignment.ProductId == product.Id);
 
     private (string Label, string Class)? StockBadge(Product product) => !_featureToggles.StockAlertsEnabled ? null : AvailabilityFor(product.Id) switch
     {
@@ -1420,18 +1431,56 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private bool IsValueSelected(string groupId, string valueId) =>
         _configSelections.TryGetValue(groupId, out var selected) && selected.Contains(valueId);
 
-    private void ConfirmConfiguration()
+    private async Task ConfirmConfigurationAsync()
     {
         if (_configProduct is null || _configQuantity <= 0 || !ValidateConfiguration(setError: true)) return;
-        if (IsHardBlocked(_configProduct))
-        {
-            _configError = "Món đã hết nguyên liệu theo công thức kho.";
-            return;
-        }
-        if (_featureToggles.HardBlockOutOfStock && AvailabilityFor(_configProduct.Id)?.State == ProductStockState.OutOfStock)
-            _configError = "Đã dùng quyền bán vượt tồn; movement kho sẽ lưu actor và order.";
-        Order.AddConfigured(_configProduct, SelectedConfigOptions(), _configNote, _configQuantity);
+        var selectedOptions = SelectedConfigOptions();
+        if (!await EnsureConfiguredStockAvailableAsync(_configProduct, selectedOptions, _configQuantity)) return;
+
+        Order.AddConfigured(_configProduct, selectedOptions, _configNote, _configQuantity);
         CancelConfigure();
+        await JS.InvokeVoidAsync("pos.closeDialog", "product-configurator");
+    }
+
+    private async Task<bool> EnsureConfiguredStockAvailableAsync(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, int quantity)
+    {
+        if (!_featureToggles.InventoryEnabled || !_featureToggles.RecipeEnabled || Inventory is null) return true;
+        if (_featureToggles.AllowNegativeStock)
+        {
+            _configError = "Đã dùng quyền bán vượt tồn; movement kho sẽ lưu actor và order.";
+            return true;
+        }
+
+        var recipes = await Inventory.RecipesAsync();
+        var stock = (await Inventory.StockAsync()).ToDictionary(item => item.Ingredient.Id, StringComparer.Ordinal);
+        var required = new Dictionary<string, decimal>(StringComparer.Ordinal);
+
+        AddRecipeRequirements(required, recipes, product.Id, selectedOptions, quantity);
+        foreach (var line in Order.Lines.Where(line => !line.IsCombo))
+            AddRecipeRequirements(required, recipes, line.Product.Id, line.SelectedOptions, line.Quantity);
+
+        var missing = required
+            .Select(item => new { IngredientId = item.Key, Required = item.Value, Stock = stock.GetValueOrDefault(item.Key) })
+            .Where(item => item.Stock is null || item.Stock.OnHand < item.Required)
+            .Select(item => item.Stock is null
+                ? $"{item.IngredientId}: cần {item.Required:0.##}, hiện không có tồn"
+                : $"{item.Stock.Ingredient.Name}: cần {item.Required:0.##} {item.Stock.Ingredient.Unit}, hiện có {item.Stock.OnHand:0.##} {item.Stock.Ingredient.Unit}")
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            _configError = null;
+            return true;
+        }
+
+        _configError = $"Không đủ tồn kho để thêm vào giỏ: {string.Join("; ", missing)}.";
+        return false;
+    }
+
+    private static void AddRecipeRequirements(Dictionary<string, decimal> required, IReadOnlyList<RecipeItem> recipes, string productId, IReadOnlyList<CartSelectedOption> selectedOptions, int quantity)
+    {
+        foreach (var recipe in RecipeCalculator.ForCartSelection(recipes, productId, selectedOptions))
+            required[recipe.IngredientId] = required.GetValueOrDefault(recipe.IngredientId) + recipe.Quantity * quantity;
     }
 
     private void DecreaseConfigQuantity(MouseEventArgs _) => _configQuantity = Math.Max(1, _configQuantity - 1);

@@ -63,7 +63,7 @@
                                         <TableCell><Badge Variant="@(rule.IsActive ? "default" : "secondary")">@(rule.IsActive ? "Đang bật" : "Tạm tắt")</Badge></TableCell>
                                         <TableCell Class="text-right">
                                             <ButtonGroup>
-                                                <DialogTrigger Target="promotion-editor" Variant="ghost" Size="sm" @onclick="@(() => EditPromotion(rule))">Sửa</DialogTrigger>
+                                                <DialogTrigger Target="promotion-editor" Variant="ghost" Size="sm" @onclick="@(() => EditPromotion(rule))"><Icon Name="pencil" />Sửa</DialogTrigger>
                                                 <Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => TogglePromotionAsync(rule))">@(rule.IsActive ? "Tắt" : "Bật")</Button>
                                             </ButtonGroup>
                                         </TableCell>
@@ -94,7 +94,7 @@
                                         <TableCell>@CouponBenefit(coupon)<div class="text-xs text-muted-foreground">Đơn từ @Money.Format(coupon.MinimumSpend)</div></TableCell>
                                         <TableCell class="tabular-nums">@coupon.Used / @(coupon.UsageLimit == 0 ? "∞" : coupon.UsageLimit)</TableCell>
                                         <TableCell><Badge Variant="@(coupon.IsActive ? "default" : "secondary")">@(coupon.IsActive ? "Đang bật" : "Tạm tắt")</Badge></TableCell>
-                                        <TableCell Class="text-right"><ButtonGroup><DialogTrigger Target="coupon-editor" Variant="ghost" Size="sm" @onclick="@(() => EditCoupon(coupon))">Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => ToggleCouponAsync(coupon))">@(coupon.IsActive ? "Tắt" : "Bật")</Button></ButtonGroup></TableCell>
+                                        <TableCell Class="text-right"><ButtonGroup><DialogTrigger Target="coupon-editor" Variant="ghost" Size="sm" @onclick="@(() => EditCoupon(coupon))"><Icon Name="pencil" />Sửa</DialogTrigger><Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => ToggleCouponAsync(coupon))">@(coupon.IsActive ? "Tắt" : "Bật")</Button></ButtonGroup></TableCell>
                                     </TableRow>
                                 }
                             </TableBody>

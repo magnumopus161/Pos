@@ -62,13 +62,13 @@
                                                 <ButtonGroup>
                                                     @if (category.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCategory(category))" aria-label="@($"Khôi phục danh mục {category.Name}")">Khôi phục</Button>
-                                                        <AlertDialogTrigger Target="@DeleteCategoryDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteCategory(category))" aria-label="@($"Xóa danh mục {category.Name}")">Xóa</AlertDialogTrigger>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCategory(category))" aria-label="@($"Khôi phục danh mục {category.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteCategoryDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteCategory(category))" aria-label="@($"Xóa danh mục {category.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
                                                     {
-                                                        <DialogTrigger Target="@CategoryDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCategory(category))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCategory(category))" aria-label="@($"Lưu trữ danh mục {category.Name}")"><Icon Name="folder" />Lưu trữ</Button>
+                                                        <DialogTrigger Target="@CategoryDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCategory(category))"><Icon Name="pencil" />Sửa</DialogTrigger>
+                                                        <Button Type="button" Variant="destructive" Size="sm" OnClick="@(() => ArchiveCategory(category))" aria-label="@($"Lưu trữ danh mục {category.Name}")"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -115,13 +115,15 @@
                                                 <ButtonGroup>
                                                     @if (group.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreOptionGroup(group))" aria-label="@($"Khôi phục nhóm tùy chọn {group.Label}")">Khôi phục</Button>
-                                                        <AlertDialogTrigger Target="@DeleteOptionGroupDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteOptionGroup(group))" aria-label="@($"Xóa nhóm tùy chọn {group.Label}")">Xóa</AlertDialogTrigger>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreOptionGroup(group))" aria-label="@($"Khôi phục nhóm tùy chọn {group.Label}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteOptionGroupDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteOptionGroup(group))" aria-label="@($"Xóa nhóm tùy chọn {group.Label}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
                                                     {
-                                                        <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveOptionGroup(group))"><Icon Name="folder" />Lưu trữ</Button>
+                                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(OptionGroupIndex(group.Id) <= 0)" OnClick="@(() => MoveOptionGroup(group.Id, -1))" aria-label="@($"Đưa nhóm {group.Label} lên")"><Icon Name="chevron-up" /></Button>
+                                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(OptionGroupIndex(group.Id) >= ActiveOptionGroups.Count - 1)" OnClick="@(() => MoveOptionGroup(group.Id, 1))" aria-label="@($"Đưa nhóm {group.Label} xuống")"><Icon Name="chevron-down" /></Button>
+                                                        <DialogTrigger Target="@OptionGroupDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditOptionGroup(group))"><Icon Name="pencil" />Sửa</DialogTrigger>
+                                                        <Button Type="button" Variant="destructive" Size="sm" OnClick="@(() => ArchiveOptionGroup(group))"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -159,13 +161,15 @@
                                                 <ButtonGroup>
                                                     @if (combo.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCombo(combo))" aria-label="@($"Khôi phục combo {combo.Name}")">Khôi phục</Button>
-                                                        <AlertDialogTrigger Target="@DeleteComboDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteCombo(combo))" aria-label="@($"Xóa combo {combo.Name}")">Xóa</AlertDialogTrigger>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCombo(combo))" aria-label="@($"Khôi phục combo {combo.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteComboDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteCombo(combo))" aria-label="@($"Xóa combo {combo.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
                                                     {
-                                                        <DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))">Sửa</DialogTrigger>
-                                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => ArchiveCombo(combo))"><Icon Name="folder" />Lưu trữ</Button>
+                                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(ComboIndex(combo.Id) <= 0)" OnClick="@(() => MoveCombo(combo.Id, -1))" aria-label="@($"Đưa combo {combo.Name} lên")"><Icon Name="chevron-up" /></Button>
+                                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(ComboIndex(combo.Id) >= ActiveCombos.Count - 1)" OnClick="@(() => MoveCombo(combo.Id, 1))" aria-label="@($"Đưa combo {combo.Name} xuống")"><Icon Name="chevron-down" /></Button>
+                                                        <DialogTrigger Target="@ComboDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditCombo(combo))"><Icon Name="pencil" />Sửa</DialogTrigger>
+                                                        <Button Type="button" Variant="destructive" Size="sm" OnClick="@(() => ArchiveCombo(combo))"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                 </ButtonGroup>
                                             </ItemActions>
@@ -268,13 +272,13 @@
                                                     </DialogTrigger>
                                                     @if (!product.IsArchived)
                                                     {
-                                                        <Button Variant="ghost" Size="sm" Class="text-destructive hover:bg-destructive-light hover:text-destructive-text"
+                                                        <Button Variant="destructive" Size="sm"
                                                                 OnClick="@(() => Archive(product))" aria-label="@($"Lưu trữ món {product.Name}")"><Icon Name="folder" />Lưu trữ</Button>
                                                     }
                                                     else
                                                     {
-                                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreProduct(product))" aria-label="@($"Khôi phục món {product.Name}")">Khôi phục</Button>
-                                                        <AlertDialogTrigger Target="@DeleteProductDialogId" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => ConfirmDeleteProduct(product))" aria-label="@($"Xóa món {product.Name}")">Xóa</AlertDialogTrigger>
+                                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreProduct(product))" aria-label="@($"Khôi phục món {product.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <AlertDialogTrigger Target="@DeleteProductDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteProduct(product))" aria-label="@($"Xóa món {product.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                 </div>
                                             </TableCell>
@@ -364,11 +368,6 @@
                         </Field>
                     }
 
-                    <Field Invalid="@(_optionGroupOrderError is not null)">
-                        <FieldLabel For="option-group-order">Thứ tự</FieldLabel>
-                        <Input id="option-group-order" type="number" min="0" step="1" @bind-Value="_optionGroupOrder" aria-invalid="@(_optionGroupOrderError is not null ? "true" : null)" />
-                        @if (_optionGroupOrderError is not null) { <FieldError role="alert">@_optionGroupOrderError</FieldError> }
-                    </Field>
                     <Field Orientation="horizontal" Class="h-control items-center justify-between rounded-lg border border-border bg-background px-3 py-0" data-purpose="switch-field">
                         <FieldLabel For="option-group-available">Đang dùng</FieldLabel>
                         <Switch id="option-group-available" Size="sm" @bind-Checked="_optionGroupAvailable" />
@@ -399,11 +398,12 @@
                                     <Input id="@($"option-value-price-{value.Id}")" type="number" step="1000" Value="@value.PriceAdjustmentText" ValueChanged="@((string text) => UpdateOptionValuePrice(value.Id, text))" aria-invalid="@(value.PriceError is not null ? "true" : null)" />
                                     @if (value.PriceError is not null) { <FieldError role="alert">@value.PriceError</FieldError> }
                                 </Field>
-                                <Field Class="col-span-6 sm:col-span-2" Invalid="@(value.OrderError is not null)">
-                                    <FieldLabel For="@($"option-value-order-{value.Id}")">Thứ tự</FieldLabel>
-                                    <Input id="@($"option-value-order-{value.Id}")" type="number" min="0" step="1" Value="@value.SortOrderText" ValueChanged="@((string text) => UpdateOptionValueOrder(value.Id, text))" aria-invalid="@(value.OrderError is not null ? "true" : null)" />
-                                    @if (value.OrderError is not null) { <FieldError role="alert">@value.OrderError</FieldError> }
-                                </Field>
+                                <div class="col-span-6 flex items-end justify-end sm:col-span-2">
+                                    <ButtonGroup>
+                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(OptionValueIndex(value.Id) <= 0)" OnClick="@(() => MoveOptionValue(value.Id, -1))" aria-label="@($"Đưa giá trị {value.Label} lên")"><Icon Name="chevron-up" /></Button>
+                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(OptionValueIndex(value.Id) >= ActiveOptionValues.Count - 1)" OnClick="@(() => MoveOptionValue(value.Id, 1))" aria-label="@($"Đưa giá trị {value.Label} xuống")"><Icon Name="chevron-down" /></Button>
+                                    </ButtonGroup>
+                                </div>
                                 <div class="col-span-12 grid gap-2 sm:col-span-4 sm:grid-cols-2">
                                     <Field Orientation="horizontal" Class="h-control items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-0" data-purpose="switch-field">
                                         <Label><Switch Size="sm" Checked="@value.IsAvailable" CheckedChanged="@((bool active) => UpdateOptionValueAvailability(value.Id, active))" />Đang dùng</Label>
@@ -445,11 +445,6 @@
                         <FieldLabel For="combo-price">Giá combo</FieldLabel>
                         <Input id="combo-price" type="number" min="0" step="1000" @bind-Value="_comboPrice" aria-invalid="@(_comboPriceError is not null ? "true" : null)" />
                         @if (_comboPriceError is not null) { <FieldError role="alert">@_comboPriceError</FieldError> }
-                    </Field>
-                    <Field Invalid="@(_comboOrderError is not null)">
-                        <FieldLabel For="combo-order">Thứ tự</FieldLabel>
-                        <Input id="combo-order" type="number" min="0" step="1" @bind-Value="_comboOrder" aria-invalid="@(_comboOrderError is not null ? "true" : null)" />
-                        @if (_comboOrderError is not null) { <FieldError role="alert">@_comboOrderError</FieldError> }
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label><Switch Size="sm" @bind-Checked="_comboAvailable" />Đang bán</Label></Field>
                 </div>
@@ -909,10 +904,16 @@
     private IReadOnlyList<Category> VisibleCategories => [.. Category.OrderAlphabetically(_categories)];
     private IReadOnlyList<Choice> ProductCategoryChoices => ActiveCategories.Select(category => new Choice(category.Id, category.Name)).ToList();
     private IReadOnlyList<MenuOptionGroup> VisibleOptionGroups => _optionGroups.OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
+    private IReadOnlyList<MenuOptionGroup> ActiveOptionGroups => VisibleOptionGroups.Where(group => !group.IsArchived).ToList();
+    private int OptionGroupIndex(string id) => ActiveOptionGroups.ToList().FindIndex(group => group.Id == id);
+    private IReadOnlyList<OptionValueEditor> ActiveOptionValues => _optionValues.Where(value => !value.IsArchived).OrderBy(OptionEditorOrder).ToList();
+    private int OptionValueIndex(string id) => ActiveOptionValues.ToList().FindIndex(value => value.Id == id);
     private IReadOnlyList<MenuOptionGroup> AssignableOptionGroups => _optionGroups.Where(group => group.IsAvailable && !group.IsArchived && _assignmentEditors.All(assignment => assignment.OptionGroupId != group.Id)).OrderBy(group => group.SortOrder).ThenBy(group => group.Label).ToList();
     private string ProductOptionGroupSelectionLabel => _assignmentEditors.Count == 0 ? "Chọn nhóm tùy chọn…" : $"{_assignmentEditors.Count} nhóm đã chọn";
     private IReadOnlyList<ProductOptionAssignmentEditor> OrderedAssignmentEditors => _assignmentEditors.OrderBy(assignment => assignment.SortOrder).ToList();
     private IReadOnlyList<ComboProduct> VisibleCombos => _combos.OrderBy(combo => combo.SortOrder).ThenBy(combo => combo.Name).ToList();
+    private IReadOnlyList<ComboProduct> ActiveCombos => VisibleCombos.Where(combo => !combo.IsArchived).ToList();
+    private int ComboIndex(string id) => ActiveCombos.ToList().FindIndex(combo => combo.Id == id);
     private IReadOnlyList<Product> SellableProducts => _products.Where(product => product.IsAvailable && !product.IsArchived).OrderBy(product => product.Name).ToList();
     private IReadOnlyList<Product> FilteredProducts => _products.Where(MatchesFilters).ToList();
     private IReadOnlyList<Product> PagedProducts => FilteredProducts.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
@@ -1112,6 +1113,38 @@
         if (_assignmentEditors.Any(assignment => assignment.OptionGroupId == group.Id)) return;
         _assignmentEditors.Add(new ProductOptionAssignmentEditor(group.Id, _assignmentEditors.Count, false));
         _productAssignmentsError = null;
+    }
+
+    private async Task MoveOptionGroup(string id, int delta)
+    {
+        var ordered = ActiveOptionGroups.ToList();
+        var index = ordered.FindIndex(group => group.Id == id);
+        var next = Math.Clamp(index + delta, 0, ordered.Count - 1);
+        if (index < 0 || index == next) return;
+        (ordered[index], ordered[next]) = (ordered[next], ordered[index]);
+        for (var position = 0; position < ordered.Count; position++)
+        {
+            var result = await CatalogAdmin.SaveOptionGroupAsync(ordered[position] with { SortOrder = position });
+            if (!result.Success) { _optionGroupListError = result.Error; return; }
+        }
+        await Reload();
+        await JS.InvokeVoidAsync("toast.success", "Đã cập nhật thứ tự nhóm tùy chọn.");
+    }
+
+    private async Task MoveCombo(string id, int delta)
+    {
+        var ordered = ActiveCombos.ToList();
+        var index = ordered.FindIndex(combo => combo.Id == id);
+        var next = Math.Clamp(index + delta, 0, ordered.Count - 1);
+        if (index < 0 || index == next) return;
+        (ordered[index], ordered[next]) = (ordered[next], ordered[index]);
+        for (var position = 0; position < ordered.Count; position++)
+        {
+            var result = await CatalogAdmin.SaveComboAsync(ordered[position] with { SortOrder = position });
+            if (!result.Success) { _comboListError = result.Error; return; }
+        }
+        await Reload();
+        await JS.InvokeVoidAsync("toast.success", "Đã cập nhật thứ tự combo.");
     }
 
     private void MoveProductOptionAssignment(string groupId, int delta)
@@ -1382,7 +1415,16 @@
     private void AddOptionValue() => _optionValues.Add(NewOptionValueEditor(_optionValues.Count));
     private void UpdateOptionValueLabel(string id, string label) => UpdateOptionValue(id, value => { value.Label = label ?? ""; value.LabelError = null; });
     private void UpdateOptionValuePrice(string id, string price) => UpdateOptionValue(id, value => { value.PriceAdjustmentText = price ?? ""; value.PriceError = null; });
-    private void UpdateOptionValueOrder(string id, string order) => UpdateOptionValue(id, value => { value.SortOrderText = order ?? ""; value.OrderError = null; });
+    private void MoveOptionValue(string id, int delta)
+    {
+        var ordered = ActiveOptionValues.ToList();
+        var index = ordered.FindIndex(value => value.Id == id);
+        var next = Math.Clamp(index + delta, 0, ordered.Count - 1);
+        if (index < 0 || index == next) return;
+        (ordered[index], ordered[next]) = (ordered[next], ordered[index]);
+        for (var position = 0; position < ordered.Count; position++) ordered[position].SortOrderText = position.ToString();
+        _optionValues = [.. ordered, .. _optionValues.Where(value => value.IsArchived)];
+    }
     private void UpdateOptionValueAvailability(string id, bool isAvailable) => UpdateOptionValue(id, value => { value.IsAvailable = isAvailable; if (!isAvailable) value.IsDefault = false; });
     private void UpdateOptionValueDefault(string id, bool selected)
     {

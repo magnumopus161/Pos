@@ -261,7 +261,8 @@ public static class MauiProgram
 			sp.GetRequiredService<IDistributionService>()));
 
 #if DEBUG
-		builder.Services.AddBlazorWebViewDeveloperTools();
+		// Keep debug logging, but do not register BlazorWebView developer tools by default.
+		// WebView2 DevTools can auto-open or leave stale renderers during rapid UAT/test navigation.
 		builder.Logging.AddDebug();
 #endif
 

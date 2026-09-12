@@ -6,6 +6,38 @@ namespace Pos.Core.Tests;
 public sealed class InventoryTests
 {
     [Fact]
+    public void Feature_toggles_normalize_inventory_dependencies()
+    {
+        var purchasingOnly = new FeatureToggleSettings(PurchasingEnabled: true).Validate();
+        Assert.True(purchasingOnly.InventoryEnabled);
+        Assert.True(purchasingOnly.PurchasingEnabled);
+
+        var stockAlertsOnly = new FeatureToggleSettings(StockAlertsEnabled: true, HardBlockOutOfStock: true).Validate();
+        Assert.True(stockAlertsOnly.InventoryEnabled);
+        Assert.False(stockAlertsOnly.StockAlertsEnabled);
+        Assert.False(stockAlertsOnly.HardBlockOutOfStock);
+
+        var stockAlertsWithRecipe = new FeatureToggleSettings(RecipeEnabled: true, StockAlertsEnabled: true, HardBlockOutOfStock: true).Validate();
+        Assert.True(stockAlertsWithRecipe.InventoryEnabled);
+        Assert.True(stockAlertsWithRecipe.RecipeEnabled);
+        Assert.True(stockAlertsWithRecipe.StockAlertsEnabled);
+        Assert.True(stockAlertsWithRecipe.HardBlockOutOfStock);
+    }
+
+    [Fact]
+    public async Task Duplicate_recipe_target_and_ingredient_is_rejected()
+    {
+        var store = new InMemoryInventoryStore();
+        await store.SaveRecipeAsync(new RecipeItem("recipe-1", RecipeTargetType.Product, "tea", "milk", 10m));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SaveRecipeAsync(new RecipeItem("recipe-2", RecipeTargetType.Product, "tea", "milk", 20m)));
+
+        Assert.Contains("đã có nguyên liệu", error.Message);
+        Assert.Single(await store.RecipesAsync());
+    }
+
+    [Fact]
     public async Task Sqlite_inventory_persists_supplier_receipts_recipe_availability_and_idempotent_sale()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pos-inventory-{Guid.NewGuid():N}.db3");
@@ -17,7 +49,7 @@ public sealed class InventoryTests
         await store.SaveSupplierAsync(supplier);
         await store.AddMovementAsync(new InventoryMovement("", milk.Id, InventoryMovementType.Receive, 120m, 100m, "Nhập hàng", "PO-1", supplier.Id, "admin", "shift", "receive-1", DateTimeOffset.Now));
         await store.SaveRecipeAsync(new RecipeItem("recipe-product", RecipeTargetType.Product, product.Id, milk.Id, 60m));
-        await store.SaveRecipeAsync(new RecipeItem("recipe-option", RecipeTargetType.OptionValue, "opt-extra-milk", milk.Id, 10m));
+        await store.SaveRecipeAsync(new RecipeItem("recipe-option", RecipeTargetType.ProductVariant, RecipeCalculator.ProductVariantTargetId(product.Id, "opt-extra-milk"), milk.Id, 10m));
 
         var beforeSale = Assert.Single(await store.AvailabilityAsync([product]));
         Assert.Equal(ProductStockState.Available, beforeSale.State);
@@ -35,11 +67,40 @@ public sealed class InventoryTests
 
         var stocks = await store.StockAsync();
         var stock = Assert.Single(stocks, item => item.Ingredient.Id == milk.Id);
-        Assert.Equal(50m, stock.OnHand);
+        Assert.Equal(110m, stock.OnHand);
         Assert.Equal(100m, stock.AverageCost);
         Assert.Equal(100m, Assert.Single(stocks, item => item.Ingredient.Id == "cream").OnHand);
         var afterSale = Assert.Single(await store.AvailabilityAsync([product]));
-        Assert.Equal(ProductStockState.OutOfStock, afterSale.State);
+        Assert.Equal(ProductStockState.Available, afterSale.State);
+    }
+
+    [Fact]
+    public async Task Default_and_three_large_variant_items_deduct_two_ingredient_recipes_exactly()
+    {
+        var store = new InMemoryInventoryStore();
+        await store.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "Sữa", 0m));
+        await store.SaveIngredientAsync(new Ingredient("tea", "Trà", "g", "Trà", 0m));
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 200m, 1m, "Nhập", "R1", null, "admin", null, "r1", DateTimeOffset.Now));
+        await store.AddMovementAsync(new InventoryMovement("", "tea", InventoryMovementType.Receive, 200m, 1m, "Nhập", "R2", null, "admin", null, "r2", DateTimeOffset.Now));
+        await store.SaveRecipeAsync(new RecipeItem("base-milk", RecipeTargetType.Product, "milk-tea", "milk", 30m));
+        await store.SaveRecipeAsync(new RecipeItem("base-tea", RecipeTargetType.Product, "milk-tea", "tea", 15m));
+        await store.SaveRecipeAsync(new RecipeItem("large-milk", RecipeTargetType.ProductVariant, RecipeCalculator.ProductVariantTargetId("milk-tea", "size-large"), "milk", 40m));
+        await store.SaveRecipeAsync(new RecipeItem("large-tea", RecipeTargetType.ProductVariant, RecipeCalculator.ProductVariantTargetId("milk-tea", "size-large"), "tea", 15m));
+        var product = new Product("milk-tea", "Trà sữa", 30_000m, "Trà");
+        var defaultCart = new Cart();
+        defaultCart.AddConfigured(product, []);
+        var largeCart = new Cart();
+        largeCart.AddConfigured(product, [new CartSelectedOption("size", "Size", "size-large", "L", 5_000m)], quantity: 3);
+        var features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true);
+
+        await store.RecordSaleAsync(Order.From(defaultCart, "ORD-DEFAULT", DateTimeOffset.Now, PaymentMethod.Cash, defaultCart.Total), features);
+        await store.RecordSaleAsync(Order.From(largeCart, "ORD-SIZE", DateTimeOffset.Now, PaymentMethod.Cash, largeCart.Total), features);
+
+        var stocks = await store.StockAsync();
+        Assert.Equal(50m, Assert.Single(stocks, item => item.Ingredient.Id == "milk").OnHand); // 200 - 30 - (40 × 3)
+        Assert.Equal(140m, Assert.Single(stocks, item => item.Ingredient.Id == "tea").OnHand); // 200 - 15 - (15 × 3)
+        var sales = (await store.MovementsAsync()).Where(movement => movement.Type == InventoryMovementType.Sale).ToArray();
+        Assert.Equal(4, sales.Length);
     }
 
     [Fact]
@@ -134,6 +195,26 @@ public sealed class InventoryTests
         Assert.Equal("ncc@example.test", supplier.Email);
         Assert.Equal(35m, Assert.Single(await store.StockAsync()).OnHand);
         Assert.Equal(2, (await store.MovementsAsync("milk")).Count);
+    }
+
+    [Fact]
+    public async Task Ingredient_groups_are_entities_with_unique_names_archive_restore_and_delete_guard()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-ingredient-groups-{Guid.NewGuid():N}.db3");
+        var store = new SqliteInventoryStore(path);
+        var initial = Assert.Single(await store.IngredientGroupsAsync());
+        Assert.Equal("Chung", initial.Name);
+
+        await store.SaveIngredientGroupAsync(new IngredientGroup("dairy", "Sữa", 1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveIngredientGroupAsync(new IngredientGroup("duplicate", " sữa ", 2)));
+        await store.SaveIngredientAsync(new Ingredient("milk", "Sữa tươi", "ml", "Sữa", 0m, GroupId: "dairy"));
+        Assert.Equal("dairy", Assert.Single(await store.IngredientsAsync()).GroupId);
+
+        await store.ArchiveIngredientGroupAsync("dairy");
+        Assert.DoesNotContain(await store.IngredientGroupsAsync(), group => group.Id == "dairy");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteIngredientGroupAsync("dairy"));
+        await store.RestoreIngredientGroupAsync("dairy");
+        Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(), group => group.Id == "dairy");
     }
 
     [Fact]

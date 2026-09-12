@@ -4,6 +4,18 @@ using SQLite;
 
 namespace Pos.Data;
 
+[Table("ingredient_groups")]
+internal sealed class IngredientGroupRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed(Unique = true)] public string NormalizedName { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int SortOrder { get; set; }
+    [Indexed] public bool IsArchived { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+}
+
 [Table("ingredients")]
 internal sealed class IngredientRow
 {
@@ -11,6 +23,7 @@ internal sealed class IngredientRow
     [Indexed] public string Name { get; set; } = "";
     public string Unit { get; set; } = "";
     [Indexed] public string Group { get; set; } = "";
+    [Indexed] public string GroupId { get; set; } = "";
     public decimal MinimumStock { get; set; }
     [Indexed] public int Status { get; set; }
     public string CreatedAt { get; set; } = "";
@@ -74,8 +87,10 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
     private async Task ReadyAsync()
     {
         if (_ready) return;
+        await _db.CreateTableAsync<IngredientGroupRow>();
         await _db.CreateTableAsync<IngredientRow>();
         await _db.CreateTableAsync<SupplierRow>();
+        await MigrateIngredientGroupsAsync();
         await _db.CreateTableAsync<InventoryMovementRow>();
         await _db.CreateTableAsync<InventorySaleSnapshotRow>();
         await _db.CreateTableAsync<RecipeItemRow>();
@@ -83,6 +98,54 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
     }
 
     internal Task ReadyForSharedTransactionAsync() => ReadyAsync();
+
+    private async Task MigrateIngredientGroupsAsync()
+    {
+        var ingredients = await _db.Table<IngredientRow>().ToListAsync();
+        var groups = await _db.Table<IngredientGroupRow>().ToListAsync();
+        if (groups.Count == 0 && ingredients.Count == 0)
+        {
+            var defaultGroup = new IngredientGroupRow { Id = Guid.NewGuid().ToString("N"), Name = "Chung", NormalizedName = NormalizeGroupName("Chung"), SortOrder = 0, CreatedAt = DateTimeOffset.Now.ToString("O"), UpdatedAt = DateTimeOffset.Now.ToString("O") };
+            await _db.InsertAsync(defaultGroup); groups.Add(defaultGroup);
+        }
+        foreach (var row in ingredients.Where(row => string.IsNullOrWhiteSpace(row.GroupId)))
+        {
+            var name = string.IsNullOrWhiteSpace(row.Group) ? "Chung" : row.Group.Trim();
+            var normalized = NormalizeGroupName(name);
+            var group = groups.FirstOrDefault(item => item.NormalizedName == normalized);
+            if (group is null)
+            {
+                group = new IngredientGroupRow { Id = Guid.NewGuid().ToString("N"), Name = name, NormalizedName = normalized, SortOrder = groups.Count, CreatedAt = DateTimeOffset.Now.ToString("O"), UpdatedAt = DateTimeOffset.Now.ToString("O") };
+                await _db.InsertAsync(group); groups.Add(group);
+            }
+            row.GroupId = group.Id; row.Group = group.Name; await _db.UpdateAsync(row);
+        }
+    }
+
+    public async Task<IReadOnlyList<IngredientGroup>> IngredientGroupsAsync(bool includeArchived = false, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync(); var rows = await _db.Table<IngredientGroupRow>().ToListAsync();
+        return [.. rows.Where(row => includeArchived || !row.IsArchived).OrderBy(row => row.SortOrder).ThenBy(row => row.Name).Select(ToIngredientGroup)];
+    }
+
+    public async Task SaveIngredientGroupAsync(IngredientGroup group, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync(); var now = DateTimeOffset.Now; var name = group.Name.Trim();
+        if (name.Length == 0) throw new InvalidOperationException("Nhập tên nhóm nguyên liệu.");
+        var normalized = NormalizeGroupName(name);
+        if ((await _db.Table<IngredientGroupRow>().ToListAsync()).Any(row => row.Id != group.Id && row.NormalizedName == normalized)) throw new InvalidOperationException("Tên nhóm nguyên liệu đã tồn tại.");
+        var stored = group with { Id = string.IsNullOrWhiteSpace(group.Id) ? Guid.NewGuid().ToString("N") : group.Id, Name = name, CreatedAt = group.CreatedAt == default ? now : group.CreatedAt, UpdatedAt = now };
+        await _db.InsertOrReplaceAsync(ToRow(stored));
+    }
+    public async Task ArchiveIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { await ReadyAsync(); var row = await _db.FindAsync<IngredientGroupRow>(id); if (row is null) return; row.IsArchived = true; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row); }
+    public async Task RestoreIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { await ReadyAsync(); var row = await _db.FindAsync<IngredientGroupRow>(id); if (row is null) return; row.IsArchived = false; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row); }
+    public async Task DeleteIngredientGroupAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync(); var group = await _db.FindAsync<IngredientGroupRow>(id); if (group is null) return;
+        if (!group.IsArchived) throw new InvalidOperationException("Chỉ xóa được nhóm đã lưu trữ.");
+        if ((await _db.Table<IngredientRow>().Where(row => row.GroupId == id).CountAsync()) > 0) throw new InvalidOperationException("Không thể xóa nhóm đang có nguyên liệu.");
+        await _db.DeleteAsync(group);
+    }
 
     public async Task<IReadOnlyList<Ingredient>> IngredientsAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
     {
@@ -98,6 +161,19 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         var stored = ingredient with { Id = string.IsNullOrWhiteSpace(ingredient.Id) ? Guid.NewGuid().ToString("N") : ingredient.Id, CreatedAt = ingredient.CreatedAt == default ? now : ingredient.CreatedAt, UpdatedAt = now };
         if (string.IsNullOrWhiteSpace(stored.Name) || string.IsNullOrWhiteSpace(stored.Unit)) throw new InvalidOperationException("Nhập tên nguyên liệu và đơn vị tính.");
         if (stored.MinimumStock < 0) throw new InvalidOperationException("Tồn tối thiểu không được âm.");
+        var group = string.IsNullOrWhiteSpace(stored.GroupId) ? null : await _db.FindAsync<IngredientGroupRow>(stored.GroupId);
+        if (group is null && !string.IsNullOrWhiteSpace(stored.Group))
+        {
+            var normalized = NormalizeGroupName(stored.Group);
+            group = (await _db.Table<IngredientGroupRow>().ToListAsync()).FirstOrDefault(row => row.NormalizedName == normalized);
+            if (group is null)
+            {
+                group = new IngredientGroupRow { Id = Guid.NewGuid().ToString("N"), Name = stored.Group.Trim(), NormalizedName = normalized, SortOrder = await _db.Table<IngredientGroupRow>().CountAsync(), CreatedAt = now.ToString("O"), UpdatedAt = now.ToString("O") };
+                await _db.InsertAsync(group);
+            }
+        }
+        if (group is null || group.IsArchived) throw new InvalidOperationException("Chọn nhóm nguyên liệu đang hoạt động.");
+        stored = stored with { Group = group.Name, GroupId = group.Id };
         await _db.InsertOrReplaceAsync(ToRow(stored));
     }
 
@@ -106,6 +182,13 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         await ReadyAsync();
         var row = await _db.FindAsync<IngredientRow>(id); if (row is null) return;
         row.Status = (int)IngredientStatus.Inactive; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row);
+    }
+
+    public async Task RestoreIngredientAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<IngredientRow>(id); if (row is null) return;
+        row.Status = (int)IngredientStatus.Active; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row);
     }
 
     public async Task<IReadOnlyList<Supplier>> SuppliersAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
@@ -126,12 +209,15 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
     public async Task ArchiveSupplierAsync(string id, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();
-        if (await _db.Table<InventoryMovementRow>().Where(m => m.SupplierId == id).CountAsync() > 0)
-        {
-            var row = await _db.FindAsync<SupplierRow>(id); if (row is not null) { row.IsActive = false; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row); }
-            return;
-        }
-        await _db.DeleteAsync<SupplierRow>(id);
+        var row = await _db.FindAsync<SupplierRow>(id); if (row is null) return;
+        row.IsActive = false; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row);
+    }
+
+    public async Task RestoreSupplierAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.FindAsync<SupplierRow>(id); if (row is null) return;
+        row.IsActive = true; row.UpdatedAt = DateTimeOffset.Now.ToString("O"); await _db.UpdateAsync(row);
     }
 
     public async Task<IReadOnlyList<RecipeItem>> RecipesAsync(RecipeTargetType? targetType = null, string? targetId = null, CancellationToken cancellationToken = default)
@@ -143,6 +229,8 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
     public async Task SaveRecipeAsync(RecipeItem item, CancellationToken cancellationToken = default)
     {
         await ReadyAsync(); if (item.Quantity <= 0) throw new InvalidOperationException("Định lượng công thức phải lớn hơn 0.");
+        var duplicate = (await _db.Table<RecipeItemRow>().ToListAsync()).Any(recipe => recipe.Id != item.Id && recipe.TargetType == (int)item.TargetType && recipe.TargetId == item.TargetId && recipe.IngredientId == item.IngredientId);
+        if (duplicate) throw new InvalidOperationException("Công thức này đã có nguyên liệu đã chọn.");
         await _db.InsertOrReplaceAsync(ToRow(item with { Id = string.IsNullOrWhiteSpace(item.Id) ? Guid.NewGuid().ToString("N") : item.Id }));
     }
 
@@ -224,11 +312,8 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
             for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
             {
                 var line = order.Items[lineIndex];
-                foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == line.ProductId))
-                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}", result);
-                foreach (var option in line.Options)
-                foreach (var recipe in recipes.Where(r => r.TargetType == RecipeTargetType.OptionValue && r.TargetId == option.ValueId))
-                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán tùy chọn {option.ValueLabel}", $"line:{lineIndex}:option:{option.ValueId}", result);
+                foreach (var recipe in RecipeCalculator.ForOrderLine(recipes, line))
+                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}", result);
             }
             return result;
         }
@@ -299,8 +384,11 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         }
         return decimal.Round(average, 2);
     }
-    private static IngredientRow ToRow(Ingredient i) => new() { Id = i.Id, Name = i.Name, Unit = i.Unit, Group = i.Group, MinimumStock = i.MinimumStock, Status = (int)i.Status, CreatedAt = i.CreatedAt.ToString("O"), UpdatedAt = i.UpdatedAt.ToString("O") };
-    private static Ingredient ToIngredient(IngredientRow r) => new(r.Id, r.Name, r.Unit, r.Group, r.MinimumStock, (IngredientStatus)r.Status, DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt));
+    private static IngredientGroupRow ToRow(IngredientGroup g) => new() { Id = g.Id, Name = g.Name, NormalizedName = NormalizeGroupName(g.Name), SortOrder = g.SortOrder, IsArchived = g.IsArchived, CreatedAt = g.CreatedAt.ToString("O"), UpdatedAt = g.UpdatedAt.ToString("O") };
+    private static IngredientGroup ToIngredientGroup(IngredientGroupRow r) => new(r.Id, r.Name, r.SortOrder, r.IsArchived, DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt));
+    private static string NormalizeGroupName(string value) => string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+    private static IngredientRow ToRow(Ingredient i) => new() { Id = i.Id, Name = i.Name, Unit = i.Unit, Group = i.Group, GroupId = i.GroupId, MinimumStock = i.MinimumStock, Status = (int)i.Status, CreatedAt = i.CreatedAt.ToString("O"), UpdatedAt = i.UpdatedAt.ToString("O") };
+    private static Ingredient ToIngredient(IngredientRow r) => new(r.Id, r.Name, r.Unit, r.Group, r.MinimumStock, (IngredientStatus)r.Status, DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt), r.GroupId);
     private static SupplierRow ToRow(Supplier s) => new() { Id = s.Id, Name = s.Name, Phone = s.Phone, Email = s.Email, Address = s.Address, Note = s.Note, IsActive = s.IsActive, CreatedAt = s.CreatedAt.ToString("O"), UpdatedAt = s.UpdatedAt.ToString("O") };
     private static Supplier ToSupplier(SupplierRow r) => new(r.Id, r.Name, r.Phone, r.Email, r.Address, r.Note, r.IsActive, DateTimeOffset.Parse(r.CreatedAt), DateTimeOffset.Parse(r.UpdatedAt));
     private static RecipeItemRow ToRow(RecipeItem i) => new() { Id = i.Id, TargetType = (int)i.TargetType, TargetId = i.TargetId, IngredientId = i.IngredientId, Quantity = i.Quantity };

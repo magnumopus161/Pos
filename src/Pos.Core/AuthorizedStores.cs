@@ -449,7 +449,8 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
 
     public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
     {
-        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage) &&
+            !auth.HasPermission(PosPermission.CustomersManage) && !auth.HasPermission(PosPermission.CustomersLookup))
             throw new UnauthorizedAccessException();
         return inner.GetFeatureToggleSettingsAsync();
     }
@@ -507,12 +508,19 @@ public sealed class AuthorizedInventoryStore(IInventoryStore inner, AuthSession 
     private bool CanManage => auth.HasPermission(PosPermission.SettingsManage);
     private void RequireRead() { if (!CanRead) throw new UnauthorizedAccessException(); }
     private void RequireManage() { if (!CanManage) throw new UnauthorizedAccessException(); }
+    public Task<IReadOnlyList<IngredientGroup>> IngredientGroupsAsync(bool includeArchived = false, CancellationToken cancellationToken = default) { RequireRead(); return inner.IngredientGroupsAsync(includeArchived, cancellationToken); }
+    public Task SaveIngredientGroupAsync(IngredientGroup group, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveIngredientGroupAsync(group, cancellationToken); }
+    public Task ArchiveIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.ArchiveIngredientGroupAsync(id, cancellationToken); }
+    public Task RestoreIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.RestoreIngredientGroupAsync(id, cancellationToken); }
+    public Task DeleteIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.DeleteIngredientGroupAsync(id, cancellationToken); }
     public Task<IReadOnlyList<Ingredient>> IngredientsAsync(bool includeInactive = false, CancellationToken cancellationToken = default) { RequireRead(); return inner.IngredientsAsync(includeInactive, cancellationToken); }
     public Task SaveIngredientAsync(Ingredient ingredient, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveIngredientAsync(ingredient, cancellationToken); }
     public Task ArchiveIngredientAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.ArchiveIngredientAsync(id, cancellationToken); }
+    public Task RestoreIngredientAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.RestoreIngredientAsync(id, cancellationToken); }
     public Task<IReadOnlyList<Supplier>> SuppliersAsync(bool includeInactive = false, CancellationToken cancellationToken = default) { RequireRead(); return inner.SuppliersAsync(includeInactive, cancellationToken); }
     public Task SaveSupplierAsync(Supplier supplier, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveSupplierAsync(supplier, cancellationToken); }
     public Task ArchiveSupplierAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.ArchiveSupplierAsync(id, cancellationToken); }
+    public Task RestoreSupplierAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.RestoreSupplierAsync(id, cancellationToken); }
     public Task<IReadOnlyList<RecipeItem>> RecipesAsync(RecipeTargetType? targetType = null, string? targetId = null, CancellationToken cancellationToken = default) { RequireRead(); return inner.RecipesAsync(targetType, targetId, cancellationToken); }
     public Task SaveRecipeAsync(RecipeItem item, CancellationToken cancellationToken = default) { RequireManage(); return inner.SaveRecipeAsync(item, cancellationToken); }
     public Task DeleteRecipeAsync(string id, CancellationToken cancellationToken = default) { RequireManage(); return inner.DeleteRecipeAsync(id, cancellationToken); }

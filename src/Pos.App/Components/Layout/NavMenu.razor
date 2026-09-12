@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject NavigationManager Navigation
 @inject AuthSession Auth
+@inject ISettingsStore Settings
 
 <Sidebar Class="pos-desktop-sidebar" Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
     <SidebarHeader Class="p-4">
@@ -108,10 +109,16 @@
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
-    private bool CanSee(NavItem item) => Auth.HasPermission(item.Permission) ||
+    private bool _customersEnabled = true;
+    private bool _inventoryEnabled = true;
+
+    private bool CanSee(NavItem item) =>
+        (item.Href != "/customers" || _customersEnabled) &&
+        (item.Href != "/inventory" || _inventoryEnabled) &&
+        (Auth.HasPermission(item.Permission) ||
         (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)) ||
         (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
-        (item.Href == "/tables" && Auth.HasPermission(PosPermission.KitchenManage));
+        (item.Href == "/tables" && Auth.HasPermission(PosPermission.KitchenManage)));
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
@@ -119,14 +126,38 @@
     private string AccountDescription => Auth.User is null ? "" :
         $"{Auth.User.RoleName} · {(Auth.WorkSession is null ? "Chưa mở ca" : Auth.WorkSession.ShiftDisplayName)}";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Navigation.LocationChanged += OnLocationChanged;
         Auth.Changed += OnAuthChanged;
+        await LoadFeatureTogglesAsync();
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(StateHasChanged);
-    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+    private async Task LoadFeatureTogglesAsync()
+    {
+        try
+        {
+            var settings = await Settings.GetFeatureToggleSettingsAsync();
+            _customersEnabled = settings.CustomersEnabled;
+            _inventoryEnabled = settings.InventoryEnabled;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _customersEnabled = true;
+            _inventoryEnabled = true;
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(async () =>
+    {
+        await LoadFeatureTogglesAsync();
+        StateHasChanged();
+    });
+    private void OnAuthChanged() => InvokeAsync(async () =>
+{
+    await LoadFeatureTogglesAsync();
+    StateHasChanged();
+});
 
     private bool IsActive(string route, bool exact)
     {

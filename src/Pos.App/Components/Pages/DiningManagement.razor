@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Bàn &amp; bếp" Description="Quản lý khu vực phục vụ, bàn và quầy nhận món.">
+    <PosPageHeader Title="@("Bàn & bếp")" Description="Quản lý khu vực phục vụ, bàn và quầy nhận món.">
         <Actions><Button Variant="outline" Size="sm" Href="/kitchen"><Icon Name="coffee" />Mở màn hình bếp</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung quản lý bàn và bếp">
@@ -32,7 +32,7 @@
                                 else
                                 {
                                     <Button Variant="outline" Size="sm" OnClick="@(() => SaveAreaAsync(row))"><Icon Name="check" />Lưu</Button>
-                                    <Button Variant="ghost" Size="sm" OnClick="@(() => ArchiveAreaAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                                    <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveAreaAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
                                 }
                             </div>
                         }
@@ -93,19 +93,19 @@
                                         else
                                         {
                                             <Button Variant="outline" Size="sm" OnClick="@(() => SaveTableAsync(row))"><Icon Name="check" />Lưu</Button>
-                                            <Button Variant="ghost" Size="sm" OnClick="@(() => ArchiveTableAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                                            <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveTableAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
                                         }
                                     </div>
                                 }
                             </div>
-                            @if (TablePageCount > 1)
-                            {
-                                <nav class="flex items-center justify-end gap-2" aria-label="Phân trang danh sách bàn">
-                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage"><Icon Name="chevron-left" />Trước</Button>
-                                    <span class="min-w-20 text-center text-xs text-muted-foreground">Trang @_tablePage / @TablePageCount</span>
-                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage">Sau<Icon Name="chevron-right" /></Button>
-                                </nav>
-                            }
+                            <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+                                <p>Hiển thị <span class="font-bold text-foreground">@PagedTables.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredTables.Count</span> bàn</p>
+                                <ButtonGroup aria-label="Phân trang danh sách bàn">
+                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage">Trước</Button>
+                                    <Button Size="sm" Disabled>@_tablePage / @TablePageCount</Button>
+                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage">Sau</Button>
+                                </ButtonGroup>
+                            </footer>
                         }
                     </CardContent>
                 </Card>
@@ -141,18 +141,18 @@
                                     <div class="grid gap-2 px-1 py-2 md:grid-cols-[1fr_1.5fr_auto_auto_auto] md:items-center">
                                         <Input aria-label="Tên quầy" @bind-Value="row.Name" Disabled="@row.IsArchived" /><Input aria-label="Nhóm món" @bind-Value="row.CategoryNames" Disabled="@row.IsArchived" />
                                         <Field Orientation="horizontal" Class="items-center gap-2"><Label><Switch Size="sm" @bind-Checked="row.IsDefault" Disabled="@row.IsArchived" />Mặc định</Label></Field>
-                                        @if (!row.IsArchived) { <Button Variant="outline" Size="sm" OnClick="@(() => SaveStationAsync(row))"><Icon Name="check" />Lưu</Button><Button Variant="ghost" Size="sm" OnClick="@(() => ArchiveStationAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button> }
+                                        @if (!row.IsArchived) { <Button Variant="outline" Size="sm" OnClick="@(() => SaveStationAsync(row))"><Icon Name="check" />Lưu</Button><Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveStationAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button> }
                                     </div>
                                 }
                             </div>
-                            @if (StationPageCount > 1)
-                            {
-                                <nav class="flex items-center justify-end gap-2" aria-label="Phân trang danh sách quầy">
-                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == 1)" OnClick="PreviousStationPage"><Icon Name="chevron-left" />Trước</Button>
-                                    <span class="min-w-20 text-center text-xs text-muted-foreground">Trang @_stationPage / @StationPageCount</span>
-                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == StationPageCount)" OnClick="NextStationPage">Sau<Icon Name="chevron-right" /></Button>
-                                </nav>
-                            }
+                            <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+                                <p>Hiển thị <span class="font-bold text-foreground">@PagedStations.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredStations.Count</span> quầy</p>
+                                <ButtonGroup aria-label="Phân trang danh sách quầy">
+                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == 1)" OnClick="PreviousStationPage">Trước</Button>
+                                    <Button Size="sm" Disabled>@_stationPage / @StationPageCount</Button>
+                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == StationPageCount)" OnClick="NextStationPage">Sau</Button>
+                                </ButtonGroup>
+                            </footer>
                         }
                     </CardContent>
                 </Card>

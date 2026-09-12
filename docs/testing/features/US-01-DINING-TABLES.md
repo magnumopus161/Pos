@@ -3,6 +3,8 @@
 **Capability:** US-01 — Bàn và khu vực · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+>
+> **Kết quả retest — 2026-09-11:** người dùng xác nhận US01-01 OK sau khi sửa title và chuẩn hóa footer/phân trang `/tables` theo trang **Quản lý món**.
 
 ## Cách dùng checklist
 
@@ -34,7 +36,7 @@ Dùng mã `UAT-US01-A`, khách `Khách thử 01`, số `0900000001`, số tiền
 
 | ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US01-01 | Happy path | Đăng nhập với `DiningManage`, mở `/tables`; tạo khu vực/bàn; lưu trữ rồi khôi phục; lưu trữ lại và xóa an toàn; sau đó hoàn tất đơn tại bàn trên `/`. | UI báo thành công; mục lưu trữ vẫn hiện với Khôi phục/Xóa; khu vực còn bàn bị chặn xóa; lưu khu vực, bàn, trạng thái và snapshot bàn trên đơn. Sau refresh, dữ liệu khớp. | PASS | Người dùng xác nhận OK ngày 2026-09-11 sau khi sửa bàn lưu trữ vẫn hiện trong bộ lọc Tất cả trạng thái. |
+| US01-01 | Happy path | Đăng nhập với `DiningManage`, mở `/tables`; tạo khu vực/bàn; lưu trữ rồi khôi phục; lưu trữ lại và xóa an toàn; sau đó hoàn tất đơn tại bàn trên `/`. | UI báo thành công; mục lưu trữ vẫn hiện với Khôi phục/Xóa; khu vực còn bàn bị chặn xóa; lưu khu vực, bàn, trạng thái và snapshot bàn trên đơn. Sau refresh, dữ liệu khớp. | PASS | Người dùng xác nhận OK ngày 2026-09-11 sau khi sửa title và chuẩn hóa phân trang `/tables`. |
 | US01-02 | Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. | PASS | Người dùng xác nhận OK ngày 2026-09-11. |
 | US01-03 | Disabled/unavailable | Xác minh khả năng vô hiệu hóa module Bàn/bếp; nếu không có feature toggle thì xác nhận đây là tính năng lõi luôn bật và kiểm tra trạng thái unavailable không áp dụng. | Không mô tả toggle không tồn tại; nếu là tính năng lõi local thì route chỉ bị giới hạn bằng quyền, không phụ thuộc provider/mạng. | PASS | Không áp dụng: hiện ứng dụng không có feature toggle Bàn/bếp. Các switch trong Cài đặt chỉ dành cho kho, công thức, NCC/nhập hàng và cảnh báo tồn kho; availability của `/tables` và `/kitchen` được kiểm soát bằng quyền. |
 | US01-04 | Permission denial | Dùng lần lượt tài khoản chỉ có `DiningManage`, chỉ có `KitchenManage`, chỉ có `SalesAccess` và không có quyền; thử navigation, `/tables`, `/kitchen` và các action cấu hình. | `DiningManage` chỉ quản lý khu vực/bàn; `KitchenManage` chỉ quản lý quầy; `SalesAccess` được vận hành bếp nhưng không đổi cấu hình; tài khoản không quyền bị Access denied; không mutation trái quyền. | PASS (AUTOMATED) | 2026-09-11: focused WebView permission/navigation run passed 9/9, gồm `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` và các case `Settings_route_and_management_routes_require_permissions`; không skipped. |

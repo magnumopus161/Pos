@@ -4,10 +4,27 @@
 @inject CustomerPurchaseHistoryService CustomerHistory
 @inject AuthSession Auth
 @inject IServiceProvider Services
+@inject ISettingsStore Settings
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Khách hàng" Description="Quản lý hồ sơ thành viên và lịch sử mua hàng." />
+    <PosPageHeader Title="Khách hàng" Description="Quản lý hồ sơ thành viên và lịch sử mua hàng.">
+        <ChildContent>
+            <div class="grid gap-2 sm:grid-cols-[minmax(14rem,1fr)_12rem_12rem]" aria-label="Bộ lọc khách hàng">
+                <div class="relative">
+                    <Icon Name="search" Class="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <DebouncedInput @key="@($"customer-search-{_filterResetToken}")" Value="@_search" ValueChanged="SetSearch" Delay="200" Placeholder="Tìm tên, số điện thoại hoặc email..." Class="ps-9" data-icon-start aria-label="Tìm khách hàng" />
+                </div>
+                <PosCombobox @key="@($"customer-tier-{_filterResetToken}")" Id="customer-tier-filter" Items="@TierFilterChoices" Value="@_tierFilter" ValueChanged="SetTierFilter" aria-label="Lọc theo hạng khách hàng" />
+                <Select @key="@($"customer-status-{_filterResetToken}")" Value="@_statusFilter" ValueChanged="SetStatusFilter" aria-label="Lọc theo trạng thái khách hàng">
+                    <SelectItem Value="active">Đang hoạt động</SelectItem>
+                    <SelectItem Value="inactive">Đã lưu trữ</SelectItem>
+                    <SelectItem Value="all">Tất cả trạng thái</SelectItem>
+                </Select>
+            </div>
+        </ChildContent>
+    </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung quản lý khách hàng">
         <main class="ui-page-content space-y-4">
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -21,24 +38,52 @@
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Danh sách khách hàng</CardTitle><CardDescription>@_rows.Count hồ sơ đang hoạt động.</CardDescription></CardHeader>
+                <CardHeader Class="border-b border-border"><CardTitle>Danh sách khách hàng</CardTitle><CardDescription>@FilteredRows.Count hồ sơ phù hợp.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
-                    @if (_rows.Count == 0) { <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khách hàng thành viên.</EmptyDescription></EmptyHeader></Empty> }
-                    @foreach (var row in _rows)
+                    @if (_rows.Count == 0)
                     {
-                        <div class="space-y-2 rounded-md border border-border p-3">
-                            <div class="grid gap-2 lg:grid-cols-[1fr_.9fr_.8fr_1fr_.8fr_auto_auto_auto] lg:items-center">
-                                <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" />
-                                <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" />
-                                <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" />
-                                <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" />
-                                <PosDatePicker Id="@($"customer-birthday-{row.Id}")" @bind-Value="row.Birthday" AllowClear="true" Placeholder="Sinh nhật" aria-label="Sinh nhật khách hàng" />
-                                <Button Variant="outline" OnClick="@(() => ShowHistoryAsync(row))"><Icon Name="history" />Lịch sử</Button>
-                                <Button Variant="outline" OnClick="@(() => SaveAsync(row))"><Icon Name="check" />Lưu</Button>
-                                <Button Variant="ghost" OnClick="@(() => ArchiveAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khách hàng thành viên.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else if (FilteredRows.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy khách hàng phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader><Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button></Empty>
+                    }
+                    else
+                    {
+                        @foreach (var row in PagedRows)
+                        {
+                            <div class="space-y-2 rounded-md border border-border p-3 @(row.Status == CustomerStatus.Inactive ? "opacity-60" : null)">
+                                <div class="grid gap-2 lg:grid-cols-[1fr_.9fr_.8fr_1fr_.8fr_auto_auto_auto] lg:items-center">
+                                    <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <PosDatePicker Id="@($"customer-birthday-{row.Id}")" @bind-Value="row.Birthday" AllowClear="true" Placeholder="Sinh nhật" aria-label="Sinh nhật khách hàng" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <Button Variant="outline" OnClick="@(() => ShowHistoryAsync(row))"><Icon Name="history" />Lịch sử</Button>
+                                    @if (row.Status == CustomerStatus.Active)
+                                    {
+                                        <Button Variant="outline" OnClick="@(() => SaveAsync(row))"><Icon Name="check" />Lưu</Button>
+                                        <Button Variant="destructive" OnClick="@(() => ArchiveAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                                    }
+                                    else
+                                    {
+                                        <Button Variant="outline" OnClick="@(() => RestoreAsync(row))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                    }
+                                </div>
+                                <Input aria-label="Ghi chú khách hàng" @bind-Value="row.Note" Placeholder="Ghi chú nội bộ" Disabled="@(row.Status == CustomerStatus.Inactive)" />
                             </div>
-                            <Input aria-label="Ghi chú khách hàng" @bind-Value="row.Note" Placeholder="Ghi chú nội bộ" />
-                        </div>
+                        }
+                        <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p>Hiển thị <span class="font-bold text-foreground">@PagedRows.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredRows.Count</span> khách hàng</p>
+                                @if (HasFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
+                            </div>
+                            <ButtonGroup aria-label="Phân trang danh sách khách hàng">
+                                <Button Variant="outline" Size="sm" Disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                                <Button Size="sm" Disabled>@_page / @TotalPages</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                            </ButtonGroup>
+                        </footer>
                     }
                 </CardContent>
             </Card>
@@ -78,8 +123,19 @@
 </Dialog>
 
 @code {
+    private const int PageSize = 10;
     private List<Row> _rows = [];
     private string _name = "", _phone = "", _tier = "Thành viên";
+    private string _search = "", _tierFilter = "all", _statusFilter = "active";
+    private int _page = 1, _filterResetToken;
+    private IReadOnlyList<Choice> TierFilterChoices => [new("all", "Tất cả hạng"), .. _rows.Select(x => x.TierName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).Select(x => new Choice(x, x))];
+    private List<Row> FilteredRows => _rows.Where(x =>
+        (string.IsNullOrWhiteSpace(_search) || x.DisplayName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase) || (!string.IsNullOrEmpty(CustomerPrivacy.NormalizePhone(_search)) && x.Phone.Contains(CustomerPrivacy.NormalizePhone(_search), StringComparison.Ordinal)) || x.Email.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)) &&
+        (_tierFilter == "all" || string.Equals(x.TierName, _tierFilter, StringComparison.CurrentCultureIgnoreCase)) &&
+        (_statusFilter == "all" || (_statusFilter == "active") == (x.Status == CustomerStatus.Active))).ToList();
+    private List<Row> PagedRows => FilteredRows.Skip((_page - 1) * PageSize).Take(PageSize).ToList();
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredRows.Count / (double)PageSize));
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_search) || _tierFilter != "all" || _statusFilter != "active";
     private bool _historyLoading;
     private string? _historyName, _historyError;
     private Row? _historyCustomer;
@@ -88,12 +144,31 @@
     private string _loyaltyAdjustPoints = "0", _loyaltyAdjustReason = "", _loyaltyReverseOrderCode = "", _loyaltyReverseReason = "";
     private ILoyaltyLedgerStore? LoyaltyLedger => Services.GetService(typeof(ILoyaltyLedgerStore)) as ILoyaltyLedgerStore;
     private IReadOnlyList<Choice> LoyaltyOrderChoices => _history?.Orders.Select(item => new Choice(item.Code, item.Code)).ToArray() ?? [];
-    protected override async Task OnInitializedAsync() => await LoadAsync();
-    private async Task LoadAsync() => _rows = (await Customers.AllAsync()).Where(x => x.Status == CustomerStatus.Active).Select(x => new Row(x)).ToList();
+    protected override async Task OnInitializedAsync()
+{
+    if (!(await Settings.GetFeatureToggleSettingsAsync()).CustomersEnabled)
+    {
+        Navigation.NavigateTo("/");
+        return;
+    }
+    await LoadAsync();
+}
+    private async Task LoadAsync()
+    {
+        _rows = (await Customers.AllAsync()).Select(x => new Row(x)).ToList();
+        _page = Math.Min(_page, TotalPages);
+    }
+    private Task SetSearch(string value) { _search = value; _page = 1; return Task.CompletedTask; }
+    private Task SetTierFilter(string value) { _tierFilter = value; _page = 1; return Task.CompletedTask; }
+    private Task SetStatusFilter(string value) { _statusFilter = value; _page = 1; return Task.CompletedTask; }
+    private void ClearFilters() { _search = ""; _tierFilter = "all"; _statusFilter = "active"; _page = 1; _filterResetToken++; }
+    private void PreviousPage() => _page = Math.Max(1, _page - 1);
+    private void NextPage() => _page = Math.Min(TotalPages, _page + 1);
     private async Task Run(Func<Task> action) { try { await action(); await JS.InvokeVoidAsync("toast.success", "Đã lưu thay đổi."); } catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); } }
     private Task AddAsync() => Run(async () => { await Customers.SaveAsync(new(Guid.NewGuid().ToString("N"), _phone, _name.Trim(), string.IsNullOrWhiteSpace(_tier) ? "Thành viên" : _tier.Trim())); _name = _phone = ""; _tier = "Thành viên"; await LoadAsync(); });
     private Task SaveAsync(Row x) => Run(async () => { DateOnly? birthday = DateOnly.TryParse(x.Birthday, out var date) ? date : null; await Customers.SaveAsync(new(x.Id, x.Phone, x.DisplayName.Trim(), x.TierName.Trim(), Email: x.Email.Trim(), Birthday: birthday, Note: x.Note.Trim())); await LoadAsync(); });
     private Task ArchiveAsync(string id) => Run(async () => { await Customers.ArchiveAsync(id); await LoadAsync(); });
+    private Task RestoreAsync(Row x) => Run(async () => { DateOnly? birthday = DateOnly.TryParse(x.Birthday, out var date) ? date : null; await Customers.SaveAsync(new(x.Id, x.Phone, x.DisplayName.Trim(), x.TierName.Trim(), CustomerStatus.Active, Email: x.Email.Trim(), Birthday: birthday, Note: x.Note.Trim())); await LoadAsync(); });
     private async Task ShowHistoryAsync(Row x)
     {
         _historyLoading = true; _historyName = x.DisplayName; _historyCustomer = x; _history = null; _historyError = null;
@@ -131,5 +206,5 @@
         catch (Exception ex) { _historyError = ex.Message; }
     }
     private void CloseHistory() { _history = null; _historyCustomer = null; _historyError = null; }
-    private sealed class Row { public Row(Customer x) { Id=x.Id; Phone=x.NormalizedPhone; DisplayName=x.DisplayName; TierName=x.TierName; Email=x.Email; Birthday=x.Birthday?.ToString("yyyy-MM-dd") ?? ""; Note=x.Note; } public string Id {get;} public string Phone {get;set;} public string DisplayName {get;set;} public string TierName {get;set;} public string Email {get;set;} public string Birthday {get;set;} public string Note {get;set;} }
+    private sealed class Row { public Row(Customer x) { Id=x.Id; Phone=x.NormalizedPhone; DisplayName=x.DisplayName; TierName=x.TierName; Status=x.Status; Email=x.Email; Birthday=x.Birthday?.ToString("yyyy-MM-dd") ?? ""; Note=x.Note; } public string Id {get;} public string Phone {get;set;} public string DisplayName {get;set;} public string TierName {get;set;} public CustomerStatus Status {get;} public string Email {get;set;} public string Birthday {get;set;} public string Note {get;set;} }
 }

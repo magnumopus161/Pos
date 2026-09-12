@@ -6,15 +6,36 @@ public sealed record FeatureToggleSettings(
     bool PurchasingEnabled = false,
     bool StockAlertsEnabled = false,
     bool HardBlockOutOfStock = false,
-    bool AllowNegativeStock = false)
+    bool AllowNegativeStock = false,
+    bool CustomersEnabled = true)
 {
-    public FeatureToggleSettings Validate() => this;
+    public FeatureToggleSettings Validate()
+    {
+        var requiresInventory = RecipeEnabled || PurchasingEnabled || StockAlertsEnabled || HardBlockOutOfStock || AllowNegativeStock;
+        var inventoryEnabled = InventoryEnabled || requiresInventory;
+        var recipeEnabled = inventoryEnabled && RecipeEnabled;
+        var purchasingEnabled = inventoryEnabled && PurchasingEnabled;
+        var stockAlertsEnabled = inventoryEnabled && recipeEnabled && StockAlertsEnabled;
+        var hardBlockOutOfStock = stockAlertsEnabled && HardBlockOutOfStock;
+        var allowNegativeStock = inventoryEnabled && AllowNegativeStock;
+        return this with
+        {
+            InventoryEnabled = inventoryEnabled,
+            RecipeEnabled = recipeEnabled,
+            PurchasingEnabled = purchasingEnabled,
+            StockAlertsEnabled = stockAlertsEnabled,
+            HardBlockOutOfStock = hardBlockOutOfStock,
+            AllowNegativeStock = allowNegativeStock,
+        };
+    }
 }
 
 public enum IngredientStatus { Active, Inactive }
 public enum InventoryMovementType { Receive, Issue, Adjust, Count, Sale, Reversal }
-public enum RecipeTargetType { Product, OptionValue }
+public enum RecipeTargetType { Product, OptionValue, ProductVariant }
 public enum ProductStockState { NotTracked, Available, LowStock, OutOfStock }
+
+public sealed record IngredientGroup(string Id, string Name, int SortOrder = 0, bool IsArchived = false, DateTimeOffset CreatedAt = default, DateTimeOffset UpdatedAt = default);
 
 public sealed record Ingredient(
     string Id,
@@ -24,7 +45,8 @@ public sealed record Ingredient(
     decimal MinimumStock,
     IngredientStatus Status = IngredientStatus.Active,
     DateTimeOffset CreatedAt = default,
-    DateTimeOffset UpdatedAt = default);
+    DateTimeOffset UpdatedAt = default,
+    string GroupId = "");
 
 public sealed record Supplier(
     string Id,
@@ -60,6 +82,48 @@ public sealed record RecipeItem(
 
 public sealed record IngredientStock(Ingredient Ingredient, decimal OnHand, decimal AverageCost, bool IsLowStock);
 public sealed record ProductAvailability(string ProductId, ProductStockState State, string Message);
+
+public static class RecipeCalculator
+{
+    private const string ProductVariantSeparator = "::";
+
+    public static string ProductVariantTargetId(string productId, string optionValueId) => $"{productId}{ProductVariantSeparator}{optionValueId}";
+
+    public static bool TryParseProductVariantTargetId(string targetId, out string productId, out string optionValueId)
+    {
+        var parts = targetId.Split(ProductVariantSeparator, 2, StringSplitOptions.None);
+        if (parts.Length == 2 && parts[0].Length > 0 && parts[1].Length > 0)
+        {
+            productId = parts[0];
+            optionValueId = parts[1];
+            return true;
+        }
+
+        productId = "";
+        optionValueId = "";
+        return false;
+    }
+
+    public static IReadOnlyList<RecipeItem> ForOrderLine(IReadOnlyList<RecipeItem> recipes, OrderItem line) =>
+        ForSelection(recipes, line.ProductId, line.Options.Select(option => option.ValueId));
+
+    public static IReadOnlyList<RecipeItem> ForCartSelection(IReadOnlyList<RecipeItem> recipes, string productId, IReadOnlyList<CartSelectedOption> options) =>
+        ForSelection(recipes, productId, options.Select(option => option.ValueId));
+
+    private static IReadOnlyList<RecipeItem> ForSelection(IReadOnlyList<RecipeItem> recipes, string productId, IEnumerable<string> selectedOptionValueIds)
+    {
+        var selectedVariantTargets = selectedOptionValueIds
+            .Select(optionValueId => ProductVariantTargetId(productId, optionValueId))
+            .ToHashSet(StringComparer.Ordinal);
+        var variantRecipes = recipes
+            .Where(recipe => recipe.TargetType == RecipeTargetType.ProductVariant && selectedVariantTargets.Contains(recipe.TargetId))
+            .ToList();
+        return variantRecipes.Count > 0
+            ? variantRecipes
+            : [.. recipes.Where(recipe => recipe.TargetType == RecipeTargetType.Product && recipe.TargetId == productId)];
+    }
+}
+
 public sealed record GrossMarginSummary(decimal Revenue, decimal CostOfGoods, decimal GrossProfit, bool IsReliable = true, string ReliabilityMessage = "")
 {
     public decimal MarginPercent => Revenue == 0m ? 0m : decimal.Round(GrossProfit / Revenue * 100m, 2);
@@ -67,12 +131,19 @@ public sealed record GrossMarginSummary(decimal Revenue, decimal CostOfGoods, de
 
 public interface IInventoryStore
 {
+    Task<IReadOnlyList<IngredientGroup>> IngredientGroupsAsync(bool includeArchived = false, CancellationToken cancellationToken = default);
+    Task SaveIngredientGroupAsync(IngredientGroup group, CancellationToken cancellationToken = default);
+    Task ArchiveIngredientGroupAsync(string id, CancellationToken cancellationToken = default);
+    Task RestoreIngredientGroupAsync(string id, CancellationToken cancellationToken = default);
+    Task DeleteIngredientGroupAsync(string id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Ingredient>> IngredientsAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
     Task SaveIngredientAsync(Ingredient ingredient, CancellationToken cancellationToken = default);
     Task ArchiveIngredientAsync(string id, CancellationToken cancellationToken = default);
+    Task RestoreIngredientAsync(string id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Supplier>> SuppliersAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
     Task SaveSupplierAsync(Supplier supplier, CancellationToken cancellationToken = default);
     Task ArchiveSupplierAsync(string id, CancellationToken cancellationToken = default);
+    Task RestoreSupplierAsync(string id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RecipeItem>> RecipesAsync(RecipeTargetType? targetType = null, string? targetId = null, CancellationToken cancellationToken = default);
     Task SaveRecipeAsync(RecipeItem item, CancellationToken cancellationToken = default);
     Task DeleteRecipeAsync(string id, CancellationToken cancellationToken = default);
@@ -87,17 +158,41 @@ public interface IInventoryStore
 
 public sealed class InMemoryInventoryStore : IInventoryStore
 {
+    private readonly List<IngredientGroup> _ingredientGroups = [new("ingredient-group-default", "Chung")];
     private readonly List<Ingredient> _ingredients = [];
     private readonly List<Supplier> _suppliers = [];
     private readonly List<RecipeItem> _recipes = [];
     private readonly List<InventoryMovement> _movements = [];
 
+    public Task<IReadOnlyList<IngredientGroup>> IngredientGroupsAsync(bool includeArchived = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<IngredientGroup>>([.. _ingredientGroups.Where(g => includeArchived || !g.IsArchived).OrderBy(g => g.SortOrder).ThenBy(g => g.Name)]);
+    public Task SaveIngredientGroupAsync(IngredientGroup group, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.Now;
+        var clean = group with { Id = string.IsNullOrWhiteSpace(group.Id) ? Guid.NewGuid().ToString("N") : group.Id, Name = Clean(group.Name), CreatedAt = group.CreatedAt == default ? now : group.CreatedAt, UpdatedAt = now };
+        if (string.IsNullOrWhiteSpace(clean.Name)) throw new InvalidOperationException("Nhập tên nhóm nguyên liệu.");
+        if (_ingredientGroups.Any(g => g.Id != clean.Id && string.Equals(Clean(g.Name), clean.Name, StringComparison.CurrentCultureIgnoreCase))) throw new InvalidOperationException("Tên nhóm nguyên liệu đã tồn tại.");
+        var index = _ingredientGroups.FindIndex(g => g.Id == clean.Id); if (index >= 0) _ingredientGroups[index] = clean; else _ingredientGroups.Add(clean);
+        return Task.CompletedTask;
+    }
+    public Task ArchiveIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { var i = _ingredientGroups.FindIndex(g => g.Id == id); if (i >= 0) _ingredientGroups[i] = _ingredientGroups[i] with { IsArchived = true, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
+    public Task RestoreIngredientGroupAsync(string id, CancellationToken cancellationToken = default) { var i = _ingredientGroups.FindIndex(g => g.Id == id); if (i >= 0) _ingredientGroups[i] = _ingredientGroups[i] with { IsArchived = false, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
+    public Task DeleteIngredientGroupAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (_ingredients.Any(x => x.GroupId == id)) throw new InvalidOperationException("Không thể xóa nhóm đang có nguyên liệu.");
+        var group = _ingredientGroups.FirstOrDefault(g => g.Id == id);
+        if (group is not null && !group.IsArchived) throw new InvalidOperationException("Chỉ xóa được nhóm đã lưu trữ.");
+        _ingredientGroups.RemoveAll(g => g.Id == id); return Task.CompletedTask;
+    }
     public Task<IReadOnlyList<Ingredient>> IngredientsAsync(bool includeInactive = false, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Ingredient>>([.. _ingredients.Where(i => includeInactive || i.Status == IngredientStatus.Active).OrderBy(i => i.Name)]);
     public Task SaveIngredientAsync(Ingredient ingredient, CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.Now;
         var clean = ingredient with { Id = string.IsNullOrWhiteSpace(ingredient.Id) ? Guid.NewGuid().ToString("N") : ingredient.Id, Name = Clean(ingredient.Name), Unit = Clean(ingredient.Unit), Group = Clean(ingredient.Group), CreatedAt = ingredient.CreatedAt == default ? now : ingredient.CreatedAt, UpdatedAt = now };
+        var group = _ingredientGroups.FirstOrDefault(g => g.Id == clean.GroupId) ?? _ingredientGroups.FirstOrDefault(g => string.Equals(g.Name, clean.Group, StringComparison.CurrentCultureIgnoreCase)) ?? (clean.Group.Length == 0 ? _ingredientGroups.FirstOrDefault(g => !g.IsArchived) : null);
+        if (group is null && clean.Group.Length > 0) { group = new IngredientGroup(Guid.NewGuid().ToString("N"), clean.Group, _ingredientGroups.Count); _ingredientGroups.Add(group); }
+        if (group is null || group.IsArchived) throw new InvalidOperationException("Chọn nhóm nguyên liệu đang hoạt động.");
+        clean = clean with { Group = group.Name, GroupId = group.Id };
         if (string.IsNullOrWhiteSpace(clean.Name) || string.IsNullOrWhiteSpace(clean.Unit)) throw new InvalidOperationException("Nhập tên nguyên liệu và đơn vị tính.");
         if (clean.MinimumStock < 0) throw new InvalidOperationException("Tồn tối thiểu không được âm.");
         var index = _ingredients.FindIndex(i => i.Id == clean.Id);
@@ -105,6 +200,7 @@ public sealed class InMemoryInventoryStore : IInventoryStore
         return Task.CompletedTask;
     }
     public Task ArchiveIngredientAsync(string id, CancellationToken cancellationToken = default) { var i = _ingredients.FindIndex(x => x.Id == id); if (i >= 0) _ingredients[i] = _ingredients[i] with { Status = IngredientStatus.Inactive, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
+    public Task RestoreIngredientAsync(string id, CancellationToken cancellationToken = default) { var i = _ingredients.FindIndex(x => x.Id == id); if (i >= 0) _ingredients[i] = _ingredients[i] with { Status = IngredientStatus.Active, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
     public Task<IReadOnlyList<Supplier>> SuppliersAsync(bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Supplier>>([.. _suppliers.Where(s => includeInactive || s.IsActive).OrderBy(s => s.Name)]);
     public Task SaveSupplierAsync(Supplier supplier, CancellationToken cancellationToken = default)
     {
@@ -116,13 +212,17 @@ public sealed class InMemoryInventoryStore : IInventoryStore
     }
     public Task ArchiveSupplierAsync(string id, CancellationToken cancellationToken = default)
     {
-        if (_movements.Any(m => m.SupplierId == id)) { var i = _suppliers.FindIndex(s => s.Id == id); if (i >= 0) _suppliers[i] = _suppliers[i] with { IsActive = false, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
-        _suppliers.RemoveAll(s => s.Id == id); return Task.CompletedTask;
+        var i = _suppliers.FindIndex(s => s.Id == id);
+        if (i >= 0) _suppliers[i] = _suppliers[i] with { IsActive = false, UpdatedAt = DateTimeOffset.Now };
+        return Task.CompletedTask;
     }
+    public Task RestoreSupplierAsync(string id, CancellationToken cancellationToken = default) { var i = _suppliers.FindIndex(x => x.Id == id); if (i >= 0) _suppliers[i] = _suppliers[i] with { IsActive = true, UpdatedAt = DateTimeOffset.Now }; return Task.CompletedTask; }
     public Task<IReadOnlyList<RecipeItem>> RecipesAsync(RecipeTargetType? targetType = null, string? targetId = null, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecipeItem>>([.. _recipes.Where(r => (!targetType.HasValue || r.TargetType == targetType) && (string.IsNullOrWhiteSpace(targetId) || r.TargetId == targetId))]);
     public Task SaveRecipeAsync(RecipeItem item, CancellationToken cancellationToken = default)
     {
         if (item.Quantity <= 0) throw new InvalidOperationException("Định lượng công thức phải lớn hơn 0.");
+        if (_recipes.Any(recipe => recipe.Id != item.Id && recipe.TargetType == item.TargetType && recipe.TargetId == item.TargetId && recipe.IngredientId == item.IngredientId))
+            throw new InvalidOperationException("Công thức này đã có nguyên liệu đã chọn.");
         var clean = item with { Id = string.IsNullOrWhiteSpace(item.Id) ? Guid.NewGuid().ToString("N") : item.Id };
         var index = _recipes.FindIndex(r => r.Id == clean.Id); if (index >= 0) _recipes[index] = clean; else _recipes.Add(clean); return Task.CompletedTask;
     }
@@ -143,11 +243,8 @@ public sealed class InMemoryInventoryStore : IInventoryStore
         for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
         {
             var line = order.Items[lineIndex];
-            foreach (var recipe in _recipes.Where(r => r.TargetType == RecipeTargetType.Product && r.TargetId == line.ProductId))
-                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán {line.Name}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:{line.ProductId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
-            foreach (var option in line.Options)
-            foreach (var recipe in _recipes.Where(r => r.TargetType == RecipeTargetType.OptionValue && r.TargetId == option.ValueId))
-                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán tùy chọn {option.ValueLabel}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:option:{option.ValueId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
+            foreach (var recipe in RecipeCalculator.ForOrderLine(_recipes, line))
+                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán {line.Name}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
         }
     }
     public async Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default)

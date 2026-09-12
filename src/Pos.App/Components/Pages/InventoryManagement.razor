@@ -3,23 +3,52 @@
 @inject IInventoryStore Inventory
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups
+@inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject IOrderStore Orders
 @inject ISettingsStore Settings
 @inject AuthSession Auth
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Kho nguyên liệu" Description="US-8 → US-11: nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món." />
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung kho nguyên liệu">
-        <div class="ui-page-content grid gap-3 xl:grid-cols-[1fr_1fr]">
-            @if (!_features.InventoryEnabled)
-            {
-                <Alert Class="xl:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Kho nguyên liệu đang tắt trong Cài đặt &gt; Tính năng tùy chọn.</AlertDescription></Alert>
-            }
-            @if (_message is not null)
-            {
-                <Alert Class="@MessageClass"><AlertDescription>@_message</AlertDescription></Alert>
-            }
+        <div class="ui-page-content grid gap-3">
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Nhóm nguyên liệu</CardTitle><CardDescription>Danh mục dùng chung để phân loại và lọc nguyên liệu.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field><FieldLabel For="ingredient-group-name">Tên nhóm</FieldLabel><Input id="ingredient-group-name" @bind-Value="_groupName" Placeholder="Ví dụ: Sữa" /></Field>
+                        <ButtonGroup>
+                            @if (_groupId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientGroupEditor">Hủy sửa</Button> }
+                            <Button OnClick="SaveIngredientGroupAsync"><Icon Name="check" />@(_groupId.Length == 0 ? "Tạo nhóm" : "Lưu nhóm")</Button>
+                        </ButtonGroup>
+                    </div>
+                    <div class="space-y-2">
+                        @foreach (var group in _ingredientGroups.OrderBy(group => group.SortOrder).ThenBy(group => group.Name))
+                        {
+                            <div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
+                                <span><strong>@group.Name</strong><br /><small class="text-muted-foreground">@IngredientCount(group.Id) nguyên liệu</small></span>
+                                <ButtonGroup>
+                                    @if (!group.IsArchived)
+                                    {
+                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(ActiveGroupIndex(group.Id) <= 0)" OnClick="@(() => MoveIngredientGroupAsync(group.Id, -1))" aria-label="@($"Đưa nhóm {group.Name} lên")"><Icon Name="chevron-up" /></Button>
+                                        <Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(ActiveGroupIndex(group.Id) < 0 || ActiveGroupIndex(group.Id) >= ActiveIngredientGroups.Count - 1)" OnClick="@(() => MoveIngredientGroupAsync(group.Id, 1))" aria-label="@($"Đưa nhóm {group.Name} xuống")"><Icon Name="chevron-down" /></Button>
+                                        <Button Size="sm" Variant="ghost" OnClick="@(() => EditIngredientGroup(group))"><Icon Name="pencil" />Sửa</Button>
+                                        <Button Size="sm" Variant="destructive" OnClick="@(() => ArchiveIngredientGroupAsync(group.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                                    }
+                                    else
+                                    {
+                                        <Button Size="sm" Variant="outline" OnClick="@(() => RestoreIngredientGroupAsync(group.Id))"><Icon Name="history" />Khôi phục</Button>
+                                        <AlertDialogTrigger Target="ingredient-group-delete" Size="sm" Variant="destructive" @onclick="@(() => _groupPendingDeletion = group)"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
+                                    }
+                                </ButtonGroup>
+                            </div>
+                        }
+                    </div>
+                </CardContent>
+            </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Nguyên liệu (US-8)</CardTitle><CardDescription>Tồn hiện tại được tính từ movement ledger.</CardDescription></CardHeader>
@@ -27,34 +56,64 @@
                     <div class="grid gap-2 md:grid-cols-[1fr_.6fr_.8fr_.7fr_auto] md:items-end">
                         <Field><FieldLabel For="ingredient-name">Tên</FieldLabel><Input id="ingredient-name" @bind-Value="_ingredientName" Placeholder="Sữa tươi" /></Field>
                         <Field><FieldLabel For="ingredient-unit">Đơn vị</FieldLabel><Input id="ingredient-unit" @bind-Value="_ingredientUnit" Placeholder="ml" /></Field>
-                        <Field><FieldLabel For="ingredient-group">Nhóm</FieldLabel><Input id="ingredient-group" @bind-Value="_ingredientGroup" Placeholder="Sữa" /></Field>
+                        <Field><FieldLabel For="ingredient-group">Nhóm</FieldLabel><PosCombobox Id="ingredient-group" Items="@ActiveIngredientGroupChoices" @bind-Value="_ingredientGroupId" Placeholder="Chọn nhóm…" Disabled="@(ActiveIngredientGroupChoices.Count == 0)" /></Field>
                         <Field><FieldLabel For="ingredient-min">Tồn tối thiểu</FieldLabel><Input id="ingredient-min" type="number" min="0" step="0.01" @bind-Value="_ingredientMin" /></Field>
-                        <Button OnClick="SaveIngredientAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="check" />@(_ingredientId.Length == 0 ? "Thêm" : "Lưu")</Button>
+                        <ButtonGroup>
+                            @if (_ingredientId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientEditor">Hủy sửa</Button> }
+                            <Button OnClick="SaveIngredientAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="check" />@(_ingredientId.Length == 0 ? "Thêm" : "Lưu")</Button>
+                        </ButtonGroup>
+                    </div>
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_10rem_auto]">
+                        <DebouncedInput Value="@_ingredientSearch" ValueChanged="SetIngredientSearch" Delay="250" ResetToken="@_ingredientFilterResetToken" Placeholder="Tìm tên, nhóm, đơn vị…" aria-label="Tìm nguyên liệu" />
+                        <PosCombobox Id="ingredient-group-filter" Items="@IngredientGroupChoices" Value="@_ingredientGroupFilter" ValueChanged="SetIngredientGroupFilter" @key="@("ingredient-group-" + _ingredientFilterResetToken)" Placeholder="Tất cả nhóm" aria-label="Lọc nhóm nguyên liệu" />
+                        <Select @key="@("ingredient-status-" + _ingredientFilterResetToken)" Value="@_ingredientStatusFilter" ValueChanged="SetIngredientStatusFilter" aria-label="Lọc trạng thái nguyên liệu"><SelectItem Value="active">Đang dùng</SelectItem><SelectItem Value="inactive">Đã lưu trữ</SelectItem><SelectItem Value="low">Sắp hết / hết</SelectItem><SelectItem Value="all">Tất cả</SelectItem></Select>
+                        <Button Variant="outline" OnClick="ClearIngredientFilters">Xóa bộ lọc</Button>
                     </div>
                     <div class="space-y-2">
-                        @foreach (var row in _stock)
+                        @foreach (var row in PagedIngredientRows)
                         {
                             <div class="rounded-md border border-border px-3 py-2 text-sm">
                                 <div class="flex items-center justify-between gap-3"><span class="font-semibold">@row.Ingredient.Name</span><Badge Variant="outline">@row.OnHand.ToString("0.##") @row.Ingredient.Unit</Badge></div>
                                 <p class="text-xs text-muted-foreground">Nhóm @row.Ingredient.Group · Tối thiểu @row.Ingredient.MinimumStock.ToString("0.##") · Giá vốn TB @Money.Format(row.AverageCost)</p>
-                                <div class="mt-2 flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditIngredient(row.Ingredient))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveIngredientAsync(row.Ingredient.Id))"><Icon Name="folder" />Lưu trữ</Button></div>
+                                <div class="mt-2 flex gap-2">
+                                    @if (row.Ingredient.Status == IngredientStatus.Active)
+                                    {
+                                        <Button Size="sm" Variant="ghost" OnClick="@(() => EditIngredient(row.Ingredient))"><Icon Name="pencil" />Sửa</Button>
+                                        <Button Size="sm" Variant="destructive" OnClick="@(() => ArchiveIngredientAsync(row.Ingredient.Id))" aria-label="@($"Lưu trữ nguyên liệu {row.Ingredient.Name}")"><Icon Name="folder" />Lưu trữ</Button>
+                                    }
+                                    else
+                                    {
+                                        <Button Size="sm" Variant="outline" OnClick="@(() => RestoreIngredientAsync(row.Ingredient.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                    }
+                                </div>
                             </div>
                         }
                     </div>
+                    <PosPagination Label="nguyên liệu" Total="@FilteredIngredientRows.Count" Page="@_ingredientPage" PageChanged="@(page => _ingredientPage = page)" />
                     <Separator />
                     <div class="grid gap-2 md:grid-cols-[1fr_.8fr_.7fr_1fr_auto] md:items-end">
-                        <Field><FieldLabel For="movement-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="movement-ingredient" Items="@IngredientChoices" @bind-Value="_movementIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu biến động kho" /></Field>
+                        <Field Invalid="@(_movementIngredientError is not null)"><FieldLabel For="movement-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="movement-ingredient" Items="@IngredientChoices" @bind-Value="_movementIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu biến động kho" aria-invalid="@(_movementIngredientError is not null ? "true" : null)" />@if (_movementIngredientError is not null) { <FieldError role="alert">@_movementIngredientError</FieldError> }</Field>
                         <Field><FieldLabel For="movement-type">Loại phiếu</FieldLabel><Select id="movement-type" @bind-Value="_movementType"><SelectItem Value="Issue">Xuất</SelectItem><SelectItem Value="Adjust">Điều chỉnh</SelectItem><SelectItem Value="Count">Kiểm kê</SelectItem></Select></Field>
-                        <Field><FieldLabel For="movement-qty">Số lượng</FieldLabel><Input id="movement-qty" type="number" step="0.01" @bind-Value="_movementQuantity" /></Field>
-                        <Field><FieldLabel For="movement-reason">Lý do</FieldLabel><Input id="movement-reason" @bind-Value="_movementReason" Placeholder="Bắt buộc" /></Field>
+                        <Field Invalid="@(_movementQuantityError is not null)"><FieldLabel For="movement-qty">Số lượng</FieldLabel><Input id="movement-qty" type="number" step="0.01" @bind-Value="_movementQuantity" aria-invalid="@(_movementQuantityError is not null ? "true" : null)" />@if (_movementQuantityError is not null) { <FieldError role="alert">@_movementQuantityError</FieldError> }</Field>
+                        <Field Invalid="@(_movementReasonError is not null)"><FieldLabel For="movement-reason">Lý do</FieldLabel><Input id="movement-reason" @bind-Value="_movementReason" Placeholder="Bắt buộc" aria-invalid="@(_movementReasonError is not null ? "true" : null)" />@if (_movementReasonError is not null) { <FieldError role="alert">@_movementReasonError</FieldError> }</Field>
                         <Button OnClick="SaveMovementAsync" Disabled="@(!_features.InventoryEnabled)">Lưu phiếu</Button>
                     </div>
-                    <section class="max-h-48 space-y-1 overflow-y-auto" aria-label="Sổ biến động kho">@foreach (var movement in _movements) { <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>@MovementLabel(movement.Type)</strong> · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") · @movement.Reason · @movement.CreatedAt.ToString("dd/MM HH:mm")</p> }</section>
+                    <Separator />
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]">
+                        <DebouncedInput Value="@_movementSearch" ValueChanged="SetMovementSearch" Delay="250" ResetToken="@_movementFilterResetToken" Placeholder="Tìm lý do hoặc nguyên liệu…" aria-label="Tìm sổ biến động" />
+                        <Select @key="@("movement-type-" + _movementFilterResetToken)" Value="@_movementTypeFilter" ValueChanged="SetMovementTypeFilter" aria-label="Lọc loại phiếu"><SelectItem Value="all">Tất cả loại</SelectItem>@foreach (var type in Enum.GetValues<InventoryMovementType>()) { <SelectItem Value="@type.ToString()">@MovementLabel(type)</SelectItem> }</Select>
+                        <PosCombobox Id="movement-filter-ingredient" Items="@AllIngredientChoices" Value="@_movementIngredientFilter" ValueChanged="SetMovementIngredientFilter" @key="@("movement-ingredient-" + _movementFilterResetToken)" Placeholder="Tất cả nguyên liệu" aria-label="Lọc ledger theo nguyên liệu" />
+                        <Button Variant="outline" OnClick="ClearMovementFilters">Xóa bộ lọc</Button>
+                    </div>
+                    <section class="space-y-1" aria-label="Sổ biến động kho">@foreach (var movement in PagedMovements) { <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>@MovementLabel(movement.Type)</strong> · Mã @DisplayReference(movement) · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") · @movement.Reason · @movement.CreatedAt.ToString("dd/MM HH:mm")</p> }</section>
+                    <PosPagination Label="biến động" Total="@FilteredMovements.Count" Page="@_movementPage" PageChanged="@(page => _movementPage = page)" />
                 </CardContent>
             </Card>
 
-            <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Nhà cung cấp &amp; nhập hàng (US-10)</CardTitle><CardDescription>Moving average cost được tính từ các phiếu nhập.</CardDescription></CardHeader>
+            @if (_features.PurchasingEnabled)
+            {
+                <Card Size="sm" Class="gap-0 shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>Nhà cung cấp &amp; nhập hàng (US-10)</CardTitle><CardDescription>Moving average cost được tính từ các phiếu nhập.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     <div class="grid gap-2 md:grid-cols-2 md:items-end">
                         <Field><FieldLabel For="supplier-name">Nhà cung cấp</FieldLabel><Input id="supplier-name" @bind-Value="_supplierName" Placeholder="NCC E2E" /></Field>
@@ -64,37 +123,119 @@
                         <Field Class="md:col-span-2"><FieldLabel For="supplier-note">Ghi chú</FieldLabel><Input id="supplier-note" @bind-Value="_supplierNote" Placeholder="optional" /></Field>
                         <Button OnClick="SaveSupplierAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="check" />@(_supplierId.Length == 0 ? "Thêm NCC" : "Lưu NCC")</Button>
                     </div>
-                    <div class="space-y-1">@foreach (var supplier in _suppliers) { <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"><span><strong>@supplier.Name</strong><br /><small>@supplier.Phone @supplier.Email · @supplier.Address</small></span><span class="flex gap-2"><Button Size="sm" Variant="outline" OnClick="@(() => EditSupplier(supplier))">Sửa</Button><Button Size="sm" Variant="outline" OnClick="@(() => ArchiveSupplierAsync(supplier.Id))"><Icon Name="folder" />Lưu trữ</Button></span></div> }</div>
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_auto]"><DebouncedInput Value="@_supplierSearch" ValueChanged="SetSupplierSearch" Delay="250" ResetToken="@_supplierFilterResetToken" Placeholder="Tìm tên, SĐT, email…" aria-label="Tìm nhà cung cấp" /><Select @key="@("supplier-status-" + _supplierFilterResetToken)" Value="@_supplierStatusFilter" ValueChanged="SetSupplierStatusFilter" aria-label="Lọc trạng thái nhà cung cấp"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="active">Đang hoạt động</SelectItem><SelectItem Value="inactive">Đã lưu trữ</SelectItem></Select><Button Variant="outline" OnClick="ClearSupplierFilters">Xóa bộ lọc</Button></div>
+                    <div class="space-y-1">
+                        @foreach (var supplier in PagedSuppliers)
+                        {
+                            <div class="flex flex-col gap-2 rounded-md border border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2"><strong>@supplier.Name</strong><Badge Variant="outline">@(supplier.IsActive ? "Đang hoạt động" : "Đã lưu trữ")</Badge></div>
+                                    <p class="truncate text-xs text-muted-foreground">@supplier.Phone @supplier.Email · @supplier.Address</p>
+                                </div>
+                                <div class="flex shrink-0 gap-2">
+                                    @if (supplier.IsActive)
+                                    {
+                                        <Button Size="sm" Variant="ghost" OnClick="@(() => EditSupplier(supplier))"><Icon Name="pencil" />Sửa</Button>
+                                        <Button Size="sm" Variant="destructive" OnClick="@(() => ArchiveSupplierAsync(supplier.Id))" aria-label="@($"Lưu trữ nhà cung cấp {supplier.Name}")"><Icon Name="folder" />Lưu trữ</Button>
+                                    }
+                                    else
+                                    {
+                                        <Button Size="sm" Variant="outline" OnClick="@(() => RestoreSupplierAsync(supplier.Id))"><Icon Name="history" />Khôi phục</Button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <PosPagination Label="nhà cung cấp" Total="@FilteredSuppliers.Count" Page="@_supplierPage" PageChanged="@(page => _supplierPage = page)" />
                     <div class="grid gap-2 md:grid-cols-[1fr_1fr_.7fr_.7fr_auto] md:items-end">
-                        <Field><FieldLabel For="purchase-supplier">NCC</FieldLabel><PosCombobox Id="purchase-supplier" Items="@SupplierChoices" @bind-Value="_purchaseSupplierId" Placeholder="Chọn nhà cung cấp…" Disabled="@(_suppliers.Count == 0)" aria-label="Nhà cung cấp nhập hàng" /></Field>
-                        <Field><FieldLabel For="purchase-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="purchase-ingredient" Items="@IngredientChoices" @bind-Value="_purchaseIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu nhập hàng" /></Field>
-                        <Field><FieldLabel For="purchase-qty">SL</FieldLabel><Input id="purchase-qty" type="number" min="0" step="0.01" @bind-Value="_purchaseQuantity" /></Field>
-                        <Field><FieldLabel For="purchase-cost">Đơn giá</FieldLabel><Input id="purchase-cost" type="number" min="0" step="100" @bind-Value="_purchaseUnitCost" /></Field>
-                        <Button OnClick="ReceiveStockAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="truck" />Nhập</Button>
+                        <Field Invalid="@(_purchaseSupplierError is not null)"><FieldLabel For="purchase-supplier">NCC</FieldLabel><PosCombobox Id="purchase-supplier" Items="@SupplierChoices" @bind-Value="_purchaseSupplierId" Placeholder="Chọn nhà cung cấp…" Disabled="@(_suppliers.Count == 0)" aria-label="Nhà cung cấp nhập hàng" aria-invalid="@(_purchaseSupplierError is not null ? "true" : null)" />@if (_purchaseSupplierError is not null) { <FieldError role="alert">@_purchaseSupplierError</FieldError> }</Field>
+                        <Field Invalid="@(_purchaseIngredientError is not null)"><FieldLabel For="purchase-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="purchase-ingredient" Items="@IngredientChoices" @bind-Value="_purchaseIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu nhập hàng" aria-invalid="@(_purchaseIngredientError is not null ? "true" : null)" />@if (_purchaseIngredientError is not null) { <FieldError role="alert">@_purchaseIngredientError</FieldError> }</Field>
+                        <Field Invalid="@(_purchaseQuantityError is not null)"><FieldLabel For="purchase-qty">SL</FieldLabel><Input id="purchase-qty" type="number" min="0" step="0.01" @bind-Value="_purchaseQuantity" aria-invalid="@(_purchaseQuantityError is not null ? "true" : null)" />@if (_purchaseQuantityError is not null) { <FieldError role="alert">@_purchaseQuantityError</FieldError> }</Field>
+                        <Field Invalid="@(_purchaseUnitCostError is not null)"><FieldLabel For="purchase-cost">Đơn giá</FieldLabel><Input id="purchase-cost" type="number" min="0" step="100" @bind-Value="_purchaseUnitCost" aria-invalid="@(_purchaseUnitCostError is not null ? "true" : null)" />@if (_purchaseUnitCostError is not null) { <FieldError role="alert">@_purchaseUnitCostError</FieldError> }</Field>
+                        <Button OnClick="ReceiveStockAsync" Disabled="@(!_features.PurchasingEnabled || _purchaseInProgress)"><Icon Name="receipt" />Nhập</Button>
                     </div>
-                    <p class="text-xs text-muted-foreground">Ngày nhập: @DateTimeOffset.Now.ToString("dd/MM/yyyy") · Thành tiền: <strong>@PurchaseTotal</strong>. Mỗi lần lưu tạo một dòng phiếu có mã tham chiếu bất biến trong movement ledger.</p>
-                </CardContent>
-            </Card>
-
-            <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Công thức món (US-9)</CardTitle><CardDescription>Công thức hiện tại áp dụng cho đơn mới; order paid tạo movement idempotent.</CardDescription></CardHeader>
-                <CardContent Class="space-y-3 pt-4">
-                    <div class="grid gap-2 md:grid-cols-[.7fr_1fr_1fr_.7fr_auto] md:items-end">
-                        <Field><FieldLabel For="recipe-target-type">Áp dụng cho</FieldLabel><Select id="recipe-target-type" @bind-Value="_recipeTargetType"><SelectItem Value="Product">Món</SelectItem><SelectItem Value="OptionValue">Tùy chọn / topping</SelectItem></Select></Field>
-                        <Field><FieldLabel For="recipe-product">Món / tùy chọn</FieldLabel><PosCombobox Id="recipe-product" Items="@RecipeTargetChoices" @bind-Value="_recipeTargetId" Placeholder="Chọn món hoặc tùy chọn…" Disabled="@(RecipeTargets.Count == 0)" aria-label="Món hoặc tùy chọn của công thức" /></Field>
-                        <Field><FieldLabel For="recipe-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="recipe-ingredient" Items="@IngredientChoices" @bind-Value="_recipeIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0)" aria-label="Nguyên liệu của công thức" /></Field>
-                        <Field><FieldLabel For="recipe-qty">Định lượng</FieldLabel><Input id="recipe-qty" type="number" min="0" step="0.01" @bind-Value="_recipeQuantity" /></Field>
-                        <Button OnClick="SaveRecipeAsync" Disabled="@(!_features.RecipeEnabled)"><Icon Name="check" />Lưu CT</Button>
+                    <p class="text-xs text-muted-foreground">Ngày nhập: @DateTimeOffset.Now.ToString("dd/MM/yyyy") · Thành tiền: <strong>@PurchaseTotal</strong>. Sau khi bấm <strong>Nhập</strong>, xem kết quả ở thẻ nguyên liệu phía trên và trong sổ biến động/phiếu nhập gần đây bên dưới.</p>
+                    <div class="space-y-1" aria-label="Phiếu nhập gần đây">
+                        <p class="text-xs font-medium text-foreground">Phiếu nhập gần đây</p>
+                        @if (RecentPurchaseMovements.Count == 0)
+                        {
+                            <p class="rounded-md border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">Chưa có phiếu nhập. Phiếu đầu tiên sẽ xuất hiện ở đây cùng mã tham chiếu bất biến.</p>
+                        }
+                        else
+                        {
+                            @foreach (var movement in RecentPurchaseMovements)
+                            {
+                                <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>Mã @DisplayReference(movement)</strong> · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") @IngredientUnit(movement.IngredientId) · Đơn giá @Money.Format(movement.UnitCost) · Tổng @Money.Format(movement.QuantityDelta * movement.UnitCost) · NCC @SupplierName(movement.SupplierId) · @movement.CreatedAt.ToString("dd/MM HH:mm")</p>
+                            }
+                        }
                     </div>
-                    @foreach (var recipe in _recipes)
-                    {
-                        <div class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"><span>@RecipeTargetName(recipe) dùng @recipe.Quantity.ToString("0.##") @IngredientName(recipe.IngredientId)</span><Button Size="sm" Variant="outline" OnClick="@(() => DeleteRecipeAsync(recipe.Id))">Xóa</Button></div>
-                    }
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
+            }
 
-            <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo &amp; giá vốn (US-11)</CardTitle><CardDescription>Trạng thái tính từ tồn hiện tại và công thức món.</CardDescription></CardHeader>
+            @if (_features.RecipeEnabled)
+            {
+                <Card Size="sm" Class="gap-0 shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>Công thức món (US-9)</CardTitle><CardDescription>Công thức mặc định hoặc công thức riêng theo size/biến thể áp dụng cho đơn mới; order paid tạo movement idempotent.</CardDescription></CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-2 md:grid-cols-3">
+                        <Field><FieldLabel For="recipe-target-type">Loại công thức</FieldLabel><Select id="recipe-target-type" Value="@_recipeTargetType" ValueChanged="SetRecipeTargetType" Disabled="@(_recipeDrafts.Count > 0)"><SelectItem Value="Product">Món mặc định</SelectItem><SelectItem Value="ProductVariant">Biến thể của món</SelectItem></Select></Field>
+                        <Field Invalid="@(_recipeTargetError is not null)"><FieldLabel For="recipe-product">Món</FieldLabel><PosCombobox Id="recipe-product" Items="@RecipeProductChoices" Value="@_recipeProductId" ValueChanged="SetRecipeProduct" Placeholder="Chọn món…" Disabled="@(_products.Count == 0 || _recipeDrafts.Count > 0)" aria-label="Món của công thức" aria-invalid="@(_recipeTargetError is not null)" />@if (_recipeTargetError is not null) { <FieldError>@_recipeTargetError</FieldError> }</Field>
+                        @if (IsVariantRecipe) { <Field Invalid="@(_recipeVariantError is not null)"><FieldLabel For="recipe-variant">Biến thể</FieldLabel><PosCombobox Id="recipe-variant" Items="@RecipeVariantChoices" Value="@_recipeVariantValueId" ValueChanged="SetRecipeVariant" Placeholder="Chọn size/biến thể…" Disabled="@(RecipeVariantChoices.Count == 0 || _recipeDrafts.Count > 0)" aria-label="Biến thể của công thức" aria-invalid="@(_recipeVariantError is not null)" />@if (_recipeVariantError is not null) { <FieldError>@_recipeVariantError</FieldError> }</Field> }
+                    </div>
+
+                    <div class="space-y-3 rounded-md border border-border p-3" aria-label="Trình soạn công thức">
+                        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                            <div><p class="font-semibold">@SelectedRecipeTargetLabel</p><p class="text-xs text-muted-foreground">Nhập tổng định lượng cuối cùng cho món mặc định hoặc size/biến thể; size có công thức riêng sẽ thay thế công thức mặc định khi bán.</p></div>
+                            @if (_recipeDrafts.Count > 0) { <Badge Variant="outline">@_recipeDrafts.Count nguyên liệu chưa lưu</Badge> }
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-[1fr_.6fr_auto] sm:items-end">
+                            <Field Invalid="@(_recipeIngredientError is not null)"><FieldLabel For="recipe-ingredient">Nguyên liệu</FieldLabel><PosCombobox Id="recipe-ingredient" Items="@IngredientChoices" @bind-Value="_recipeIngredientId" Placeholder="Chọn nguyên liệu…" Disabled="@(_ingredients.Count == 0 || _editingRecipeId.Length > 0)" aria-label="Nguyên liệu của công thức" aria-invalid="@(_recipeIngredientError is not null)" />@if (_recipeIngredientError is not null) { <FieldError>@_recipeIngredientError</FieldError> }</Field>
+                            <Field Invalid="@(_recipeQuantityError is not null)"><FieldLabel For="recipe-qty">Định lượng</FieldLabel><Input id="recipe-qty" type="number" min="0" step="0.01" @bind-Value="_recipeQuantity" aria-invalid="@(_recipeQuantityError is not null)" />@if (_recipeQuantityError is not null) { <FieldError>@_recipeQuantityError</FieldError> }</Field>
+                            <Button Variant="outline" OnClick="AddOrUpdateRecipeAsync"><Icon Name="@(_editingRecipeId.Length > 0 ? "check" : "plus")" />@(_editingRecipeId.Length > 0 ? "Cập nhật" : "Thêm nguyên liệu")</Button>
+                        </div>
+                        @if (SelectedSavedRecipes.Count == 0 && _recipeDrafts.Count == 0)
+                        {
+                            <p class="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">Món này chưa có nguyên liệu trong công thức.</p>
+                        }
+                        else
+                        {
+                            <div class="space-y-1">
+                                @foreach (var recipe in SelectedSavedRecipes)
+                                {
+                                    <div class="flex flex-col gap-2 rounded-md bg-secondary/60 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"><span><strong>@IngredientName(recipe.IngredientId)</strong> · @recipe.Quantity.ToString("0.##") @IngredientUnit(recipe.IngredientId)</span><div class="flex gap-1"><Button Size="sm" Variant="ghost" OnClick="@(() => BeginEditRecipe(recipe))" aria-label="@($"Sửa {IngredientName(recipe.IngredientId)} trong công thức")"><Icon Name="pencil" />Sửa</Button><Button Size="sm" Variant="ghost" OnClick="@(() => DeleteRecipeAsync(recipe.Id))" aria-label="@($"Xóa {IngredientName(recipe.IngredientId)} khỏi công thức")"><Icon Name="trash-2" />Xóa</Button></div></div>
+                                }
+                                @foreach (var draft in _recipeDrafts)
+                                {
+                                    <div class="flex items-center justify-between gap-3 rounded-md border border-dashed border-border px-3 py-2"><span><strong>@IngredientName(draft.IngredientId)</strong> · @draft.Quantity.ToString("0.##") @IngredientUnit(draft.IngredientId) <span class="text-xs text-muted-foreground">Chưa lưu</span></span><Button Size="sm" Variant="ghost" OnClick="@(() => RemoveRecipeDraft(draft.IngredientId))"><Icon Name="x" />Bỏ</Button></div>
+                                }
+                            </div>
+                        }
+                        <div class="flex flex-wrap justify-end gap-2">
+                            @if (_recipeDrafts.Count > 0 || _editingRecipeId.Length > 0) { <Button Variant="ghost" OnClick="ClearRecipeDrafts">Hủy thay đổi</Button> }
+                            <Button OnClick="SaveRecipeAsync" Disabled="@(!_features.RecipeEnabled || _recipeDrafts.Count == 0)"><Icon Name="check" />Lưu công thức</Button>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]"><DebouncedInput Value="@_recipeSearch" ValueChanged="SetRecipeSearch" Delay="250" ResetToken="@_recipeFilterResetToken" Placeholder="Tìm món, size hoặc nguyên liệu…" aria-label="Tìm công thức" /><Select @key="@("recipe-type-" + _recipeFilterResetToken)" Value="@_recipeTypeFilter" ValueChanged="SetRecipeTypeFilter" aria-label="Lọc loại công thức"><SelectItem Value="all">Tất cả loại</SelectItem><SelectItem Value="Product">Món mặc định</SelectItem><SelectItem Value="ProductVariant">Biến thể của món</SelectItem></Select><PosCombobox Id="recipe-filter-ingredient" Items="@AllIngredientChoices" Value="@_recipeIngredientFilter" ValueChanged="SetRecipeIngredientFilter" @key="@("recipe-ingredient-" + _recipeFilterResetToken)" Placeholder="Tất cả nguyên liệu" aria-label="Lọc công thức theo nguyên liệu" /><Button Variant="outline" OnClick="ClearRecipeFilters">Xóa bộ lọc</Button></div>
+                    <div class="space-y-2">
+                        @foreach (var group in PagedRecipeGroups)
+                        {
+                            <div class="rounded-md border border-border px-3 py-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><strong>@group.Label</strong><Badge Variant="outline">@group.Items.Count nguyên liệu</Badge></div><div class="flex gap-1"><Button Size="sm" Variant="outline" OnClick="@(() => EditRecipeGroup(group))" aria-label="@($"Sửa công thức {group.Label}")"><Icon Name="pencil" />Sửa</Button><AlertDialogTrigger Target="recipe-group-delete" Size="sm" Variant="destructive" @onclick="@(() => _recipeGroupPendingDeletion = group)" aria-label="@($"Xóa công thức {group.Label}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger></div></div>
+                                <div class="mt-2 flex flex-wrap gap-2">@foreach (var recipe in group.Items) { <span class="rounded-md bg-secondary/60 px-2 py-1 text-xs">@IngredientName(recipe.IngredientId) · @recipe.Quantity.ToString("0.##") @IngredientUnit(recipe.IngredientId)</span> }</div>
+                            </div>
+                        }
+                    </div>
+                    <PosPagination Label="công thức món" Total="@FilteredRecipeGroups.Count" Page="@_recipePage" PageChanged="@(page => _recipePage = page)" />
+                    </CardContent>
+                </Card>
+            }
+
+            @if (_features.StockAlertsEnabled)
+            {
+                <Card Size="sm" Class="gap-0 shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo &amp; giá vốn (US-11)</CardTitle><CardDescription>Trạng thái tính từ tồn hiện tại và công thức món.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <Field><FieldLabel For="margin-from">Từ ngày</FieldLabel><PosDatePicker Id="margin-from" Max="@TodayIso" @bind-Value="_marginFrom" aria-label="Từ ngày tính lãi gộp" /></Field>
@@ -116,32 +257,51 @@
                     {
                         <Alert Class="bg-warning-light text-warning-text"><AlertDescription>Chưa hiển thị giá vốn/lãi gộp: @_grossMargin.ReliabilityMessage</AlertDescription></Alert>
                     }
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
+            }
         </div>
     </div>
 </div>
 
+<AlertDialog Id="ingredient-group-delete" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none">
+    <AlertDialogHeader Class="border-b border-border px-5 py-4"><AlertDialogTitle>Xóa nhóm nguyên liệu?</AlertDialogTitle><AlertDialogDescription>Nhóm <strong>@(_groupPendingDeletion?.Name ?? "")</strong> sẽ bị xóa vĩnh viễn. Nhóm đang có nguyên liệu sẽ không thể xóa.</AlertDialogDescription></AlertDialogHeader>
+    <AlertDialogFooter Class="px-5 py-3"><AlertDialogCancel Size="sm" @onclick="@(() => _groupPendingDeletion = null)">Hủy</AlertDialogCancel><AlertDialogAction Type="button" Variant="destructive" Size="sm" @onclick="DeleteIngredientGroupAsync">Xóa nhóm</AlertDialogAction></AlertDialogFooter>
+</AlertDialog>
+
+<AlertDialog Id="recipe-group-delete" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none">
+    <AlertDialogHeader Class="border-b border-border px-5 py-4"><AlertDialogTitle>Xóa toàn bộ công thức?</AlertDialogTitle><AlertDialogDescription>Toàn bộ nguyên liệu trong công thức <strong>@(_recipeGroupPendingDeletion?.Label ?? "")</strong> sẽ bị xóa cho các đơn mới. Lịch sử biến động kho không thay đổi.</AlertDialogDescription></AlertDialogHeader>
+    <AlertDialogFooter Class="px-5 py-3"><AlertDialogCancel Size="sm" @onclick="@(() => _recipeGroupPendingDeletion = null)">Hủy</AlertDialogCancel><AlertDialogAction Type="button" Variant="destructive" Size="sm" data-dialog-close @onclick="DeleteRecipeGroupAsync">Xóa công thức</AlertDialogAction></AlertDialogFooter>
+</AlertDialog>
+
 @code {
     private FeatureToggleSettings _features = new();
+    private const int PageSize = 10;
+    private IReadOnlyList<IngredientGroup> _ingredientGroups = [];
+    private IReadOnlyList<Ingredient> _allIngredients = [];
     private IReadOnlyList<Ingredient> _ingredients = [];
     private IReadOnlyList<IngredientStock> _stock = [];
     private IReadOnlyList<InventoryMovement> _movements = [];
     private IReadOnlyList<Supplier> _suppliers = [];
     private IReadOnlyList<Product> _products = [];
     private IReadOnlyList<MenuOptionGroup> _optionGroups = [];
+    private IReadOnlyList<ProductOptionAssignment> _assignments = [];
     private IReadOnlyList<RecipeItem> _recipes = [];
     private IReadOnlyList<ProductAvailability> _availability = [];
     private GrossMarginSummary _grossMargin = new(0, 0, 0);
     private string _ingredientId = "";
     private string _ingredientName = "";
     private string _ingredientUnit = "ml";
-    private string _ingredientGroup = "Chung";
+    private string _ingredientGroupId = "";
     private string _ingredientMin = "0";
+    private string _groupId = "", _groupName = "";
+    private IngredientGroup? _groupPendingDeletion;
     private string _movementIngredientId = "";
     private string _movementType = nameof(InventoryMovementType.Issue);
     private string _movementQuantity = "0";
     private string _movementReason = "";
+    private string _movementIdempotencyKey = Guid.NewGuid().ToString("N");
+    private string? _movementIngredientError, _movementQuantityError, _movementReasonError;
     private string _supplierId = "";
     private string _supplierName = "";
     private string _supplierPhone = "";
@@ -152,77 +312,176 @@
     private string _purchaseIngredientId = "";
     private string _purchaseQuantity = "0";
     private string _purchaseUnitCost = "0";
+    private string _purchaseReferenceId = NewPurchaseReference();
+    private string _purchaseIdempotencyKey = Guid.NewGuid().ToString("N");
+    private string? _purchaseSupplierError, _purchaseIngredientError, _purchaseQuantityError, _purchaseUnitCostError;
+    private bool _purchaseInProgress;
     private string _recipeTargetType = nameof(RecipeTargetType.Product);
-    private string _recipeTargetId = "";
+    private string _recipeProductId = "";
+    private string _recipeVariantValueId = "";
     private string _recipeIngredientId = "";
     private string _recipeQuantity = "0";
+    private readonly List<RecipeDraftItem> _recipeDrafts = [];
+    private string _editingRecipeId = "";
+    private RecipeGroup? _recipeGroupPendingDeletion;
+    private string? _recipeTargetError, _recipeVariantError, _recipeIngredientError, _recipeQuantityError;
+    private string _ingredientSearch = "", _ingredientGroupFilter = "all", _ingredientStatusFilter = "active";
+    private string _movementSearch = "", _movementTypeFilter = "all", _movementIngredientFilter = "";
+    private string _supplierSearch = "", _supplierStatusFilter = "all";
+    private string _recipeSearch = "", _recipeTypeFilter = "all", _recipeIngredientFilter = "";
+    private int _ingredientPage = 1, _movementPage = 1, _supplierPage = 1, _recipePage = 1;
+    private int _ingredientFilterResetToken, _movementFilterResetToken, _supplierFilterResetToken, _recipeFilterResetToken;
     private string _marginFrom = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     private string _marginTo = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
-    private string? _message;
-    private bool _error;
     private string TodayIso => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private IReadOnlyList<IngredientGroup> ActiveIngredientGroups => _ingredientGroups.Where(group => !group.IsArchived).OrderBy(group => group.SortOrder).ThenBy(group => group.Name).ToArray();
+    private IReadOnlyList<Choice> ActiveIngredientGroupChoices => ActiveIngredientGroups.Select(group => new Choice(group.Id, group.Name)).ToArray();
     private IReadOnlyList<Choice> IngredientChoices => _ingredients.Select(item => new Choice(item.Id, item.Name)).ToArray();
-    private IReadOnlyList<Choice> SupplierChoices => _suppliers.Select(item => new Choice(item.Id, item.Name)).ToArray();
-    private IReadOnlyList<Choice> RecipeTargetChoices => RecipeTargets.Select(item => new Choice(item.Id, item.Label)).ToArray();
+    private IReadOnlyList<Choice> AllIngredientChoices => [new("", "Tất cả nguyên liệu"), .. _allIngredients.Select(item => new Choice(item.Id, item.Name))];
+    private IReadOnlyList<Choice> SupplierChoices => _suppliers.Where(item => item.IsActive).Select(item => new Choice(item.Id, item.Name)).ToArray();
+    private IReadOnlyList<Choice> RecipeProductChoices => _products.Select(product => new Choice(product.Id, product.Name)).ToArray();
+    private IReadOnlyList<Choice> RecipeVariantChoices => RecipeVariantTargets.Select(item => new Choice(item.Id, item.Label)).ToArray();
 
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _features = await Settings.GetFeatureToggleSettingsAsync();
+        if (!_features.InventoryEnabled)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        await ReloadAsync();
+    }
 
     private async Task ReloadAsync()
     {
         _features = await Settings.GetFeatureToggleSettingsAsync();
         _products = await Products.SellableAsync();
         _optionGroups = await OptionGroups.AllAsync();
-        _ingredients = await Inventory.IngredientsAsync();
+        _assignments = await ProductOptionAssignments.AllAsync();
+        _ingredientGroups = await Inventory.IngredientGroupsAsync(includeArchived: true);
+        _allIngredients = await Inventory.IngredientsAsync(includeInactive: true);
+        _ingredients = [.. _allIngredients.Where(item => item.Status == IngredientStatus.Active)];
         _stock = await Inventory.StockAsync();
-        _movements = await Inventory.MovementsAsync(limit: 100);
-        _suppliers = await Inventory.SuppliersAsync();
+        _movements = await Inventory.MovementsAsync(limit: 500);
+        _suppliers = await Inventory.SuppliersAsync(includeInactive: true);
         _recipes = await Inventory.RecipesAsync();
         _availability = await Inventory.AvailabilityAsync(_products);
+        _ingredientPage = ClampPage(_ingredientPage, FilteredIngredientRows.Count);
+        _movementPage = ClampPage(_movementPage, FilteredMovements.Count);
+        _supplierPage = ClampPage(_supplierPage, FilteredSuppliers.Count);
+        _recipePage = ClampPage(_recipePage, FilteredRecipeGroups.Count);
         await LoadMarginAsync();
         _purchaseSupplierId = Pick(_purchaseSupplierId, _suppliers.Select(s => s.Id));
         _purchaseIngredientId = Pick(_purchaseIngredientId, _ingredients.Select(i => i.Id));
         _movementIngredientId = Pick(_movementIngredientId, _ingredients.Select(i => i.Id));
-        _recipeTargetId = Pick(_recipeTargetId, RecipeTargets.Select(target => target.Id));
+        _recipeProductId = Pick(_recipeProductId, _products.Select(product => product.Id));
+        _recipeVariantValueId = Pick(_recipeVariantValueId, RecipeVariantTargets.Select(target => target.Id));
         _recipeIngredientId = Pick(_recipeIngredientId, _ingredients.Select(i => i.Id));
+        _ingredientGroupId = Pick(_ingredientGroupId, ActiveIngredientGroupChoices.Select(choice => choice.Value));
     }
+
+    private async Task SaveIngredientGroupAsync() => await GuardAsync(async () =>
+    {
+        var existing = _ingredientGroups.FirstOrDefault(group => group.Id == _groupId);
+        var sortOrder = existing?.SortOrder ?? ActiveIngredientGroups.Count;
+        await Inventory.SaveIngredientGroupAsync(new IngredientGroup(_groupId, _groupName, sortOrder, existing?.IsArchived ?? false, existing?.CreatedAt ?? default));
+        _groupId = _groupName = ""; await ReloadAsync();
+        await SuccessAsync("Đã lưu nhóm nguyên liệu.");
+    });
+    private void EditIngredientGroup(IngredientGroup group) { _groupId = group.Id; _groupName = group.Name; }
+    private void ResetIngredientGroupEditor() { _groupId = _groupName = ""; }
+    private int ActiveGroupIndex(string id) => ActiveIngredientGroups.ToList().FindIndex(group => group.Id == id);
+    private async Task MoveIngredientGroupAsync(string id, int delta) => await GuardAsync(async () =>
+    {
+        var ordered = ActiveIngredientGroups.ToList();
+        var index = ordered.FindIndex(group => group.Id == id);
+        var next = Math.Clamp(index + delta, 0, ordered.Count - 1);
+        if (index < 0 || index == next) return;
+        (ordered[index], ordered[next]) = (ordered[next], ordered[index]);
+        for (var position = 0; position < ordered.Count; position++) await Inventory.SaveIngredientGroupAsync(ordered[position] with { SortOrder = position });
+        await ReloadAsync();
+        await SuccessAsync("Đã cập nhật thứ tự nhóm nguyên liệu.");
+    });
+    private async Task ArchiveIngredientGroupAsync(string id) => await GuardAsync(async () => { await Inventory.ArchiveIngredientGroupAsync(id); await ReloadAsync(); await SuccessAsync("Đã lưu trữ nhóm nguyên liệu."); });
+    private async Task RestoreIngredientGroupAsync(string id) => await GuardAsync(async () => { await Inventory.RestoreIngredientGroupAsync(id); await ReloadAsync(); await SuccessAsync("Đã khôi phục nhóm nguyên liệu."); });
+    private async Task DeleteIngredientGroupAsync()
+    {
+        if (_groupPendingDeletion is null) return;
+        var id = _groupPendingDeletion.Id;
+        await GuardAsync(async () => { await Inventory.DeleteIngredientGroupAsync(id); _groupPendingDeletion = null; await ReloadAsync(); await SuccessAsync("Đã xóa nhóm nguyên liệu."); await JS.InvokeVoidAsync("pos.closeDialog", "ingredient-group-delete"); });
+    }
+    private int IngredientCount(string groupId) => _allIngredients.Count(ingredient => ingredient.GroupId == groupId);
 
     private async Task SaveIngredientAsync() => await GuardAsync(async () =>
     {
         if (!decimal.TryParse(_ingredientMin, out var min)) throw new InvalidOperationException("Tồn tối thiểu không hợp lệ.");
-        var existing = _ingredients.FirstOrDefault(item => item.Id == _ingredientId);
-        await Inventory.SaveIngredientAsync(new Ingredient(_ingredientId, _ingredientName, _ingredientUnit, _ingredientGroup, min, existing?.Status ?? IngredientStatus.Active, existing?.CreatedAt ?? default));
-        _ingredientId = ""; _ingredientName = ""; _message = "Đã lưu nguyên liệu."; await ReloadAsync();
+        var existing = _allIngredients.FirstOrDefault(item => item.Id == _ingredientId);
+        var group = _ingredientGroups.FirstOrDefault(item => item.Id == _ingredientGroupId && !item.IsArchived)
+            ?? _ingredientGroups.Where(item => !item.IsArchived).OrderBy(item => item.SortOrder).ThenBy(item => item.Name).FirstOrDefault()
+            ?? throw new InvalidOperationException("Chọn nhóm nguyên liệu đang hoạt động.");
+        await Inventory.SaveIngredientAsync(new Ingredient(_ingredientId, _ingredientName, _ingredientUnit, group.Name, min, existing?.Status ?? IngredientStatus.Active, existing?.CreatedAt ?? default, existing?.UpdatedAt ?? default, group.Id));
+        _ingredientId = ""; _ingredientName = ""; await ReloadAsync();
+        await SuccessAsync("Đã lưu nguyên liệu.");
     });
 
     private void EditIngredient(Ingredient ingredient)
     {
         _ingredientId = ingredient.Id; _ingredientName = ingredient.Name; _ingredientUnit = ingredient.Unit;
-        _ingredientGroup = ingredient.Group; _ingredientMin = ingredient.MinimumStock.ToString("0.##");
+        _ingredientGroupId = ingredient.GroupId; _ingredientMin = ingredient.MinimumStock.ToString("0.##");
+    }
+
+    private void ResetIngredientEditor()
+    {
+        _ingredientId = _ingredientName = "";
+        _ingredientUnit = "ml";
+        _ingredientMin = "0";
+        _ingredientGroupId = ActiveIngredientGroupChoices.FirstOrDefault()?.Value ?? "";
     }
 
     private async Task ArchiveIngredientAsync(string id) => await GuardAsync(async () =>
     {
-        await Inventory.ArchiveIngredientAsync(id); _message = "Đã lưu trữ nguyên liệu."; await ReloadAsync();
+        await Inventory.ArchiveIngredientAsync(id); await ReloadAsync();
+        await SuccessAsync("Đã lưu trữ nguyên liệu.");
     });
 
-    private async Task SaveMovementAsync() => await GuardAsync(async () =>
+    private async Task RestoreIngredientAsync(string id) => await GuardAsync(async () =>
     {
-        if (!Enum.TryParse<InventoryMovementType>(_movementType, out var type) || type is InventoryMovementType.Receive or InventoryMovementType.Sale or InventoryMovementType.Reversal)
-            throw new InvalidOperationException("Loại phiếu kho không hợp lệ.");
-        if (!decimal.TryParse(_movementQuantity, out var entered) || (type != InventoryMovementType.Adjust && entered < 0))
-            throw new InvalidOperationException("Số lượng không hợp lệ.");
-        if (string.IsNullOrWhiteSpace(_movementReason)) throw new InvalidOperationException("Nhập lý do biến động kho.");
-        var current = _stock.FirstOrDefault(row => row.Ingredient.Id == _movementIngredientId)?.OnHand ?? 0m;
-        var delta = type switch { InventoryMovementType.Issue => -entered, InventoryMovementType.Count => entered - current, _ => entered };
-        await Inventory.AddMovementAsync(new InventoryMovement("", _movementIngredientId, type, delta, 0m, _movementReason.Trim(), Guid.NewGuid().ToString("N"), null, Auth.User?.Id ?? "system", Auth.WorkSession?.Id, Guid.NewGuid().ToString("N"), DateTimeOffset.Now), _features.AllowNegativeStock);
-        _movementQuantity = "0"; _movementReason = ""; _message = type == InventoryMovementType.Count ? "Đã lưu phiếu kiểm kê và chênh lệch." : "Đã lưu phiếu kho."; await ReloadAsync();
+        await Inventory.RestoreIngredientAsync(id); await ReloadAsync();
+        await SuccessAsync("Đã khôi phục nguyên liệu.");
     });
+
+    private async Task SaveMovementAsync()
+    {
+        _movementIngredientError = _movementQuantityError = _movementReasonError = null;
+        if (!_ingredients.Any(item => item.Id == _movementIngredientId)) _movementIngredientError = "Chọn nguyên liệu.";
+        if (!Enum.TryParse<InventoryMovementType>(_movementType, out var type) || type is InventoryMovementType.Receive or InventoryMovementType.Sale or InventoryMovementType.Reversal)
+        {
+            await JS.InvokeVoidAsync("toast.error", "Loại phiếu kho không hợp lệ.");
+            return;
+        }
+        if (!decimal.TryParse(_movementQuantity, out var entered) || (type != InventoryMovementType.Adjust && entered < 0)) _movementQuantityError = "Nhập số lượng hợp lệ.";
+        if (string.IsNullOrWhiteSpace(_movementReason)) _movementReasonError = "Nhập lý do biến động kho.";
+        if (_movementIngredientError is not null || _movementQuantityError is not null || _movementReasonError is not null) return;
+
+        await GuardAsync(async () =>
+        {
+            var current = _stock.FirstOrDefault(row => row.Ingredient.Id == _movementIngredientId)?.OnHand ?? 0m;
+            var delta = type switch { InventoryMovementType.Issue => -entered, InventoryMovementType.Count => entered - current, _ => entered };
+            await Inventory.AddMovementAsync(new InventoryMovement("", _movementIngredientId, type, delta, 0m, _movementReason.Trim(), Guid.NewGuid().ToString("N"), null, Auth.User?.Id ?? "system", Auth.WorkSession?.Id, _movementIdempotencyKey, DateTimeOffset.Now), _features.AllowNegativeStock);
+            _movementIdempotencyKey = Guid.NewGuid().ToString("N");
+            _movementQuantity = "0"; _movementReason = ""; await ReloadAsync();
+            await SuccessAsync(type == InventoryMovementType.Count ? "Đã lưu phiếu kiểm kê và chênh lệch." : "Đã lưu phiếu kho.");
+        });
+    }
 
     private async Task SaveSupplierAsync() => await GuardAsync(async () =>
     {
         var existing = _suppliers.FirstOrDefault(item => item.Id == _supplierId);
         await Inventory.SaveSupplierAsync(new Supplier(_supplierId, _supplierName, _supplierPhone, _supplierEmail, _supplierAddress, _supplierNote, existing?.IsActive ?? true, existing?.CreatedAt ?? default));
-        _supplierId = ""; _supplierName = _supplierPhone = _supplierEmail = _supplierAddress = _supplierNote = ""; _message = "Đã lưu nhà cung cấp."; await ReloadAsync();
+        _supplierId = ""; _supplierName = _supplierPhone = _supplierEmail = _supplierAddress = _supplierNote = ""; await ReloadAsync();
+        await SuccessAsync("Đã lưu nhà cung cấp.");
     });
 
     private void EditSupplier(Supplier supplier)
@@ -233,60 +492,217 @@
 
     private async Task ArchiveSupplierAsync(string id) => await GuardAsync(async () =>
     {
-        await Inventory.ArchiveSupplierAsync(id); _message = "Đã ngừng hoạt động nhà cung cấp và giữ lịch sử nhập hàng."; await ReloadAsync();
+        await Inventory.ArchiveSupplierAsync(id);
+        await ReloadAsync();
+        await SuccessAsync("Đã lưu trữ nhà cung cấp.");
     });
 
-    private async Task ReceiveStockAsync() => await GuardAsync(async () =>
+    private async Task RestoreSupplierAsync(string id) => await GuardAsync(async () =>
     {
-        if (!decimal.TryParse(_purchaseQuantity, out var qty) || qty <= 0) throw new InvalidOperationException("Số lượng nhập không hợp lệ.");
-        if (!decimal.TryParse(_purchaseUnitCost, out var cost) || cost < 0) throw new InvalidOperationException("Đơn giá không hợp lệ.");
-        await Inventory.AddMovementAsync(new InventoryMovement("", _purchaseIngredientId, InventoryMovementType.Receive, qty, cost, "Phiếu nhập hàng", Guid.NewGuid().ToString("N"), _purchaseSupplierId, Auth.User?.Id ?? "system", Auth.WorkSession?.Id, Guid.NewGuid().ToString("N"), DateTimeOffset.Now), _features.AllowNegativeStock);
-        _message = "Đã nhập hàng và tăng tồn kho."; await ReloadAsync();
+        await Inventory.RestoreSupplierAsync(id); await ReloadAsync();
+        await SuccessAsync("Đã khôi phục nhà cung cấp.");
     });
+
+    private async Task ReceiveStockAsync()
+    {
+        if (_purchaseInProgress) return;
+        _purchaseSupplierError = _purchaseIngredientError = _purchaseQuantityError = _purchaseUnitCostError = null;
+        if (!_suppliers.Any(item => item.Id == _purchaseSupplierId && item.IsActive)) _purchaseSupplierError = "Chọn nhà cung cấp đang hoạt động.";
+        if (!_ingredients.Any(item => item.Id == _purchaseIngredientId)) _purchaseIngredientError = "Chọn nguyên liệu.";
+        if (!decimal.TryParse(_purchaseQuantity, out var qty) || qty <= 0) _purchaseQuantityError = "Nhập số lượng lớn hơn 0.";
+        if (!decimal.TryParse(_purchaseUnitCost, out var cost) || cost < 0) _purchaseUnitCostError = "Nhập đơn giá hợp lệ, không nhỏ hơn 0.";
+        if (_purchaseSupplierError is not null || _purchaseIngredientError is not null || _purchaseQuantityError is not null || _purchaseUnitCostError is not null) return;
+
+        _purchaseInProgress = true;
+        var referenceId = _purchaseReferenceId;
+        var idempotencyKey = _purchaseIdempotencyKey;
+        await GuardAsync(async () =>
+        {
+            await Inventory.AddMovementAsync(new InventoryMovement("", _purchaseIngredientId, InventoryMovementType.Receive, qty, cost, "Phiếu nhập hàng", referenceId, _purchaseSupplierId, Auth.User?.Id ?? "system", Auth.WorkSession?.Id, idempotencyKey, DateTimeOffset.Now), _features.AllowNegativeStock);
+            _purchaseReferenceId = NewPurchaseReference();
+            _purchaseIdempotencyKey = Guid.NewGuid().ToString("N");
+            await ReloadAsync();
+            await SuccessAsync($"Đã nhập hàng và tăng tồn kho. Mã phiếu: {referenceId}.");
+        });
+        _purchaseInProgress = false;
+    }
+
+    private async Task AddOrUpdateRecipeAsync()
+    {
+        _recipeTargetError = _recipeVariantError = _recipeIngredientError = _recipeQuantityError = null;
+        if (_recipeProductId.Length == 0) _recipeTargetError = "Chọn món.";
+        if (IsVariantRecipe && _recipeVariantValueId.Length == 0) _recipeVariantError = "Chọn size/biến thể.";
+        if (_recipeIngredientId.Length == 0) _recipeIngredientError = "Chọn nguyên liệu.";
+        if (!decimal.TryParse(_recipeQuantity, out var quantity) || quantity <= 0) _recipeQuantityError = "Nhập định lượng lớn hơn 0.";
+        if (_recipeTargetError is not null || _recipeVariantError is not null || _recipeIngredientError is not null || _recipeQuantityError is not null) return;
+        if (!Enum.TryParse<RecipeTargetType>(_recipeTargetType, out var targetType)) { _recipeTargetError = "Loại công thức không hợp lệ."; return; }
+        var targetId = CurrentRecipeTargetId;
+
+        if (_editingRecipeId.Length > 0)
+        {
+            await GuardAsync(async () =>
+            {
+                await Inventory.SaveRecipeAsync(new RecipeItem(_editingRecipeId, targetType, targetId, _recipeIngredientId, quantity));
+                CancelRecipeLineEdit();
+                await ReloadAsync();
+                await SuccessAsync("Đã cập nhật định lượng công thức.");
+            });
+            return;
+        }
+
+        if (_recipes.Any(item => item.TargetType == targetType && item.TargetId == targetId && item.IngredientId == _recipeIngredientId)
+            || _recipeDrafts.Any(item => item.IngredientId == _recipeIngredientId))
+        { _recipeIngredientError = "Nguyên liệu này đã có trong công thức."; return; }
+        _recipeDrafts.Add(new RecipeDraftItem(_recipeIngredientId, quantity));
+        _recipeQuantity = "0";
+        _recipeIngredientId = IngredientChoices.Select(choice => choice.Value).FirstOrDefault(id => !SelectedSavedRecipes.Any(item => item.IngredientId == id) && !_recipeDrafts.Any(item => item.IngredientId == id)) ?? "";
+    }
 
     private async Task SaveRecipeAsync() => await GuardAsync(async () =>
     {
-        if (!decimal.TryParse(_recipeQuantity, out var qty) || qty <= 0) throw new InvalidOperationException("Định lượng không hợp lệ.");
+        if (_recipeDrafts.Count == 0) throw new InvalidOperationException("Thêm ít nhất một nguyên liệu trước khi lưu công thức.");
         if (!Enum.TryParse<RecipeTargetType>(_recipeTargetType, out var targetType)) throw new InvalidOperationException("Loại công thức không hợp lệ.");
-        var targetId = RecipeTargets.Any(target => target.Id == _recipeTargetId) ? _recipeTargetId : RecipeTargets.FirstOrDefault()?.Id ?? "";
-        if (targetId.Length == 0) throw new InvalidOperationException("Chọn món hoặc tùy chọn.");
-        await Inventory.SaveRecipeAsync(new RecipeItem("", targetType, targetId, _recipeIngredientId, qty));
-        _message = "Đã lưu công thức món/tùy chọn."; await ReloadAsync();
+        var targetId = CurrentRecipeTargetId;
+        foreach (var draft in _recipeDrafts)
+            await Inventory.SaveRecipeAsync(new RecipeItem("", targetType, targetId, draft.IngredientId, draft.Quantity));
+        _recipeDrafts.Clear();
+        await ReloadAsync();
+        await SuccessAsync("Đã lưu toàn bộ công thức món/biến thể.");
     });
+
+    private void RemoveRecipeDraft(string ingredientId) => _recipeDrafts.RemoveAll(item => item.IngredientId == ingredientId);
+    private void ClearRecipeDrafts() { _recipeDrafts.Clear(); CancelRecipeLineEdit(); }
+    private void SetRecipeTargetType(string value) { ClearRecipeDrafts(); _recipeTargetType = value; _recipeVariantValueId = Pick(_recipeVariantValueId, RecipeVariantTargets.Select(target => target.Id)); }
+    private void SetRecipeProduct(string value) { ClearRecipeDrafts(); _recipeProductId = value ?? ""; _recipeVariantValueId = Pick(_recipeVariantValueId, RecipeVariantTargets.Select(target => target.Id)); }
+    private void SetRecipeVariant(string value) { ClearRecipeDrafts(); _recipeVariantValueId = value ?? ""; }
+    private void BeginEditRecipe(RecipeItem recipe) { _editingRecipeId = recipe.Id; _recipeIngredientId = recipe.IngredientId; _recipeQuantity = recipe.Quantity.ToString("0.##"); }
+    private void CancelRecipeLineEdit() { _editingRecipeId = ""; _recipeQuantity = "0"; _recipeIngredientId = IngredientChoices.FirstOrDefault()?.Value ?? ""; }
+    private void EditRecipeGroup(RecipeGroup group)
+    {
+        ClearRecipeDrafts();
+        _recipeTargetType = group.TargetType.ToString();
+        if (group.TargetType == RecipeTargetType.ProductVariant && RecipeCalculator.TryParseProductVariantTargetId(group.TargetId, out var productId, out var variantId))
+        {
+            _recipeProductId = productId;
+            _recipeVariantValueId = variantId;
+        }
+        else
+        {
+            _recipeProductId = group.TargetId;
+            _recipeVariantValueId = "";
+        }
+    }
 
     private async Task DeleteRecipeAsync(string id) => await GuardAsync(async () =>
     {
-        await Inventory.DeleteRecipeAsync(id); _message = "Đã xóa công thức cho đơn mới; lịch sử movement không thay đổi."; await ReloadAsync();
+        await Inventory.DeleteRecipeAsync(id); CancelRecipeLineEdit(); await ReloadAsync();
+        await SuccessAsync("Đã xóa nguyên liệu khỏi công thức; lịch sử movement không thay đổi.");
+    });
+
+    private async Task DeleteRecipeGroupAsync() => await GuardAsync(async () =>
+    {
+        if (_recipeGroupPendingDeletion is null) return;
+        foreach (var recipe in _recipeGroupPendingDeletion.Items) await Inventory.DeleteRecipeAsync(recipe.Id);
+        var label = _recipeGroupPendingDeletion.Label;
+        _recipeGroupPendingDeletion = null;
+        CancelRecipeLineEdit();
+        await ReloadAsync();
+        await SuccessAsync($"Đã xóa toàn bộ công thức {label}; lịch sử movement không thay đổi.");
     });
 
     private async Task LoadMarginAsync()
     {
         if (!DateOnly.TryParse(_marginFrom, out var from) || !DateOnly.TryParse(_marginTo, out var to) || to < from || to.DayNumber - from.DayNumber > 366)
         {
-            _error = true; _message = "Khoảng ngày giá vốn không hợp lệ hoặc vượt 366 ngày."; return;
+            await JS.InvokeVoidAsync("toast.error", "Khoảng ngày giá vốn không hợp lệ hoặc vượt 366 ngày."); return;
         }
         var orders = new List<Order>();
         for (var day = from; day <= to; day = day.AddDays(1)) orders.AddRange(await Orders.ByDateAsync(day));
         _grossMargin = await Inventory.GrossMarginAsync(orders);
     }
 
+    private IReadOnlyList<Choice> IngredientGroupChoices => [new("all", "Tất cả nhóm"), .. _ingredientGroups.OrderBy(group => group.SortOrder).ThenBy(group => group.Name).Select(group => new Choice(group.Id, group.Name))];
+    private IReadOnlyList<IngredientStock> FilteredIngredientRows => [.. _stock.Where(row =>
+        Matches(_ingredientSearch, row.Ingredient.Name, row.Ingredient.Group, row.Ingredient.Unit) &&
+        (_ingredientGroupFilter == "all" || row.Ingredient.GroupId == _ingredientGroupFilter) &&
+        (_ingredientStatusFilter switch { "active" => row.Ingredient.Status == IngredientStatus.Active, "inactive" => row.Ingredient.Status == IngredientStatus.Inactive, "low" => row.Ingredient.Status == IngredientStatus.Active && row.OnHand <= row.Ingredient.MinimumStock, _ => true }))];
+    private IReadOnlyList<IngredientStock> PagedIngredientRows => Page(FilteredIngredientRows, _ingredientPage);
+    private IReadOnlyList<InventoryMovement> FilteredMovements => [.. _movements.Where(item => Matches(_movementSearch, item.Reason, item.ReferenceId, IngredientName(item.IngredientId)) && (_movementTypeFilter == "all" || item.Type.ToString() == _movementTypeFilter) && (_movementIngredientFilter.Length == 0 || item.IngredientId == _movementIngredientFilter))];
+    private IReadOnlyList<InventoryMovement> PagedMovements => Page(FilteredMovements, _movementPage);
+    private IReadOnlyList<InventoryMovement> RecentPurchaseMovements => [.. _movements.Where(item => item.Type == InventoryMovementType.Receive).Take(5)];
+    private IReadOnlyList<Supplier> FilteredSuppliers => [.. _suppliers.Where(item => Matches(_supplierSearch, item.Name, item.Phone, item.Email) && (_supplierStatusFilter == "all" || (_supplierStatusFilter == "active") == item.IsActive))];
+    private IReadOnlyList<Supplier> PagedSuppliers => Page(FilteredSuppliers, _supplierPage);
+    private IReadOnlyList<RecipeGroup> FilteredRecipeGroups => [.. _recipes
+        .GroupBy(item => (item.TargetType, item.TargetId))
+        .Select(group => new RecipeGroup(group.Key.TargetType, group.Key.TargetId, RecipeTargetName(group.First()), [.. group.OrderBy(item => IngredientName(item.IngredientId))]))
+        .Where(group => Matches(_recipeSearch, group.Label, string.Join(' ', group.Items.Select(item => IngredientName(item.IngredientId))))
+            && (_recipeTypeFilter == "all" || group.TargetType.ToString() == _recipeTypeFilter)
+            && (_recipeIngredientFilter.Length == 0 || group.Items.Any(item => item.IngredientId == _recipeIngredientFilter)))
+        .OrderBy(group => group.Label)];
+    private IReadOnlyList<RecipeGroup> PagedRecipeGroups => Page(FilteredRecipeGroups, _recipePage);
+
+    private static IReadOnlyList<T> Page<T>(IReadOnlyList<T> source, int page) => [.. source.Skip((Math.Max(1, page) - 1) * PageSize).Take(PageSize)];
+    private static int ClampPage(int page, int total) => Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)PageSize)));
+    private static bool Matches(string search, params string?[] values) => string.IsNullOrWhiteSpace(search) || values.Any(value => value?.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase) == true);
+    private void SetIngredientSearch(string value) { _ingredientSearch = value; _ingredientPage = 1; }
+    private void SetIngredientGroupFilter(string value) { _ingredientGroupFilter = value; _ingredientPage = 1; }
+    private void SetIngredientStatusFilter(string value) { _ingredientStatusFilter = value; _ingredientPage = 1; }
+    private void ClearIngredientFilters() { _ingredientFilterResetToken++; _ingredientSearch = ""; _ingredientGroupFilter = "all"; _ingredientStatusFilter = "active"; _ingredientPage = 1; }
+    private void SetMovementSearch(string value) { _movementSearch = value; _movementPage = 1; }
+    private void SetMovementTypeFilter(string value) { _movementTypeFilter = value; _movementPage = 1; }
+    private void SetMovementIngredientFilter(string value) { _movementIngredientFilter = value ?? ""; _movementPage = 1; }
+    private void ClearMovementFilters() { _movementFilterResetToken++; _movementSearch = ""; _movementTypeFilter = "all"; _movementIngredientFilter = ""; _movementPage = 1; }
+    private void SetSupplierSearch(string value) { _supplierSearch = value; _supplierPage = 1; }
+    private void SetSupplierStatusFilter(string value) { _supplierStatusFilter = value; _supplierPage = 1; }
+    private void ClearSupplierFilters() { _supplierFilterResetToken++; _supplierSearch = ""; _supplierStatusFilter = "all"; _supplierPage = 1; }
+    private void SetRecipeSearch(string value) { _recipeSearch = value; _recipePage = 1; }
+    private void SetRecipeTypeFilter(string value) { _recipeTypeFilter = value; _recipePage = 1; }
+    private void SetRecipeIngredientFilter(string value) { _recipeIngredientFilter = value ?? ""; _recipePage = 1; }
+    private void ClearRecipeFilters() { _recipeFilterResetToken++; _recipeSearch = ""; _recipeTypeFilter = "all"; _recipeIngredientFilter = ""; _recipePage = 1; }
+
     private async Task GuardAsync(Func<Task> action)
     {
-        _message = null; _error = false;
         try { await action(); }
-        catch (Exception ex) { _error = true; _message = ex.Message; }
+        catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); }
     }
 
-    private IReadOnlyList<RecipeTarget> RecipeTargets => _recipeTargetType == nameof(RecipeTargetType.OptionValue)
-        ? [.. _optionGroups.SelectMany(group => group.Values.Select(value => new RecipeTarget(value.Id, $"{group.Label}: {value.Label}")))]
-        : [.. _products.Select(product => new RecipeTarget(product.Id, product.Name))];
+    private async Task SuccessAsync(string message)
+    {
+        await JS.InvokeVoidAsync("toast.success", message);
+    }
+
+    private bool IsVariantRecipe => _recipeTargetType == nameof(RecipeTargetType.ProductVariant);
+    private string CurrentRecipeTargetId => IsVariantRecipe ? RecipeCalculator.ProductVariantTargetId(_recipeProductId, _recipeVariantValueId) : _recipeProductId;
+    private IReadOnlyList<RecipeTarget> RecipeVariantTargets => [.. _assignments
+        .Where(assignment => assignment.ProductId == _recipeProductId)
+        .OrderBy(assignment => assignment.SortOrder)
+        .SelectMany(assignment => _optionGroups.Where(group => group.Id == assignment.OptionGroupId)
+            .SelectMany(group => group.Values.OrderBy(value => value.SortOrder).Select(value => new RecipeTarget(value.Id, $"{group.Label}: {value.Label}"))))];
     private string PurchaseTotal => decimal.TryParse(_purchaseQuantity, out var quantity) && decimal.TryParse(_purchaseUnitCost, out var cost) ? Money.Format(quantity * cost) : Money.Format(0);
     private string ProductName(string id) => _products.FirstOrDefault(p => p.Id == id)?.Name ?? id;
-    private string IngredientName(string id) => _ingredients.FirstOrDefault(i => i.Id == id)?.Name ?? id;
-    private string RecipeTargetName(RecipeItem item) => item.TargetType == RecipeTargetType.Product ? ProductName(item.TargetId) : _optionGroups.SelectMany(group => group.Values.Select(value => new RecipeTarget(value.Id, $"{group.Label}: {value.Label}"))).FirstOrDefault(value => value.Id == item.TargetId)?.Label ?? item.TargetId;
+    private string IngredientName(string id) => _allIngredients.FirstOrDefault(i => i.Id == id)?.Name ?? id;
+    private string IngredientUnit(string id) => _allIngredients.FirstOrDefault(i => i.Id == id)?.Unit ?? "";
+    private string SupplierName(string? id) => _suppliers.FirstOrDefault(s => s.Id == id)?.Name ?? (string.IsNullOrWhiteSpace(id) ? "—" : id);
+    private static string DisplayReference(InventoryMovement movement) => string.IsNullOrWhiteSpace(movement.ReferenceId) ? movement.Id : movement.ReferenceId;
+    private static string NewPurchaseReference() => $"PN-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+    private IReadOnlyList<RecipeItem> SelectedSavedRecipes => [.. _recipes.Where(item => item.TargetType.ToString() == _recipeTargetType && item.TargetId == CurrentRecipeTargetId).OrderBy(item => IngredientName(item.IngredientId))];
+    private string SelectedRecipeTargetLabel => IsVariantRecipe
+        ? $"{ProductName(_recipeProductId)} · {RecipeVariantTargets.FirstOrDefault(target => target.Id == _recipeVariantValueId)?.Label ?? "Chưa chọn biến thể"}"
+        : ProductName(_recipeProductId);
+    private string RecipeTargetName(RecipeItem item)
+    {
+        if (item.TargetType == RecipeTargetType.Product) return ProductName(item.TargetId);
+        if (item.TargetType == RecipeTargetType.ProductVariant && RecipeCalculator.TryParseProductVariantTargetId(item.TargetId, out var productId, out var variantId))
+        {
+            var variant = _optionGroups.SelectMany(group => group.Values.Select(value => new RecipeTarget(value.Id, $"{group.Label}: {value.Label}"))).FirstOrDefault(value => value.Id == variantId)?.Label ?? variantId;
+            return $"{ProductName(productId)} · {variant}";
+        }
+        return item.TargetId;
+    }
     private static string MovementLabel(InventoryMovementType type) => type switch { InventoryMovementType.Receive => "Nhập", InventoryMovementType.Issue => "Xuất", InventoryMovementType.Adjust => "Điều chỉnh", InventoryMovementType.Count => "Kiểm kê", InventoryMovementType.Sale => "Bán", _ => "Đảo" };
     private static string Pick(string current, IEnumerable<string> values) => values.Contains(current, StringComparer.Ordinal) ? current : values.FirstOrDefault() ?? "";
-    private string MessageClass => $"xl:col-span-2 {(_error ? "bg-destructive-light text-destructive-text" : "bg-positive-light text-positive-text")}";
     private static string AvailabilityClass(ProductStockState state) => state switch { ProductStockState.OutOfStock => "bg-destructive-light text-destructive-text border-destructive/20", ProductStockState.LowStock => "bg-warning-light text-warning-text border-warning/20", ProductStockState.Available => "bg-positive-light text-positive-text border-positive/20", _ => "" };
     private sealed record RecipeTarget(string Id, string Label);
+    private sealed record RecipeDraftItem(string IngredientId, decimal Quantity);
+    private sealed record RecipeGroup(RecipeTargetType TargetType, string TargetId, string Label, IReadOnlyList<RecipeItem> Items);
 }

@@ -58,12 +58,6 @@
                         <FieldLabel For="local-device-id">Device ID</FieldLabel>
                         <Input id="local-device-id" @bind-Value="_localDeviceId" Placeholder="device-pos-1" />
                     </Field>
-                    @if (_localStoreMessage is not null)
-                    {
-                        <Alert Variant="@(_localStoreError ? "destructive" : "default")" Class="sm:col-span-2 lg:col-span-3">
-                            <AlertDescription>@_localStoreMessage</AlertDescription>
-                        </Alert>
-                    }
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
                     <Button OnClick="SaveLocalStoreIdentityAsync"><Icon Name="check" />Lưu định danh</Button>
@@ -76,18 +70,16 @@
                     <CardDescription>Bật/tắt các module P1 theo nhu cầu từng quán. Khi tắt, màn bán hàng không cảnh báo hoặc trừ kho.</CardDescription>
                 </CardHeader>
                 <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="_featureInventory" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="_featureRecipe" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="_featurePurchasing" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="_featureStockAlerts" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="_featureHardBlock" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="_featureAllowNegative" /></Label></Field>
-                    @if (_featureMessage is not null)
-                    {
-                        <FieldDescription Class="@FeatureMessageClass">@_featureMessage</FieldDescription>
-                    }
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật module khách hàng (US-6)</span><Switch Size="sm" @bind-Checked="_featureCustomers" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="FeatureInventory" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="FeatureRecipe" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="FeaturePurchasing" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="FeatureStockAlerts" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="FeatureHardBlock" Disabled="@(!_featureStockAlerts)" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="FeatureAllowNegative" /></Label></Field>
+                    <FieldDescription Class="sm:col-span-2 lg:col-span-3">US-9, US-10 và US-11 phụ thuộc US-8. Nếu bật NCC/nhập hàng khi Kho đang tắt, hệ thống tự bật Kho; nếu tắt Kho, các module kho phụ thuộc cũng tắt theo và bị ẩn khỏi màn Kho.</FieldDescription>
                 </CardContent>
-                <CardFooter Class="justify-end gap-2 border-t border-border">
+                <CardFooter Class="mt-3 justify-end gap-2 border-t border-border">
                     <Button Href="/inventory" Variant="outline"><Icon Name="warehouse" />Mở kho</Button>
                     <Button OnClick="SaveFeatureTogglesAsync"><Icon Name="check" />Lưu tính năng</Button>
                 </CardFooter>
@@ -146,9 +138,9 @@
                                 Lưu VAT
                             </Button>
                         </div>
-                        @if (_vatMessage is not null)
+                        @if (_vatError && _vatMessage is not null)
                         {
-                            <FieldDescription Class="@(_vatError ? "text-destructive-text" : "text-positive-text")">@_vatMessage</FieldDescription>
+                            <FieldError role="alert">@_vatMessage</FieldError>
                         }
                         else
                         {
@@ -337,8 +329,8 @@
                                             <ButtonGroup>
                                                 <Button Type="button" Variant="ghost" Size="sm" Disabled="@(row == _shiftRows.First())" OnClick="@(() => MoveShiftAsync(row, -1))" aria-label="Đưa ca lên"><Icon Name="arrow-up" /></Button>
                                                 <Button Type="button" Variant="ghost" Size="sm" Disabled="@(row == _shiftRows.Last())" OnClick="@(() => MoveShiftAsync(row, 1))" aria-label="Đưa ca xuống"><Icon Name="arrow-down" /></Button>
-                                                <DialogTrigger Target="shift-editor" Variant="ghost" Size="sm" @onclick="@(() => EditShift(row))">Sửa</DialogTrigger>
-                                                <Button Type="button" Variant="ghost" Size="sm" OnClick="@(() => RemoveShiftAsync(row))">Xóa</Button>
+                                                <DialogTrigger Target="shift-editor" Variant="ghost" Size="sm" @onclick="@(() => EditShift(row))"><Icon Name="pencil" />Sửa</DialogTrigger>
+                                                <Button Type="button" Variant="destructive" Size="sm" OnClick="@(() => RemoveShiftAsync(row))"><Icon Name="trash-2" />Xóa</Button>
                                             </ButtonGroup>
                                         </TableCell>
                                     </TableRow>
@@ -384,10 +376,6 @@
                     <Field><FieldLabel For="loyalty-step">Bước đổi</FieldLabel><Input id="loyalty-step" type="number" min="1" step="1" @bind-Value="_loyaltyStepPoints" /></Field>
                     <Field><FieldLabel For="loyalty-max">Đổi tối đa</FieldLabel><Input id="loyalty-max" type="number" min="0" step="1" @bind-Value="_loyaltyMaxPoints" /><FieldDescription>0 = không giới hạn.</FieldDescription></Field>
                     <Field><FieldLabel For="loyalty-tier-period">Kỳ xét hạng (ngày)</FieldLabel><Input id="loyalty-tier-period" type="number" min="1" max="3660" step="1" @bind-Value="_loyaltyTierPeriodDays" /></Field>
-                    @if (_loyaltyMessage is not null)
-                    {
-                        <FieldDescription Class="@LoyaltyMessageClass">@_loyaltyMessage</FieldDescription>
-                    }
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
                     <Button OnClick="SaveLoyaltyPolicyAsync"><Icon Name="check" />Lưu loyalty</Button>
@@ -449,10 +437,6 @@
                         </div>
                     }
                     <Alert><AlertDescription>@(_edcMode == nameof(EdcMode.Integrated) ? "Chưa có adapter EDC tích hợp trong deployment này; phương thức thẻ sẽ không được trình bày như luồng tự động." : "EDC độc lập không nhận lệnh từ POS; thu ngân phải kiểm tra terminal và nhập mã tham chiếu.")</AlertDescription></Alert>
-                    @if (_paymentMessage is not null)
-                    {
-                        <FieldDescription Class="@(_paymentError ? "text-destructive-text" : "text-positive-text")">@_paymentMessage</FieldDescription>
-                    }
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
                     <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
@@ -590,7 +574,6 @@
     private string _loyaltyStepPoints = "1";
     private string _loyaltyMaxPoints = "0";
     private string? _loyaltyMessage;
-    private bool _loyaltyError;
     private string _localOrganizationId = "";
     private string _localOrganizationName = "";
     private string _localStoreId = "";
@@ -600,8 +583,8 @@
     private string _localDeviceName = "";
     private string _localLicenseId = "";
     private string? _localStoreMessage;
-    private bool _localStoreError;
     private string LocalStoreStatusLabel => string.IsNullOrWhiteSpace(_localStoreName) ? "Chưa đặt chi nhánh" : $"{_localStoreCode} · {_localStoreName}".Trim(' ', '·');
+    private bool _featureCustomers;
     private bool _featureInventory;
     private bool _featureRecipe;
     private bool _featurePurchasing;
@@ -609,7 +592,82 @@
     private bool _featureHardBlock;
     private bool _featureAllowNegative;
     private string? _featureMessage;
-    private bool _featureError;
+    private bool FeatureInventory
+    {
+        get => _featureInventory;
+        set
+        {
+            _featureInventory = value;
+            if (!value)
+            {
+                _featureRecipe = false;
+                _featurePurchasing = false;
+                _featureStockAlerts = false;
+                _featureHardBlock = false;
+                _featureAllowNegative = false;
+            }
+        }
+    }
+    private bool FeatureRecipe
+    {
+        get => _featureRecipe;
+        set
+        {
+            _featureRecipe = value;
+            if (value) _featureInventory = true;
+            else
+            {
+                _featureStockAlerts = false;
+                _featureHardBlock = false;
+            }
+        }
+    }
+    private bool FeaturePurchasing
+    {
+        get => _featurePurchasing;
+        set
+        {
+            _featurePurchasing = value;
+            if (value) _featureInventory = true;
+        }
+    }
+    private bool FeatureStockAlerts
+    {
+        get => _featureStockAlerts;
+        set
+        {
+            _featureStockAlerts = value;
+            if (value)
+            {
+                _featureInventory = true;
+                _featureRecipe = true;
+            }
+            else _featureHardBlock = false;
+        }
+    }
+    private bool FeatureHardBlock
+    {
+        get => _featureHardBlock;
+        set
+        {
+            _featureHardBlock = value;
+            if (value)
+            {
+                _featureInventory = true;
+                _featureRecipe = true;
+                _featureStockAlerts = true;
+            }
+        }
+    }
+    private bool FeatureAllowNegative
+    {
+        get => _featureAllowNegative;
+        set
+        {
+            _featureAllowNegative = value;
+            if (value) _featureInventory = true;
+        }
+    }
     private bool _cloudEnabled;
     private string _cloudEndpoint = "";
     private string _cloudStoreId = "";
@@ -722,13 +780,13 @@
             var policy = new LoyaltyPolicy(earn, value, min, step, max, earnBasis, itemPoints, tierPeriodDays).Validate();
             await SettingsStore.SetLoyaltyPolicyAsync(policy);
             LoadLoyaltyPolicy(policy);
-            _loyaltyError = false;
             _loyaltyMessage = "Đã lưu cấu hình loyalty.";
+            await JS.InvokeVoidAsync("toast.success", _loyaltyMessage);
         }
         catch (Exception ex)
         {
-            _loyaltyError = true;
             _loyaltyMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _loyaltyMessage);
         }
     }
 
@@ -761,18 +819,19 @@
                 LicenseId: _localLicenseId).Validate();
             await SettingsStore.SetLocalStoreIdentityAsync(identity);
             LoadLocalStoreIdentity(identity);
-            _localStoreError = false;
             _localStoreMessage = "Đã lưu định danh local. Backup mới sẽ kèm thông tin chi nhánh/thiết bị này.";
+            await JS.InvokeVoidAsync("toast.success", _localStoreMessage);
         }
         catch (Exception ex)
         {
-            _localStoreError = true;
             _localStoreMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _localStoreMessage);
         }
     }
 
     private void LoadFeatureToggles(FeatureToggleSettings settings)
     {
+        _featureCustomers = settings.CustomersEnabled;
         _featureInventory = settings.InventoryEnabled;
         _featureRecipe = settings.RecipeEnabled;
         _featurePurchasing = settings.PurchasingEnabled;
@@ -786,16 +845,17 @@
         _featureMessage = null;
         try
         {
-            var settings = new FeatureToggleSettings(_featureInventory, _featureRecipe, _featurePurchasing, _featureStockAlerts, _featureHardBlock, _featureAllowNegative).Validate();
+            var settings = new FeatureToggleSettings(_featureInventory, _featureRecipe, _featurePurchasing, _featureStockAlerts, _featureHardBlock, _featureAllowNegative, _featureCustomers).Validate();
             await SettingsStore.SetFeatureToggleSettingsAsync(settings);
             LoadFeatureToggles(settings);
-            _featureError = false;
+            await Auth.RefreshAsync();
             _featureMessage = "Đã lưu tính năng tùy chọn.";
+            await JS.InvokeVoidAsync("toast.success", _featureMessage);
         }
         catch (Exception ex)
         {
-            _featureError = true;
             _featureMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _featureMessage);
         }
     }
 
@@ -961,8 +1021,6 @@
         return new TimeOnly(time.Hour, time.Minute);
     }
 
-    private string LoyaltyMessageClass => $"sm:col-span-2 lg:col-span-5 {(_loyaltyError ? "text-destructive-text" : "text-positive-text")}";
-    private string FeatureMessageClass => $"sm:col-span-2 lg:col-span-3 {(_featureError ? "text-destructive-text" : "text-positive-text")}";
 private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destructive-text" : "text-positive-text")}";
 
     private bool PaymentEnabled(PaymentMethod method) => method switch
@@ -1002,11 +1060,13 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
                 ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()));
             _paymentError = false;
             _paymentMessage = "Đã lưu cấu hình thanh toán.";
+            await JS.InvokeVoidAsync("toast.success", _paymentMessage);
         }
         catch (Exception ex)
         {
             _paymentError = true;
             _paymentMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _paymentMessage);
         }
     }
 
@@ -1019,11 +1079,13 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             var result = await CashDrawer.OpenAsync("", Auth.User.Id, Auth.WorkSession.Id, CashDrawerReason.Test);
             _paymentError = !result.Success;
             _paymentMessage = result.Success ? "Két đã nhận lệnh mở thử." : $"Không mở được két: {result.Message}";
+            await JS.InvokeVoidAsync(result.Success ? "toast.success" : "toast.error", _paymentMessage);
         }
         catch (Exception ex)
         {
             _paymentError = true;
             _paymentMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _paymentMessage);
         }
         finally
         {
@@ -1276,5 +1338,6 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
         Order.SetVatRate(rate);
         _vatError = false;
         _vatMessage = "Đã lưu mức VAT cho toàn cửa hàng.";
+        await JS.InvokeVoidAsync("toast.success", _vatMessage);
     }
 }

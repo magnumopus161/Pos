@@ -109,6 +109,9 @@ public sealed class WebViewApp : IAsyncDisposable
     public async Task RestartAsync()
     {
         await StopAsync();
+        // Windows App SDK/WebView2 can keep process activation state briefly after the root
+        // process exits. Starting immediately is intermittently terminated with 0xc000027b.
+        await Task.Delay(750);
         await StartCoreAsync(null, "/", null);
     }
 

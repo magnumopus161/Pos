@@ -75,7 +75,7 @@
                             </CardContent>
                             <CardFooter Class="gap-1">
                                 <DialogTrigger Target="@RoleDialogId" Variant="ghost" Size="sm" @onclick="@(() => EditRole(role))"><Icon Name="pencil" />Sửa</DialogTrigger>
-                                <AlertDialogTrigger Target="@DeleteRoleDialogId" Variant="ghost" Size="sm" Class="text-destructive hover:bg-destructive-light hover:text-destructive-text" @onclick="@(() => ConfirmDeleteRole(role))">Xóa</AlertDialogTrigger>
+                                <AlertDialogTrigger Target="@DeleteRoleDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteRole(role))"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                             </CardFooter>
                         </Card>
                     }

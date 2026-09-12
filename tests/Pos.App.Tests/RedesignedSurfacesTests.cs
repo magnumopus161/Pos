@@ -678,6 +678,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     public OrderScreenConfiguratorTests()
     {
         Services.AddSingleton<IOrderStore>(new OrderStoreFake());
+        JSInterop.SetupVoid("pos.closeDialog", _ => true);
     }
 
     [Fact]
@@ -713,6 +714,35 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Assert.Equal(60_000m, line.UnitPrice);
         Assert.Equal("L", Assert.Single(line.SelectedOptions).ValueLabel);
         Assert.Equal("không dùng sữa đặc", line.Note);
+    }
+
+    [Fact]
+    public async Task Insufficient_recipe_stock_blocks_add_to_cart_even_when_hard_block_badge_is_off()
+    {
+        var cart = new Cart();
+        var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        var inventory = new InMemoryInventoryStore();
+        await inventory.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "", 0m, IngredientStatus.Active));
+        await inventory.SaveRecipeAsync(new RecipeItem("recipe", RecipeTargetType.Product, product.Id, "milk", 40m));
+
+        Services.AddSingleton(cart);
+        Services.AddSingleton<IInventoryStore>(inventory);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake
+        {
+            Features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true, HardBlockOutOfStock: false)
+        });
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
+
+        var cut = Render<OrderScreen>();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Trà sữa") && button.TextContent.Contains("50.000")).Click();
+        await cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm vào giỏ")).ClickAsync(new MouseEventArgs());
+
+        cut.WaitForAssertion(() => Assert.Contains("Không đủ tồn kho để thêm vào giỏ: Sữa: cần 40 ml, hiện có 0 ml.", cut.Markup));
+        Assert.Empty(cart.Lines);
     }
 
     [Fact]
@@ -1146,12 +1176,15 @@ internal sealed class PromotionStoreFake : IPromotionStore
 internal sealed class SettingsStoreFake : ISettingsStore
 {
     public decimal Rate { get; set; } = Vat.DefaultRate;
+    public FeatureToggleSettings Features { get; set; } = new();
     public Task<decimal> GetVatRateAsync() => Task.FromResult(Rate);
     public Task SetVatRateAsync(decimal rate)
     {
         Rate = rate;
         return Task.CompletedTask;
     }
+    public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(Features);
+    public Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) { Features = settings; return Task.CompletedTask; }
 }
 
 internal sealed class ComboStoreFake(params ComboProduct[] combos) : IComboStore

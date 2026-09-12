@@ -117,6 +117,7 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     [TestCase("/menu-management", "Quản lý món")]
     [TestCase("/customers", "Khách hàng")]
     [TestCase("/settings", "Cài đặt")]
+    [TestCase("/inventory", "Kho")]
     [TestCase("/users", "Tài khoản")]
     public async Task Cashier_has_no_privileged_navigation_and_direct_route_is_denied(string route, string navigation)
     {
@@ -131,6 +132,37 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
         await Button("Về trang được phép").ClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order()
+    {
+        await Start("open-shift", "/users");
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Vai trò & quyền" }).ClickAsync();
+        await Button("Thêm vai trò").ClickAsync();
+        await RoleEditor.Locator("#role-name").FillAsync("Chỉ quản lý cài đặt E2E");
+        var settingsPermission = RoleEditor.GetByText("Quản lý cài đặt", new() { Exact = true })
+            .Locator("xpath=ancestor::*[@data-slot='field'][1]");
+        await settingsPermission.GetByRole(AriaRole.Switch).CheckAsync();
+        await Button(RoleEditor, "Lưu vai trò").ClickAsync();
+        await Expect(RoleEditor).ToBeHiddenAsync();
+
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Tài khoản" }).ClickAsync();
+        await Button("Thêm tài khoản").ClickAsync();
+        await FillUser("Quản lý không bán E2E", "settings-only-e2e", Password, Password);
+        await UserEditor.Locator("[data-slot='combobox-trigger']").ClickAsync();
+        await Page.Locator("#user-role-list [data-slot='combobox-item']").Filter(new() { HasText = "Chỉ quản lý cài đặt E2E" }).ClickAsync();
+        await Button(UserEditor, "Lưu tài khoản").ClickAsync();
+        await Expect(UserEditor).ToBeHiddenAsync();
+
+        await Navigate("/logout");
+        await Login("settings-only-e2e");
+        await Page.Locator("#opening-cash").FillAsync("0");
+        await Button("Bắt đầu ca").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Bán hàng", Exact = true })).ToHaveCountAsync(0);
+        await Navigate("/");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/settings$"));
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToHaveCountAsync(0);
     }
 
     [Test]
