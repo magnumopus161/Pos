@@ -1,7 +1,7 @@
 <Combobox @key="@($"{Id}-{Value}")" Target="@PanelId" Class="pos-combobox">
     <input type="hidden" data-combobox-value value="@Value" />
-    <ComboboxTrigger Target="@PanelId" id="@Id" disabled="@Disabled" Class="disabled:text-foreground disabled:opacity-100" @attributes="AdditionalAttributes">
-        <ComboboxValue>@(_choices.FirstOrDefault(x => x.Value == Value)?.Label ?? Placeholder)</ComboboxValue>
+    <ComboboxTrigger Target="@PanelId" id="@Id" disabled="@Disabled" Class="min-w-0 overflow-hidden disabled:text-foreground disabled:opacity-100" @attributes="AdditionalAttributes">
+        <ComboboxValue Class="min-w-0 truncate text-left">@(_choices.FirstOrDefault(x => x.Value == Value)?.Label ?? Placeholder)</ComboboxValue>
     </ComboboxTrigger>
     <ComboboxContent Id="@PanelId">
         <div class="pos-combobox-search">

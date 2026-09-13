@@ -8,7 +8,7 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Bill đang mở" Description="Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán." ContainerClass="max-w-6xl">
-        <Actions><Button Variant="outline" Disabled="@_busy" OnClick="ReloadAsync">Lưu / làm mới</Button><Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button></Actions>
+        <Actions><Button Variant="outline" Disabled="@_busy" OnClick="@(() => ReloadAsync(true))">Lưu bill hiện tại / làm mới</Button><Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bill đang mở">
     <div class="ui-page-content max-w-6xl gap-4">
@@ -100,20 +100,24 @@
     private Dictionary<int, int>? _previewQuantities;
     protected override Task OnInitializedAsync() => ReloadAsync();
 
-    private async Task ReloadAsync()
+    private async Task ReloadAsync(bool userInitiated = false)
     {
         if (_busy) return;
         _busy = true;
         _error = null;
+        if (userInitiated) _message = null;
         _canSwitch = false;
         try
         {
             var trackedId = Order.OpenBillId ?? Order.OrderCode;
             var tracked = trackedId is null ? null : await Bills.FindAsync(trackedId);
+            OpenBill? saved = null;
             if (tracked?.State == OpenBillState.PaymentInProgress) Order.TrackBill(tracked);
-            else await Workspace.SaveCurrentAsync();
+            else saved = await Workspace.SaveCurrentAsync();
             await RefreshAsync();
             _canSwitch = true;
+            if (userInitiated)
+                _message = saved is null ? "Đã làm mới danh sách bill." : $"Đã lưu bill {saved.OrderCode} và làm mới danh sách.";
         }
         catch (Exception ex)
         {

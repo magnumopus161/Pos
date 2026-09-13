@@ -95,6 +95,38 @@ public interface ICustomerStore
     Task ArchiveAsync(string id, CancellationToken cancellationToken = default);
 }
 
+public interface ICustomerTierStore
+{
+    Task<IReadOnlyList<CustomerTier>> AllAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(CustomerTier tier, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string id, CancellationToken cancellationToken = default);
+}
+
+public sealed class InMemoryCustomerTierStore(IEnumerable<CustomerTier>? tiers = null) : ICustomerTierStore
+{
+    private readonly List<CustomerTier> _tiers = tiers?.ToList() ?? [new("member", "Thành viên"), new("silver", "Bạc"), new("gold", "Vàng"), new("diamond", "Kim cương")];
+
+    public Task<IReadOnlyList<CustomerTier>> AllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CustomerTier>>([.. _tiers.OrderBy(tier => tier.Name, StringComparer.CurrentCultureIgnoreCase)]);
+
+    public Task SaveAsync(CustomerTier tier, CancellationToken cancellationToken = default)
+    {
+        var name = (tier.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Nhập tên hạng thành viên.");
+        if (_tiers.Any(item => !string.Equals(item.Id, tier.Id, StringComparison.Ordinal) && string.Equals(item.Name, name, StringComparison.CurrentCultureIgnoreCase)))
+            throw new InvalidOperationException("Hạng thành viên đã tồn tại.");
+        _tiers.RemoveAll(item => string.Equals(item.Id, tier.Id, StringComparison.Ordinal));
+        _tiers.Add(new(string.IsNullOrWhiteSpace(tier.Id) ? Guid.NewGuid().ToString("N") : tier.Id, name));
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        _tiers.RemoveAll(item => string.Equals(item.Id, id, StringComparison.Ordinal));
+        return Task.CompletedTask;
+    }
+}
+
 public sealed class InMemoryCustomerStore(IEnumerable<Customer>? customers = null) : ICustomerStore
 {
     private readonly List<Customer> _customers = customers?.ToList() ?? [];

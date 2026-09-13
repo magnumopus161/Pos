@@ -15,7 +15,7 @@
         <Actions>
             @if (Auth.HasPermission(PosPermission.ReservationsManage))
             {
-                <DialogTrigger Target="reservation-editor" Variant="outline" @onclick="@(() => BeginCreate(ReservationKind.Waitlist))"><Icon Name="list-plus" />Thêm waitlist</DialogTrigger><DialogTrigger Target="reservation-editor" @onclick="@(() => BeginCreate(ReservationKind.Booking))"><Icon Name="plus" />Tạo booking</DialogTrigger>
+                <DialogTrigger Target="reservation-editor" Variant="outline" @onclick="@(() => BeginCreate(ReservationKind.Waitlist))"><Icon Name="user-plus" />Thêm waitlist</DialogTrigger><DialogTrigger Target="reservation-editor" @onclick="@(() => BeginCreate(ReservationKind.Booking))"><Icon Name="plus" />Tạo booking</DialogTrigger>
             }
         </Actions>
     </PosPageHeader>
@@ -25,11 +25,13 @@
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
 
             <Card Size="sm" Class="gap-0 shadow-none">
-                <CardContent Class="grid items-end gap-3 pt-4 sm:grid-cols-[auto_1fr_auto] lg:grid-cols-[auto_minmax(14rem,1fr)_minmax(16rem,1fr)_auto]">
-                    <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(-1))" aria-label="Ngày trước"><Icon Name="chevron-left" /></Button>
-                    <Field><FieldLabel For="reservation-date">Ngày phục vụ</FieldLabel><PosDatePicker Id="reservation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" aria-label="Ngày booking" /></Field>
-                    <Field Class="sm:col-span-2 lg:col-span-1"><FieldLabel For="reservation-search">Tìm nhanh</FieldLabel><DebouncedInput Id="reservation-search" Value="@_search" ValueChanged="SearchAsync" Placeholder="Tên, ít nhất 3 số điện thoại, hoặc bàn…" aria-label="Tìm booking" /></Field>
-                    <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(1))" aria-label="Ngày sau"><Icon Name="chevron-right" /></Button>
+                <CardContent Class="grid items-end gap-3 pt-4 lg:grid-cols-[minmax(18rem,auto)_1fr]">
+                    <div class="grid items-end gap-2 sm:grid-cols-[auto_minmax(14rem,1fr)_auto]">
+                        <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(-1))" aria-label="Ngày trước"><Icon Name="chevron-left" /></Button>
+                        <Field><FieldLabel For="reservation-date">Ngày phục vụ</FieldLabel><PosDatePicker Id="reservation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" aria-label="Ngày booking" /></Field>
+                        <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(1))" aria-label="Ngày sau"><Icon Name="chevron-right" /></Button>
+                    </div>
+                    <Field><FieldLabel For="reservation-search">Tìm nhanh</FieldLabel><DebouncedInput Id="reservation-search" Value="@_search" ValueChanged="SearchAsync" Placeholder="Tên, ít nhất 3 số điện thoại, hoặc bàn…" aria-label="Tìm booking" /></Field>
                 </CardContent>
             </Card>
 
@@ -66,23 +68,25 @@
     </div>
 </div>
 
-<Dialog Id="reservation-editor" Class="ui-editor-dialog">
-    <DialogHeader><DialogTitle>@(_editingId.Length == 0 ? (_kind == ReservationKind.Booking ? "Tạo booking" : "Thêm waitlist") : "Sửa booking")</DialogTitle><DialogDescription>Thông tin liên hệ chỉ hiển thị đầy đủ cho người có quyền quản lý.</DialogDescription></DialogHeader>
-    <div class="grid gap-4 px-5 py-4 sm:grid-cols-2">
+<Dialog Id="reservation-editor" Class="max-h-[90vh] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-[680px]" data-density="compact" data-purpose="reservation-editor-dialog">
+    <DialogHeader Class="px-5 pb-3 pt-5 pe-14"><DialogTitle>@(_editingId.Length == 0 ? (_kind == ReservationKind.Booking ? "Tạo booking" : "Thêm waitlist") : "Sửa booking")</DialogTitle><DialogDescription>Thông tin liên hệ chỉ hiển thị đầy đủ cho người có quyền quản lý.</DialogDescription></DialogHeader>
+    <ScrollArea Class="flex-1 px-5 pb-2 pt-1">
+    <div class="grid gap-4 py-3 sm:grid-cols-2">
         <Field Class="sm:col-span-2"><FieldLabel>Loại</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_kind == ReservationKind.Booking ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Booking)">Booking</Button><Button Type="button" Variant="@(_kind == ReservationKind.Waitlist ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Waitlist)">Waitlist</Button></ButtonGroup></Field>
-        <Field><FieldLabel For="reservation-customer-name">Tên khách</FieldLabel><Input id="reservation-customer-name" @bind-Value="_customerName" /></Field>
-        <Field><FieldLabel For="reservation-phone">Số điện thoại</FieldLabel><Input id="reservation-phone" inputmode="tel" @bind-Value="_phone" /></Field>
+        <Field Invalid="@(_customerNameError is not null)"><FieldLabel For="reservation-customer-name">Tên khách</FieldLabel><Input id="reservation-customer-name" Value="@_customerName" ValueChanged="SetCustomerName" aria-invalid="@(_customerNameError is not null ? "true" : null)" />@if (_customerNameError is not null) { <FieldError role="alert">@_customerNameError</FieldError> }</Field>
+        <Field Invalid="@(_phoneError is not null)"><FieldLabel For="reservation-phone">Số điện thoại</FieldLabel><Input id="reservation-phone" inputmode="tel" Value="@_phone" ValueChanged="SetPhone" aria-invalid="@(_phoneError is not null ? "true" : null)" />@if (_phoneError is not null) { <FieldError role="alert">@_phoneError</FieldError> }</Field>
         <Field><FieldLabel For="reservation-editor-date">Ngày</FieldLabel><PosDatePicker Id="reservation-editor-date" Value="@_editorDateValue" ValueChanged="SetEditorDate" aria-label="Ngày của booking" /></Field>
-        <Field><FieldLabel For="reservation-start-time">Giờ bắt đầu</FieldLabel><Input id="reservation-start-time" Type="time" @bind-Value="_startTime" /></Field>
-        <Field><FieldLabel For="reservation-end-time">Giờ kết thúc</FieldLabel><Input id="reservation-end-time" Type="time" @bind-Value="_endTime" /></Field>
-        <Field><FieldLabel For="reservation-party-size">Số khách</FieldLabel><Input id="reservation-party-size" Type="number" min="1" max="100" @bind-Value="_partySize" /></Field>
+        <Field Invalid="@(_startTimeError is not null)"><FieldLabel For="reservation-start-time">Giờ bắt đầu</FieldLabel><Input id="reservation-start-time" Type="time" step="60" Value="@_startTime" ValueChanged="SetStartTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_startTimeError is not null ? "true" : null)" />@if (_startTimeError is not null) { <FieldError role="alert">@_startTimeError</FieldError> }</Field>
+        <Field Invalid="@(_endTimeError is not null)"><FieldLabel For="reservation-end-time">Giờ kết thúc</FieldLabel><Input id="reservation-end-time" Type="time" step="60" Value="@_endTime" ValueChanged="SetEndTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_endTimeError is not null ? "true" : null)" />@if (_endTimeError is not null) { <FieldError role="alert">@_endTimeError</FieldError> }</Field>
+        <Field Invalid="@(_partySizeError is not null)"><FieldLabel For="reservation-party-size">Số khách</FieldLabel><Input id="reservation-party-size" Type="number" min="1" max="100" Value="@_partySize" ValueChanged="SetPartySize" aria-invalid="@(_partySizeError is not null ? "true" : null)" />@if (_partySizeError is not null) { <FieldError role="alert">@_partySizeError</FieldError> }</Field>
         <Field><FieldLabel For="reservation-area">Khu vực</FieldLabel><PosCombobox Id="reservation-area" Items="@AreaChoices" @bind-Value="_areaId" Placeholder="Không bắt buộc" AllowClear="true" aria-label="Khu vực booking" /></Field>
         <Field><FieldLabel For="reservation-table">Bàn</FieldLabel><PosCombobox Id="reservation-table" Items="@TableChoices" @bind-Value="_tableId" Placeholder="Không bắt buộc" AllowClear="true" aria-label="Bàn booking" /></Field>
         <Field Class="sm:col-span-2"><FieldLabel>Nguồn booking</FieldLabel><ButtonGroup Class="flex-wrap">@foreach (var source in Enum.GetValues<ReservationSource>()) { var current = source; <Button Type="button" Size="sm" Variant="@(_source == current ? "default" : "outline")" OnClick="@(() => _source = current)">@SourceLabel(current)</Button> }</ButtonGroup></Field>
         <Field Class="sm:col-span-2"><FieldLabel For="reservation-note">Ghi chú</FieldLabel><Textarea id="reservation-note" @bind-Value="_note" /></Field>
         @if (_conflictPending) { <Alert Variant="destructive" Class="sm:col-span-2"><AlertDescription>@_message</AlertDescription></Alert><Field Class="sm:col-span-2"><FieldLabel For="reservation-override-reason">Lý do ghi đè</FieldLabel><Textarea id="reservation-override-reason" @bind-Value="_overrideReason" /></Field> }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose>@if (_conflictPending && Auth.HasPermission(PosPermission.ReservationsOverride)) { <Button Variant="destructive" OnClick="@(() => SaveAsync(true))">Ghi đè xung đột</Button> } else { <Button OnClick="@(() => SaveAsync(false))">Lưu booking</Button> }</DialogFooter>
+    </ScrollArea>
+    <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary">Hủy</DialogClose>@if (_conflictPending && Auth.HasPermission(PosPermission.ReservationsOverride)) { <Button Variant="destructive" OnClick="@(() => SaveAsync(true))">Ghi đè xung đột</Button> } else { <Button OnClick="@(() => SaveAsync(false))">Lưu booking</Button> }</DialogFooter>
 </Dialog>
 
 <Dialog Id="reservation-transition" Class="ui-editor-dialog">
@@ -120,6 +124,7 @@
     private DateOnly _date = DateOnly.FromDateTime(DateTime.Today), _editorDate = DateOnly.FromDateTime(DateTime.Today);
     private string _search = "", _editingId = "", _customerName = "", _phone = "", _startTime = "18:00", _endTime = "20:00", _partySize = "2", _areaId = "", _tableId = "", _note = "", _overrideReason = "";
     private string _checkinTableId = "", _depositAmount = "", _depositReference = "", _depositReason = "", _depositOperationKey = "", _transitionReason = "";
+    private string? _customerNameError, _phoneError, _startTimeError, _endTimeError, _partySizeError;
     private ReservationKind _kind = ReservationKind.Booking;
     private ReservationSource _source = ReservationSource.Phone;
     private ReservationStatus _pendingStatus = ReservationStatus.Cancelled;
@@ -144,11 +149,83 @@
     private async Task LoadAsync() { _loading = true; try { _rows = await BookingService.TimelineAsync(_date, _search); _message = null; _error = false; } catch (Exception ex) { Error(ex); } finally { _loading = false; } }
     private async Task SelectDateAsync(string? value) { if (DateOnly.TryParse(value, out var date)) { _date = date; await LoadAsync(); } }
     private void SetEditorDate(string? value) { if (DateOnly.TryParse(value, out var date)) _editorDate = date; }
+    private void SetCustomerName(string value) { _customerName = value; _customerNameError = null; }
+    private void SetPhone(string value) { _phone = value; _phoneError = null; }
+    private void SetStartTime(string value) { _startTime = value; _startTimeError = null; }
+    private void SetEndTime(string value) { _endTime = value; _endTimeError = null; }
+    private void SetPartySize(string value) { _partySize = value; _partySizeError = null; }
     private async Task SearchAsync(string value) { _search = value; await LoadAsync(); }
     private async Task ShiftDate(int days) { _date = _date.AddDays(days); await LoadAsync(); }
-    private void BeginCreate(ReservationKind kind) { _editingId = ""; _kind = kind; _editorDate = _date; _customerName = _phone = _note = _areaId = _tableId = _overrideReason = ""; _partySize = "2"; _startTime = DateTime.Now.ToString("HH:mm"); _endTime = DateTime.Now.AddHours(2).ToString("HH:mm"); _source = kind == ReservationKind.Waitlist ? ReservationSource.WalkIn : ReservationSource.Phone; _conflictPending = false; }
-    private async Task EditAsync(ReservationListItem row) { var value = await BookingService.FindAsync(row.Id); if (value is null) return; _editingId = value.Id; _kind = value.Kind; _editorDate = DateOnly.FromDateTime(value.StartsAt.LocalDateTime); _startTime = value.StartsAt.ToString("HH:mm"); _endTime = value.EndsAt.ToString("HH:mm"); _partySize = value.PartySize.ToString(); _customerName = value.CustomerName; _phone = value.Phone; _source = value.Source; _note = value.Note; _areaId = value.AreaId ?? ""; _tableId = value.TableId ?? ""; _conflictPending = false; }
-    private async Task SaveAsync(bool overwrite) { try { if (!TimeOnly.TryParse(_startTime, out var start) || !TimeOnly.TryParse(_endTime, out var end) || !int.TryParse(_partySize, out var party)) throw new InvalidOperationException("Ngày, giờ hoặc số khách không hợp lệ."); var starts = new DateTimeOffset(_editorDate.ToDateTime(start), TimeZoneInfo.Local.GetUtcOffset(_editorDate.ToDateTime(start))); var endDate = end <= start ? _editorDate.AddDays(1) : _editorDate; var ends = new DateTimeOffset(endDate.ToDateTime(end), TimeZoneInfo.Local.GetUtcOffset(endDate.ToDateTime(end))); var area = _areas.FirstOrDefault(x => x.Id == _areaId); var table = _tables.FirstOrDefault(x => x.Id == _tableId); var existing = _editingId.Length == 0 ? null : await BookingService.FindAsync(_editingId); var value = existing is null ? Reservation.Create(_kind, starts, ends, party, _customerName, _phone, _source, _note, area?.Id, area?.Name, table?.Id, table?.Name) : Reservation.Normalize(existing with { Kind = _kind, StartsAt = starts, EndsAt = ends, PartySize = party, CustomerName = _customerName, Phone = _phone, Source = _source, Note = _note, AreaId = area?.Id, AreaName = area?.Name, TableId = table?.Id, TableName = table?.Name }); await BookingService.SaveAsync(new(value, overwrite, _overrideReason)); _message = "Đã lưu booking."; _error = false; _conflictPending = false; await JS.InvokeVoidAsync("pos.closeDialog", "reservation-editor"); await LoadAsync(); } catch (Exception ex) { _message = ex.Message; _error = true; _conflictPending = ex.Message.Contains("chồng giờ", StringComparison.OrdinalIgnoreCase); } }
+    private void BeginCreate(ReservationKind kind) { ClearEditorErrors(); _editingId = ""; _kind = kind; _editorDate = _date; _customerName = _phone = _note = _areaId = _tableId = _overrideReason = ""; _partySize = "2"; _startTime = DateTime.Now.ToString("HH:mm"); _endTime = DateTime.Now.AddHours(2).ToString("HH:mm"); _source = kind == ReservationKind.Waitlist ? ReservationSource.WalkIn : ReservationSource.Phone; _conflictPending = false; }
+    private async Task EditAsync(ReservationListItem row) { var value = await BookingService.FindAsync(row.Id); if (value is null) return; ClearEditorErrors(); _editingId = value.Id; _kind = value.Kind; _editorDate = DateOnly.FromDateTime(value.StartsAt.LocalDateTime); _startTime = value.StartsAt.ToString("HH:mm"); _endTime = value.EndsAt.ToString("HH:mm"); _partySize = value.PartySize.ToString(); _customerName = value.CustomerName; _phone = value.Phone; _source = value.Source; _note = value.Note; _areaId = value.AreaId ?? ""; _tableId = value.TableId ?? ""; _conflictPending = false; }
+    private async Task SaveAsync(bool overwrite)
+    {
+        ClearEditorErrors();
+        _message = null;
+        _error = false;
+        _conflictPending = false;
+
+        if (!ValidateEditorFields(out var start, out var end, out var party)) return;
+
+        try
+        {
+            var starts = new DateTimeOffset(_editorDate.ToDateTime(start), TimeZoneInfo.Local.GetUtcOffset(_editorDate.ToDateTime(start)));
+            var endDate = _editorDate;
+            var ends = new DateTimeOffset(endDate.ToDateTime(end), TimeZoneInfo.Local.GetUtcOffset(endDate.ToDateTime(end)));
+            var area = _areas.FirstOrDefault(x => x.Id == _areaId);
+            var table = _tables.FirstOrDefault(x => x.Id == _tableId);
+            var existing = _editingId.Length == 0 ? null : await BookingService.FindAsync(_editingId);
+            var value = existing is null
+                ? Reservation.Create(_kind, starts, ends, party, _customerName, _phone, _source, _note, area?.Id, area?.Name, table?.Id, table?.Name)
+                : Reservation.Normalize(existing with { Kind = _kind, StartsAt = starts, EndsAt = ends, PartySize = party, CustomerName = _customerName, Phone = _phone, Source = _source, Note = _note, AreaId = area?.Id, AreaName = area?.Name, TableId = table?.Id, TableName = table?.Name });
+            await BookingService.SaveAsync(new(value, overwrite, _overrideReason));
+            _message = "Đã lưu booking.";
+            _error = false;
+            _conflictPending = false;
+            await JS.InvokeVoidAsync("pos.closeDialog", "reservation-editor");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            if (MapEditorError(ex.Message)) return;
+            _message = ex.Message;
+            _error = true;
+            _conflictPending = ex.Message.Contains("chồng giờ", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+    private bool ValidateEditorFields(out TimeOnly start, out TimeOnly end, out int party)
+    {
+        start = default;
+        end = default;
+        party = 0;
+        var valid = true;
+        var name = _customerName.Trim();
+        if (name.Length is < 1 or > 120) { _customerNameError = "Tên khách phải từ 1 đến 120 ký tự."; valid = false; }
+        if (CustomerPrivacy.NormalizePhone(_phone).Length < 8) { _phoneError = "Số điện thoại khách hàng không hợp lệ."; valid = false; }
+        if (!TimeOnly.TryParse(_startTime, out start)) { _startTimeError = "Giờ bắt đầu phải đúng định dạng HH:mm."; valid = false; }
+        if (!TimeOnly.TryParse(_endTime, out end)) { _endTimeError = "Giờ kết thúc phải đúng định dạng HH:mm."; valid = false; }
+        if (valid && start > end) { _endTimeError = "Giờ bắt đầu phải nhỏ hơn hoặc bằng giờ kết thúc."; valid = false; }
+        if (!int.TryParse(_partySize, out party) || party is < 1 or > 100) { _partySizeError = "Số khách phải từ 1 đến 100."; valid = false; }
+        return valid;
+    }
+
+    private bool MapEditorError(string message)
+    {
+        if (message.Contains("Tên khách", StringComparison.OrdinalIgnoreCase)) _customerNameError = message;
+        else if (message.Contains("điện thoại", StringComparison.OrdinalIgnoreCase)) _phoneError = message;
+        else if (message.Contains("Số khách", StringComparison.OrdinalIgnoreCase)) _partySizeError = message;
+        else if (message.Contains("Giờ kết thúc", StringComparison.OrdinalIgnoreCase) || message.Contains("Booking không được dài", StringComparison.OrdinalIgnoreCase)) _endTimeError = message;
+        else return false;
+        _error = false;
+        _message = null;
+        return true;
+    }
+
+    private void ClearEditorErrors()
+    {
+        _customerNameError = _phoneError = _startTimeError = _endTimeError = _partySizeError = null;
+    }
+
     private async Task SetStatusAsync(ReservationListItem row, ReservationStatus status) { try { await BookingService.TransitionAsync(new(row.Id, status)); await LoadAsync(); } catch (Exception ex) { Error(ex); } }
     private void BeginTransition(ReservationListItem row, ReservationStatus status) { _selected = row; _pendingStatus = status; _transitionReason = ""; }
     private async Task ApplyTransitionAsync() { if (_selected is null) return; try { await BookingService.TransitionAsync(new(_selected.Id, _pendingStatus, _transitionReason)); await JS.InvokeVoidAsync("pos.closeDialog", "reservation-transition"); await LoadAsync(); } catch (Exception ex) { Error(ex); } }

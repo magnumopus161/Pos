@@ -8,7 +8,6 @@
 
 - [Thu ngân](user/CASHIER-GUIDE.md)
 - [Phục vụ](user/SERVICE-GUIDE.md)
-- [Bar/Bếp](user/KITCHEN-GUIDE.md)
 - [Quản lý](user/MANAGER-GUIDE.md)
 - [Chủ cửa hàng](user/OWNER-GUIDE.md)
 - [Đào tạo và bàn giao](user/TRAINING-AND-HANDOVER.md)
@@ -19,7 +18,6 @@
 - [Báo cáo chi nhánh offline](testing/features/BRANCH-REPORTS-OFFLINE.md) — xuất `.posreport` theo chi nhánh và tổng hợp tại quản lý chuỗi, không cần cloud
 - [License & Purchase Portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — bảng giá, mua license, thanh toán tự động hoặc chuyển khoản, tải `.bblicense`; chỉ lưu đơn mua, không lưu dữ liệu POS
 - [Đặt bàn, waitlist và tiền cọc](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
-- [Dashboard từ xa](user/REMOTE-DASHBOARD.md) — legacy/internal, **ứng dụng dashboard đã bị xóa 2026-09-11**; không nằm trong gói thương mại local-first/no-cloud
 - [QR tự gọi món](user/TABLE-QR-SELF-ORDER.md)
 - [Mobile waiter](user/MOBILE-WAITER.md)
 - [Thanh toán và đối soát](user/PAYMENTS-RECONCILIATION.md)

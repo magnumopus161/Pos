@@ -6,7 +6,7 @@ Thư mục [`features`](features/) chứa hướng dẫn UAT cho roadmap US-01 �
 
 ## Danh sách US theo thứ tự test từ lúc khởi động app
 
-Thứ tự này dùng cho full manual regression trên database/profile sạch: bắt đầu từ cài đặt/khởi động, qua cấu hình nền, vận hành bán hàng, kiểm tra back-office, rồi mới tới cloud/commercial/quality gates.
+Thứ tự này dùng cho full manual regression trên database/profile sạch: bắt đầu từ cài đặt/khởi động, qua cấu hình nền, vận hành bán hàng, kiểm tra back-office, rồi mới tới đối soát offline, licence/update và quality gates.
 
 | Thứ tự | US | Khi test trong luồng khởi động/vận hành |
 |---:|---|---|
@@ -31,20 +31,18 @@ Thứ tự này dùng cho full manual regression trên database/profile sạch: 
 | 19 | [US-23 — Đặt bàn, waitlist và tiền cọc](features/US-23-RESERVATIONS.md) | Tạo đặt bàn/cọc trước khi mở bill tại bàn. |
 | 20 | [US-33 — Bán hàng, checkout, đơn hàng, lịch sử và in hóa đơn](features/US-33-SALES-CHECKOUT-ORDERS-HISTORY-RECEIPTS.md) | Kiểm tra counter sales nền trước các luồng bill/payment nâng cao. |
 | 21 | [US-02 — Chuyển bàn, gộp và tách bill](features/US-02-BILL-OPERATIONS.md) | Vận hành open bill: chuyển/gộp/tách trước thanh toán. |
-| 22 | [US-03 — Phiếu chế biến bar/bếp](features/US-03-KITCHEN-TICKETS.md) | Gửi món sang bar/bếp trong luồng bán hàng. |
-| 23 | [US-04 — In tem ly](features/US-04-CUP-LABELS.md) | In tem cho line/cart sau khi chọn món/options. |
-| 24 | [US-13 — QR tự gọi món tại bàn](features/US-13-TABLE-QR-SELF-ORDER.md) | Khách tạo order từ bàn, nhân viên duyệt vào bill/kitchen. |
-| 25 | [US-28 — Mobile waiter qua LAN](features/US-28-MOBILE-WAITER.md) | Nhân viên order tại bàn qua thiết bị phụ. |
-| 26 | [US-14 — Đơn giao hàng/online](features/US-14-ONLINE-ORDERS.md) | Nhận/mapping đơn từ kênh ngoài vào POS/kitchen. |
-| 27 | [US-25 — Thanh toán tích hợp và đối soát](features/US-25-PAYMENT-RECONCILIATION.md) | Thanh toán provider, callback/polling và exception queue. |
-| 28 | [US-19 — Hóa đơn điện tử production](features/US-19-EINVOICE.md) | Phát hành/retry/correction invoice sau paid order. |
-| 29 | [US-16 — Hủy, void và hoàn tiền](features/US-16-FINANCIAL-CORRECTIONS.md) | Sửa sai paid order, kiểm tra reversal liên hoàn. |
-| 30 | [US-17 — Sổ quỹ và thu/chi](features/US-17-CASH-LEDGER.md) | Paid-in/out, refund/change ledger và close-shift reconciliation. |
-| 31 | [US-05 — Báo cáo món, option và ca](features/US-05-PERFORMANCE-REPORTS.md) | Đối chiếu doanh thu, top item, payment mix sau khi có dữ liệu bán. |
-| 32 | [US-18 — Khôi phục crash và idempotency](features/US-18-CRASH-RECOVERY.md) | Restart/fault injection sau khi có cart/bill/payment/ledger. |
-| 33 | [US-29 — Chấm công, lịch làm và báo cáo nhân sự](features/US-29-WORKFORCE.md) | Kiểm tra nhân sự sau khi user/ca/vận hành cơ bản đã ổn. |
-| 34 | [US-12 — Dashboard từ xa và cloud sync](features/US-12-CLOUD-DASHBOARD.md) | Đồng bộ/read-only dashboard sau khi local data ổn định. |
-| 35 | [US-22 — Cổng chất lượng và bảo mật phát hành](features/US-22-RELEASE-GATE.md) | Chạy cuối cùng để gom evidence, waiver và quyết định release. |
+| 22 | [US-04 — In tem ly](features/US-04-CUP-LABELS.md) | In tem cho line/cart sau khi chọn món/options. |
+| 23 | [US-13 — QR tự gọi món tại bàn](features/US-13-TABLE-QR-SELF-ORDER.md) | Khách tạo order từ bàn, nhân viên duyệt vào bill. |
+| 24 | [US-28 — Mobile waiter qua LAN](features/US-28-MOBILE-WAITER.md) | Nhân viên order tại bàn qua thiết bị phụ. |
+| 25 | [US-14 — Đơn giao hàng/online](features/US-14-ONLINE-ORDERS.md) | Nhận/mapping đơn từ kênh ngoài vào POS. |
+| 26 | [US-25 — Thanh toán tích hợp và đối soát](features/US-25-PAYMENT-RECONCILIATION.md) | Thanh toán provider, callback/polling và exception queue. |
+| 27 | [US-19 — Hóa đơn điện tử production](features/US-19-EINVOICE.md) | Phát hành/retry/correction invoice sau paid order. |
+| 28 | [US-16 — Hủy, void và hoàn tiền](features/US-16-FINANCIAL-CORRECTIONS.md) | Sửa sai paid order, kiểm tra reversal liên hoàn. |
+| 29 | [US-17 — Sổ quỹ và thu/chi](features/US-17-CASH-LEDGER.md) | Paid-in/out, refund/change ledger và close-shift reconciliation. |
+| 30 | [US-05 — Báo cáo món, option và ca](features/US-05-PERFORMANCE-REPORTS.md) | Đối chiếu doanh thu, top item, payment mix sau khi có dữ liệu bán. |
+| 31 | [US-18 — Khôi phục crash và idempotency](features/US-18-CRASH-RECOVERY.md) | Restart/fault injection sau khi có cart/bill/payment/ledger. |
+| 32 | [US-29 — Chấm công, lịch làm và báo cáo nhân sự](features/US-29-WORKFORCE.md) | Kiểm tra nhân sự sau khi user/ca/vận hành cơ bản đã ổn. |
+| 33 | [US-22 — Cổng chất lượng và bảo mật phát hành](features/US-22-RELEASE-GATE.md) | Chạy cuối cùng để gom evidence, waiver và quyết định release. |
 
 Website license Pos ngoài US-01→US-30: [License portal website](features/LICENSE-PORTAL-WEBSITE.md). Bộ [Commercial account registration](features/COMMERCIAL-ACCOUNT-REGISTRATION.md) đã bị **xoá ngày 2026-09-11** cùng nền tảng Commercial; mọi case trong đó là `BLOCKED` và không được tính là bằng chứng.
 

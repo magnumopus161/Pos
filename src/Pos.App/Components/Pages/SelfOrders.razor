@@ -139,7 +139,7 @@
         <div class="grid gap-4 px-5 py-4">
             <Field><FieldLabel For="self-order-table">Bàn</FieldLabel><PosCombobox Id="self-order-table" Items="@TableChoices" @bind-Value="_tableId" Placeholder="Chọn bàn…" aria-label="Bàn phát hành QR" /></Field>
             <Field><FieldLabel For="self-order-lifetime">Thời hạn (giờ)</FieldLabel><Input id="self-order-lifetime" Type="number" min="1" max="720" @bind-Value="_lifetimeHours" /></Field>
-            <Field><FieldLabel>Luồng xử lý</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_routing == SelfOrderRoutingMode.StaffApproval ? "default" : "outline")" OnClick="@(() => _routing = SelfOrderRoutingMode.StaffApproval)">Nhân viên xác nhận</Button><Button Type="button" Variant="@(_routing == SelfOrderRoutingMode.AutoSendToKitchen ? "default" : "outline")" OnClick="@(() => _routing = SelfOrderRoutingMode.AutoSendToKitchen)">Tự gửi bar/bếp</Button></ButtonGroup></Field>
+            <Field><FieldLabel>Luồng xử lý</FieldLabel><ButtonGroup><Button Type="button" Variant="default" Disabled="true">Nhân viên xác nhận</Button></ButtonGroup><FieldDescription>Bar/bếp đã bỏ khỏi scope; QR tự gọi món luôn chờ nhân viên xác nhận trước khi vào bill.</FieldDescription></Field>
         </div>
         <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="IssueAsync">Phát hành QR</Button></DialogFooter>
     }
@@ -214,8 +214,8 @@
         try { return JsonSerializer.Deserialize<OpenBillCartSnapshot>(request.CartJson)?.Lines ?? []; }
         catch (JsonException) { return []; }
     }
-    private static string RoutingLabel(SelfOrderRoutingMode value) => value == SelfOrderRoutingMode.StaffApproval ? "Nhân viên xác nhận" : "Tự gửi bar/bếp";
+    private static string RoutingLabel(SelfOrderRoutingMode value) => "Nhân viên xác nhận";
     private static string SessionLabel(SelfOrderSession value) => value.RevokedAt is not null ? "Đã thu hồi" : value.ExpiresAt <= DateTimeOffset.UtcNow ? "Hết hạn" : "Đang dùng";
     private static string WaiterDeviceLabel(WaiterDevice value) => value.RevokedAt is not null ? "Đã thu hồi" : value.ExpiresAt <= DateTimeOffset.UtcNow ? "Hết hạn" : "Đang dùng";
-    private static string RequestLabel(SelfOrderRequestStatus value) => value switch { SelfOrderRequestStatus.Pending => "Chờ xác nhận", SelfOrderRequestStatus.Processing => "Đang xử lý", SelfOrderRequestStatus.Accepted => "Đã vào bill", SelfOrderRequestStatus.SentToKitchen => "Đã gửi bếp", _ => "Đã từ chối" };
+    private static string RequestLabel(SelfOrderRequestStatus value) => value switch { SelfOrderRequestStatus.Pending => "Chờ xác nhận", SelfOrderRequestStatus.Processing => "Đang xử lý", SelfOrderRequestStatus.Accepted or SelfOrderRequestStatus.SentToKitchen => "Đã vào bill", _ => "Đã từ chối" };
 }

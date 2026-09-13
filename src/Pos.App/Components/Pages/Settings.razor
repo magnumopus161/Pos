@@ -75,9 +75,28 @@
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="FeatureRecipe" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="FeaturePurchasing" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="FeatureStockAlerts" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn bán khi hết món</span><Switch Size="sm" @bind-Checked="FeatureHardBlock" Disabled="@(!_featureStockAlerts)" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho phép tồn âm</span><Switch Size="sm" @bind-Checked="FeatureAllowNegative" /></Label></Field>
-                    <FieldDescription Class="sm:col-span-2 lg:col-span-3">US-9, US-10 và US-11 phụ thuộc US-8. Nếu bật NCC/nhập hàng khi Kho đang tắt, hệ thống tự bật Kho; nếu tắt Kho, các module kho phụ thuộc cũng tắt theo và bị ẩn khỏi màn Kho.</FieldDescription>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn nhân viên bán món hết hàng</span><Switch Size="sm" @bind-Checked="FeatureHardBlock" Disabled="@(!_featureStockAlerts)" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho quản lý duyệt bán vượt tồn</span><Switch Size="sm" @bind-Checked="FeatureAllowNegative" /></Label></Field>
+                    <Separator Class="sm:col-span-2 lg:col-span-3" />
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật đặt bàn / waitlist / cọc</span><Switch Size="sm" @bind-Checked="_featureReservations" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật QR tự gọi món</span><Switch Size="sm" @bind-Checked="_featureSelfOrder" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật đơn online</span><Switch Size="sm" @bind-Checked="_featureOnlineOrders" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật báo cáo / lịch sử / đơn hàng</span><Switch Size="sm" @bind-Checked="_featureReports" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật sổ quỹ</span><Switch Size="sm" @bind-Checked="_featureCashLedger" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kết ca</span><Switch Size="sm" @bind-Checked="_featureShifts" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật nhân sự</span><Switch Size="sm" @bind-Checked="_featureWorkforce" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật void / hoàn tiền</span><Switch Size="sm" @bind-Checked="_featureFinancialCorrections" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật đối soát thanh toán</span><Switch Size="sm" @bind-Checked="_featurePaymentReconciliation" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hóa đơn điện tử</span><Switch Size="sm" @bind-Checked="_featureEInvoices" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật khuyến mãi / coupon</span><Switch Size="sm" @bind-Checked="_featurePromotions" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật bảng giá / service charge</span><Switch Size="sm" @bind-Checked="_featurePricing" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật quản lý bàn</span><Switch Size="sm" @bind-Checked="_featureDining" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật báo cáo chi nhánh</span><Switch Size="sm" @bind-Checked="_featureBranchReports" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kiểm tra thiết bị</span><Switch Size="sm" @bind-Checked="_featureHardwareSupport" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật sao lưu dữ liệu</span><Switch Size="sm" @bind-Checked="_featureDataProtection" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật nhập dữ liệu</span><Switch Size="sm" @bind-Checked="_featureDataOnboarding" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hỗ trợ / diagnostic</span><Switch Size="sm" @bind-Checked="_featureSupport" /></Label></Field>
+                    <FieldDescription Class="sm:col-span-2 lg:col-span-3">Quản lý món, bán hàng, bill đang mở và thanh toán là chức năng lõi nên không có công tắc tắt. License/package quyết định trần module được phép dùng; công tắc tại đây chỉ ẩn/tắt module đã được cấp để UI gọn theo nhu cầu từng quán. US-9, US-10 và US-11 phụ thuộc US-8. Nếu bật NCC/nhập hàng khi Kho đang tắt, hệ thống tự bật Kho; nếu tắt Kho, các module kho phụ thuộc cũng tắt theo và bị ẩn khỏi màn Kho.</FieldDescription>
                 </CardContent>
                 <CardFooter Class="mt-3 justify-end gap-2 border-t border-border">
                     <Button Href="/inventory" Variant="outline"><Icon Name="warehouse" />Mở kho</Button>
@@ -591,6 +610,24 @@
     private bool _featureStockAlerts;
     private bool _featureHardBlock;
     private bool _featureAllowNegative;
+    private bool _featureReservations = true;
+    private bool _featureSelfOrder = true;
+    private bool _featureOnlineOrders = true;
+    private bool _featureReports = true;
+    private bool _featureCashLedger = true;
+    private bool _featureShifts = true;
+    private bool _featureWorkforce = true;
+    private bool _featureFinancialCorrections = true;
+    private bool _featurePaymentReconciliation = true;
+    private bool _featureEInvoices = true;
+    private bool _featurePromotions = true;
+    private bool _featurePricing = true;
+    private bool _featureDining = true;
+    private bool _featureBranchReports = true;
+    private bool _featureHardwareSupport = true;
+    private bool _featureDataProtection = true;
+    private bool _featureDataOnboarding = true;
+    private bool _featureSupport = true;
     private string? _featureMessage;
     private bool FeatureInventory
     {
@@ -838,6 +875,24 @@
         _featureStockAlerts = settings.StockAlertsEnabled;
         _featureHardBlock = settings.HardBlockOutOfStock;
         _featureAllowNegative = settings.AllowNegativeStock;
+        _featureReservations = settings.ReservationsEnabled;
+        _featureSelfOrder = settings.SelfOrderEnabled;
+        _featureOnlineOrders = settings.OnlineOrdersEnabled;
+        _featureReports = settings.ReportsEnabled;
+        _featureCashLedger = settings.CashLedgerEnabled;
+        _featureShifts = settings.ShiftsEnabled;
+        _featureWorkforce = settings.WorkforceEnabled;
+        _featureFinancialCorrections = settings.FinancialCorrectionsEnabled;
+        _featurePaymentReconciliation = settings.PaymentReconciliationEnabled;
+        _featureEInvoices = settings.EInvoicesEnabled;
+        _featurePromotions = settings.PromotionsEnabled;
+        _featurePricing = settings.PricingEnabled;
+        _featureDining = settings.DiningEnabled;
+        _featureBranchReports = settings.BranchReportsEnabled;
+        _featureHardwareSupport = settings.HardwareSupportEnabled;
+        _featureDataProtection = settings.DataProtectionEnabled;
+        _featureDataOnboarding = settings.DataOnboardingEnabled;
+        _featureSupport = settings.SupportEnabled;
     }
 
     private async Task SaveFeatureTogglesAsync()
@@ -845,7 +900,32 @@
         _featureMessage = null;
         try
         {
-            var settings = new FeatureToggleSettings(_featureInventory, _featureRecipe, _featurePurchasing, _featureStockAlerts, _featureHardBlock, _featureAllowNegative, _featureCustomers).Validate();
+            var settings = new FeatureToggleSettings(
+                InventoryEnabled: _featureInventory,
+                RecipeEnabled: _featureRecipe,
+                PurchasingEnabled: _featurePurchasing,
+                StockAlertsEnabled: _featureStockAlerts,
+                HardBlockOutOfStock: _featureHardBlock,
+                AllowNegativeStock: _featureAllowNegative,
+                CustomersEnabled: _featureCustomers,
+                ReservationsEnabled: _featureReservations,
+                SelfOrderEnabled: _featureSelfOrder,
+                OnlineOrdersEnabled: _featureOnlineOrders,
+                ReportsEnabled: _featureReports,
+                CashLedgerEnabled: _featureCashLedger,
+                ShiftsEnabled: _featureShifts,
+                WorkforceEnabled: _featureWorkforce,
+                FinancialCorrectionsEnabled: _featureFinancialCorrections,
+                PaymentReconciliationEnabled: _featurePaymentReconciliation,
+                EInvoicesEnabled: _featureEInvoices,
+                PromotionsEnabled: _featurePromotions,
+                PricingEnabled: _featurePricing,
+                DiningEnabled: _featureDining,
+                BranchReportsEnabled: _featureBranchReports,
+                HardwareSupportEnabled: _featureHardwareSupport,
+                DataProtectionEnabled: _featureDataProtection,
+                DataOnboardingEnabled: _featureDataOnboarding,
+                SupportEnabled: _featureSupport).Validate();
             await SettingsStore.SetFeatureToggleSettingsAsync(settings);
             LoadFeatureToggles(settings);
             await Auth.RefreshAsync();

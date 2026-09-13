@@ -29,10 +29,6 @@ Enter only `host:port`, `tcp://`, `http://` or `https://` endpoints without user
 ## QR tự gọi món không truy cập hoặc không vào bếp
 
 Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORDER_ENABLED=1`, URL/IP/port đúng và Windows Firewall chỉ cho phép private network. Mở `/health` từ một thiết bị thử; không forward port ra Internet. Nếu IP POS đã đổi, cập nhật `POS_SELF_ORDER_PUBLIC_URL`, khởi động lại và rotate/in lại QR. Với request đang chờ, nhân viên xác nhận hoặc từ chối có lý do; với auto-routing, kiểm tra quầy mặc định và hàng đợi bar/bếp. Không sửa bảng SQLite, không dùng lại token đã thu hồi, và không yêu cầu khách gửi lại liên tục. Thu hồi QR ngay nếu ảnh QR bị chia sẻ sai bàn.
-## Cloud sync pending, retrying or stale
-
-Confirm the local paid order/report first; cloud status never determines whether a sale succeeded. In **Cài đặt → Dashboard từ xa & cloud sync**, record only the safe state, pending count and timestamps—never the endpoint or secret. If disabled intentionally, take no action. If retrying, verify the cloud `/health`, DNS/TLS/firewall and that the referenced environment variable exists on the POS and matches the cloud secret; restart only after an approved environment change. Use **Đồng bộ ngay** once after recovery. A restart must retain pending events, and a successful run must reduce the queue without doubling dashboard revenue. If the dashboard is over 15 minutes stale after one controlled retry, preserve POS/cloud logs without credentials, stop changing configuration and escalate to Deployment. Local sales continue unless a separate POS incident exists.
-
 ## Customer cannot buy a Pos licence
 
 The licence website (`src/Pos.Portal.Web`) has no accounts, so there is no registration to fail. Open `/portal`: if it shows **Chưa bật được bước thanh toán**, the host is missing the signing key or the payment credentials — check the startup log for `Licence purchase is not fully configured`, fix the environment values and restart. Information pages are unaffected, and the customer keeps selling in the local app meanwhile.

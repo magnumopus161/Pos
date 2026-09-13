@@ -84,7 +84,6 @@
         new("Đặt bàn", "calendar", "/reservations", "reservations", false, PosPermission.ReservationsView),
         new("QR tự gọi món", "qr-code", "/self-orders", "self-orders", false, PosPermission.SettingsManage),
         new("Đơn online", "receipt", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
-        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.KitchenManage),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
         new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
@@ -99,7 +98,7 @@
         new("Khách hàng", "user", "/customers", "customers", false, PosPermission.CustomersManage),
         new("Bảng giá", "receipt", "/pricing", "pricing", false, PosPermission.PricingManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
-        new("Bàn & bếp", "layout-grid", "/tables", "tables", false, PosPermission.DiningManage),
+        new("Bàn", "layout-grid", "/tables", "tables", false, PosPermission.DiningManage),
         new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
         new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
@@ -109,16 +108,37 @@
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
-    private bool _customersEnabled = true;
-    private bool _inventoryEnabled = true;
+    private FeatureToggleSettings _features = new();
 
     private bool CanSee(NavItem item) =>
-        (item.Href != "/customers" || _customersEnabled) &&
-        (item.Href != "/inventory" || _inventoryEnabled) &&
+        FeatureEnabled(item.Href) &&
         (Auth.HasPermission(item.Permission) ||
-        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)) ||
-        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
-        (item.Href == "/tables" && Auth.HasPermission(PosPermission.KitchenManage)));
+        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)));
+
+    private bool FeatureEnabled(string href) => href switch
+    {
+        "/reservations" => _features.ReservationsEnabled,
+        "/self-orders" => _features.SelfOrderEnabled,
+        "/online-orders" => _features.OnlineOrdersEnabled,
+        "/orders" or "/history" or "/reports/daily" => _features.ReportsEnabled,
+        "/cash-ledger" => _features.CashLedgerEnabled,
+        "/close-shift" => _features.ShiftsEnabled,
+        "/workforce" => _features.WorkforceEnabled,
+        "/financial-corrections" => _features.FinancialCorrectionsEnabled,
+        "/payment-reconciliation" => _features.PaymentReconciliationEnabled,
+        "/einvoices" => _features.EInvoicesEnabled,
+        "/branch-reports" => _features.BranchReportsEnabled && _features.ReportsEnabled,
+        "/promotions" => _features.PromotionsEnabled,
+        "/customers" => _features.CustomersEnabled,
+        "/pricing" => _features.PricingEnabled,
+        "/tables" => _features.DiningEnabled,
+        "/inventory" => _features.InventoryEnabled,
+        "/hardware-support" => _features.HardwareSupportEnabled,
+        "/data-protection" => _features.DataProtectionEnabled,
+        "/data-onboarding" => _features.DataOnboardingEnabled,
+        "/support" => _features.SupportEnabled,
+        _ => true,
+    }; 
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
@@ -137,14 +157,11 @@
     {
         try
         {
-            var settings = await Settings.GetFeatureToggleSettingsAsync();
-            _customersEnabled = settings.CustomersEnabled;
-            _inventoryEnabled = settings.InventoryEnabled;
+            _features = await Settings.GetFeatureToggleSettingsAsync();
         }
         catch (UnauthorizedAccessException)
         {
-            _customersEnabled = true;
-            _inventoryEnabled = true;
+            _features = new FeatureToggleSettings();
         }
     }
 

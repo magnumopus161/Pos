@@ -449,9 +449,8 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
 
     public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
     {
-        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage) &&
-            !auth.HasPermission(PosPermission.CustomersManage) && !auth.HasPermission(PosPermission.CustomersLookup))
-            throw new UnauthorizedAccessException();
+        // Module visibility is not business data; every authenticated shell needs it so optional modules fail closed.
+        if (auth.User is null) throw new UnauthorizedAccessException();
         return inner.GetFeatureToggleSettingsAsync();
     }
 

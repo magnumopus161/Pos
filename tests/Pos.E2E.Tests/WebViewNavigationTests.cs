@@ -54,8 +54,7 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         await Expect(nav).ToBeVisibleAsync();
         var links = nav.Locator("[data-slot='sidebar-content'] a");
         Assert.That(await links.EvaluateAllAsync<string[]>("links => links.map(link => link.getAttribute('href'))"),
-            Is.EquivalentTo(new[] { "/", "/bills", "/reservations", "/self-orders", "/online-orders", "/kitchen", "/orders", "/history", "/cash-ledger", "/close-shift", "/workforce", "/financial-corrections", "/payment-reconciliation", "/einvoices", "/reports/daily", "/branch-reports", "/promotions", "/customers", "/pricing", "/menu-management", "/tables", "/inventory", "/settings", "/hardware-support", "/data-protection", "/data-onboarding", "/support", "/users" }));
-        await Expect(links.Filter(new() { HasText = "Bar / bếp" })).ToHaveAttributeAsync("href", "/kitchen");
+            Is.EquivalentTo(new[] { "/", "/bills", "/reservations", "/self-orders", "/online-orders", "/orders", "/history", "/cash-ledger", "/close-shift", "/workforce", "/financial-corrections", "/payment-reconciliation", "/einvoices", "/reports/daily", "/branch-reports", "/promotions", "/customers", "/pricing", "/menu-management", "/tables", "/inventory", "/settings", "/hardware-support", "/data-protection", "/data-onboarding", "/support", "/users" }));
         foreach (var link in await links.AllAsync())
         {
             Assert.That(await link.Locator("svg > :is(path,rect,circle,line,polyline,polygon)").CountAsync(), Is.GreaterThan(0), await link.InnerTextAsync());

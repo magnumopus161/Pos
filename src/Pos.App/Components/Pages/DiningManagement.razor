@@ -1,162 +1,109 @@
 @page "/tables"
-@attribute [RequireAnyPermission(PosPermission.DiningManage, PosPermission.KitchenManage)]
+@attribute [RequirePermission(PosPermission.DiningManage)]
 @inject IDiningTableStore DiningTables
-@inject IKitchenTicketStore KitchenTickets
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="@("Bàn & bếp")" Description="Quản lý khu vực phục vụ, bàn và quầy nhận món.">
-        <Actions><Button Variant="outline" Size="sm" Href="/kitchen"><Icon Name="coffee" />Mở màn hình bếp</Button></Actions>
-    </PosPageHeader>
-    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung quản lý bàn và bếp">
+    <PosPageHeader Title="Bàn" Description="Quản lý khu vực phục vụ và bàn tại chỗ." />
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung quản lý bàn">
         <main class="ui-page-content space-y-4">
-            @if (CanManageDining)
-            {
-                <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Khu vực phục vụ</CardTitle><CardDescription>Tạo và quản lý các khu vực phục vụ tại chỗ.</CardDescription></CardHeader>
-                    <CardContent Class="space-y-4 pt-4">
-                        <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                            <Field><FieldLabel For="new-area-name">Khu vực mới</FieldLabel><Input id="new-area-name" @bind-Value="_newAreaName" Placeholder="Ví dụ: Tầng trệt" /></Field>
-                            <Button OnClick="AddAreaAsync"><Icon Name="plus" />Thêm khu vực</Button>
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Khu vực phục vụ</CardTitle><CardDescription>Tạo và quản lý các khu vực phục vụ tại chỗ.</CardDescription></CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field><FieldLabel For="new-area-name">Khu vực mới</FieldLabel><Input id="new-area-name" @bind-Value="_newAreaName" Placeholder="Ví dụ: Tầng trệt" /></Field>
+                        <Button OnClick="AddAreaAsync"><Icon Name="plus" />Thêm khu vực</Button>
+                    </div>
+                    @if (_areas.Count == 0) { <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khu vực.</EmptyDescription></EmptyHeader></Empty> }
+                    @foreach (var row in _areas)
+                    {
+                        <div class="grid gap-2 px-1 py-1 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                            <Input aria-label="Tên khu vực" @bind-Value="row.Name" Disabled="@row.IsArchived" />
+                            @if (row.IsArchived)
+                            {
+                                <Button Variant="outline" Size="sm" OnClick="@(() => RestoreAreaAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                <AlertDialogTrigger Target="delete-dining-area" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _areaPendingDeletion = row)" aria-label="@($"Xóa khu vực {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
+                            }
+                            else
+                            {
+                                <Button Variant="outline" Size="sm" OnClick="@(() => SaveAreaAsync(row))"><Icon Name="check" />Lưu</Button>
+                                <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveAreaAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                            }
                         </div>
-                        @if (_areas.Count == 0) { <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có khu vực.</EmptyDescription></EmptyHeader></Empty> }
-                        @foreach (var row in _areas)
-                        {
-                            <div class="grid gap-2 px-1 py-1 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-                                <Input aria-label="Tên khu vực" @bind-Value="row.Name" Disabled="@row.IsArchived" />
-                                @if (row.IsArchived)
-                                {
-                                    <Button Variant="outline" Size="sm" OnClick="@(() => RestoreAreaAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
-                                    <AlertDialogTrigger Target="delete-dining-area" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _areaPendingDeletion = row)" aria-label="@($"Xóa khu vực {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
-                                }
-                                else
-                                {
-                                    <Button Variant="outline" Size="sm" OnClick="@(() => SaveAreaAsync(row))"><Icon Name="check" />Lưu</Button>
-                                    <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveAreaAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
-                                }
-                            </div>
-                        }
-                    </CardContent>
-                </Card>
+                    }
+                </CardContent>
+            </Card>
 
-                <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Bàn</CardTitle><CardDescription>Quản lý bàn, số ghế và trạng thái phục vụ.</CardDescription></CardHeader>
-                    <CardContent Class="space-y-4 pt-4">
-                        <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                            <Field><FieldLabel For="new-table-area">Khu vực</FieldLabel><PosCombobox Id="new-table-area" Items="@AreaChoices" @bind-Value="_newTableAreaId" Placeholder="Chọn khu vực…" Disabled="@(AreaChoices.Count == 0)" /></Field>
-                            <Field><FieldLabel For="new-table-name">Bàn mới</FieldLabel><Input id="new-table-name" @bind-Value="_newTableName" Placeholder="Ví dụ: Bàn 01" /></Field>
-                            <Button OnClick="AddTableAsync" Disabled="@(AreaChoices.Count == 0)"><Icon Name="plus" />Thêm bàn</Button>
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Bàn</CardTitle><CardDescription>Quản lý bàn, số ghế và trạng thái phục vụ.</CardDescription></CardHeader>
+                <CardContent Class="space-y-4 pt-4">
+                    <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <Field><FieldLabel For="new-table-area">Khu vực</FieldLabel><PosCombobox Id="new-table-area" Items="@AreaChoices" @bind-Value="_newTableAreaId" Placeholder="Chọn khu vực…" Disabled="@(AreaChoices.Count == 0)" /></Field>
+                        <Field><FieldLabel For="new-table-name">Bàn mới</FieldLabel><Input id="new-table-name" @bind-Value="_newTableName" Placeholder="Ví dụ: Bàn 01" /></Field>
+                        <Button OnClick="AddTableAsync" Disabled="@(AreaChoices.Count == 0)"><Icon Name="plus" />Thêm bàn</Button>
+                    </div>
+                    <div class="grid gap-3 border-y border-border py-3 md:grid-cols-[minmax(12rem,1fr)_minmax(11rem,.8fr)_minmax(10rem,.7fr)]">
+                        <Field>
+                            <FieldLabel For="table-search">Tìm bàn</FieldLabel>
+                            <DebouncedInput Id="table-search" Value="@_tableSearch" ValueChanged="SetTableSearch" Placeholder="Nhập tên bàn…" aria-label="Tìm bàn" />
+                        </Field>
+                        <Field>
+                            <FieldLabel For="table-area-filter">Khu vực</FieldLabel>
+                            <PosCombobox @key="@($"table-area-filter-{_tableFilterResetToken}")" Id="table-area-filter" Items="@AreaFilterChoices" Value="@_tableAreaFilter" ValueChanged="SetTableAreaFilter" Placeholder="Tất cả khu vực" aria-label="Lọc bàn theo khu vực" />
+                        </Field>
+                        <Field>
+                            <FieldLabel For="table-status-filter">Trạng thái</FieldLabel>
+                            <Select @key="@($"table-status-filter-{_tableFilterResetToken}")" Id="table-status-filter" Value="@_tableStatusFilter" ValueChanged="SetTableStatusFilter" aria-label="Lọc bàn theo trạng thái">
+                                <SelectItem Value="all">Tất cả trạng thái</SelectItem><SelectItem Value="Available">Trống</SelectItem><SelectItem Value="Occupied">Đang phục vụ</SelectItem><SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem><SelectItem Value="NeedsCleaning">Cần dọn</SelectItem><SelectItem Value="Disabled">Ngưng dùng</SelectItem><SelectItem Value="archived">Đã lưu trữ</SelectItem>
+                            </Select>
+                        </Field>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>Hiển thị @TablePageStart–@TablePageEnd trong @FilteredTables.Count bàn</span>
+                        @if (HasTableFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearTableFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
+                    </div>
+                    @if (_tables.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có bàn phục vụ.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else if (FilteredTables.Count == 0)
+                    {
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy bàn phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader></Empty>
+                    }
+                    else
+                    {
+                        <div class="divide-y divide-border border-y border-border">
+                            @foreach (var row in PagedTables)
+                            {
+                                <div class="grid gap-2 px-1 py-3 md:grid-cols-[1fr_1fr_.65fr_1fr_auto_auto] md:items-center">
+                                    <Input aria-label="Tên bàn" @bind-Value="row.Name" Disabled="@row.IsArchived" />
+                                    <PosCombobox Id="@($"table-area-{row.Id}")" Items="@AreaChoices" @bind-Value="row.AreaId" Disabled="@row.IsArchived" aria-label="Khu vực bàn" />
+                                    <Input aria-label="Số ghế" type="number" min="0" max="100" @bind-Value="row.Seats" Disabled="@row.IsArchived" />
+                                    <Select aria-label="Trạng thái bàn" @bind-Value="row.Status" Disabled="@row.IsArchived"><SelectItem Value="Available">Trống</SelectItem><SelectItem Value="Occupied">Đang phục vụ</SelectItem><SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem><SelectItem Value="NeedsCleaning">Cần dọn</SelectItem><SelectItem Value="Disabled">Ngưng dùng</SelectItem></Select>
+                                    @if (row.IsArchived)
+                                    {
+                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreTableAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                        <AlertDialogTrigger Target="delete-dining-table" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _tablePendingDeletion = row)" aria-label="@($"Xóa bàn {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
+                                    }
+                                    else
+                                    {
+                                        <Button Variant="outline" Size="sm" OnClick="@(() => SaveTableAsync(row))"><Icon Name="check" />Lưu</Button>
+                                        <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveTableAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
+                                    }
+                                </div>
+                            }
                         </div>
-                        <div class="grid gap-3 border-y border-border py-3 md:grid-cols-[minmax(12rem,1fr)_minmax(11rem,.8fr)_minmax(10rem,.7fr)]">
-                            <Field>
-                                <FieldLabel For="table-search">Tìm bàn</FieldLabel>
-                                <DebouncedInput Id="table-search" Value="@_tableSearch" ValueChanged="SetTableSearch" Placeholder="Nhập tên bàn…" aria-label="Tìm bàn" />
-                            </Field>
-                            <Field>
-                                <FieldLabel For="table-area-filter">Khu vực</FieldLabel>
-                                <PosCombobox @key="@($"table-area-filter-{_tableFilterResetToken}")" Id="table-area-filter" Items="@AreaFilterChoices" Value="@_tableAreaFilter" ValueChanged="SetTableAreaFilter" Placeholder="Tất cả khu vực" aria-label="Lọc bàn theo khu vực" />
-                            </Field>
-                            <Field>
-                                <FieldLabel For="table-status-filter">Trạng thái</FieldLabel>
-                                <Select @key="@($"table-status-filter-{_tableFilterResetToken}")" Id="table-status-filter" Value="@_tableStatusFilter" ValueChanged="SetTableStatusFilter" aria-label="Lọc bàn theo trạng thái">
-                                    <SelectItem Value="all">Tất cả trạng thái</SelectItem><SelectItem Value="Available">Trống</SelectItem><SelectItem Value="Occupied">Đang phục vụ</SelectItem><SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem><SelectItem Value="NeedsCleaning">Cần dọn</SelectItem><SelectItem Value="Disabled">Ngưng dùng</SelectItem><SelectItem Value="archived">Đã lưu trữ</SelectItem>
-                                </Select>
-                            </Field>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                            <span>Hiển thị @TablePageStart–@TablePageEnd trong @FilteredTables.Count bàn</span>
-                            @if (HasTableFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearTableFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
-                        </div>
-                        @if (_tables.Count == 0)
-                        {
-                            <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Chưa có bàn phục vụ.</EmptyDescription></EmptyHeader></Empty>
-                        }
-                        else if (FilteredTables.Count == 0)
-                        {
-                            <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy bàn phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader></Empty>
-                        }
-                        else
-                        {
-                            <div class="divide-y divide-border border-y border-border">
-                                @foreach (var row in PagedTables)
-                                {
-                                    <div class="grid gap-2 px-1 py-3 md:grid-cols-[1fr_1fr_.65fr_1fr_auto_auto] md:items-center">
-                                        <Input aria-label="Tên bàn" @bind-Value="row.Name" Disabled="@row.IsArchived" />
-                                        <PosCombobox Id="@($"table-area-{row.Id}")" Items="@AreaChoices" @bind-Value="row.AreaId" Disabled="@row.IsArchived" aria-label="Khu vực bàn" />
-                                        <Input aria-label="Số ghế" type="number" min="0" max="100" @bind-Value="row.Seats" Disabled="@row.IsArchived" />
-                                        <Select aria-label="Trạng thái bàn" @bind-Value="row.Status" Disabled="@row.IsArchived"><SelectItem Value="Available">Trống</SelectItem><SelectItem Value="Occupied">Đang phục vụ</SelectItem><SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem><SelectItem Value="NeedsCleaning">Cần dọn</SelectItem><SelectItem Value="Disabled">Ngưng dùng</SelectItem></Select>
-                                        @if (row.IsArchived)
-                                        {
-                                            <Button Variant="outline" Size="sm" OnClick="@(() => RestoreTableAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
-                                            <AlertDialogTrigger Target="delete-dining-table" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _tablePendingDeletion = row)" aria-label="@($"Xóa bàn {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
-                                        }
-                                        else
-                                        {
-                                            <Button Variant="outline" Size="sm" OnClick="@(() => SaveTableAsync(row))"><Icon Name="check" />Lưu</Button>
-                                            <Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveTableAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button>
-                                        }
-                                    </div>
-                                }
-                            </div>
-                            <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
-                                <p>Hiển thị <span class="font-bold text-foreground">@PagedTables.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredTables.Count</span> bàn</p>
-                                <ButtonGroup aria-label="Phân trang danh sách bàn">
-                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage">Trước</Button>
-                                    <Button Size="sm" Disabled>@_tablePage / @TablePageCount</Button>
-                                    <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage">Sau</Button>
-                                </ButtonGroup>
-                            </footer>
-                        }
-                    </CardContent>
-                </Card>
-            }
-
-            @if (CanManageKitchen)
-            {
-                <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Quầy bar/bếp</CardTitle><CardDescription>Cấu hình quầy nhận ticket theo nhóm món.</CardDescription></CardHeader>
-                    <CardContent Class="space-y-4 pt-4">
-                        <div class="grid gap-3 sm:grid-cols-[1fr_1.2fr_auto] sm:items-end">
-                            <Field><FieldLabel For="new-station-name">Tên quầy</FieldLabel><Input id="new-station-name" @bind-Value="_newStationName" Placeholder="Ví dụ: Bar" /></Field>
-                            <Field><FieldLabel For="new-station-categories">Nhóm món</FieldLabel><Input id="new-station-categories" @bind-Value="_newStationCategories" Placeholder="Đồ uống, Cà phê" /></Field>
-                            <Button OnClick="AddStationAsync"><Icon Name="plus" />Thêm quầy</Button>
-                        </div>
-                        <div class="grid gap-3 border-y border-border py-3 md:grid-cols-[minmax(12rem,1fr)_minmax(10rem,.7fr)]">
-                            <Field><FieldLabel For="station-search">Tìm quầy</FieldLabel><DebouncedInput Id="station-search" Value="@_stationSearch" ValueChanged="SetStationSearch" Placeholder="Tên quầy hoặc nhóm món…" aria-label="Tìm quầy bar/bếp" /></Field>
-                            <Field><FieldLabel For="station-status-filter">Trạng thái</FieldLabel><Select @key="@($"station-status-{_stationFilterResetToken}")" Id="station-status-filter" Value="@_stationStatusFilter" ValueChanged="SetStationStatusFilter" aria-label="Lọc quầy theo trạng thái"><SelectItem Value="active">Đang sử dụng</SelectItem><SelectItem Value="archived">Đã lưu trữ</SelectItem><SelectItem Value="all">Tất cả trạng thái</SelectItem></Select></Field>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                            <span>Hiển thị @StationPageStart–@StationPageEnd trong @FilteredStations.Count quầy</span>
-                            @if (HasStationFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearStationFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
-                        </div>
-                        @if (FilteredStations.Count == 0)
-                        {
-                            <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy quầy phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader></Empty>
-                        }
-                        else
-                        {
-                            <div class="divide-y divide-border border-y border-border">
-                                @foreach (var row in PagedStations)
-                                {
-                                    <div class="grid gap-2 px-1 py-2 md:grid-cols-[1fr_1.5fr_auto_auto_auto] md:items-center">
-                                        <Input aria-label="Tên quầy" @bind-Value="row.Name" Disabled="@row.IsArchived" /><Input aria-label="Nhóm món" @bind-Value="row.CategoryNames" Disabled="@row.IsArchived" />
-                                        <Field Orientation="horizontal" Class="items-center gap-2"><Label><Switch Size="sm" @bind-Checked="row.IsDefault" Disabled="@row.IsArchived" />Mặc định</Label></Field>
-                                        @if (!row.IsArchived) { <Button Variant="outline" Size="sm" OnClick="@(() => SaveStationAsync(row))"><Icon Name="check" />Lưu</Button><Button Variant="destructive" Size="sm" OnClick="@(() => ArchiveStationAsync(row.Id))"><Icon Name="folder" />Lưu trữ</Button> }
-                                    </div>
-                                }
-                            </div>
-                            <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
-                                <p>Hiển thị <span class="font-bold text-foreground">@PagedStations.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredStations.Count</span> quầy</p>
-                                <ButtonGroup aria-label="Phân trang danh sách quầy">
-                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == 1)" OnClick="PreviousStationPage">Trước</Button>
-                                    <Button Size="sm" Disabled>@_stationPage / @StationPageCount</Button>
-                                    <Button Variant="outline" Size="sm" Disabled="@(_stationPage == StationPageCount)" OnClick="NextStationPage">Sau</Button>
-                                </ButtonGroup>
-                            </footer>
-                        }
-                    </CardContent>
-                </Card>
-            }
+                        <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+                            <p>Hiển thị <span class="font-bold text-foreground">@PagedTables.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredTables.Count</span> bàn</p>
+                            <ButtonGroup aria-label="Phân trang danh sách bàn">
+                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage">Trước</Button>
+                                <Button Size="sm" Disabled>@_tablePage / @TablePageCount</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage">Sau</Button>
+                            </ButtonGroup>
+                        </footer>
+                    }
+                </CardContent>
+            </Card>
         </main>
     </div>
 
@@ -184,19 +131,14 @@
 </div>
 
 @code {
-    [Inject] private AuthSession Auth { get; set; } = default!;
-    private bool CanManageDining => Auth.HasPermission(PosPermission.DiningManage);
-    private bool CanManageKitchen => Auth.HasPermission(PosPermission.KitchenManage);
     private List<AreaRow> _areas = [];
     private List<TableRow> _tables = [];
-    private List<StationRow> _stations = [];
-    private const int TablePageSize = 12, StationPageSize = 10;
+    private const int TablePageSize = 12;
     private AreaRow? _areaPendingDeletion;
     private TableRow? _tablePendingDeletion;
-    private string _newAreaName = "", _newTableAreaId = "", _newTableName = "", _newStationName = "", _newStationCategories = "";
+    private string _newAreaName = "", _newTableAreaId = "", _newTableName = "";
     private string _tableSearch = "", _tableAreaFilter = "all", _tableStatusFilter = "all";
-    private string _stationSearch = "", _stationStatusFilter = "active";
-    private int _tablePage = 1, _tableFilterResetToken, _stationPage = 1, _stationFilterResetToken;
+    private int _tablePage = 1, _tableFilterResetToken;
     private IReadOnlyList<Pos.App.Components.Choice> AreaChoices => _areas.Where(x => !x.IsArchived).Select(x => new Pos.App.Components.Choice(x.Id, x.Name)).ToArray();
     private IReadOnlyList<Pos.App.Components.Choice> AreaFilterChoices => [new("all", "Tất cả khu vực"), .. AreaChoices];
     private bool HasTableFilters => !string.IsNullOrWhiteSpace(_tableSearch) || _tableAreaFilter != "all" || _tableStatusFilter != "all";
@@ -208,18 +150,9 @@
     private IEnumerable<TableRow> PagedTables => FilteredTables.Skip((_tablePage - 1) * TablePageSize).Take(TablePageSize);
     private int TablePageStart => FilteredTables.Count == 0 ? 0 : (_tablePage - 1) * TablePageSize + 1;
     private int TablePageEnd => Math.Min(_tablePage * TablePageSize, FilteredTables.Count);
-    private bool HasStationFilters => !string.IsNullOrWhiteSpace(_stationSearch) || _stationStatusFilter != "active";
-    private List<StationRow> FilteredStations => _stations.Where(x =>
-        (string.IsNullOrWhiteSpace(_stationSearch) || x.Name.Contains(_stationSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) || x.CategoryNames.Contains(_stationSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)) &&
-        (_stationStatusFilter == "all" || (_stationStatusFilter == "archived") == x.IsArchived)).ToList();
-    private int StationPageCount => Math.Max(1, (int)Math.Ceiling(FilteredStations.Count / (double)StationPageSize));
-    private IEnumerable<StationRow> PagedStations => FilteredStations.Skip((_stationPage - 1) * StationPageSize).Take(StationPageSize);
-    private int StationPageStart => FilteredStations.Count == 0 ? 0 : (_stationPage - 1) * StationPageSize + 1;
-    private int StationPageEnd => Math.Min(_stationPage * StationPageSize, FilteredStations.Count);
 
-    protected override async Task OnInitializedAsync() { if (CanManageDining) await LoadDiningAsync(); if (CanManageKitchen) await LoadStationsAsync(); }
+    protected override async Task OnInitializedAsync() => await LoadDiningAsync();
     private async Task LoadDiningAsync() { _areas = (await DiningTables.AreasAsync(true)).Select(x => new AreaRow(x)).ToList(); _tables = (await DiningTables.TablesAsync(true)).Select(x => new TableRow(x)).ToList(); if (AreaChoices.All(x => x.Value != _newTableAreaId)) _newTableAreaId = AreaChoices.FirstOrDefault()?.Value ?? ""; }
-    private async Task LoadStationsAsync() => _stations = (await KitchenTickets.StationsAsync(true)).Select(x => new StationRow(x)).ToList();
     private async Task Run(Func<Task> action) { try { await action(); await JS.InvokeVoidAsync("toast.success", "Đã lưu thay đổi."); } catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); } }
     private Task AddAreaAsync() => Run(async () => { await DiningTables.SaveAreaAsync(DiningArea.Create(_newAreaName, _areas.Count * 10 + 10)); _newAreaName = ""; await LoadDiningAsync(); });
     private Task SaveAreaAsync(AreaRow x) => Run(async () => { await DiningTables.SaveAreaAsync(new(x.Id, x.Name, x.SortOrder)); await LoadDiningAsync(); });
@@ -239,11 +172,6 @@
     private void ClearTableFilters() { _tableSearch = ""; _tableAreaFilter = _tableStatusFilter = "all"; _tablePage = 1; _tableFilterResetToken++; }
     private void PreviousTablePage() => _tablePage = Math.Max(1, _tablePage - 1);
     private void NextTablePage() => _tablePage = Math.Min(TablePageCount, _tablePage + 1);
-    private Task SetStationSearch(string value) { _stationSearch = value; _stationPage = 1; return Task.CompletedTask; }
-    private Task SetStationStatusFilter(string value) { _stationStatusFilter = value; _stationPage = 1; return Task.CompletedTask; }
-    private void ClearStationFilters() { _stationSearch = ""; _stationStatusFilter = "active"; _stationPage = 1; _stationFilterResetToken++; }
-    private void PreviousStationPage() => _stationPage = Math.Max(1, _stationPage - 1);
-    private void NextStationPage() => _stationPage = Math.Min(StationPageCount, _stationPage + 1);
     private Task AddTableAsync() => Run(async () => { await DiningTables.SaveTableAsync(DiningTable.Create(_newTableAreaId, _newTableName, sortOrder: _tables.Count * 10 + 10)); _newTableName = ""; await LoadDiningAsync(); });
     private Task SaveTableAsync(TableRow x) => Run(async () => { var status = Enum.TryParse<DiningTableStatus>(x.Status, out var s) ? s : DiningTableStatus.Available; _ = int.TryParse(x.Seats, out var seats); await DiningTables.SaveTableAsync(new(x.Id, x.AreaId, x.Name, status, seats, x.SortOrder, UpdatedAt: DateTimeOffset.Now)); await LoadDiningAsync(); });
     private Task ArchiveTableAsync(string id) => Run(async () => { await DiningTables.ArchiveTableAsync(id); await LoadDiningAsync(); });
@@ -256,11 +184,6 @@
         _tablePendingDeletion = null;
         await JS.InvokeVoidAsync("pos.closeDialog", "delete-dining-table");
     }
-    private Task AddStationAsync() => Run(async () => { await KitchenTickets.SaveStationAsync(KitchenStation.Create(_newStationName, ParseCategories(_newStationCategories), _stations.Count == 0)); _newStationName = _newStationCategories = ""; await LoadStationsAsync(); });
-    private Task SaveStationAsync(StationRow x) => Run(async () => { await KitchenTickets.SaveStationAsync(new(x.Id, x.Name, ParseCategories(x.CategoryNames), x.IsDefault)); if (x.IsDefault) foreach (var other in _stations.Where(y => y.Id != x.Id && y.IsDefault)) await KitchenTickets.SaveStationAsync(new(other.Id, other.Name, ParseCategories(other.CategoryNames), false)); await LoadStationsAsync(); });
-    private Task ArchiveStationAsync(string id) => Run(async () => { await KitchenTickets.ArchiveStationAsync(id); await LoadStationsAsync(); });
-    private static IReadOnlyList<string> ParseCategories(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private sealed class AreaRow { public AreaRow(DiningArea x) { Id=x.Id; Name=x.Name; SortOrder=x.SortOrder; IsArchived=x.IsArchived; } public string Id {get;} public string Name {get;set;} public int SortOrder {get;} public bool IsArchived {get;} }
     private sealed class TableRow { public TableRow(DiningTable x) { Id=x.Id; AreaId=x.AreaId; Name=x.Name; Status=x.Status.ToString(); Seats=x.Seats.ToString(); SortOrder=x.SortOrder; IsArchived=x.IsArchived; } public string Id {get;} public string AreaId {get;set;} public string Name {get;set;} public string Status {get;set;} public string Seats {get;set;} public int SortOrder {get;} public bool IsArchived {get;} }
-    private sealed class StationRow { public StationRow(KitchenStation x) { Id=x.Id; Name=x.Name; CategoryNames=string.Join(", ", x.CategoryNames); IsDefault=x.IsDefault; IsArchived=x.IsArchived; } public string Id {get;} public string Name {get;set;} public string CategoryNames {get;set;} public bool IsDefault {get;set;} public bool IsArchived {get;} }
 }

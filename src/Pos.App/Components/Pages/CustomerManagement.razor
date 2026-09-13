@@ -1,6 +1,7 @@
 @page "/customers"
 @attribute [RequirePermission(PosPermission.CustomersManage)]
 @inject ICustomerStore Customers
+@inject ICustomerTierStore CustomerTiers
 @inject CustomerPurchaseHistoryService CustomerHistory
 @inject AuthSession Auth
 @inject IServiceProvider Services
@@ -32,8 +33,28 @@
                 <CardContent Class="grid gap-3 pt-4 md:grid-cols-[1fr_.9fr_.8fr_auto] md:items-end">
                     <Field><FieldLabel For="new-customer-name">Tên khách</FieldLabel><Input id="new-customer-name" @bind-Value="_name" Placeholder="Ví dụ: An Nguyễn" /></Field>
                     <Field><FieldLabel For="new-customer-phone">Số điện thoại</FieldLabel><Input id="new-customer-phone" @bind-Value="_phone" Placeholder="0912345678" /></Field>
-                    <Field><FieldLabel For="new-customer-tier">Hạng</FieldLabel><Input id="new-customer-tier" @bind-Value="_tier" /></Field>
+                    <Field><FieldLabel For="new-customer-tier">Hạng</FieldLabel><PosCombobox Id="new-customer-tier" Items="@TierChoices" @bind-Value="_tier" aria-label="Hạng khách hàng mới" /></Field>
                     <Button OnClick="AddAsync"><Icon Name="plus" />Thêm khách</Button>
+                </CardContent>
+            </Card>
+
+            <Card Size="sm" Class="gap-0 shadow-none">
+                <CardHeader Class="border-b border-border"><CardTitle>Danh mục hạng thành viên</CardTitle><CardDescription>Tạo, sửa, xóa hạng dùng cho combobox khách hàng.</CardDescription></CardHeader>
+                <CardContent Class="space-y-3 pt-4">
+                    <div class="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                        <Field><FieldLabel For="new-customer-tier-category">Tên hạng</FieldLabel><Input id="new-customer-tier-category" @bind-Value="_newTierName" Placeholder="VD: VIP" /></Field>
+                        <Button OnClick="AddTierAsync"><Icon Name="plus" />Thêm hạng</Button>
+                    </div>
+                    <div class="grid gap-2 md:grid-cols-2">
+                        @foreach (var tier in _tiers)
+                        {
+                            <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                                <Input aria-label="Tên hạng thành viên" @bind-Value="tier.Name" />
+                                <Button Variant="outline" Size="sm" OnClick="@(() => SaveTierAsync(tier))"><Icon Name="check" />Lưu</Button>
+                                <Button Variant="destructive" Size="sm" OnClick="@(() => DeleteTierAsync(tier))"><Icon Name="trash-2" />Xóa</Button>
+                            </div>
+                        }
+                    </div>
                 </CardContent>
             </Card>
 
@@ -56,7 +77,7 @@
                                 <div class="grid gap-2 lg:grid-cols-[1fr_.9fr_.8fr_1fr_.8fr_auto_auto_auto] lg:items-center">
                                     <Input aria-label="Tên khách hàng" @bind-Value="row.DisplayName" Disabled="@(row.Status == CustomerStatus.Inactive)" />
                                     <Input aria-label="Số điện thoại khách hàng" @bind-Value="row.Phone" Disabled="@(row.Status == CustomerStatus.Inactive)" />
-                                    <Input aria-label="Hạng khách hàng" @bind-Value="row.TierName" Disabled="@(row.Status == CustomerStatus.Inactive)" />
+                                    <PosCombobox Id="@($"customer-tier-{row.Id}")" Items="@TierChoices" @bind-Value="row.TierName" aria-label="Hạng khách hàng" Disabled="@(row.Status == CustomerStatus.Inactive)" />
                                     <Input aria-label="Email khách hàng" @bind-Value="row.Email" Placeholder="Email" Disabled="@(row.Status == CustomerStatus.Inactive)" />
                                     <PosDatePicker Id="@($"customer-birthday-{row.Id}")" @bind-Value="row.Birthday" AllowClear="true" Placeholder="Sinh nhật" aria-label="Sinh nhật khách hàng" Disabled="@(row.Status == CustomerStatus.Inactive)" />
                                     <Button Variant="outline" OnClick="@(() => ShowHistoryAsync(row))"><Icon Name="history" />Lịch sử</Button>
@@ -125,10 +146,12 @@
 @code {
     private const int PageSize = 10;
     private List<Row> _rows = [];
-    private string _name = "", _phone = "", _tier = "Thành viên";
+    private List<TierRow> _tiers = [];
+    private string _name = "", _phone = "", _tier = "Thành viên", _newTierName = "";
     private string _search = "", _tierFilter = "all", _statusFilter = "active";
     private int _page = 1, _filterResetToken;
-    private IReadOnlyList<Choice> TierFilterChoices => [new("all", "Tất cả hạng"), .. _rows.Select(x => x.TierName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).Select(x => new Choice(x, x))];
+    private IReadOnlyList<Choice> TierChoices => [.. _tiers.Select(x => x.Name).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).Select(x => new Choice(x, x))];
+    private IReadOnlyList<Choice> TierFilterChoices => [new("all", "Tất cả hạng"), .. TierChoices];
     private List<Row> FilteredRows => _rows.Where(x =>
         (string.IsNullOrWhiteSpace(_search) || x.DisplayName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase) || (!string.IsNullOrEmpty(CustomerPrivacy.NormalizePhone(_search)) && x.Phone.Contains(CustomerPrivacy.NormalizePhone(_search), StringComparison.Ordinal)) || x.Email.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)) &&
         (_tierFilter == "all" || string.Equals(x.TierName, _tierFilter, StringComparison.CurrentCultureIgnoreCase)) &&
@@ -156,6 +179,7 @@
     private async Task LoadAsync()
     {
         _rows = (await Customers.AllAsync()).Select(x => new Row(x)).ToList();
+        _tiers = (await CustomerTiers.AllAsync()).Select(x => new TierRow(x)).ToList();
         _page = Math.Min(_page, TotalPages);
     }
     private Task SetSearch(string value) { _search = value; _page = 1; return Task.CompletedTask; }
@@ -165,6 +189,31 @@
     private void PreviousPage() => _page = Math.Max(1, _page - 1);
     private void NextPage() => _page = Math.Min(TotalPages, _page + 1);
     private async Task Run(Func<Task> action) { try { await action(); await JS.InvokeVoidAsync("toast.success", "Đã lưu thay đổi."); } catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); } }
+    private Task AddTierAsync() => Run(async () => { await CustomerTiers.SaveAsync(new(Guid.NewGuid().ToString("N"), _newTierName)); _newTierName = ""; await LoadAsync(); });
+    private Task SaveTierAsync(TierRow tier) => Run(async () =>
+    {
+        var oldName = tier.OriginalName;
+        var newName = (tier.Name ?? string.Empty).Trim();
+        await CustomerTiers.SaveAsync(new(tier.Id, newName));
+        if (!string.IsNullOrWhiteSpace(oldName) && !string.Equals(oldName, newName, StringComparison.CurrentCultureIgnoreCase))
+        {
+            foreach (var customer in await Customers.AllAsync())
+            {
+                if (string.Equals(customer.TierName, oldName, StringComparison.CurrentCultureIgnoreCase))
+                    await Customers.SaveAsync(customer with { TierName = newName });
+            }
+        }
+        await LoadAsync();
+    });
+    private Task DeleteTierAsync(TierRow tier) => Run(async () =>
+    {
+        if (_rows.Any(customer => string.Equals(customer.TierName, tier.Name, StringComparison.CurrentCultureIgnoreCase)))
+            throw new InvalidOperationException("Không thể xóa hạng đang được gán cho khách hàng.");
+        await CustomerTiers.DeleteAsync(tier.Id);
+        if (string.Equals(_tierFilter, tier.Name, StringComparison.CurrentCultureIgnoreCase)) _tierFilter = "all";
+        if (string.Equals(_tier, tier.Name, StringComparison.CurrentCultureIgnoreCase)) _tier = "Thành viên";
+        await LoadAsync();
+    });
     private Task AddAsync() => Run(async () => { await Customers.SaveAsync(new(Guid.NewGuid().ToString("N"), _phone, _name.Trim(), string.IsNullOrWhiteSpace(_tier) ? "Thành viên" : _tier.Trim())); _name = _phone = ""; _tier = "Thành viên"; await LoadAsync(); });
     private Task SaveAsync(Row x) => Run(async () => { DateOnly? birthday = DateOnly.TryParse(x.Birthday, out var date) ? date : null; await Customers.SaveAsync(new(x.Id, x.Phone, x.DisplayName.Trim(), x.TierName.Trim(), Email: x.Email.Trim(), Birthday: birthday, Note: x.Note.Trim())); await LoadAsync(); });
     private Task ArchiveAsync(string id) => Run(async () => { await Customers.ArchiveAsync(id); await LoadAsync(); });
@@ -207,4 +256,5 @@
     }
     private void CloseHistory() { _history = null; _historyCustomer = null; _historyError = null; }
     private sealed class Row { public Row(Customer x) { Id=x.Id; Phone=x.NormalizedPhone; DisplayName=x.DisplayName; TierName=x.TierName; Status=x.Status; Email=x.Email; Birthday=x.Birthday?.ToString("yyyy-MM-dd") ?? ""; Note=x.Note; } public string Id {get;} public string Phone {get;set;} public string DisplayName {get;set;} public string TierName {get;set;} public CustomerStatus Status {get;} public string Email {get;set;} public string Birthday {get;set;} public string Note {get;set;} }
+    private sealed class TierRow { public TierRow(CustomerTier x) { Id=x.Id; Name=x.Name; OriginalName=x.Name; } public string Id {get;} public string Name {get;set;} public string OriginalName {get;} }
 }

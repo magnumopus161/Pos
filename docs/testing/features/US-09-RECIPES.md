@@ -34,7 +34,7 @@
 
 ## Luồng màn hình cần dùng
 
-- **Cài đặt:** `/settings` → thẻ **Tính năng tùy chọn** → checkbox **Bật kho nguyên liệu (US-8)**, **Bật công thức trừ kho (US-9)**, **Bật cảnh báo hết món (US-11)**, **Chặn bán khi hết món**, **Cho phép tồn âm** → nút **Lưu tính năng**.
+- **Cài đặt:** `/settings` → thẻ **Tính năng tùy chọn** → checkbox **Bật kho nguyên liệu (US-8)**, **Bật công thức trừ kho (US-9)**, **Bật cảnh báo hết món (US-11)**, **Chặn nhân viên bán món hết hàng**, **Cho quản lý duyệt bán vượt tồn** → nút **Lưu tính năng**.
 - **Kho/công thức:** `/inventory` → thẻ **Nguyên liệu (US-8)** để tạo nguyên liệu; phần tạo phiếu kho để kiểm kê/nhập tồn; thẻ **Công thức món (US-9)** để tạo công thức; phần **Sổ biến động** để xem movement.
 - **Menu:** `/menu-management` → tạo món `Cà phê sữa UAT-US09`, tạo nhóm tùy chọn `Size UAT-US09`, option `Lớn UAT-US09`, gán option group vào món.
 - **Bán hàng:** `/` → chọn món, chọn option, bấm **Thêm vào giỏ**, chỉnh số lượng nếu cần, bấm **Hoàn tất** → màn **Thanh toán** → chọn tiền mặt đủ số tiền → **Xác nhận thanh toán**.

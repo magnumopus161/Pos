@@ -7,7 +7,25 @@ public sealed record FeatureToggleSettings(
     bool StockAlertsEnabled = false,
     bool HardBlockOutOfStock = false,
     bool AllowNegativeStock = false,
-    bool CustomersEnabled = true)
+    bool CustomersEnabled = true,
+    bool ReservationsEnabled = true,
+    bool SelfOrderEnabled = true,
+    bool OnlineOrdersEnabled = true,
+    bool ReportsEnabled = true,
+    bool CashLedgerEnabled = true,
+    bool ShiftsEnabled = true,
+    bool WorkforceEnabled = true,
+    bool FinancialCorrectionsEnabled = true,
+    bool PaymentReconciliationEnabled = true,
+    bool EInvoicesEnabled = true,
+    bool PromotionsEnabled = true,
+    bool PricingEnabled = true,
+    bool DiningEnabled = true,
+    bool BranchReportsEnabled = true,
+    bool HardwareSupportEnabled = true,
+    bool DataProtectionEnabled = true,
+    bool DataOnboardingEnabled = true,
+    bool SupportEnabled = true)
 {
     public FeatureToggleSettings Validate()
     {

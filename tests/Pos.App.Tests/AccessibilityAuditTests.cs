@@ -124,6 +124,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
+        Services.AddSingleton<ICustomerTierStore>(new InMemoryCustomerTierStore());
         Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
         Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());

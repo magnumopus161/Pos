@@ -33,7 +33,7 @@ After logging in as `admin`, open `/users`, create the roles below, then create 
 | Kho UAT | `inventory` | `1` | Kho | Inventory, supplier, stock movement, recipe and stock override checks. |
 | Marketing UAT | `marketing` | `1` | Marketing & khách hàng | Promotions, pricing, customer lookup, loyalty redeem, price override. |
 | HĐĐT UAT | `einvoice` | `1` | Hóa đơn điện tử | E-invoice issue/manage sandbox and configuration checks. |
-| Dữ liệu & hỗ trợ UAT | `data-support` | `1` | Dữ liệu & hỗ trợ | Data import/onboarding, backup/restore/export, settings, support diagnostics, cloud sync config. |
+| Dữ liệu & hỗ trợ UAT | `data-support` | `1` | Dữ liệu & hỗ trợ | Data import/onboarding, backup/restore/export, settings, support diagnostics. |
 | Đặt bàn UAT | `reservations` | `1` | Đặt bàn | Reservation view/manage/override/deposit flows. |
 | Nhân sự UAT | `workforce` | `1` | Nhân sự | Attendance clock/view/manage, scheduling and workforce export. |
 | Đơn online UAT | `online` | `1` | Đơn online | Online order mapping/exception/workflow and waiter LAN access. |

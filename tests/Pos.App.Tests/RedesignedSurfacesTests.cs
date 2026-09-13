@@ -679,6 +679,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     {
         Services.AddSingleton<IOrderStore>(new OrderStoreFake());
         JSInterop.SetupVoid("pos.closeDialog", _ => true);
+        JSInterop.SetupVoid("toast.warning", _ => true);
     }
 
     [Fact]
@@ -717,7 +718,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     }
 
     [Fact]
-    public async Task Insufficient_recipe_stock_blocks_add_to_cart_even_when_hard_block_badge_is_off()
+    public async Task Insufficient_recipe_stock_blocks_add_to_cart_without_override_even_when_negative_stock_is_enabled()
     {
         var cart = new Cart();
         var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
@@ -730,7 +731,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
         Services.AddSingleton<ISettingsStore>(new SettingsStoreFake
         {
-            Features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true, HardBlockOutOfStock: false)
+            Features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true, HardBlockOutOfStock: false, AllowNegativeStock: true)
         });
         Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
@@ -821,6 +822,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore([
             new Customer("c1", CustomerPrivacy.NormalizePhone("0912345678"), "An Nguyễn", "Gold")
         ]));
+        Services.AddSingleton<ICustomerTierStore>(new InMemoryCustomerTierStore());
         Services.AddSingleton<ILoyaltyBalanceReader>(new LoyaltyLedger([
             new LoyaltyLedgerEntry("e1", "c1", "OLD", LoyaltyLedgerEntryType.Earn, 42, 0m, "earn", "system", "shift", "test", DateTimeOffset.Now)
         ]));

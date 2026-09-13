@@ -114,10 +114,22 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     [TestCase("/online-orders", "Đơn online")]
     [TestCase("/history", "Lịch sử")]
     [TestCase("/reports/daily", "Báo cáo")]
+    [TestCase("/branch-reports", "Báo cáo chi nhánh")]
     [TestCase("/menu-management", "Quản lý món")]
+    [TestCase("/promotions", "Khuyến mãi")]
+    [TestCase("/pricing", "Bảng giá")]
     [TestCase("/customers", "Khách hàng")]
     [TestCase("/settings", "Cài đặt")]
     [TestCase("/inventory", "Kho")]
+    [TestCase("/hardware-support", "Kiểm tra thiết bị")]
+    [TestCase("/data-protection", "Sao lưu dữ liệu")]
+    [TestCase("/data-onboarding", "Nhập dữ liệu")]
+    [TestCase("/support", "Hỗ trợ")]
+    [TestCase("/payment-reconciliation", "Đối soát thanh toán")]
+    [TestCase("/einvoices", "Hóa đơn điện tử")]
+    [TestCase("/financial-corrections", "Void / hoàn tiền")]
+    [TestCase("/cash-ledger", "Sổ quỹ")]
+    [TestCase("/workforce", "Nhân sự")]
     [TestCase("/users", "Tài khoản")]
     public async Task Cashier_has_no_privileged_navigation_and_direct_route_is_denied(string route, string navigation)
     {
@@ -132,6 +144,19 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
         await Button("Về trang được phép").ClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Disabled_optional_module_is_hidden_and_direct_route_is_denied()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật khuyến mãi / coupon", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Khuyến mãi", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/promotions");
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
     }
 
     [Test]

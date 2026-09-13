@@ -39,14 +39,28 @@ Dùng setting synthetic: VAT 0/8/10/100, seller name/address placeholder, receip
 
 ## Kịch bản kiểm thử
 
-| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+| ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US34-01 | Happy path | Duyệt toàn bộ nav desktop/mobile; vào `/settings`, `/tables`, `/customers`; chỉnh VAT, payment methods, receipt config, shift templates; mở các dialog chuẩn. | Header/shell nhất quán; Settings không còn card bàn/bếp/khách hàng; route mới có active state đúng; controls dùng Shadcn/shared components; settings persist; mobile sheet đóng đúng. | RETEST REQUIRED | Navigation và page split mới cần xác nhận. |
-| US34-02 | Invalid/boundary | VAT ngoài range; tắt hết payment methods; time overlap shift; invalid printer host/port; form labels/errors. | Validation field-local, không ghi setting sai; không dùng native date/select/file khi library có equivalent. | RETEST REQUIRED | ____ |
-| US34-03 | Disabled/unavailable | Printer/drawer/network unavailable; reduced motion; missing optional provider. | Trạng thái unavailable rõ, retry được, không báo success giả; local POS core vẫn hoạt động. | NOT RUN | ____ |
-| US34-04 | Permission denial | Cashier mở settings/support/hardware/menu routes bằng nav/direct URL. | Nav/action ẩn hoặc access denied; diagnostics/export không chạy trước authorization. | NOT RUN | ____ |
-| US34-05 | Restart/offline | Lưu settings rồi restart; chạy offline/cloud unavailable. | Settings bền vững; app shell không reload document; offline không phá local controls. | NOT RUN | ____ |
-| US34-06 | Failure/retry/recovery | Cancel dialog bằng nút Hủy/✕, focus trap, browser back, route not found/error. | Bấm ngoài hoặc Esc không đóng dialog; chỉ nút Hủy/✕ đóng; focus trở về trigger, không keyboard trap; not found/error/access denied copy an toàn, không stack/secret/PII. | RETEST REQUIRED | ____ |
+| US34-01 | Happy path | Mở `/settings và toàn bộ navigation`; tạo/chuẩn bị viewport desktop/narrow, keyboard only, screen reader smoke; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; route permission/nav nhất quán; setting persisted; no native forbidden controls; WCAG smoke không lỗi blocker. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | RETEST REQUIRED | Navigation và page split mới cần xác nhận. |
+| US34-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | RETEST REQUIRED | ____ |
+| US34-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | NOT RUN | ____ |
+| US34-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/settings và toàn bộ navigation`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: focused WebView permission run passed for `/settings` direct route/navigation as part of `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; cashier link hidden and direct URL denied. |
+| US34-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | NOT RUN | ____ |
+| US34-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | RETEST REQUIRED | ____ |
+
+## Chi tiết thực thi bắt buộc
+
+Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
+
+- **Màn hình/route cần mở:** `/settings và toàn bộ navigation`.
+- **Dữ liệu synthetic tối thiểu:** viewport desktop/narrow, keyboard only, screen reader smoke. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
+- **Happy path:** kiểm sidebar/nav, shared page header, settings save/restart, keyboard tab/focus, aria labels. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
+- **Invalid/boundary:** thử ít nhất 5 lỗi phù hợp màn hình: field bắt buộc trống, mã/tên trùng, giá trị âm hoặc không đúng đơn vị VND nguyên, ngày/giờ đảo ngược, trạng thái/version/revision cũ, record đã bị archive/disable. Kỳ vọng lỗi field-local hoặc alert rõ ràng, không ghi một phần.
+- **Disabled/unavailable:** nếu feature có toggle/provider/hardware thì tắt hoặc dùng sandbox timeout; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và chỉ kiểm route permission. Không được coi mất mạng/provider lỗi là thành công giả.
+- **Permission denial:** đăng nhập tài khoản thiếu quyền ghi trong guide, kiểm cả link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không có mutation/audit giả.
+- **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng database/profile, ngắt mạng nếu flow không cần provider. Kỳ vọng dữ liệu local phục hồi và trạng thái pending/unknown không tự chuyển success.
+- **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket/export trùng.
+- **Đối chiếu downstream:** route permission/nav nhất quán; setting persisted; no native forbidden controls; WCAG smoke không lỗi blocker. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 

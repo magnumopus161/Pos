@@ -38,7 +38,7 @@ App start, first setup, login, logout, route gate, session và mở ca tại `/s
 
 ### A. Happy path và authentication chính — chạy theo thứ tự
 
-| ID | Test case | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+| ID | Test case | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
 | US00-01 | App start | Tắt và mở app. | Có user → hiện `/login`; database sạch → hiện `/setup`. | NOT RUN | ____ |
 | US00-02 | Login đúng | Nhập `admin` / `1`, bấm **Đăng nhập**. | Login thành công; không có tùy chọn ghi nhớ username. | **PASS — 2026-09-10** | User xác nhận login OK. |

@@ -2,7 +2,7 @@
 
 **Capability:** US-11 — Cảnh báo và chặn hết món · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
-> Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
 ## Cách dùng checklist
 
@@ -23,8 +23,12 @@ Kiểm thử thủ công `/ và /inventory` cho cảnh báo và chặn hết mó
 
 - Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
 - Hai tài khoản synthetic: một có quyền `SalesAccess / Inventory.Override`, một không có quyền; mở ca nếu màn hình yêu cầu.
-- Bật/tắt module theo đúng scenario; provider/thiết bị chỉ dùng sandbox, preview, loopback hoặc model đã được phê duyệt.
+- Bật/tắt đúng module được nêu trong từng case; nếu case cần provider/thiết bị thì chỉ dùng sandbox, preview, loopback hoặc thiết bị test đã được phê duyệt.
 - Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
+
+## Vị trí card US11-01
+
+Card **Cảnh báo & giá vốn (US-11)** nằm tại sidebar **Kho** → route `/inventory`, phía dưới card **Công thức món (US-9)**. Card chỉ xuất hiện sau khi vào `/settings`, bật **Kho nguyên liệu (US-8)**, **Công thức trừ kho (US-9)** và **Cảnh báo hết món (US-11)**, rồi bấm **Lưu tính năng**. Nếu thiếu US-8 hoặc US-9, dependency normalization sẽ tắt/ẩn US-11.
 
 ## Dữ liệu kiểm thử
 
@@ -34,7 +38,7 @@ Dùng dữ liệu synthetic riêng cho lượt chạy:
 - Món `Bánh US11`, giá bán nhỏ; công thức dùng `2 g` Bột US11/món.
 - Món `Nước lọc US11` không có công thức để kiểm tra trạng thái **Chưa gắn công thức**.
 - Tạo hai tài khoản bán hàng: `cashier-us11` có `SalesAccess` nhưng không có `Inventory.Override`; `manager-us11` có cả `SalesAccess` và `Inventory.Override`.
-- Bật `InventoryEnabled`, `StockAlertsEnabled` và `HardBlockOutOfStock`; ban đầu tắt `AllowNegativeStock`.
+- Bật **Bật kho nguyên liệu (US-8)**, **Bật công thức trừ kho (US-9)**, **Bật cảnh báo hết món (US-11)** và **Chặn nhân viên bán món hết hàng**; ban đầu tắt **Cho quản lý duyệt bán vượt tồn**.
 - Dùng phiếu **Kiểm kê** với lý do `UAT-US11 mức <n>` để đặt tồn lần lượt về `20`, `10` và `1`; không tạo dữ liệu bằng cách sửa database.
 
 Trước khi chạy, ghi baseline tồn Bột US11, số movement, số đơn đã thanh toán và cấu hình bốn toggle trên.
@@ -43,21 +47,35 @@ Trước khi chạy, ghi baseline tồn Bột US11, số movement, số đơn đ
 
 | ID | Nhóm | Các bước cụ thể | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US11-01 | Happy path — Đủ hàng | Kiểm kê Bột US11 về `20`; mở lại `/inventory`, xem card **Cảnh báo & giá vốn**; đăng nhập `cashier-us11` và mở màn hình bán hàng `/`. | Bánh US11 có trạng thái **Đủ hàng** trong Kho; trên màn hình bán hàng không có badge **Sắp hết/Hết món**; có thể thêm món vào giỏ. Chỉ thêm vào giỏ chưa làm giảm tồn. | NOT RUN | ____ |
-| US11-02 | Ngưỡng sắp hết | Hủy giỏ thử nếu có; kiểm kê tồn về đúng `10` (bằng tồn tối thiểu); refresh `/inventory` rồi `/`. | Nguyên liệu được coi là thấp khi `OnHand <= MinimumStock`; Bánh US11 hiện **Sắp hết** ở cả card cảnh báo và badge màn hình bán hàng nhưng vẫn thêm được vào giỏ. | NOT RUN | ____ |
-| US11-03 | Hết món theo công thức | Kiểm kê tồn về `1`, thấp hơn định lượng công thức `2`; refresh hai màn hình; thử bấm Bánh US11 và **Thêm vào giỏ**. | Bánh US11 hiện **Hết món** vì không đủ cho một suất; không bị nhầm thành **Sắp hết**. Bước **Thêm vào giỏ** bị chặn ngay, hiển thị lỗi thiếu tồn trong dialog, không đợi tới thanh toán. Bột vẫn hiển thị tồn `1 g`; chưa phát sinh movement bán hàng. | RETEST REQUIRED | 2026-09-12: behavior updated to validate configured product stock at add-to-cart time; needs manual/WebView retest. |
-| US11-04 | Invalid/boundary — Ngưỡng và công thức | Sửa tồn tối thiểu lần lượt thành `0` rồi `-1`; thử lưu công thức Bánh US11 với định lượng `0` và âm. Sau mỗi lỗi, tải lại dữ liệu. | Tồn tối thiểu `0` được lưu; giá trị âm bị từ chối. Định lượng công thức `0` hoặc âm bị từ chối. Không có bản ghi một phần; công thức hợp lệ `2 g` và tồn hiện tại không bị đổi sau lỗi. | NOT RUN | ____ |
-| US11-05 | Món không theo dõi kho | Mở `/inventory` và tìm `Nước lọc US11`; sau đó mở màn hình bán hàng và thêm món này vào giỏ. | Kho hiển thị **Chưa gắn công thức**; màn hình bán hàng không gắn badge **Sắp hết/Hết món** và không chặn món. Không tạo movement kho khi chỉ thêm hoặc bán món không có công thức. | NOT RUN | ____ |
-| US11-06 | Permission denial — Không được bán vượt tồn | Đặt tồn Bột US11 về `1`; bật `HardBlockOutOfStock` và `AllowNegativeStock`; đăng nhập `cashier-us11` không có `Inventory.Override`; thử thêm Bánh US11 vào giỏ. | Món vẫn bị chặn ngay tại **Thêm vào giỏ** dù cửa hàng cho phép tồn âm, vì tài khoản thiếu `Inventory.Override`; không có dòng giỏ, order hay movement mới. | RETEST REQUIRED | 2026-09-12: add-to-cart stock validation was tightened; needs retest with cashier lacking override. |
-| US11-07 | Override có quyền | Giữ tồn `1`, hai toggle trên đều bật; đăng nhập `manager-us11`; thêm một Bánh US11, hoàn tất thanh toán bằng phương thức test/local. | Có cảnh báo đã dùng quyền bán vượt tồn trong dialog cấu hình hoặc trước khi thêm giỏ; thanh toán tạo đúng một movement **Bán -2**, tồn thành `-1`; movement liên kết order và actor thực hiện override. Không phát sinh movement lần hai khi xem lại hóa đơn/lịch sử. | RETEST REQUIRED | 2026-09-12: override path now passes through add-to-cart stock validation; needs retest. |
-| US11-08 | Failure/retry/recovery — Không trừ kho hai lần | Ghi số movement và tồn sau US11-07; mở lại đơn vừa thanh toán/lịch sử, refresh route và thử thao tác hoàn tất lại nếu UI còn cho phép. | Đơn đã thanh toán không thể hoàn tất lần hai; tồn vẫn `-1`; movement **Bán** của order chỉ có một. Nếu có hai movement cùng order, đánh **FAIL** và lưu mã order. | NOT RUN | ____ |
-| US11-09 | Disabled/unavailable — Tắt cảnh báo | Tắt `StockAlertsEnabled`, giữ `HardBlockOutOfStock` và tồn thiếu; refresh màn hình bán hàng. Sau đó bật lại cảnh báo. | Badge **Sắp hết/Hết món** bị ẩn khi cảnh báo tắt. Việc tắt hiển thị không tự đổi tồn, công thức hay ledger; hard block vẫn tuân theo cấu hình riêng. Bật lại thì badge đúng trạng thái xuất hiện. | NOT RUN | ____ |
-| US11-10 | Hard block tắt | Với tồn thiếu và tài khoản `cashier-us11`, tắt `HardBlockOutOfStock`; giữ `AllowNegativeStock` theo baseline; thử thêm Bánh US11 vào giỏ nhưng không thanh toán. | Món không còn bị chặn ở bước thêm giỏ; badge cảnh báo vẫn hiển thị nếu `StockAlertsEnabled` đang bật. Hủy giỏ để không làm thay đổi tồn. Nếu tiếp tục thanh toán khi không cho tồn âm, final checkout/RecordSale vẫn phải chặn an toàn. | RETEST REQUIRED | 2026-09-12: add-to-cart check now depends on HardBlockOutOfStock; retest expected UX and final guard. |
-| US11-11 | Restart/offline — Lưu trạng thái | Ghi tồn, số movement và trạng thái cảnh báo; đóng hẳn ứng dụng, mở lại khi không có mạng, đăng nhập và kiểm tra `/inventory` cùng `/`. | Công thức, tồn và movement local còn nguyên; trạng thái món được tính lại đúng; không tự tạo movement/order khi restart. Luồng này không phụ thuộc sandbox hay Internet. | NOT RUN | ____ |
+| US11-01 | Happy path — Đủ hàng | Mở `/inventory, /settings, /`; tạo/chuẩn bị nguyên liệu UAT-11 tồn thấp, món UAT-11 có recipe tiêu hao; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; stock movement đúng một lần; món hết hàng bị disable hoặc cảnh báo đúng theo setting; report tồn kho khớp. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US11-02 | Ngưỡng sắp hết | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US11-03 | Hết món theo công thức | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | PASS | Manual 2026-09-12: user confirmed OK after add-to-cart validation update. |
+| US11-04 | Invalid/boundary — Ngưỡng và công thức | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/inventory, /settings, /`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US11-05 | Món không theo dõi kho | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US11-06 | Permission denial — Không được bán vượt tồn | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | PASS | Manual 2026-09-12: user confirmed OK after label change. Automated 2026-09-12: focused WebView override test passed with `POS_RUN_WEBVIEW_E2E=1`. |
+| US11-07 | Override có quyền | Giữ tồn `1`, hai toggle trên đều bật; đăng nhập `manager-us11`; thêm một Bánh US11, hoàn tất thanh toán bằng phương thức test/local. | Có cảnh báo đã dùng quyền bán vượt tồn trong dialog cấu hình hoặc trước khi thêm giỏ; thanh toán tạo đúng một movement **Bán -2**, tồn thành `-1`; movement liên kết order và actor thực hiện override. Không phát sinh movement lần hai khi xem lại hóa đơn/lịch sử. | PASS | Manual 2026-09-12: user confirmed OK after label change. Automated 2026-09-12: focused WebView override test passed with `POS_RUN_WEBVIEW_E2E=1`. |
+| US11-08 | Failure/retry/recovery — Không trừ kho hai lần | Ghi số movement và tồn sau US11-07; mở lại đơn vừa thanh toán/lịch sử, refresh route và thử thao tác hoàn tất lại nếu UI còn cho phép. | Đơn đã thanh toán không thể hoàn tất lần hai; tồn vẫn `-1`; movement **Bán** của order chỉ có một. Nếu có hai movement cùng order, đánh **FAIL** và lưu mã order. | PASS (AUTOMATED) | 2026-09-12: `Stock_override_requires_permission_is_idempotent_and_persists_offline_restart` passed with `POS_RUN_WEBVIEW_E2E=1`; verifies double-click payment/idempotency and exactly one sale movement. |
+| US11-09 | Disabled/unavailable — Tắt cảnh báo | Tắt **Bật cảnh báo hết món (US-11)**, giữ tồn thiếu; refresh màn hình bán hàng. Sau đó bật lại cảnh báo. | Badge **Sắp hết/Hết món** bị ẩn khi cảnh báo tắt. Việc tắt hiển thị không tự đổi tồn, công thức hay ledger; bật lại thì badge đúng trạng thái xuất hiện. | PASS | Manual 2026-09-12: user confirmed OK after label/description change. |
+| US11-10 | Hard-block badge tắt | Với tồn thiếu và tài khoản `cashier-us11`, tắt **Chặn nhân viên bán món hết hàng**; tắt **Cho quản lý duyệt bán vượt tồn**; thử thêm Bánh US11 vào giỏ nhưng không thanh toán. | Card món không bị vô hiệu hóa từ badge hard-block nên có thể mở dialog cấu hình; tuy nhiên khi US-8+US-9 bật và tồn thực tế không đủ, **Thêm vào giỏ** vẫn chặn với lỗi thiếu tồn. Badge cảnh báo vẫn hiển thị nếu **Bật cảnh báo hết món (US-11)** bật. Món có cấu hình/size/topping thiếu tồn hiển thị badge mềm **Kiểm tra khi chọn** thay vì **Hết món** trên card. Final checkout/RecordSale vẫn là chốt an toàn chống race. | PASS | Manual 2026-09-12: user confirmed OK after settings label and configurable-product badge UX change. |
+| US11-11 | Restart/offline — Lưu trạng thái | Ghi tồn, số movement và trạng thái cảnh báo; đóng hẳn ứng dụng, mở lại khi không có mạng, đăng nhập và kiểm tra `/inventory` cùng `/`. | Công thức, tồn và movement local còn nguyên; trạng thái món được tính lại đúng; không tự tạo movement/order khi restart. Luồng này không phụ thuộc sandbox hay Internet. | PASS (AUTOMATED) | 2026-09-12: `Stock_override_requires_permission_is_idempotent_and_persists_offline_restart` passed with `POS_RUN_WEBVIEW_E2E=1`; verifies offline restart persistence, stock, one sale movement and alert state. |
+
+## Chi tiết thực thi bắt buộc
+
+Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
+
+- **Màn hình/route cần mở:** `/inventory, /settings, /`.
+- **Dữ liệu synthetic tối thiểu:** nguyên liệu UAT-11 tồn thấp, món UAT-11 có recipe tiêu hao. Ghi mã record/order/bill để đối chiếu lại sau restart.
+- **Happy path:** cấu hình ngưỡng thấp/hết, bán tới dưới ngưỡng, kiểm badge/cảnh báo, thử bán khi hết hàng/chặn món. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
+- **Invalid/boundary:** thử field bắt buộc trống, mã/tên/SĐT trùng, giá trị âm hoặc không đúng VND nguyên/số nguyên, ngày/giờ đảo ngược nếu có, record archived/disabled. Kỳ vọng lỗi rõ và không ghi một phần.
+- **Disabled/unavailable:** nếu feature có toggle thì tắt rồi xác nhận UI fail closed; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và kiểm route permission thay thế.
+- **Permission denial:** đăng nhập tài khoản thiếu quyền, kiểm link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không mutation.
+- **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng profile/database, ngắt mạng nếu flow không cần provider.
+- **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket trùng.
+- **Đối chiếu downstream:** stock movement đúng một lần; món hết hàng bị disable hoặc cảnh báo đúng theo setting; report tồn kho khớp. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 
-- Badge chỉ phản ánh tồn hiện tại, tồn tối thiểu và công thức; không được tự thay đổi tồn.
+- Badge chỉ phản ánh tồn hiện tại, tồn tối thiểu và công thức; không được tự thay đổi tồn. Trên món có cấu hình/size/topping, card dùng badge mềm **Kiểm tra khi chọn** khi công thức mặc định hết hàng để tránh hiểu nhầm là toàn bộ cấu hình bị disable.
 - Tồn chỉ giảm khi đơn được thanh toán thành công, không giảm lúc xem món hoặc thêm vào giỏ.
 - Khi `HardBlockOutOfStock` bật, màn bán hàng phải kiểm tra tồn ngay lúc **Thêm vào giỏ** theo cấu hình món đã chọn, đặc biệt là công thức theo biến thể/size; final checkout vẫn là chốt chặn cuối để tránh race/retry.
 - Một order chỉ tạo movement bán hàng một lần; movement override phải truy được order và actor.
@@ -67,7 +85,7 @@ Trước khi chạy, ghi baseline tồn Bột US11, số movement, số đơn đ
 ## Dọn dẹp
 
 - Hủy mọi giỏ chưa thanh toán; không xóa hoặc sửa movement bất biến của đơn đã thanh toán.
-- Khôi phục `InventoryEnabled`, `StockAlertsEnabled`, `HardBlockOutOfStock` và `AllowNegativeStock` về baseline đã ghi.
+- Khôi phục **Bật kho nguyên liệu (US-8)**, **Bật cảnh báo hết món (US-11)**, **Chặn nhân viên bán món hết hàng** và **Cho quản lý duyệt bán vượt tồn** về baseline đã ghi.
 - Khôi phục quyền hai tài khoản test; lưu trữ món/nguyên liệu synthetic nếu cần loại khỏi vận hành.
 - Kiểm tra order, cash và ledger: chỉ US11-07 được phép tạo một order thanh toán và một movement bán hàng.
 
@@ -75,6 +93,8 @@ Trước khi chạy, ghi baseline tồn Bột US11, số movement, số đơn đ
 
 - Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_WEBVIEW_E2E=1`.
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Focused evidence 2026-09-12 after the UX label/badge change: `Stock_override_requires_permission_is_idempotent_and_persists_offline_restart` **1/1 passed** with `POS_RUN_WEBVIEW_E2E=1`; covers US11-06/07/08/11.
+- Historical evidence before this UX change: Pos.App `OrderScreenConfiguratorTests` **7/7 passed**; Core `InventoryTests` **11/11 passed**.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 

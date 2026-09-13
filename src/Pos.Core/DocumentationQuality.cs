@@ -55,8 +55,10 @@ public static partial class DocumentationGateEvaluator
             ? Directory.GetFiles(featureDirectory, "US-*.md", SearchOption.TopDirectoryOnly)
             : [];
 
+        var removedFeatureGuideNumbers = new HashSet<int> { 12 };
         for (var number = 1; number <= 30; number++)
         {
+            if (removedFeatureGuideNumbers.Contains(number)) continue;
             var prefix = $"US-{number:00}-";
             var matches = guides.Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1)

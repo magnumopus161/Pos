@@ -63,6 +63,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCustomerStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCustomerTierStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCouponStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteLoyaltyLedger(databasePath));
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
@@ -84,6 +85,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<BackupScheduler>();
 		builder.Services.AddSingleton<ICustomerStore>(sp =>
 			new AuthorizedCustomerStore(sp.GetRequiredService<SqliteCustomerStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICustomerTierStore>(sp => sp.GetRequiredService<SqliteCustomerTierStore>());
 		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
 		builder.Services.AddSingleton<IPromotionStore>(sp => sp.GetRequiredService<SqlitePromotionStore>());
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());

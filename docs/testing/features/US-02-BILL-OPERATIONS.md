@@ -2,7 +2,7 @@
 
 **Capability:** US-02 — Chuyển bàn, gộp và tách bill · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
-> Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
 ## Cách dùng checklist
 
@@ -23,23 +23,37 @@ Kiểm thử thủ công `/open-bills` cho chuyển bàn, gộp và tách bill. 
 
 - Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
 - Hai tài khoản synthetic: một có quyền `SalesAccess`, một không có quyền; mở ca nếu màn hình yêu cầu.
-- Bật/tắt module theo đúng scenario; provider/thiết bị chỉ dùng sandbox, preview, loopback hoặc model đã được phê duyệt.
+- Bật/tắt đúng module được nêu trong từng case; nếu case cần provider/thiết bị thì chỉ dùng sandbox, preview, loopback hoặc thiết bị test đã được phê duyệt.
 - Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
 
 ## Dữ liệu kiểm thử
 
-Dùng mã `UAT-US02-A`, khách `Khách thử 02`, số `0900000002`, số tiền nhỏ và ngày test. Không dùng credential/token thật. Chụp baseline số order, cash, stock, loyalty, invoice và audit trước khi chạy.
+Dùng dữ liệu synthetic tối thiểu: Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ. Không dùng credential/token thật. Trước khi chạy, ghi baseline số order, cash, stock, loyalty, invoice và audit để so sánh sau từng case.
 
 ## Kịch bản kiểm thử
 
-| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+| ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US02-01 | Happy path | Đăng nhập đúng quyền, mở `/open-bills`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; lưu revision, bill nguồn/đích và audit; không sửa bill đã khóa thanh toán. Sau refresh, dữ liệu và tổng liên quan khớp. | NOT RUN | ____ |
-| US02-02 | Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US02-03 | Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. | NOT RUN | ____ |
-| US02-04 | Permission denial | Dùng tài khoản thiếu `SalesAccess`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. | NOT RUN | ____ |
-| US02-05 | Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. | NOT RUN | ____ |
-| US02-06 | Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. | NOT RUN | ____ |
+| US02-01 | Happy path | Mở `/`; tạo/chuẩn bị Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; bill id/table id/status/line quantity/receipt snapshot; không nhân đôi cash, stock hoặc kitchen ticket. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS (AUTOMATED) | 2026-09-13: slow observation WebView run passed 3/3 with `POS_RUN_WEBVIEW_E2E=1 POS_E2E_STEP_DELAY_MS=5000 POS_E2E_APP_PATH=C:/tmp/pos-build-datepicker-focus/.../Pos.App.exe` for `Transfer_table_moves_open_cart_to_available_target_table`, `Split_and_merge_recalculate_discount_vat_and_totals`, and `Open_bills_save_split_merge_reopen_and_restart_persist`. Evidence covers table A→B transfer, split preview 48.600 ₫/48.600 ₫, merge back to 97.200 ₫, multiple open bills, split/merge persistence, restart and reopening a saved bill. |
+| US02-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS | 2026-09-13: user confirmed manual UAT OK (`US02-02 ok`). |
+| US02-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | PASS (AUTOMATED) | 2026-09-13: bill/open-bill operations are core selling/payment functionality and intentionally have no feature toggle. Focused WebView run passed 3/3 with `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-feature-toggles/.../Pos.App.exe` for `Transfer_table_moves_open_cart_to_available_target_table`, `Split_and_merge_recalculate_discount_vat_and_totals`, and `Open_bills_save_split_merge_reopen_and_restart_persist`, verifying the core flow remains available and persists correctly after the optional-module toggle framework was added. |
+| US02-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: `WebViewUserTests.Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order` passed with `POS_RUN_WEBVIEW_E2E=1`; a synthetic settings-only user without `SalesAccess` cannot see **Bán hàng**, direct `/` redirects to an allowed page, and no sales cart/search UI is available. |
+| US02-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | PASS (AUTOMATED) | 2026-09-13: `WebViewFnbRoadmapTests.Open_bills_save_split_merge_reopen_and_restart_persist` passed with `POS_RUN_WEBVIEW_E2E=1`; evidence creates multiple open bills, splits/merges, restarts the app, reopens `/bills`, sees exactly 2 bills, and opens a saved bill back into sales. |
+| US02-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | PASS (AUTOMATED) | 2026-09-13: `WebViewFnbRoadmapTests.Checkout_locks_open_bill_and_back_releases_empty_payment_session` passed with `POS_RUN_WEBVIEW_E2E=1`; evidence verifies checkout locks an open bill, Back returns to `/bills`, empty payment session can be cancelled safely, and the bill reopens for editing without duplicate payment/order mutation. |
+
+## Chi tiết thực thi bắt buộc
+
+Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
+
+- **Màn hình/route cần mở:** `/`.
+- **Dữ liệu synthetic tối thiểu:** Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
+- **Happy path:** mở bill tại bàn A, thêm 2 line, chuyển sang bàn B, tách 1 line sang bill mới, gộp lại, thanh toán một bill và giữ bill còn lại. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
+- **Invalid/boundary:** thử ít nhất 5 lỗi phù hợp màn hình: field bắt buộc trống, mã/tên trùng, giá trị âm hoặc không đúng đơn vị VND nguyên, ngày/giờ đảo ngược, trạng thái/version/revision cũ, record đã bị archive/disable. Kỳ vọng lỗi field-local hoặc alert rõ ràng, không ghi một phần.
+- **Disabled/unavailable:** nếu feature có toggle/provider/hardware thì tắt hoặc dùng sandbox timeout; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và chỉ kiểm route permission. Không được coi mất mạng/provider lỗi là thành công giả.
+- **Permission denial:** đăng nhập tài khoản thiếu quyền ghi trong guide, kiểm cả link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không có mutation/audit giả.
+- **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng database/profile, ngắt mạng nếu flow không cần provider. Kỳ vọng dữ liệu local phục hồi và trạng thái pending/unknown không tự chuyển success.
+- **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket/export trùng.
+- **Đối chiếu downstream:** bill id/table id/status/line quantity/receipt snapshot; không nhân đôi cash, stock hoặc kitchen ticket. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 
@@ -55,6 +69,11 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+
+## Automated evidence — 2026-09-13 requested WebView run
+
+- Focused F&B WebView coverage for open-bill/table operations completed **9/9 passed** for the requested US-02/US-03/US-04 area. Relevant coverage includes table transfer, split/merge recalculation, open bills save/split/merge/reopen/restart persistence, and checkout lock/back-release behavior.
+- This is automated evidence only; manual UAT rows remain unchanged unless an independent tester signs off.
 
 ## Bằng chứng thủ công
 
