@@ -4,6 +4,15 @@
 
 For every incident, record app version, Windows build, device model/firmware/driver, safe status, timestamp and correlation ID. Never request or attach a database, backup, password, token, customer contact, tax detail or private endpoint through an unsecured channel.
 
+## QR customer web — Razor UI review (2026-09-14)
+
+Owner: Support; applies to current development build, schema unchanged. See [operator steps](../user/TABLE-QR-SELF-ORDER.md) and [US-13 evidence](../testing/features/US-13-TABLE-QR-SELF-ORDER.md).
+
+- Missing styles/controls: verify matching app + bundled `wwwroot` assets; reload the guest page only after checking whether its request already arrived. Never resolve CSP errors by adding `unsafe-eval`.
+- Lost response after sending: keep the same page/payload and retry; edits are locked until a result is known. Staff checks requests before asking the guest to start again.
+- After staff confirms and the request shows **Đã vào bill**, use **Mở bill đang mở**, select the matching `QR-…` code, then **Mở bill bán hàng** to add items or proceed to payment. Do not ask the guest to submit again just because the request left the pending state.
+- No impact on backup/schema/financial contracts. Real Safari and physical Wi-Fi still require UAT; desktop automated evidence is not phone certification.
+
 ## Collect diagnostics
 
 1. Sign in with `Support.Diagnostics` permission and open **Hỗ trợ**.
@@ -22,13 +31,17 @@ Confirm the paid order exists, then check paper/media, power, cable/network and 
 
 Confirm an authorized user and open shift, then verify adapter/wiring and printer power. Run the drawer test once. Never force the drawer or create/replay a cash payment to test it. An unconfigured adapter must return a safe failure; it is not a successful hardware test. If status remains uncertain after one controlled retry, escalate and record the exact model/configuration.
 
+## Mobile waiter không mở được hoặc vẫn truy cập sau khi tắt
+
+Mở route quản trị riêng **Thiết bị phục vụ LAN** (`/waiter-devices`). US28 sẵn sàng tự động và độc lập với công tắc QR tự gọi món; không còn card cấu hình LAN trùng lặp trong Settings. Kiểm tra port, private-LAN firewall, địa chỉ HTTP hiển thị và hai quyền `WaiterAccess` + `SalesAccess`, rồi đóng hoàn toàn/mở lại app nếu host không chạy. Thiết bị đã ghép không tự hết hạn; khi không còn dùng phải bấm **Thu hồi**. Nếu thiết bị đã thu hồi mà vẫn gọi API được, lưu diagnostic đã redaction và dừng dùng waiter. Không yêu cầu token/mật khẩu của nhân viên trong ticket. `POS_WAITER_ENABLED` chỉ là override triển khai có kiểm soát.
+
 ## Network endpoint unavailable
 
 Enter only `host:port`, `tcp://`, `http://` or `https://` endpoints without user info, token or password. The test opens TCP only and sends no sale/customer payload. Test once, check DNS/routing/firewall/VLAN and device power locally, then retry once. Reachability does not prove printer output or provider success. Stop if firewall/routing changes need authorization and escalate with the correlation ID.
 
 ## QR tự gọi món không truy cập hoặc không vào bếp
 
-Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORDER_ENABLED=1`, URL/IP/port đúng và Windows Firewall chỉ cho phép private network. Mở `/health` từ một thiết bị thử; không forward port ra Internet. Nếu IP POS đã đổi, cập nhật `POS_SELF_ORDER_PUBLIC_URL`, khởi động lại và rotate/in lại QR. Với request đang chờ, nhân viên xác nhận hoặc từ chối có lý do; với auto-routing, kiểm tra quầy mặc định và hàng đợi bar/bếp. Không sửa bảng SQLite, không dùng lại token đã thu hồi, và không yêu cầu khách gửi lại liên tục. Thu hồi QR ngay nếu ảnh QR bị chia sẻ sai bàn.
+Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORDER_ENABLED=1`, URL/IP/port đúng và Windows Firewall chỉ cho phép private network. Mở `/health` từ một thiết bị thử; không forward port ra Internet. Nếu IP POS đã đổi, cập nhật `POS_SELF_ORDER_PUBLIC_URL`, khởi động lại và rotate/in lại QR. Request mới phải tự xuất hiện trên `/self-orders` ngay sau khi khách gửi thành công; nếu không, bấm **Làm mới danh sách** một lần để phục hồi rồi thu thập diagnostic đã redaction và kiểm tra app/LAN host. Với request đang chờ, nhân viên xác nhận hoặc từ chối có lý do; với auto-routing, kiểm tra quầy mặc định và hàng đợi bar/bếp. Không sửa bảng SQLite, không dùng lại token đã thu hồi, và không yêu cầu khách gửi lại liên tục. Thu hồi QR ngay nếu ảnh QR bị chia sẻ sai bàn.
 ## Customer cannot buy a Pos licence
 
 The licence website (`src/Pos.Portal.Web`) has no accounts, so there is no registration to fail. Open `/portal`: if it shows **Chưa bật được bước thanh toán**, the host is missing the signing key or the payment credentials — check the startup log for `Licence purchase is not fully configured`, fix the environment values and restart. Information pages are unaffected, and the customer keeps selling in the local app meanwhile.
@@ -71,7 +84,11 @@ Tên danh mục, món, nhóm tùy chọn và combo được giữ duy nhất tr�
 
 ## Crash, power loss, database/migration/restore or disk failure
 
-Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports and backup.
+Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. A rejected/corrupt restore must leave the live database unchanged and no pending restore artifact; restart once and verify that state before retrying with a checksum-verified package. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports, user assets and a new backup.
+
+## Data-onboarding import or rollback failure
+
+Stop importing if preview/commit counts differ or any row reports an error. Keep the source CSV and redacted validation output; do not edit SQLite. Confirm the template version and explicit duplicate policy (`Reject`, `Skip`, or `Update`). A failed commit must create no partial batch/entities. Roll back the newest dependent batch first; if rollback is dependency-blocked, preserve all batches and escalate rather than forcing deletion. After retry/restart, verify batch history and the affected catalogue/inventory records, then restore the feature toggle baseline.
 
 ## End-of-shift discrepancy
 

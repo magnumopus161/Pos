@@ -78,7 +78,7 @@ public sealed class WebViewCartTests : WebViewFeatureFixture
         await search.FillAsync("__NO_SUCH_PRODUCT__");
         await Expect(product).ToHaveCountAsync(0);
         await search.FillAsync("");
-        await Button("Trà E2E").ClickAsync();
+        await ChooseCombobox("sales-category-filter", "Trà E2E");
         await Expect(product).ToBeVisibleAsync();
         await product.ClickAsync();
         await Button(Dialog("product-configurator"), "Hủy").ClickAsync();

@@ -2,6 +2,10 @@
 
 **Product identity:** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-09
 
+## QR UI update review — 2026-09-14
+
+Owner: Deployment; current development build, schema unchanged. Install/update the assembly and bundled `wwwroot` assets as one version, then restart POS. Preserve the normal backup/preflight procedure; this UI refactor introduces no migration or new permissions/data paths. No impact on product identity, unattended options or uninstall data retention. Rollback must restore the matching assembly/assets; no schema downgrade is introduced by this UI change. Clean-machine deployment rehearsal remains not run. See [US-13](../testing/features/US-13-TABLE-QR-SELF-ORDER.md).
+
 ## Release artifact
 
 Build only on the dedicated Windows release runner:
@@ -24,7 +28,7 @@ Production data uses `%LOCALAPPDATA%\BeansAndBills\POS`, independent of package 
 
 For a fresh shop, launch the app, create the administrator, configure payment/devices, run a synthetic test shift and paid order, verify receipt/report, then create and validate a backup. Complete [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md). If startup reports a blocked migration, do not retry installation repeatedly: preserve the data directory and logs, restore the latest verified backup or escalate with a redacted diagnostic bundle.
 
-Default MSIX uninstall leaves business data in the stable directory. Deleting shop data is a separate destructive action requiring a verified backup, shop-owner approval, explicit path review and post-delete confirmation. Installer/update has no automatic firewall opening; apply only reviewed private-LAN rules documented in [CONFIGURATION.md](CONFIGURATION.md).
+Default MSIX uninstall leaves business data in the stable directory. Deleting shop data is a separate destructive action requiring a verified backup, shop-owner approval, explicit path review and post-delete confirmation. Installer/update has no automatic firewall opening; apply only reviewed private-LAN rules documented in [CONFIGURATION.md](CONFIGURATION.md). Mobile waiter is available automatically on trusted private-LAN HTTP; there is no operator-facing switch or certificate prerequisite. Restrict its port to the shop LAN and use **Thu hồi** when a paired device is no longer used.
 
 ## License provisioning
 

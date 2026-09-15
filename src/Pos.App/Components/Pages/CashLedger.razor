@@ -6,7 +6,7 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Sổ quỹ" Description="Mọi movement tiền mặt là bất biến; sửa sai bằng bút toán đảo.">
-        <Kicker><Badge Variant="outline"><Icon Name="landmark" /> Đối soát két</Badge></Kicker>
+        <Kicker><Badge Variant="outline"><Icon Name="banknote" /> Đối soát két</Badge></Kicker>
         <Actions><Button Variant="outline" OnClick="ExportAsync"><Icon Name="download" />CSV</Button>@if (Auth.HasPermission(PosPermission.CashLedgerCreate)) { <DialogTrigger Target="cash-movement-editor"><Icon Name="plus" />Thu / chi</DialogTrigger> }</Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung sổ quỹ">
@@ -25,11 +25,11 @@
             <Card Class="overflow-hidden p-0 shadow-none">
                 <CardHeader Class="px-4 py-3"><CardTitle>Lịch sử movement</CardTitle><CardDescription>@_rows.Count bút toán · hoàn tiền trong ca hiện tại @Money.Format(_summary.CashRefunds)</CardDescription></CardHeader>
                 @if (_loading) { <CardContent><Skeleton Class="h-40 w-full" /></CardContent> }
-                else if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="landmark" /></EmptyIcon><EmptyTitle>Chưa có movement</EmptyTitle><EmptyDescription>Mở ca sẽ tạo bút toán tiền đầu ca.</EmptyDescription></EmptyHeader></Empty> }
+                else if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="banknote" /></EmptyIcon><EmptyTitle>Chưa có movement</EmptyTitle><EmptyDescription>Mở ca sẽ tạo bút toán tiền đầu ca.</EmptyDescription></EmptyHeader></Empty> }
                 else
                 {
                     <Table tabindex="0" aria-label="Sổ quỹ trong ca"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Loại</TableHead><TableHead>Lý do / tham chiếu</TableHead><TableHead>Người tạo</TableHead><TableHead Class="text-right">Tác động két</TableHead><TableHead><span class="sr-only">Thao tác</span></TableHead></TableRow></TableHeader>
-                        <TableBody>@foreach (var row in _rows) { <TableRow><TableCell Class="tabular-nums">@row.CreatedAt.ToString("HH:mm:ss")</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge></TableCell><TableCell><div class="font-medium">@row.Category</div><div class="text-xs text-muted-foreground">@row.Reason @(row.OrderCode is null ? "" : "· " + row.OrderCode)</div></TableCell><TableCell><div>@row.ActorName</div>@if (!string.IsNullOrWhiteSpace(row.ApprovedByName)) { <div class="text-xs text-muted-foreground">Duyệt: @row.ApprovedByName</div> }</TableCell><TableCell Class="@($"text-right font-bold tabular-nums {DeltaClass(row)}")">@Signed(row.ExpectedCashDelta)</TableCell><TableCell>@if (CanReverse(row)) { <DialogTrigger Target="cash-reversal-editor" Variant="ghost" Size="sm" @onclick="@(() => BeginReverse(row))">Đảo</DialogTrigger> }</TableCell></TableRow> }</TableBody>
+                        <TableBody>@foreach (var row in _rows) { <TableRow><TableCell Class="tabular-nums">@row.CreatedAt.ToString("HH:mm:ss")</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge></TableCell><TableCell><div class="font-medium">@row.Category</div><div class="text-xs text-muted-foreground">@row.Reason @(row.OrderCode is null ? "" : "· " + row.OrderCode)</div></TableCell><TableCell><div>@row.ActorName</div>@if (!string.IsNullOrWhiteSpace(row.ApprovedByName)) { <div class="text-xs text-muted-foreground">Duyệt: @row.ApprovedByName</div> }</TableCell><TableCell Class="@($"text-right font-bold tabular-nums {DeltaClass(row)}")">@Signed(row.ExpectedCashDelta)</TableCell><TableCell>@if (CanReverse(row)) { <DialogTrigger Target="cash-reversal-editor" Variant="ghost" Size="sm" @onclick="@(() => BeginReverse(row))"><Icon Name="repeat" />Đảo</DialogTrigger> }</TableCell></TableRow> }</TableBody>
                     </Table>
                 }
             </Card>
@@ -40,19 +40,19 @@
 <Dialog Id="cash-movement-editor" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Ghi nhận thu / chi</DialogTitle><DialogDescription>Khoản tiền ngoài giao dịch bán hàng trong ca hiện tại.</DialogDescription></DialogHeader>
     <div class="grid gap-4 px-5 py-4 sm:grid-cols-2">
-        <Field><FieldLabel>Loại movement</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_type == CashMovementType.PaidIn ? "default" : "outline")" OnClick="@(() => _type = CashMovementType.PaidIn)">Thu vào</Button><Button Type="button" Variant="@(_type == CashMovementType.PaidOut ? "default" : "outline")" OnClick="@(() => _type = CashMovementType.PaidOut)">Chi ra</Button></ButtonGroup></Field>
+        <Field><FieldLabel>Loại movement</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_type == CashMovementType.PaidIn ? "default" : "outline")" OnClick="@(() => _type = CashMovementType.PaidIn)"><Icon Name="plus" />Thu vào</Button><Button Type="button" Variant="@(_type == CashMovementType.PaidOut ? "default" : "outline")" OnClick="@(() => _type = CashMovementType.PaidOut)"><Icon Name="plus" />Chi ra</Button></ButtonGroup></Field>
         <Field><FieldLabel For="cash-amount">Số tiền</FieldLabel><Input id="cash-amount" Type="number" min="1" step="1000" @bind-Value="_amount" /></Field>
         <Field><FieldLabel For="cash-category">Loại thu/chi</FieldLabel><Input id="cash-category" @bind-Value="_category" Placeholder="Ví dụ: Bổ sung tiền lẻ" /></Field>
         <Field><FieldLabel For="cash-reason">Lý do</FieldLabel><Textarea id="cash-reason" @bind-Value="_reason" /></Field>
         @if (NeedsApproval) { <Field><FieldLabel For="cash-manager">Tài khoản quản lý</FieldLabel><Input id="cash-manager" @bind-Value="_manager" /></Field><Field><FieldLabel For="cash-manager-password">Mật khẩu quản lý</FieldLabel><Input id="cash-manager-password" Type="password" @bind-Value="_managerPassword" /></Field> }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="SaveAsync" Disabled="@_saving">Ghi sổ</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="SaveAsync" Disabled="@_saving"><Icon Name="check" />Ghi sổ</Button></DialogFooter>
 </Dialog>
 
 <Dialog Id="cash-reversal-editor" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Đảo bút toán</DialogTitle><DialogDescription>Bút toán gốc không bị sửa hoặc xóa.</DialogDescription></DialogHeader>
     <div class="px-5 py-4"><Field><FieldLabel For="reversal-reason">Lý do đảo</FieldLabel><Textarea id="reversal-reason" @bind-Value="_reversalReason" /></Field></div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button Variant="destructive" OnClick="ReverseAsync">Xác nhận đảo</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button Variant="destructive" OnClick="ReverseAsync"><Icon Name="repeat" />Xác nhận đảo</Button></DialogFooter>
 </Dialog>
 
 @code {

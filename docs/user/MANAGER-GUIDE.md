@@ -29,8 +29,15 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 - Mở **Sao lưu & khôi phục**, chọn USB/ổ phụ/NAS hoặc thư mục OneDrive/Google Drive do cửa hàng sở hữu, sau đó bật lịch backup. Không chỉ lưu cùng ổ vật lý với database.
 - Chạy **Sao lưu ngay** lần đầu và xác nhận không còn cảnh báo chưa có backup. Ứng dụng cảnh báo nếu lịch tắt, backup chưa từng thành công, lần chạy gần nhất lỗi hoặc quá hạn.
 - Khi lịch đã cấu hình, kết ca thành công sẽ tạo thêm backup. Nếu ca đã kết nhưng backup lỗi, giữ nguyên kết quả ca, ghi lại thông báo và sửa thư mục/quyền ghi rồi chạy backup thủ công; không kết ca lần nữa để thử.
-- Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Sau restart, kiểm tra order/ca/report rồi tạo backup mới trước khi mở bán.
+- Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Không chọn chính file database đang chạy làm điểm đến backup. Package hỏng/hash sai phải bị từ chối mà không đổi dữ liệu live; nếu restore lỗi, đóng/mở lại app và xác nhận không còn trạng thái phục hồi chờ xử lý trước khi retry.
+- Sau restore và restart, kiểm tra order/ca/report cùng tài sản người dùng (ví dụ ảnh món), rồi tạo backup mới trước khi mở bán.
 - File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
+
+## Nhập dữ liệu ban đầu
+
+- Mở **Nhập dữ liệu** và dùng đúng template CSV được app cung cấp cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. Preview toàn bộ lỗi trước khi commit.
+- Chọn rõ policy duplicate: **Từ chối** để dừng an toàn, **Bỏ qua** để giữ bản ghi cũ, hoặc **Cập nhật** để thay dữ liệu có cùng stable key. Không đổi policy giữa preview và commit.
+- Import theo thứ tự phụ thuộc; rollback batch mới nhất trước. Nếu app báo có batch phụ thuộc mới hơn, không sửa/xóa SQLite: rollback dependency trước hoặc giữ nguyên và escalation.
 
 ## Báo cáo chi nhánh (chuỗi nhỏ, không cloud)
 

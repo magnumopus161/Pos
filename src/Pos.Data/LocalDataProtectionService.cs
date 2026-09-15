@@ -99,6 +99,8 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         RequireManage();
         if (!string.Equals(confirmation.Trim(), "KHÔI PHỤC", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Nhập KHÔI PHỤC để xác nhận thay toàn bộ dữ liệu hiện tại.");
+        if (HasUnresolvedPayment())
+            throw new InvalidOperationException("Không thể khôi phục khi còn phiên thanh toán đang chờ hoặc chưa xác định. Hãy xử lý giao dịch trước.");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -289,6 +291,20 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         var path = Path.Combine(directory, name + extension);
         return File.Exists(path) ? Path.Combine(directory, $"{name}-{Guid.NewGuid():N}" + extension) : path;
     }
+    private bool HasUnresolvedPayment()
+    {
+        if (!File.Exists(databasePath)) return false;
+        using var connection = new SQLiteConnection(databasePath, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.SharedCache);
+        var tableExists = connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'payment_sessions'") > 0;
+        if (!tableExists) return false;
+        return connection.Query<PaymentSessionRow>("SELECT * FROM payment_sessions")
+            .Select(row => JsonSerializer.Deserialize<PaymentSession>(row.SessionJson))
+            .Where(session => session is not null)
+            .Any(session => session!.Status != PaymentSessionStatus.Paid &&
+                (session.Status is PaymentSessionStatus.AwaitingPayment or PaymentSessionStatus.PartiallyPaid ||
+                 session.Lines.Any(line => line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown)));
+    }
+
     private void RequireManage() { if (!auth.HasPermission(PosPermission.DataBackupManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền sao lưu/khôi phục dữ liệu."); }
     private static string PendingPath(string directory) => Path.Combine(directory, "restore.pending.json");
     private static string SafeError(Exception ex) => ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;

@@ -37,7 +37,7 @@ Thứ tự này dùng cho full manual regression trên database/profile sạch: 
 | 25 | [US-14 — Đơn giao hàng/online](features/US-14-ONLINE-ORDERS.md) | Nhận/mapping đơn từ kênh ngoài vào POS. |
 | 26 | [US-25 — Thanh toán tích hợp và đối soát](features/US-25-PAYMENT-RECONCILIATION.md) | Thanh toán provider, callback/polling và exception queue. |
 | 27 | [US-19 — Hóa đơn điện tử production](features/US-19-EINVOICE.md) | Phát hành/retry/correction invoice sau paid order. |
-| 28 | [US-16 — Hủy, void và hoàn tiền](features/US-16-FINANCIAL-CORRECTIONS.md) | Sửa sai paid order, kiểm tra reversal liên hoàn. |
+| 28 | [US-16 — Hủy và hoàn tiền giao dịch](features/US-16-FINANCIAL-CORRECTIONS.md) | Sửa sai paid order, kiểm tra reversal liên hoàn. |
 | 29 | [US-17 — Sổ quỹ và thu/chi](features/US-17-CASH-LEDGER.md) | Paid-in/out, refund/change ledger và close-shift reconciliation. |
 | 30 | [US-05 — Báo cáo món, option và ca](features/US-05-PERFORMANCE-REPORTS.md) | Đối chiếu doanh thu, top item, payment mix sau khi có dữ liệu bán. |
 | 31 | [US-18 — Khôi phục crash và idempotency](features/US-18-CRASH-RECOVERY.md) | Restart/fault injection sau khi có cart/bill/payment/ledger. |

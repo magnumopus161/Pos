@@ -143,7 +143,7 @@
                         <CardContent Class="space-y-2">
                             @if (_checklist is null)
                             {
-                                <Empty Class="border border-dashed py-10"><EmptyHeader><EmptyIcon><Icon Name="check-circle" /></EmptyIcon><EmptyTitle>Đang tải checklist</EmptyTitle><EmptyDescription>Hệ thống đang kiểm tra cấu hình local.</EmptyDescription></EmptyHeader></Empty>
+                                <Empty Class="border border-dashed py-10"><EmptyHeader><EmptyIcon><Icon Name="circle-check" /></EmptyIcon><EmptyTitle>Đang tải checklist</EmptyTitle><EmptyDescription>Hệ thống đang kiểm tra cấu hình local.</EmptyDescription></EmptyHeader></Empty>
                             }
                             else
                             {
@@ -154,14 +154,14 @@
                                             <div class="flex flex-wrap items-center gap-2"><p class="text-sm font-semibold">@check.Label</p><Badge Variant="@CheckVariant(check.State)">@CheckLabel(check.State)</Badge></div>
                                             <p class="mt-1 text-xs text-muted-foreground">@check.Detail</p>
                                         </div>
-                                        <Button Type="button" Size="sm" Variant="ghost" OnClick="@(() => Navigation.NavigateTo(check.ActionPath))">Mở cấu hình</Button>
+                                        <Button Type="button" Size="sm" Variant="ghost" OnClick="@(() => Navigation.NavigateTo(check.ActionPath))"><Icon Name="eye" />Mở cấu hình</Button>
                                     </div>
                                 }
                             }
                         </CardContent>
                         <CardFooter Class="justify-between gap-3 border-t pt-3">
                             <p class="text-xs text-muted-foreground">@(ConfirmationText)</p>
-                            <Button Type="button" OnClick="ConfirmGoLiveAsync" Disabled="@(_busy || _checklist?.CanGoLive != true)"><Icon Name="check-circle" />Xác nhận sẵn sàng</Button>
+                            <Button Type="button" OnClick="ConfirmGoLiveAsync" Disabled="@(_busy || _checklist?.CanGoLive != true)"><Icon Name="circle-check" />Xác nhận sẵn sàng</Button>
                         </CardFooter>
                     </Card>
                 </TabsContent>
@@ -188,7 +188,7 @@
                                                     <TableCell Class="whitespace-nowrap text-xs">+@batch.CreatedCount · ↻@batch.UpdatedCount · −@batch.SkippedCount</TableCell>
                                                     <TableCell Class="text-xs">@batch.ActorName</TableCell>
                                                     <TableCell><Badge Variant="@BatchVariant(batch.Status)">@BatchLabel(batch.Status)</Badge>@if (!string.IsNullOrWhiteSpace(batch.RollbackMessage)){<p class="mt-1 max-w-xs text-[11px] text-muted-foreground">@batch.RollbackMessage</p>}</TableCell>
-                                                    <TableCell><Button Type="button" Size="sm" Variant="outline" Disabled="@(_busy || batch.Status == ImportBatchStatus.RolledBack)" OnClick="@(() => RollbackAsync(batch.Id))">Rollback</Button></TableCell>
+                                                    <TableCell><Button Type="button" Size="sm" Variant="outline" Disabled="@(_busy || batch.Status == ImportBatchStatus.RolledBack)" OnClick="@(() => RollbackAsync(batch.Id))"><Icon Name="repeat" />Rollback</Button></TableCell>
                                                 </TableRow>
                                             }
                                         </TableBody>

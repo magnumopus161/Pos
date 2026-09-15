@@ -208,13 +208,13 @@ public sealed class FinancialCorrectionService(IFinancialCorrectionStore store, 
 
     public async Task<FinancialCorrection> CorrectAsync(FinancialCorrectionRequest request, CancellationToken cancellationToken = default)
     {
-        if (!auth.HasPermission(PosPermission.FinancialCorrect)) throw new UnauthorizedAccessException("Tài khoản không có quyền void/hoàn tiền.");
+        if (!auth.HasPermission(PosPermission.FinancialCorrect)) throw new UnauthorizedAccessException("Tài khoản không có quyền hủy/hoàn tiền giao dịch.");
         var actor = auth.User ?? throw new UnauthorizedAccessException("Phiên đăng nhập đã hết hạn.");
-        var session = auth.WorkSession is { Status: WorkSessionStatus.Open } current ? current : throw new InvalidOperationException("Vui lòng mở ca trước khi void/hoàn tiền.");
+        var session = auth.WorkSession is { Status: WorkSessionStatus.Open } current ? current : throw new InvalidOperationException("Vui lòng mở ca trước khi hủy/hoàn tiền giao dịch.");
         var reason = request.Reason.Trim();
-        if (reason.Length == 0) throw new InvalidOperationException("Lý do void/hoàn tiền là bắt buộc.");
+        if (reason.Length == 0) throw new InvalidOperationException("Lý do hủy/hoàn tiền là bắt buộc.");
         var order = await store.FindOrderAsync(request.OrderCode.Trim(), cancellationToken) ?? throw new InvalidOperationException("Không tìm thấy đơn hàng.");
-        if (order.Status != OrderStatus.Paid) throw new InvalidOperationException("Chỉ được void/hoàn giao dịch đã thanh toán.");
+        if (order.Status != OrderStatus.Paid) throw new InvalidOperationException("Chỉ được hủy/hoàn giao dịch đã thanh toán.");
         var prior = await store.ByOrderAsync(order.Code, cancellationToken);
         var remaining = order.Total - prior.Sum(x => x.Amount);
         if (remaining <= 0)
@@ -223,7 +223,7 @@ public sealed class FinancialCorrectionService(IFinancialCorrectionStore store, 
             return retry ?? throw new InvalidOperationException("Giao dịch đã được hoàn toàn bộ.");
         }
         if (request.Type == FinancialCorrectionType.Void && prior.Count > 0)
-            throw new InvalidOperationException("Không thể void giao dịch đã có adjustment; hãy hoàn phần còn lại.");
+            throw new InvalidOperationException("Không thể hủy giao dịch đã có bản điều chỉnh; hãy hoàn phần còn lại.");
         var amount = request.Type is FinancialCorrectionType.Void or FinancialCorrectionType.FullRefund ? remaining : request.Amount;
         if (amount <= 0 || amount > remaining) throw new InvalidOperationException("Số tiền hoàn phải lớn hơn 0 và không vượt số tiền còn có thể hoàn.");
         var lines = request.Type is FinancialCorrectionType.Void or FinancialCorrectionType.FullRefund

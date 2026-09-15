@@ -5,7 +5,7 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Báo cáo chi nhánh" Description="Xuất báo cáo kỳ theo từng chi nhánh và tổng hợp nhiều file tại quản lý chuỗi; không cần cloud hay đồng bộ realtime.">
-        <Kicker><Badge Variant="outline"><Icon Name="building-2" /> Chuỗi local-first</Badge></Kicker>
+        <Kicker><Badge Variant="outline"><Icon Name="git-branch" /> Chuỗi local-first</Badge></Kicker>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung báo cáo chi nhánh">
         <div class="ui-page-content ui-form-surface">
@@ -52,7 +52,7 @@
                             }
                         </CardContent>
                         <CardFooter Class="justify-end border-t pt-3">
-                            <Button Type="button" OnClick="ImportAsync" Disabled="@(_busy || _selectedFiles.Count == 0)"><Icon Name="layers" />Tổng hợp</Button>
+                            <Button Type="button" OnClick="ImportAsync" Disabled="@(_busy || _selectedFiles.Count == 0)"><Icon Name="layout-grid" />Tổng hợp</Button>
                         </CardFooter>
                     </Card>
                 }
@@ -130,7 +130,7 @@
             {
                 <Empty Class="rounded-lg border border-dashed border-border py-14">
                     <EmptyHeader>
-                        <EmptyIcon><Icon Name="building-2" /></EmptyIcon>
+                        <EmptyIcon><Icon Name="git-branch" /></EmptyIcon>
                         <EmptyTitle>Chưa có báo cáo tổng hợp</EmptyTitle>
                         <EmptyDescription>Xuất file tại từng chi nhánh, sau đó chọn các file .posreport để xem tổng hợp tại đây.</EmptyDescription>
                     </EmptyHeader>

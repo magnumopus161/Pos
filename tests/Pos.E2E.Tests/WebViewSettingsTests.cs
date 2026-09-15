@@ -197,4 +197,33 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Expect(Button("QR")).ToBeVisibleAsync();
         await Expect(Button("Tiền mặt")).ToHaveCountAsync(0);
     }
+
+    [Test]
+    public async Task Feature_toggle_repeated_save_survives_restart_and_fails_closed_without_disabling_sales()
+    {
+        await Start("open-shift", "/settings");
+        var backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
+        await backup.UncheckAsync();
+
+        // Repeated submission of the same complete settings state must remain an idempotent overwrite.
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
+        await Expect(backup).Not.ToBeCheckedAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/data-protection");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
 }

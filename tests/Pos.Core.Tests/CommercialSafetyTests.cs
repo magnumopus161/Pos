@@ -143,6 +143,41 @@ public sealed class CommercialSafetyTests
     }
 
     [Fact]
+    public async Task Restore_is_blocked_while_payment_is_unresolved_and_can_retry_after_resolution()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var dbPath = Path.Combine(root, "pos.db3");
+            using (var db = new SQLiteConnection(dbPath)) { db.CreateTable<ProofRow>(); db.Insert(new ProofRow { Id = 1, Value = "safe" }); }
+            var auth = await AuthContext.CreateAsync();
+            var service = new LocalDataProtectionService(root, dbPath, auth.Auth);
+            var backup = await service.CreateBackupAsync(Path.Combine(root, "external-backups"));
+            var session = PaymentSession.Create("ORD-PENDING-RESTORE", 50_000m, "cashier", "Thu ngân", "shift");
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                db.Execute("CREATE TABLE payment_sessions (Id TEXT PRIMARY KEY, OrderCode TEXT, Status INTEGER, SessionJson TEXT, UpdatedAt TEXT)");
+                db.Execute("INSERT INTO payment_sessions (Id, OrderCode, Status, SessionJson, UpdatedAt) VALUES (?, ?, ?, ?, ?)",
+                    session.Id, session.OrderCode, (int)session.Status, System.Text.Json.JsonSerializer.Serialize(session), DateTimeOffset.Now.ToString("O"));
+            }
+
+            await using (var stream = File.OpenRead(backup))
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.QueueRestoreAsync(stream, "KHÔI PHỤC"));
+                Assert.Contains("phiên thanh toán đang chờ", error.Message);
+            }
+            Assert.False((await service.GetStatusAsync()).RestorePending);
+
+            var paid = session with { Status = PaymentSessionStatus.Paid };
+            using (var db = new SQLiteConnection(dbPath))
+                db.Execute("UPDATE payment_sessions SET Status = ?, SessionJson = ? WHERE Id = ?", (int)paid.Status, System.Text.Json.JsonSerializer.Serialize(paid), paid.Id);
+            await using (var retry = File.OpenRead(backup)) await service.QueueRestoreAsync(retry, "KHÔI PHỤC");
+            Assert.True((await service.GetStatusAsync()).RestorePending);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
     public async Task Partial_refund_is_idempotent_bounded_and_updates_cash_and_reports()
     {
         var root = TempDirectory();

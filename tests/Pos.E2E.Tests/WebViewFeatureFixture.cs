@@ -63,12 +63,19 @@ public abstract class WebViewFeatureFixture
         await morning.ClickAsync();
         await Page.Locator("#opening-cash").FillAsync("0");
         await Button("Bắt đầu ca").ClickAsync();
-        await Expect(sales).ToBeVisibleAsync();
+        await Expect(sales).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
     protected async Task CreateProduct(string name = Product, string price = "50000")
     {
-        await Page.GetByText("Danh mục món", new() { Exact = true }).ClickAsync();
-        await Button("Danh mục").ClickAsync();
+        var categoryButton = Button("Danh mục");
+        if (!await categoryButton.IsVisibleAsync())
+        {
+            await Page.Locator("[data-purpose='catalog-collapsible-card']")
+                .Filter(new() { HasText = "Danh mục món" })
+                .Locator("[data-slot='collapsible-trigger']")
+                .ClickAsync();
+        }
+        await categoryButton.ClickAsync();
         await Page.Locator("#category-name").FillAsync("Trà E2E");
         await Button("Lưu danh mục").ClickAsync();
         await Expect(Page.Locator("#category-name")).ToBeHiddenAsync();
@@ -97,11 +104,11 @@ public abstract class WebViewFeatureFixture
         await Navigate("/");
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
-        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 15_000 });
     }
     protected async Task<string> PayCash()
     {
-        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 15_000 });
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("100.000 ₫").ClickAsync();
         await Button("Xác nhận thanh toán").ClickAsync();

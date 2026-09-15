@@ -27,7 +27,7 @@ Vào **Hóa đơn điện tử** (cần quyền `Invoices.Manage`):
 
 - So khớp đơn đã thanh toán với request/record provider trong khoảng tối đa 31 ngày.
 - Xử lý các đơn chưa yêu cầu, đang xử lý, lỗi hoặc chưa rõ.
-- Xử lý hàng chờ phát sinh từ void/hoàn tiền bằng **Điều chỉnh** hoặc **Thay thế** sau khi kế toán xác nhận nghiệp vụ phù hợp.
+- Xử lý hàng chờ phát sinh từ hủy/hoàn tiền bằng **Điều chỉnh** hoặc **Thay thế** sau khi kế toán xác nhận nghiệp vụ phù hợp.
 - Không dùng xóa draft để “hủy” hóa đơn đã phát hành. Mọi xử lý sai sót giữ reference/tracking và audit người thao tác.
 
 ## Giới hạn và an toàn

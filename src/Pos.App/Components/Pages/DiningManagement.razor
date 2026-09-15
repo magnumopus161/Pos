@@ -21,7 +21,7 @@
                             <Input aria-label="Tên khu vực" @bind-Value="row.Name" Disabled="@row.IsArchived" />
                             @if (row.IsArchived)
                             {
-                                <Button Variant="outline" Size="sm" OnClick="@(() => RestoreAreaAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                <Button Variant="outline" Size="sm" OnClick="@(() => RestoreAreaAsync(row.Id))"><Icon Name="rotate-cw" />Khôi phục</Button>
                                 <AlertDialogTrigger Target="delete-dining-area" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _areaPendingDeletion = row)" aria-label="@($"Xóa khu vực {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                             }
                             else
@@ -82,7 +82,7 @@
                                     <Select aria-label="Trạng thái bàn" @bind-Value="row.Status" Disabled="@row.IsArchived"><SelectItem Value="Available">Trống</SelectItem><SelectItem Value="Occupied">Đang phục vụ</SelectItem><SelectItem Value="AwaitingPayment">Chờ thanh toán</SelectItem><SelectItem Value="NeedsCleaning">Cần dọn</SelectItem><SelectItem Value="Disabled">Ngưng dùng</SelectItem></Select>
                                     @if (row.IsArchived)
                                     {
-                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreTableAsync(row.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreTableAsync(row.Id))"><Icon Name="rotate-cw" />Khôi phục</Button>
                                         <AlertDialogTrigger Target="delete-dining-table" Variant="ghost" Size="sm" Class="text-destructive" @onclick="@(() => _tablePendingDeletion = row)" aria-label="@($"Xóa bàn {row.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                     }
                                     else
@@ -96,9 +96,9 @@
                         <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
                             <p>Hiển thị <span class="font-bold text-foreground">@PagedTables.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredTables.Count</span> bàn</p>
                             <ButtonGroup aria-label="Phân trang danh sách bàn">
-                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage">Trước</Button>
+                                <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage"><Icon Name="chevron-left" />Trước</Button>
                                 <Button Size="sm" Disabled>@_tablePage / @TablePageCount</Button>
-                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage">Sau</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage"><Icon Name="chevron-right" />Sau</Button>
                             </ButtonGroup>
                         </footer>
                     }

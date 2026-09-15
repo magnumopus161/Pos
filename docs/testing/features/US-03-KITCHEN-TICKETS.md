@@ -70,8 +70,8 @@ Ngoài phạm vi: máy in production thật, bếp display chuyên dụng chưa 
 | US03-08 | Invalid/boundary | Thử: A) gửi order không có item; B) item không có station; C) quantity 0/âm; D) note quá dài; E) đổi trạng thái ticket đã served; F) update ticket bằng revision cũ nếu test harness hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ. Không tạo ticket/order/audit một phần; baseline cash/stock/loyalty không đổi. | NOT RUN | ____ |
 | US03-09 | Disabled/unavailable | 1) Tắt module kitchen nếu có toggle/package. 2) Mở `/kitchen` và gửi order. 3) Nếu printer sandbox unavailable, thử reprint. | Khi module tắt, route/action ẩn hoặc báo unavailable rõ; bán hàng không bị báo thành công giả về ticket. Printer lỗi không làm mất ticket và không tạo reprint success giả. | NOT RUN | ____ |
 | US03-10 | Permission denial | 1) Đăng nhập tài khoản thiếu `KitchenAccess`. 2) Kiểm navigation và direct URL `/kitchen`. 3) Thử đổi trạng thái qua action nếu còn nút do cache. | `/kitchen` bị Access denied hoặc readonly đúng thiết kế. Không đổi trạng thái, không reprint, không tạo audit mutation. Thu ngân có `SalesAccess` vẫn bán hàng theo quyền. | NOT RUN | ____ |
-| US03-11 | Restart/offline local | 1) Sau khi có ticket New/Preparing và order paid/cancel, đóng app hoàn toàn. 2) Ngắt mạng nếu không cần provider. 3) Mở lại `/kitchen`, `/history`, order liên quan. | Ticket/order/audit phục hồi từ SQLite local. Offline local vẫn xem/đổi trạng thái ticket nếu app cho phép. Restart không nhân đôi ticket/delta/void/reprint. | PASS (AUTOMATED) | 2026-09-13: `WebViewFnbRoadmapTests.Kitchen_board_tracks_progress_reprint_and_cancellation_without_resending_old_quantity` passed; ticket progress/reprint/cancel state survived app restart on local SQLite. |
-| US03-12 | Failure/retry/recovery — idempotency | 1) Double-click gửi bếp, đổi trạng thái, void hoặc reprint. 2) Retry sau lỗi an toàn. 3) Refresh giữa lúc submit nếu có thể. | Mỗi hành động chỉ ghi một ticket/audit hợp lệ. Trạng thái cuối nhất quán. Không double cash/order/stock/loyalty/invoice/ticket. | PASS (AUTOMATED) | 2026-09-13: focused WebView kitchen run passed; send/update/reprint/cancel did not resend old quantity or create duplicate ticket/audit, including after restart. |
+| US03-11 | Restart/offline local | 1) Sau khi có ticket New/Preparing và order paid/cancel, đóng app hoàn toàn. 2) Ngắt mạng nếu không cần provider. 3) Mở lại `/kitchen`, `/history`, order liên quan. | Ticket/order/audit phục hồi từ SQLite local. Offline local vẫn xem/đổi trạng thái ticket nếu app cho phép. Restart không nhân đôi ticket/delta/void/reprint. | RETEST REQUIRED | 2026-09-15: `/kitchen` and sales dispatch controls were restored after accidental deletion. Historical 2026-09-13 PASS is no longer current evidence; rerun the full lifecycle/restart case. |
+| US03-12 | Failure/retry/recovery — idempotency | 1) Double-click gửi bếp, đổi trạng thái, void hoặc reprint. 2) Retry sau lỗi an toàn. 3) Refresh giữa lúc submit nếu có thể. | Mỗi hành động chỉ ghi một ticket/audit hợp lệ. Trạng thái cuối nhất quán. Không double cash/order/stock/loyalty/invoice/ticket. | RETEST REQUIRED | 2026-09-15: the restored dispatch implementation changes this flow. Basic UI dispatch passes, but full delta/cancel/reprint/restart idempotency must be rerun before restoring PASS. |
 
 ## Ảnh hưởng liên quan cần đối chiếu
 
@@ -90,6 +90,11 @@ Không xóa ticket/order/audit bất biến. Ghi lại mã order/ticket syntheti
 - Project: `tests/Pos.E2E.Tests`; filter đề xuất `FullyQualifiedName~WebViewFnbRoadmapTests` hoặc nhóm `/kitchen` với `POS_RUN_WEBVIEW_E2E=1`.
 - Project: `tests/Pos.Core.Tests` nếu có domain tests cho ticket delta/void/status/idempotency.
 - Chạy focused tests impacted area trước; skipped WebView E2E là **chưa chạy**, không tính là PASS.
+
+## Impact notice — 2026-09-15
+
+- `/kitchen`, its sidebar entry and sales `Gửi bar/bếp` dispatch were restored after a regression was found during US-34 surface testing. Focused basic dispatch `Sales_order_can_be_sent_to_kitchen_from_the_order_screen` passed **1/1**, and all four kitchen quality surfaces passed, but a broader station-routing fixture exposed that current synthetic products require explicit station/category setup. It is not accepted as full US-03 evidence.
+- Therefore US03-01..12 require manual or focused full-lifecycle retest as applicable; historical PASS for US03-11/12 was downgraded above per anti-regression policy.
 
 ## Automated evidence — 2026-09-13 requested WebView run
 

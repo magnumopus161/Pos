@@ -4,8 +4,8 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Sao lưu & khôi phục" Description="Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh." ContainerClass="max-w-6xl">
-        <Kicker><Badge Variant="outline"><Icon Name="shield-check" /> An toàn dữ liệu</Badge></Kicker>
-        <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="database-backup" />Sao lưu ngay</Button></Actions>
+        <Kicker><Badge Variant="outline"><Icon Name="badge-check" /> An toàn dữ liệu</Badge></Kicker>
+        <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="upload" />Sao lưu ngay</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung sao lưu và khôi phục">
         <div class="ui-page-content max-w-6xl ui-form-surface">
@@ -40,7 +40,7 @@
                             <Field><FieldLabel For="backup-hours">Chu kỳ (giờ)</FieldLabel><Input id="backup-hours" Type="number" min="1" max="744" @bind-Value="_intervalHours" /></Field>
                         </div>
                     </CardContent>
-                    <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="outline" OnClick="SaveScheduleAsync" Disabled="@_busy">Lưu lịch backup</Button></CardFooter>
+                    <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="outline" OnClick="SaveScheduleAsync" Disabled="@_busy"><Icon Name="check" />Lưu lịch backup</Button></CardFooter>
                 </Card>
 
                 <Card Size="sm" Class="shadow-none">
@@ -81,7 +81,7 @@
                     }
                     <Field><FieldLabel For="restore-confirmation">Nhập KHÔI PHỤC để xác nhận</FieldLabel><Input id="restore-confirmation" @bind-Value="_confirmation" autocomplete="off" /></Field>
                 </CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@CannotQueueRestore"><Icon Name="rotate-ccw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@CannotQueueRestore"><Icon Name="rotate-cw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
             </Card>
         </div>
     </div>

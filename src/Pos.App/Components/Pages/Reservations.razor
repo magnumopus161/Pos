@@ -11,7 +11,7 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Đặt bàn & waitlist" Description="Timeline trong ngày, xếp bàn và tiền cọc liability.">
-        <Kicker><Badge Variant="outline"><Icon Name="calendar-days" /> Lễ tân</Badge></Kicker>
+        <Kicker><Badge Variant="outline"><Icon Name="calendar" /> Lễ tân</Badge></Kicker>
         <Actions>
             @if (Auth.HasPermission(PosPermission.ReservationsManage))
             {
@@ -26,9 +26,9 @@
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardContent Class="grid items-end gap-3 pt-4 lg:grid-cols-[minmax(18rem,auto)_1fr]">
-                    <div class="grid items-end gap-2 sm:grid-cols-[auto_minmax(14rem,1fr)_auto]">
+                    <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-2">
                         <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(-1))" aria-label="Ngày trước"><Icon Name="chevron-left" /></Button>
-                        <Field><FieldLabel For="reservation-date">Ngày phục vụ</FieldLabel><PosDatePicker Id="reservation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" aria-label="Ngày booking" /></Field>
+                        <Field Class="min-w-0"><FieldLabel For="reservation-date">Ngày phục vụ</FieldLabel><PosDatePicker Id="reservation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" aria-label="Ngày booking" /></Field>
                         <Button Variant="outline" Size="icon" OnClick="@(() => ShiftDate(1))" aria-label="Ngày sau"><Icon Name="chevron-right" /></Button>
                     </div>
                     <Field><FieldLabel For="reservation-search">Tìm nhanh</FieldLabel><DebouncedInput Id="reservation-search" Value="@_search" ValueChanged="SearchAsync" Placeholder="Tên, ít nhất 3 số điện thoại, hoặc bàn…" aria-label="Tìm booking" /></Field>
@@ -39,7 +39,7 @@
                 <Card Class="gap-0 overflow-hidden shadow-none">
                     <CardHeader Class="border-b border-border"><CardTitle>Timeline @_date.ToString("dd/MM/yyyy")</CardTitle><CardDescription>@BookingRows.Count booking theo giờ</CardDescription></CardHeader>
                     @if (_loading) { <CardContent Class="py-8"><Skeleton Class="h-32 w-full" /></CardContent> }
-                    else if (BookingRows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="calendar-x" /></EmptyIcon><EmptyTitle>Chưa có booking</EmptyTitle><EmptyDescription>Tạo booking hoặc đổi ngày để xem lịch.</EmptyDescription></EmptyHeader></Empty> }
+                    else if (BookingRows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="calendar" /></EmptyIcon><EmptyTitle>Chưa có booking</EmptyTitle><EmptyDescription>Tạo booking hoặc đổi ngày để xem lịch.</EmptyDescription></EmptyHeader></Empty> }
                     else
                     {
                         <CardContent Class="space-y-2 pt-4">
@@ -57,7 +57,7 @@
 
                 <Card Class="gap-0 overflow-hidden shadow-none">
                     <CardHeader Class="border-b border-border"><CardTitle>Waitlist</CardTitle><CardDescription>@WaitlistRows.Count khách đang chờ trong ngày</CardDescription></CardHeader>
-                    @if (WaitlistRows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="users" /></EmptyIcon><EmptyTitle>Waitlist trống</EmptyTitle><EmptyDescription>Walk-in sẽ xuất hiện theo giờ đến.</EmptyDescription></EmptyHeader></Empty> }
+                    @if (WaitlistRows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="user" /></EmptyIcon><EmptyTitle>Waitlist trống</EmptyTitle><EmptyDescription>Walk-in sẽ xuất hiện theo giờ đến.</EmptyDescription></EmptyHeader></Empty> }
                     else
                     {
                         <CardContent Class="space-y-2 pt-4">@foreach (var row in WaitlistRows) { <article class="rounded-lg border border-border p-3" data-reservation-id="@row.Id"><div class="flex items-start justify-between gap-2"><div><p class="font-semibold">@row.StartsAt.ToString("HH:mm") · @row.CustomerName</p><p class="text-xs text-muted-foreground">@row.MaskedPhone · @row.PartySize khách · @(row.AreaName ?? "Mọi khu vực")</p></div><Badge Variant="outline">@StatusLabel(row.Status)</Badge></div><div class="mt-3 flex flex-wrap items-center gap-2"><Badge Variant="secondary">Cọc @Money.Format(row.DepositBalance)</Badge>@Actions(row)</div></article> }</CardContent>
@@ -72,7 +72,7 @@
     <DialogHeader Class="px-5 pb-3 pt-5 pe-14"><DialogTitle>@(_editingId.Length == 0 ? (_kind == ReservationKind.Booking ? "Tạo booking" : "Thêm waitlist") : "Sửa booking")</DialogTitle><DialogDescription>Thông tin liên hệ chỉ hiển thị đầy đủ cho người có quyền quản lý.</DialogDescription></DialogHeader>
     <ScrollArea Class="flex-1 px-5 pb-2 pt-1">
     <div class="grid gap-4 py-3 sm:grid-cols-2">
-        <Field Class="sm:col-span-2"><FieldLabel>Loại</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_kind == ReservationKind.Booking ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Booking)">Booking</Button><Button Type="button" Variant="@(_kind == ReservationKind.Waitlist ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Waitlist)">Waitlist</Button></ButtonGroup></Field>
+        <Field Class="sm:col-span-2"><FieldLabel>Loại</FieldLabel><ButtonGroup><Button Type="button" Variant="@(_kind == ReservationKind.Booking ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Booking)"><Icon Name="pencil" />Booking</Button><Button Type="button" Variant="@(_kind == ReservationKind.Waitlist ? "default" : "outline")" Disabled="@(_editingId.Length > 0)" OnClick="@(() => _kind = ReservationKind.Waitlist)"><Icon Name="pencil" />Waitlist</Button></ButtonGroup></Field>
         <Field Invalid="@(_customerNameError is not null)"><FieldLabel For="reservation-customer-name">Tên khách</FieldLabel><Input id="reservation-customer-name" Value="@_customerName" ValueChanged="SetCustomerName" aria-invalid="@(_customerNameError is not null ? "true" : null)" />@if (_customerNameError is not null) { <FieldError role="alert">@_customerNameError</FieldError> }</Field>
         <Field Invalid="@(_phoneError is not null)"><FieldLabel For="reservation-phone">Số điện thoại</FieldLabel><Input id="reservation-phone" inputmode="tel" Value="@_phone" ValueChanged="SetPhone" aria-invalid="@(_phoneError is not null ? "true" : null)" />@if (_phoneError is not null) { <FieldError role="alert">@_phoneError</FieldError> }</Field>
         <Field><FieldLabel For="reservation-editor-date">Ngày</FieldLabel><PosDatePicker Id="reservation-editor-date" Value="@_editorDateValue" ValueChanged="SetEditorDate" aria-label="Ngày của booking" /></Field>
@@ -86,19 +86,19 @@
         @if (_conflictPending) { <Alert Variant="destructive" Class="sm:col-span-2"><AlertDescription>@_message</AlertDescription></Alert><Field Class="sm:col-span-2"><FieldLabel For="reservation-override-reason">Lý do ghi đè</FieldLabel><Textarea id="reservation-override-reason" @bind-Value="_overrideReason" /></Field> }
     </div>
     </ScrollArea>
-    <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary">Hủy</DialogClose>@if (_conflictPending && Auth.HasPermission(PosPermission.ReservationsOverride)) { <Button Variant="destructive" OnClick="@(() => SaveAsync(true))">Ghi đè xung đột</Button> } else { <Button OnClick="@(() => SaveAsync(false))">Lưu booking</Button> }</DialogFooter>
+    <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose>@if (_conflictPending && Auth.HasPermission(PosPermission.ReservationsOverride)) { <Button Variant="destructive" OnClick="@(() => SaveAsync(true))"><Icon Name="check" />Ghi đè xung đột</Button> } else { <Button OnClick="@(() => SaveAsync(false))"><Icon Name="check" />Lưu booking</Button> }</DialogFooter>
 </Dialog>
 
 <Dialog Id="reservation-transition" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>@(_pendingStatus == ReservationStatus.NoShow ? "Ghi nhận no-show" : "Hủy booking")</DialogTitle><DialogDescription>Thao tác được lưu vào lịch sử booking và không xóa dữ liệu.</DialogDescription></DialogHeader>
     <div class="px-5 py-4"><Field><FieldLabel For="reservation-transition-reason">Lý do</FieldLabel><Textarea id="reservation-transition-reason" @bind-Value="_transitionReason" /></Field></div>
-    <DialogFooter><DialogClose Variant="secondary">Quay lại</DialogClose><Button Variant="destructive" OnClick="ApplyTransitionAsync">Xác nhận</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="arrow-left" />Quay lại</DialogClose><Button Variant="destructive" OnClick="ApplyTransitionAsync"><Icon Name="check" />Xác nhận</Button></DialogFooter>
 </Dialog>
 
 <Dialog Id="reservation-checkin" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Xếp khách vào bàn</DialogTitle><DialogDescription>Booking được chuyển sang Đã xếp bàn và mở ngữ cảnh bán hàng.</DialogDescription></DialogHeader>
     <div class="px-5 py-4"><Field><FieldLabel For="checkin-table">Bàn trống</FieldLabel><PosCombobox Id="checkin-table" Items="@AvailableTableChoices" @bind-Value="_checkinTableId" Placeholder="Chọn bàn…" aria-label="Bàn check-in" /></Field></div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="CheckInAsync">Xếp bàn &amp; mở bill</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="CheckInAsync"><Icon Name="eye" />Xếp bàn &amp; mở bill</Button></DialogFooter>
 </Dialog>
 
 <Dialog Id="reservation-deposit" Class="ui-editor-dialog">
@@ -111,13 +111,13 @@
         <Field><FieldLabel For="deposit-reason">Lý do hoàn/khấu trừ</FieldLabel><Input id="deposit-reason" @bind-Value="_depositReason" /></Field>
         @if (_depositRows.Count > 0) { <div class="sm:col-span-2 max-h-36 space-y-1 overflow-y-auto" aria-label="Lịch sử tiền cọc">@foreach (var entry in _depositRows) { <p class="rounded border border-border px-2 py-1 text-xs">@entry.OccurredAt.ToString("dd/MM HH:mm") · @DepositLabel(entry.Type) @Money.Format(entry.Amount) · @entry.ActorName</p> }</div> }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Đóng</DialogClose><Button Variant="outline" Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Refunded))">Hoàn cọc</Button><Button Variant="outline" Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Forfeited))">Khấu trừ</Button><Button Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Received))">Thu cọc</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Đóng</DialogClose><Button Variant="outline" Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Refunded))"><Icon Name="plus" />Hoàn cọc</Button><Button Variant="outline" Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Forfeited))"><Icon Name="plus" />Khấu trừ</Button><Button Disabled="@_depositSaving" OnClick="@(() => RecordDepositAsync(DepositEntryType.Received))"><Icon Name="plus" />Thu cọc</Button></DialogFooter>
 </Dialog>
 
 <Dialog Id="reservation-audit" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Lịch sử booking</DialogTitle><DialogDescription>Mọi thay đổi nhạy cảm giữ actor, thời gian và lý do.</DialogDescription></DialogHeader>
     <div class="max-h-96 space-y-2 overflow-y-auto px-5 py-4">@foreach (var entry in _auditRows) { <div class="rounded-md border border-border p-2 text-xs"><strong>@AuditLabel(entry.Action)</strong> · @entry.OccurredAt.ToString("dd/MM/yyyy HH:mm")<br />@entry.Details@if (!string.IsNullOrWhiteSpace(entry.Reason)) { <span> · Lý do: @entry.Reason</span> }</div> }</div>
-    <DialogFooter><DialogClose>Đóng</DialogClose></DialogFooter>
+    <DialogFooter><DialogClose><Icon Name="x" />Đóng</DialogClose></DialogFooter>
 </Dialog>
 
 @code {
@@ -234,7 +234,7 @@
     private async Task BeginDepositAsync(ReservationListItem row) { _selected = row; _depositAmount = _depositReference = _depositReason = _depositOperationKey = ""; _depositRows = await BookingService.DepositsAsync(row.Id); }
     private async Task RecordDepositAsync(DepositEntryType type) { if (_selected is null || _depositSaving) return; _depositSaving = true; try { if (!decimal.TryParse(_depositAmount, out var amount)) throw new InvalidOperationException("Số tiền cọc không hợp lệ."); if (_depositMethod != DepositTenderMethod.Cash && string.IsNullOrWhiteSpace(_depositReference)) throw new InvalidOperationException("Tham chiếu là bắt buộc với thanh toán điện tử."); if (_depositOperationKey.Length == 0) _depositOperationKey = $"deposit:{type}:{_selected.Id}:{Guid.NewGuid():N}"; var command = new DepositCommand(_selected.Id, amount, _depositMethod, _depositOperationKey, _depositReference, _depositReason); if (type == DepositEntryType.Received) await BookingService.ReceiveDepositAsync(command); else if (type == DepositEntryType.Refunded) await BookingService.RefundDepositAsync(command); else await BookingService.ForfeitDepositAsync(command); _depositOperationKey = ""; _depositRows = await BookingService.DepositsAsync(_selected.Id); await LoadAsync(); _selected = _rows.FirstOrDefault(x => x.Id == _selected.Id); _message = "Đã ghi bút toán tiền cọc."; _error = false; } catch (Exception ex) { Error(ex); } finally { _depositSaving = false; } }
     private async Task ShowAuditAsync(ReservationListItem row) { _selected = row; _auditRows = await BookingService.AuditAsync(row.Id); }
-    private RenderFragment Actions(ReservationListItem row) => @<text>@if (Auth.HasPermission(PosPermission.ReservationsManage)) { <DialogTrigger Target="reservation-editor" Size="sm" Variant="ghost" @onclick="@(() => EditAsync(row))"><Icon Name="pencil" />Sửa</DialogTrigger>@if (row.Status == ReservationStatus.Booked) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Confirmed))">Xác nhận</Button> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Arrived))">Đã đến</Button> }@if (row.Status is ReservationStatus.Arrived or ReservationStatus.Waiting) { <DialogTrigger Target="reservation-checkin" Size="sm" @onclick="@(() => BeginCheckIn(row))">Xếp bàn</DialogTrigger> }@if (row.Status == ReservationStatus.Seated) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Completed))">Hoàn tất</Button> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed or ReservationStatus.Arrived or ReservationStatus.Waiting) { <DialogTrigger Target="reservation-transition" Size="sm" Variant="ghost" @onclick="@(() => BeginTransition(row, ReservationStatus.Cancelled))">Hủy</DialogTrigger> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed or ReservationStatus.Arrived) { <DialogTrigger Target="reservation-transition" Size="sm" Variant="ghost" @onclick="@(() => BeginTransition(row, ReservationStatus.NoShow))">No-show</DialogTrigger> }}@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <DialogTrigger Target="reservation-deposit" Size="sm" Variant="outline" @onclick="@(() => BeginDepositAsync(row))">Tiền cọc</DialogTrigger> }<DialogTrigger Target="reservation-audit" Size="sm" Variant="ghost" @onclick="@(() => ShowAuditAsync(row))">Lịch sử</DialogTrigger></text>;
+    private RenderFragment Actions(ReservationListItem row) => @<text>@if (Auth.HasPermission(PosPermission.ReservationsManage)) { <DialogTrigger Target="reservation-editor" Size="sm" Variant="ghost" @onclick="@(() => EditAsync(row))"><Icon Name="pencil" />Sửa</DialogTrigger>@if (row.Status == ReservationStatus.Booked) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Confirmed))"><Icon Name="check" />Xác nhận</Button> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Arrived))">Đã đến</Button> }@if (row.Status is ReservationStatus.Arrived or ReservationStatus.Waiting) { <DialogTrigger Target="reservation-checkin" Size="sm" @onclick="@(() => BeginCheckIn(row))">Xếp bàn</DialogTrigger> }@if (row.Status == ReservationStatus.Seated) { <Button Size="sm" Variant="outline" OnClick="@(() => SetStatusAsync(row, ReservationStatus.Completed))"><Icon Name="check" />Hoàn tất</Button> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed or ReservationStatus.Arrived or ReservationStatus.Waiting) { <DialogTrigger Target="reservation-transition" Size="sm" Variant="ghost" @onclick="@(() => BeginTransition(row, ReservationStatus.Cancelled))"><Icon Name="x" />Hủy</DialogTrigger> }@if (row.Status is ReservationStatus.Booked or ReservationStatus.Confirmed or ReservationStatus.Arrived) { <DialogTrigger Target="reservation-transition" Size="sm" Variant="ghost" @onclick="@(() => BeginTransition(row, ReservationStatus.NoShow))">No-show</DialogTrigger> }}@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <DialogTrigger Target="reservation-deposit" Size="sm" Variant="outline" @onclick="@(() => BeginDepositAsync(row))">Tiền cọc</DialogTrigger> }<DialogTrigger Target="reservation-audit" Size="sm" Variant="ghost" @onclick="@(() => ShowAuditAsync(row))">Lịch sử</DialogTrigger></text>;
     private void Error(Exception ex) { _error = true; _message = ex.Message; }
     private string AreaName(string id) => _areas.FirstOrDefault(x => x.Id == id)?.Name ?? "Khu vực";
     private static string SourceLabel(ReservationSource source) => source switch { ReservationSource.Phone => "Điện thoại", ReservationSource.WalkIn => "Walk-in", ReservationSource.Social => "Mạng xã hội", ReservationSource.Website => "Website", _ => "Khác" };

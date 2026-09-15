@@ -8,7 +8,7 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Kết ca" Description="Đối soát doanh thu, tiền mặt hệ thống và tiền thực tế trước khi bàn giao." ContainerClass="max-w-6xl">
-        <Kicker><Badge Variant="outline" Class="border-warning/30 bg-warning-light text-warning-text shadow-none"><Icon Name="lock-keyhole" /> Chốt ca hiện tại</Badge></Kicker>
+        <Kicker><Badge Variant="outline" Class="border-warning/30 bg-warning-light text-warning-text shadow-none"><Icon Name="circle-alert" /> Chốt ca hiện tại</Badge></Kicker>
         <Actions>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadClickedAsync" Disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ExportDraftAsync" Disabled="@(_draft is null)"><Icon Name="download" /> Xuất nháp</Button>
@@ -55,9 +55,10 @@
                             <CardDescription>Tiền mặt hệ thống = tiền đầu ca + tiền mặt thực thu trong ca.</CardDescription>
                         </CardHeader>
                         <CardContent Class="space-y-4">
-                            <Field>
+                            <Field Invalid="@(ActualCashError is not null)">
                                 <FieldLabel For="actual-cash">Tiền mặt thực tế <span class="text-primary">*</span></FieldLabel>
-                                <Input id="actual-cash" Type="number" min="0" max="999999999999" step="1000" inputmode="numeric" @bind-Value="_actualCash" />
+                                <Input id="actual-cash" Type="number" min="0" max="999999999999" step="1000" inputmode="numeric" @bind-Value="_actualCash" aria-invalid="@(ActualCashError is not null ? "true" : null)" aria-describedby="@(ActualCashError is not null ? "actual-cash-error" : null)" />
+                                @if (ActualCashError is not null) { <FieldError id="actual-cash-error" role="alert">@ActualCashError</FieldError> }
                             </Field>
                             <Alert Class="@DifferenceAlertClass">
                                 <AlertDescription>
@@ -69,10 +70,11 @@
                             </Alert>
                             @if (Difference != 0)
                             {
-                                <Field>
-                                    <FieldLabel>Ghi chú lý do chênh lệch <span class="text-primary">*</span></FieldLabel>
-                                    <Textarea @bind-Value="_note" Placeholder="Ví dụ: thiếu 50.000đ do nhập nhầm phương thức thanh toán ORD-..." />
+                                <Field Invalid="@(NoteError is not null)">
+                                    <FieldLabel For="close-shift-note">Ghi chú lý do chênh lệch <span class="text-primary">*</span></FieldLabel>
+                                    <Textarea id="close-shift-note" @bind-Value="_note" Placeholder="Ví dụ: thiếu 50.000đ do nhập nhầm phương thức thanh toán ORD-..." aria-invalid="@(NoteError is not null ? "true" : null)" aria-describedby="@(NoteError is not null ? "close-shift-note-error" : null)" />
                                     <FieldDescription>Kiểm tra lại danh sách giao dịch trước khi xác nhận kết ca.</FieldDescription>
+                                    @if (NoteError is not null) { <FieldError id="close-shift-note-error" role="alert">@NoteError</FieldError> }
                                 </Field>
                             }
                             @if (_closeError is not null)
@@ -85,7 +87,7 @@
                             }
                         </CardContent>
                         <CardFooter Class="justify-end gap-2 border-t pt-3">
-                            <Button Type="button" Variant="outline" OnClick="ReloadClickedAsync">Kiểm tra lại</Button>
+                            <Button Type="button" Variant="outline" OnClick="ReloadClickedAsync"><Icon Name="refresh-cw" />Kiểm tra lại</Button>
                             <Button Type="button" OnClick="CloseAsync" Disabled="@CannotClose">
                                 @if (_closing) { <Spinner /> <span>Đang kết ca...</span> } else if (_shiftClosed) { <Icon Name="check" /> <span>Ca đã kết</span> } else { <Icon Name="check" /> <span>Kết ca</span> }
                             </Button>
@@ -163,9 +165,13 @@
     private Task ReloadClickedAsync() => LoadAsync();
 
     private long ActualCash => long.TryParse(_actualCash, out var value) ? value : -1;
-    private long Difference => _draft is null || ActualCash < 0 ? 0 : ActualCash - _draft.SystemCash;
+    private string? ActualCashError => ActualCash < 0 || ActualCash > CloseShiftService.MaxActualCash
+        ? "Tiền mặt thực tế phải là số nguyên VND từ 0 đến 999.999.999.999."
+        : null;
+    private long Difference => _draft is null || ActualCashError is not null ? 0 : ActualCash - _draft.SystemCash;
     private bool NeedsNote => Difference != 0;
-    private bool CannotClose => _closing || _shiftClosed || _draft is null || ActualCash < 0 || ActualCash > CloseShiftService.MaxActualCash || (NeedsNote && string.IsNullOrWhiteSpace(_note));
+    private string? NoteError => NeedsNote && string.IsNullOrWhiteSpace(_note) ? "Vui lòng nhập lý do chênh lệch tiền mặt." : null;
+    private bool CannotClose => _closing || _shiftClosed || _draft is null || ActualCashError is not null || NoteError is not null;
     private string DifferenceLabel => Difference == 0 ? "Khớp tiền" : Difference < 0 ? "Thiếu" : "Thừa";
     private string DifferenceAlertClass => Difference == 0
         ? "border-positive/30 bg-positive-light text-positive-text"

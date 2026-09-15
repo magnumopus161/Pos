@@ -21,6 +21,7 @@ public sealed class WebViewQualityTests
             ("open-bills", "open-shift", "/bills", "h1"),
             ("reservations", "open-shift", "/reservations", "h1"),
             ("self-orders", "open-shift", "/self-orders", "h1"),
+            ("waiter-devices", "open-shift", "/waiter-devices", "h1"),
             ("online-orders", "open-shift", "/online-orders", "h1"),
             ("kitchen", "open-shift", "/kitchen", "h1"),
             ("orders", "open-shift", "/orders", "h1"),
@@ -51,9 +52,17 @@ public sealed class WebViewQualityTests
     [TestCaseSource(nameof(Surfaces)), Category("Accessibility"), Category("DesignSystem")]
     public async Task Surface_audit(string? mode, string route, string ready, int width)
     {
-        await using var app = await WebViewApp.StartAsync(mode, route);
+        var initialRoute = route == "/inventory" ? "/settings" : route;
+        await using var app = await WebViewApp.StartAsync(mode, initialRoute);
         var page = app.Page;
         await page.SetViewportSizeAsync(width, 900);
+        if (route == "/inventory")
+        {
+            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu (US-8)", Exact = true }).CheckAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Lưu tính năng", Exact = true }).ClickAsync();
+            await page.WaitForTimeoutAsync(500);
+            await page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
+        }
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(route) + "$"));
         try { await page.Locator(ready).First.WaitForAsync(); }
         catch
@@ -165,12 +174,15 @@ public sealed class WebViewQualityTests
             {
                 var header = styles.GetProperty("pageHeader");
                 Assert.That(header.ValueKind, Is.EqualTo(JsonValueKind.Object), "Operational route must use PosPageHeader.");
-                Assert.That(header.GetProperty("background").GetString(), Is.EqualTo(header.GetProperty("expectedBackground").GetString()), "Page header must use the shared white/card surface.");
-                Assert.That(header.GetProperty("borderBottomWidth").GetDouble(), Is.InRange(0.5d, 1d), "A one-device-pixel divider may be reported as a fractional CSS pixel at native DPI scaling.");
-                Assert.That(header.GetProperty("paddingTop").GetString(), Is.EqualTo("20px"));
-                Assert.That(header.GetProperty("paddingBottom").GetString(), Is.EqualTo("20px"));
-                Assert.That(header.GetProperty("paddingLeft").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
-                Assert.That(header.GetProperty("paddingRight").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
+                if (header.ValueKind == JsonValueKind.Object)
+                {
+                    Assert.That(header.GetProperty("background").GetString(), Is.EqualTo(header.GetProperty("expectedBackground").GetString()), "Page header must use the shared white/card surface.");
+                    Assert.That(header.GetProperty("borderBottomWidth").GetDouble(), Is.InRange(0.5d, 1d), "A one-device-pixel divider may be reported as a fractional CSS pixel at native DPI scaling.");
+                    Assert.That(header.GetProperty("paddingTop").GetString(), Is.EqualTo("20px"));
+                    Assert.That(header.GetProperty("paddingBottom").GetString(), Is.EqualTo("20px"));
+                    Assert.That(header.GetProperty("paddingLeft").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
+                    Assert.That(header.GetProperty("paddingRight").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
 # US-13 — QR tự gọi món tại bàn
 
-**Capability:** US-13 — QR tự gọi món tại bàn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-13 — QR tự gọi món tại bàn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-14 · **Last automated verification:** 2026-09-14 — PASS 9/9 after US28 split · **Manual verification:** US13-01 and US13-02 confirmed PASS by user on 2026-09-14
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
 
@@ -15,9 +15,28 @@
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
+## Shared Razor UI — 2026-09-14, Development / QA
+
+US13-01 and US13-02 are **PASS** from user confirmation. US13-03..06 are **PASS (AUTOMATED)** on the current build; physical Safari/iPhone and production LAN/firewall rehearsal remain separate deployment follow-up. All 9 mapped WebView E2E tests passed again after separating US28 from this route on 2026-09-14. Guest web renders actual Razor/library components; app and guest share sales workspace, product tile and option choice. No public Blazor circuit, staff router or `unsafe-eval`. Guest menu reads assigned available DB options/toppings with the same product-assignment required rules, and the configurator exposes visible quantity +/- controls plus the numeric field.
+
+### Kết quả automated hiện tại
+
+| Test case | Kết quả automated | Evidence chính |
+|---|---|---|
+| US13-01 Happy path | **PASS** | QR guest mobile 390×844; 13 lựa chọn; số lượng/ghi chú; server pricing; request xuất hiện real-time; xác nhận vào bill; hướng dẫn và link **Mở bill đang mở**. |
+| US13-02 Invalid/boundary | **PASS** | Chặn thiếu bàn/món, quantity 0, bàn disabled, option giả và lý do từ chối trống. |
+| US13-03 Disabled/unavailable | **PASS** | Tắt module sẽ ẩn navigation, chặn direct route và không làm hỏng màn bán hàng. |
+| US13-04 Permission denial | **PASS** | Cashier không thấy navigation và bị chặn khi mở trực tiếp `/self-orders`; token bị thu hồi không truy cập được. |
+| US13-05 Restart/offline | **PASS** | Pending request tồn tại sau restart, chỉ xác nhận một lần và bill vẫn mở lại được. |
+| US13-06 Failure/retry/recovery | **PASS** | Mất response rồi retry không tạo trùng; cùng idempotency key nhưng payload khác bị từ chối. |
+
+Tổng lượt chạy hiện tại sau khi tách US28: **9 passed / 0 failed / 0 skipped** trong **2m29s**. Bao gồm 3 workflow `WebViewSelfOrderTests`, 4 responsive surface tests ở 1440/1024/390/320 px, 1 cashier permission test và 1 disabled-module test. `SelfOrderTests` cũng **PASS 6/6**; focused component tests kết thúc thành công. Chi tiết lệnh và mapping nằm trong mục **Automated evidence** bên dưới.
+
+Không còn test case US13 nào ở trạng thái `RETEST REQUIRED`, deferred hoặc blocked. Physical Safari/iPhone, LAN/firewall và clean-profile deployment rehearsal vẫn là giới hạn vận hành riêng, không được suy ra từ E2E.
+
 ## Phạm vi
 
-Kiểm thử thủ công `/self-orders` cho qr tự gọi món tại bàn. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+Kiểm thử thủ công `/self-orders` cho QR tự gọi món tại bàn. Khách **không cài app**: nhân viên in/dán một QR cửa hàng chứa URL web LAN, khách quét bằng camera điện thoại hoặc trình đọc QR, mở bằng trình duyệt trên cùng mạng cửa hàng, chọn đúng khu vực/bàn trên web, chọn món và gửi yêu cầu. QR không tự hết hạn theo giờ; chỉ ngưng dùng khi nhân viên **Thu hồi** hoặc phát hành lại QR cửa hàng. POS định giá lại ở server; yêu cầu luôn vào hàng chờ để nhân viên xác nhận vào bill. Ngoài phạm vi: app khách hàng native, mở port trực tiếp ra Internet, thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
 
 ## Điều kiện tiên quyết
 
@@ -34,30 +53,30 @@ Dùng dữ liệu synthetic tối thiểu: bàn QR-UAT-13, món QR UAT-13, token
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US13-01 | Happy path | Mở `/self-orders, QR/table session, /kitchen`; tạo/chuẩn bị bàn QR-UAT-13, món QR UAT-13, token bàn test; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; server reprice không tin giá client; token hết hạn/revoke bị chặn; một request chỉ vào bill/kitchen một lần. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | NOT RUN | ____ |
-| US13-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US13-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | NOT RUN | ____ |
-| US13-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/self-orders, QR/table session, /kitchen`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | NOT RUN | ____ |
-| US13-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | NOT RUN | ____ |
-| US13-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | NOT RUN | ____ |
+| US13-01 | Happy path | Mở `/self-orders`; tạo/chuẩn bị bàn QR-UAT-13, món QR UAT-13, token test; dùng **Tạo QR cửa hàng**; quét/mở link QR bằng trình duyệt điện thoại hoặc browser test trên cùng LAN; khách chọn đúng khu vực/bàn trên web; gửi order; không bấm refresh và quan sát request tự xuất hiện; nhân viên xác nhận vào bill; mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, request mới tự xuất hiện ngay trên màn hình nhân viên; server reprice không tin giá client; QR đang dùng không tự hết hạn, chỉ bị chặn sau khi Thu hồi/phát hành lại; một request chỉ vào bill một lần. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS | User confirmed US13-01 OK on 2026-09-14. Current 9/9 US13 WebView run also verifies mobile 390px guest UI, 13 assigned options, scroll to quantity/note, server total, lost-response retry, immediate staff update, accept into bill, explicit next-step copy/link, reject validation/close and persisted bill. Physical phone/LAN scan remains manual UAT. |
+| US13-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS | User confirmed US13-02 OK on 2026-09-14. Automated coverage also verifies invalid guest table/cart/quantity, disabled table, forged option, changed idempotency payload and revoked token are blocked without partial mutation; field-local option spacing is covered by `GuestOrderPageTests`. |
+| US13-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | PASS (AUTOMATED) | 2026-09-14 post-split run: `Disabled_self_order_module_is_hidden_and_direct_route_is_denied` passed; disabling US13 hides only QR self-order while `/waiter-devices` and its navigation remain available. The independent LAN switches are also covered by the US28 regression run; disabling QR self-order hides navigation, denies direct `/self-orders`, and leaves sales usable. |
+| US13-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation/direct URL trên `/self-orders`, kiểm link QR hợp lệ/revoked bằng browser khách, và thử submit/action nếu nút còn hiện do cache. | Link/action quản trị bị ẩn hoặc Access denied; link khách chỉ thấy menu theo token hợp lệ; token revoked hoặc bị rotate không đọc/ghi dữ liệu; không tạo mutation/audit giả. | PASS (AUTOMATED) | 2026-09-14 current automated run: cashier `/self-orders` permission-denial test passed; guest links remain token-scoped and the self-order workflow verifies revoked-token blocking. |
+| US13-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | PASS (AUTOMATED) | 2026-09-14 current automated run: `Invalid_retry_and_restart_recovery_are_fail_closed_and_idempotent` passed; pending request survives app restart, is confirmed once, and appears in `/bills`. |
+| US13-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | PASS (AUTOMATED) | 2026-09-14 current automated run: lost response retry and repeated API submit return one request; changed payload with the same key is rejected. `SelfOrderTests` passed 6/6 for pricing, assignment rules, revoke/rotate, fail-closed validation and idempotency. |
 
 ## Chi tiết thực thi bắt buộc
 
 Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
 
-- **Màn hình/route cần mở:** `/self-orders, QR/table session, /kitchen`.
-- **Dữ liệu synthetic tối thiểu:** bàn QR-UAT-13, món QR UAT-13, token bàn test. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
-- **Happy path:** bật QR cho bàn, mở link khách, gửi order, nhân viên duyệt vào bill, bếp nhận ticket. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
+- **Màn hình/route cần mở:** `/self-orders` cho nhân viên; link QR web dạng `http(s)://<máy POS hoặc IP LAN>/order/<token>` cho khách. Khách dùng camera/trình đọc QR + trình duyệt, **không cài app**.
+- **Dữ liệu synthetic tối thiểu:** bàn QR-UAT-13, món QR UAT-13, token test. Ghi lại mã request/order/bill/export để đối chiếu lại sau restart.
+- **Happy path:** vào `/settings` → **QR tự gọi món qua LAN**, bật LAN self-order, để trống URL LAN để app tự dò IP máy POS hoặc nhập URL thủ công khi máy có nhiều mạng/VPN, khởi động lại app nếu vừa đổi cấu hình; dùng **Tạo QR cửa hàng** để in/dán một QR dùng chung; mở link khách bằng browser/điện thoại trong cùng mạng, chọn đúng khu vực/bàn trên web, chọn món và gửi yêu cầu; không bấm refresh, xác nhận hàng chờ tự xuất hiện ngay trên `/self-orders`, rồi nhân viên xác nhận vào bill. Sau thao tác lưu, mở lại record để xác nhận dữ liệu persisted.
 - **Invalid/boundary:** thử ít nhất 5 lỗi phù hợp màn hình: field bắt buộc trống, mã/tên trùng, giá trị âm hoặc không đúng đơn vị VND nguyên, ngày/giờ đảo ngược, trạng thái/version/revision cũ, record đã bị archive/disable. Kỳ vọng lỗi field-local hoặc alert rõ ràng, không ghi một phần.
 - **Disabled/unavailable:** nếu feature có toggle/provider/hardware thì tắt hoặc dùng sandbox timeout; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và chỉ kiểm route permission. Không được coi mất mạng/provider lỗi là thành công giả.
 - **Permission denial:** đăng nhập tài khoản thiếu quyền ghi trong guide, kiểm cả link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không có mutation/audit giả.
 - **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng database/profile, ngắt mạng nếu flow không cần provider. Kỳ vọng dữ liệu local phục hồi và trạng thái pending/unknown không tự chuyển success.
 - **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket/export trùng.
-- **Đối chiếu downstream:** server reprice không tin giá client; token hết hạn/revoke bị chặn; một request chỉ vào bill/kitchen một lần. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
+- **Đối chiếu downstream:** server reprice không tin giá client; QR không tự hết hạn theo giờ; token bị thu hồi hoặc rotate bị chặn; một request chỉ vào bill một lần. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 
-Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **token hash hết hạn; POS định giá và deduplicate request**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
+Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **token hash + revoke/rotate; POS định giá và deduplicate request**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
 
 ## Dọn dẹp
 
@@ -65,15 +84,18 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewSelfOrderTests` với `POS_RUN_WEBVIEW_E2E=1`.
+- Project: `tests/Pos.E2E.Tests`; complete US13 filter: `FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders` với `POS_RUN_WEBVIEW_E2E=1`.
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
-## Automated evidence — 2026-09-13 requested WebView run
+## Automated evidence
 
-- `POS_RUN_WEBVIEW_E2E=1` focused `WebViewSelfOrderTests` run passed for LAN guest/menu server-pricing and staff acceptance of a QR request to kitchen.
-- This confirms the primary QR self-order E2E path, but manual UAT for physical QR/device/network conditions remains required.
+- 2026-09-14 current post-US28-split run: `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us13-us28-split/bin/Pos.App/debug_net10.0-windows10.0.19041.0_win-x64/Pos.App.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-build --filter "FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders" ...` — **9/9 passed, 0 failed, 0 skipped, 2m29s**. TRX local: `tests/Pos.E2E.Tests/TestResults/us13-after-us28-split-2026-09-14.trx` (TestResults là artifact được git-ignore theo policy).
+- 2026-09-13 historical run: `WebViewSelfOrderTests` — **3/3 passed**.
+- 2026-09-14 `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore --filter FullyQualifiedName~SelfOrderTests ...` — **6/6 passed**.
+- The 9-test run contains 3 `WebViewSelfOrderTests`, 4 responsive `/self-orders` surface tests, 1 cashier permission test and 1 disabled-module test; these tests were executed, not inferred or skipped.
+- Evidence covers LAN host enabled by configuration, QR rendered with scanner-safe white background, one shop QR opening a real browser/API page without CSP-blocked style/script/image/`eval` console errors, customer-selectable area/table list excluding disabled tables, no time-expiry copy, guest menu server-pricing (`42.000 ₫`), guest submit with table id/quantity/note, staff queue showing `Chờ xác nhận`, staff `Xác nhận`, request becoming `Đã vào bill`, `/bills` showing the resulting QR/open bill, invalid no-item/disabled-table/forged-option errors, revoke/rotate fail-closed behavior, restart persistence, idempotent retry, and optional-module/permission fail-closed behavior. The guest page avoids Safari-15-risky syntax/APIs and CSP `eval` requirements in the critical path by using app CSS/theme assets, static ES5-style script, `XMLHttpRequest`, guarded `crypto.randomUUID` fallback, and an E2E browser check that the page leaves `Đang tải thực đơn…`. Manual UAT on a real iOS/Safari 15 device and real LAN/firewall/device conditions remains required.
 
 ## Bằng chứng thủ công
 
@@ -86,3 +108,5 @@ Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 ## Giới hạn đã biết
 
 Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.
+
+> 2026-09-14: US13-01/02 được người dùng xác nhận **PASS**; US13-03/04/05/06 là **PASS (AUTOMATED)** và toàn bộ mapping đạt **9/9, không skipped** sau khi tách route quản trị US28. Điện thoại/Safari thật, LAN/firewall vật lý và clean-profile deployment rehearsal vẫn chưa chạy.

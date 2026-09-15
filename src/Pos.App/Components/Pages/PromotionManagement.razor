@@ -193,8 +193,8 @@
         </div>
     </ScrollArea>
     <DialogFooter>
-        <DialogClose Variant="outline">Hủy</DialogClose>
-        <Button Type="button" OnClick="SavePromotionAsync">Lưu promotion</Button>
+        <DialogClose Variant="outline"><Icon Name="x" />Hủy</DialogClose>
+        <Button Type="button" OnClick="SavePromotionAsync"><Icon Name="check" />Lưu promotion</Button>
     </DialogFooter>
 </Dialog>
 
@@ -215,7 +215,7 @@
         <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel>Cho cộng dồn</FieldLabel><Switch Size="sm" @bind-Checked="_couponAdminCombinable" /></Field>
         @if (_couponFormError is not null) { <FieldError Class="sm:col-span-2" role="alert">@_couponFormError</FieldError> }
     </div></ScrollArea>
-    <DialogFooter><DialogClose Variant="outline">Hủy</DialogClose><Button Type="button" OnClick="SaveCouponAsync">Lưu coupon</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="outline"><Icon Name="x" />Hủy</DialogClose><Button Type="button" OnClick="SaveCouponAsync"><Icon Name="check" />Lưu coupon</Button></DialogFooter>
 </Dialog>
 
 @code {

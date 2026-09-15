@@ -1,8 +1,8 @@
 # US-26 — Import dữ liệu và onboarding
 
-**Capability:** US-26 — Import dữ liệu và onboarding · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-26 — Import dữ liệu và onboarding · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — all six cases PASS (AUTOMATED); independent onboarding rehearsal pending
 
-> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: focused Core đạt **9/9**; WebView đạt **4/4** qua full class cộng isolated retry của case recovery. Coverage gồm cả 7 module CSV, preview/commit/restart/rollback, whole-file invalid blocking, Reject/Skip/Update duplicate policies, dependency-safe rollback, feature-off persistence/fail-closed route và unaffected sales. Phần ký xác nhận thủ công bên dưới còn trống.
 
 ## Cách dùng checklist
 
@@ -28,25 +28,25 @@ Kiểm thử thủ công `/data-onboarding` cho import dữ liệu và onboardin
 
 ## Dữ liệu kiểm thử
 
-Dùng dữ liệu synthetic tối thiểu: CSV/XLSX synthetic: menu, customers, inventory, suppliers. Không dùng credential/token thật. Trước khi chạy, ghi baseline số order, cash, stock, loyalty, invoice và audit để so sánh sau từng case.
+Dùng dữ liệu synthetic tối thiểu: CSV synthetic theo template được version hóa: danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. Không dùng credential/token thật. Trước khi chạy, ghi baseline số order, cash, stock, loyalty, invoice và audit để so sánh sau từng case.
 
 ## Kịch bản kiểm thử
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US26-01 | Happy path | Mở `import/onboarding screens`; tạo/chuẩn bị CSV/XLSX synthetic: menu, customers, inventory, suppliers; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; mapping/validation line-level; không ghi một phần ngoài transaction; restart giữ dữ liệu đã commit. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | NOT RUN | ____ |
-| US26-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US26-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | NOT RUN | ____ |
+| US26-01 | Happy path | Mở `import/onboarding screens`; tạo/chuẩn bị CSV synthetic theo 7 template; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; mapping/validation line-level; không ghi một phần ngoài transaction; restart giữ dữ liệu đã commit. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS — AUTOMATED | 2026-09-15: WebView commits category/product/option/customer/ingredient/opening-stock/supplier batches, restarts, and verifies seven persisted history rows. Existing atomic preview/commit/restart/rollback flow also passed. |
+| US26-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: thiếu cột/giá trị, duplicate key, số âm/sai định dạng, stale preview fingerprint và dependency không hợp lệ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS — AUTOMATED | 2026-09-15: invalid row blocks the entire import; Reject blocks duplicate commit, while explicit Skip/Update behave deterministically. Core covers stale fingerprint and injected row failure atomically. |
+| US26-03 | Disabled/unavailable | Tắt **Bật nhập dữ liệu**; restart; kiểm navigation, direct `/data-onboarding` và quay lại bán hàng. | UI thể hiện unavailable rõ ràng, direct route fail closed, không mutation/audit giả; bán hàng vẫn hoạt động nếu có quyền. | PASS — AUTOMATED | 2026-09-15: feature remains disabled after restart, link disappears, direct route is denied, and `/` sales remains available. |
 | US26-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `import/onboarding screens`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/... dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied ...` expanded permission run passed 23/23 for `/data-onboarding` protected route/direct navigation; cashier link hidden and direct URL redirected to access denied. |
-| US26-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | NOT RUN | ____ |
-| US26-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | NOT RUN | ____ |
+| US26-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại batch đã ghi. | Dữ liệu local phục hồi; retry sau restart không nhân đôi batch/entity. | PASS — AUTOMATED | 2026-09-15: committed batches and imported entities persist after full app restart; the feature-off state also persists. Import is local and does not depend on network. |
+| US26-06 | Failure/retry/recovery | Retry cùng file/duplicate policy sau lỗi; thử rollback khi có batch phụ thuộc mới hơn. | Recovery rõ ràng; kết quả đúng một lần; rollback bị chặn an toàn khi có phụ thuộc; không tạo dữ liệu một phần/trùng. | PASS — AUTOMATED | 2026-09-15: dependency-blocked rollback leaves all data intact, then the valid latest update rollback succeeds; Core injected row failure writes no partial batch/entities. |
 
 ## Chi tiết thực thi bắt buộc
 
 Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
 
 - **Màn hình/route cần mở:** `import/onboarding screens`.
-- **Dữ liệu synthetic tối thiểu:** CSV/XLSX synthetic: menu, customers, inventory, suppliers. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
+- **Dữ liệu synthetic tối thiểu:** CSV synthetic cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
 - **Happy path:** import file đúng, file thiếu cột, duplicate key, dry-run/preview, commit, rollback nếu fail. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
 - **Invalid/boundary:** thử ít nhất 5 lỗi phù hợp màn hình: field bắt buộc trống, mã/tên trùng, giá trị âm hoặc không đúng đơn vị VND nguyên, ngày/giờ đảo ngược, trạng thái/version/revision cũ, record đã bị archive/disable. Kỳ vọng lỗi field-local hoặc alert rõ ràng, không ghi một phần.
 - **Disabled/unavailable:** nếu feature có toggle/provider/hardware thì tắt hoặc dùng sandbox timeout; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và chỉ kiểm route permission. Không được coi mất mạng/provider lỗi là thành công giả.
@@ -69,6 +69,12 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+
+## Automated evidence — 2026-09-15 comprehensive run
+
+- Core `DataOnboardingTests`: **9/9 passed**; TRX `TestResults/us26-core-comprehensive-20260915.trx`.
+- Final full `WebViewDataOnboardingTests`: **4/4 passed, 0 failed, 0 skipped** in 55s; TRX `TestResults/us26-full-final-20260915.trx`. An earlier run exposed an over-specific rollback target; the product remained atomic, the test was corrected to target the latest batch, and the failed execution is not passing evidence.
+- Manual clean-profile onboarding with customer files, operator training and independent sign-off remain pending.
 
 ## Bằng chứng thủ công
 

@@ -1,8 +1,8 @@
 # US-34 — Settings, navigation, UI contract và accessibility
 
-**Capability:** US-34 — Cross-cutting app shell/settings/design/accessibility · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-34 — Cross-cutting app shell/settings/design/accessibility · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — automated contract/functional/surface suite passed; manual assistive-technology UAT pending
 
-> Bổ sung từ các design-system, navigation, accessibility và settings tests. Đây là cross-cutting smoke cho mọi release/manual regression.
+> Bổ sung từ các design-system, navigation, accessibility và settings tests. Focused app contracts đạt **35/35**, Core contracts **29/29**; functional/design/settings selection đạt **53/53** sau isolated reruns; full four-width surface audit đạt **113/113** qua grouped run và focused regression reruns. Đây là cross-cutting automated smoke; keyboard-only, screen-reader, 200% native zoom và visual review độc lập vẫn bắt buộc.
 
 > **RETEST REQUIRED — 2026-09-11:** focus indicator của `Input`/`Textarea` đã được chuẩn hóa toàn app; user/role editor chuyển lỗi xác định được về đúng field. Test lại focus bằng bàn phím và trạng thái invalid trên các dialog có input/textarea, đặc biệt `/users`.
 
@@ -41,12 +41,12 @@ Dùng setting synthetic: VAT 0/8/10/100, seller name/address placeholder, receip
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US34-01 | Happy path | Mở `/settings và toàn bộ navigation`; tạo/chuẩn bị viewport desktop/narrow, keyboard only, screen reader smoke; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; route permission/nav nhất quán; setting persisted; no native forbidden controls; WCAG smoke không lỗi blocker. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | RETEST REQUIRED | Navigation và page split mới cần xác nhận. |
-| US34-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | RETEST REQUIRED | ____ |
-| US34-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | NOT RUN | ____ |
+| US34-01 | Happy path | Mở `/settings và toàn bộ navigation`; tạo/chuẩn bị viewport desktop/narrow, keyboard only, screen reader smoke; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công; route permission/nav nhất quán; setting persisted; no native forbidden controls; WCAG smoke không lỗi blocker. | PASS — AUTOMATED | 2026-09-15: navigation/design/settings tests plus 113 four-width surface audits passed; `/kitchen` and optional `/inventory` were repaired/covered. Manual keyboard/screen-reader/native zoom remains pending. |
+| US34-02 | Invalid/boundary | Chạy validation trong settings/dialogs và responsive widths 320/390/1024/1440. | Mỗi lỗi bị chặn bằng thông báo field-local/alert rõ ràng; không overflow; không ghi một phần. | PASS — AUTOMATED | 2026-09-15: focused settings/dialog validation, focus-trap, axe, overflow and design-contract runs passed. |
+| US34-03 | Disabled/unavailable | Tắt module tùy chọn, restart, kiểm link/direct route và sales baseline. | Module ẩn/fail closed, setting persisted; phần bán hàng không liên quan vẫn hoạt động. | PASS — AUTOMATED | 2026-09-15: repeated feature-toggle save survives restart, disabled data protection fails closed and sales remains available; focused optional-module tests passed. |
 | US34-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/settings và toàn bộ navigation`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: focused WebView permission run passed for `/settings` direct route/navigation as part of `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; cashier link hidden and direct URL denied. |
-| US34-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | NOT RUN | ____ |
-| US34-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | RETEST REQUIRED | ____ |
+| US34-05 | Restart/offline | Lưu settings/toggle, đóng app hoàn toàn, mở lại cùng profile; kiểm state và route. | Settings local phục hồi; navigation/direct route phản ánh state persisted. | PASS — AUTOMATED | 2026-09-15: settings and repeated feature-toggle state persist after full process restart; local shell remains usable without provider network. |
+| US34-06 | Failure/retry/recovery | Lưu feature toggle lặp lại, restart, kiểm route bị tắt và sales baseline. | Save idempotent, fail closed, không vô hiệu hóa sales hoặc tạo mutation trùng. | PASS — AUTOMATED | 2026-09-15: `Feature_toggle_repeated_save_survives_restart_and_fails_closed_without_disabling_sales` passed after reacquiring post-restart locators. |
 
 ## Chi tiết thực thi bắt buộc
 
@@ -75,6 +75,13 @@ Khôi phục settings về baseline, xóa preview/log tạm nếu không cần e
 - App: `DesignSystemContractTests`, `AccessibilityAuditTests`, `StartupReadinessMarkerTests`, settings assertions trong `RedesignedSurfacesTests`.
 - WebView: `WebViewNavigationTests`, `WebViewDesignTests`, `WebViewSettingsTests`, `WebViewInteractionTests`, `WebViewQualityTests.Surface_audit`, `PosDesktopFlows.Capture_design_review_screenshots_for_main_surfaces`.
 - Core: `VatSettingsTests`, `WorkShiftSchedulerTests`, `HardwareSupportTests`, `SupportDiagnosticsTests`, `VietnameseEncodingTests`.
+
+## Automated evidence — 2026-09-15 comprehensive run
+
+- App contract selection: **35/35 passed**; Core contract selection: **29/29 passed**; TRX `TestResults/us34-app-contracts-20260915.trx` and `TestResults/us34-core-contracts-20260915.trx`.
+- Functional/design/settings selection reached **53/53 current passing cases**: grouped run passed 50/53; the two corrected sidebar-density cases and corrected feature-toggle restart case then passed in focused reruns (`TestResults/us34-feature-toggle-retry-20260915.trx`). A separate 27/28 dialog/permission selection had only a `/customers` login-readiness timeout; that exact parameter then passed 1/1 in `TestResults/us34-customers-permission-final-20260915.trx`. Failed startup executions are not passing evidence.
+- `Surface_audit` grouped run passed 105/113 and exposed missing `/kitchen` plus inventory setup. Kitchen page/navigation were restored; all four kitchen surfaces passed in `TestResults/us34-kitchen-inventory-regression-fixed-20260915.trx`. Inventory desktop passed there, mobile passed 2/2 in `TestResults/us34-inventory-mobile-fixed-20260915.trx`, and the remaining 1440 contrast regression passed in `TestResults/us34-inventory-toast-contrast-fixed2-20260915.trx`. These focused reruns complete current evidence for all 113 parameterized surfaces.
+- Success/error toast colors now use semantic AA surfaces. Manual keyboard-only traversal, screen-reader announcement/order, 200% native zoom and independent visual sign-off are still required.
 
 ## Bằng chứng thủ công
 

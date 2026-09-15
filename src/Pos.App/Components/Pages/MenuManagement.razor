@@ -13,7 +13,7 @@
     <PosPageHeader Title="Quản lý món" Description="Chỉnh sửa thực đơn và trạng thái bán">
         <Actions>
             <ButtonGroup Class="shrink-0">
-                <DialogTrigger Target="@BulkOptionsDialogId" Variant="outline" @onclick="NewBulkOptions"><Icon Name="list-filter" />Áp tùy chọn hàng loạt</DialogTrigger>
+                <DialogTrigger Target="@BulkOptionsDialogId" Variant="outline" @onclick="NewBulkOptions"><Icon Name="search" />Áp tùy chọn hàng loạt</DialogTrigger>
                 <DialogTrigger Target="@EditorDialogId" @onclick="NewProduct" Class="shrink-0"><Icon Name="plus" />Thêm món</DialogTrigger>
             </ButtonGroup>
         </Actions>
@@ -62,7 +62,7 @@
                                                 <ButtonGroup>
                                                     @if (category.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCategory(category))" aria-label="@($"Khôi phục danh mục {category.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCategory(category))" aria-label="@($"Khôi phục danh mục {category.Name}")"><Icon Name="rotate-cw" />Khôi phục</Button>
                                                         <AlertDialogTrigger Target="@DeleteCategoryDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteCategory(category))" aria-label="@($"Xóa danh mục {category.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
@@ -115,7 +115,7 @@
                                                 <ButtonGroup>
                                                     @if (group.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreOptionGroup(group))" aria-label="@($"Khôi phục nhóm tùy chọn {group.Label}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreOptionGroup(group))" aria-label="@($"Khôi phục nhóm tùy chọn {group.Label}")"><Icon Name="rotate-cw" />Khôi phục</Button>
                                                         <AlertDialogTrigger Target="@DeleteOptionGroupDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteOptionGroup(group))" aria-label="@($"Xóa nhóm tùy chọn {group.Label}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
@@ -161,7 +161,7 @@
                                                 <ButtonGroup>
                                                     @if (combo.IsArchived)
                                                     {
-                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCombo(combo))" aria-label="@($"Khôi phục combo {combo.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <Button Type="button" Variant="outline" Size="sm" OnClick="@(() => RestoreCombo(combo))" aria-label="@($"Khôi phục combo {combo.Name}")"><Icon Name="rotate-cw" />Khôi phục</Button>
                                                         <AlertDialogTrigger Target="@DeleteComboDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteCombo(combo))" aria-label="@($"Xóa combo {combo.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                     else
@@ -207,11 +207,11 @@
                 {
                     <Empty Class="border border-dashed bg-card py-16">
                         <EmptyHeader>
-                            <EmptyIcon><Icon Name="search-x" /></EmptyIcon>
+                            <EmptyIcon><Icon Name="search" /></EmptyIcon>
                             <EmptyTitle>Không tìm thấy món</EmptyTitle>
                             <EmptyDescription>Không có món nào khớp nội dung tìm kiếm và bộ lọc.</EmptyDescription>
                         </EmptyHeader>
-                        <Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                        <Button Variant="outline" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                     </Empty>
                 }
                 else
@@ -277,7 +277,7 @@
                                                     }
                                                     else
                                                     {
-                                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreProduct(product))" aria-label="@($"Khôi phục món {product.Name}")"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                                        <Button Variant="outline" Size="sm" OnClick="@(() => RestoreProduct(product))" aria-label="@($"Khôi phục món {product.Name}")"><Icon Name="rotate-cw" />Khôi phục</Button>
                                                         <AlertDialogTrigger Target="@DeleteProductDialogId" Variant="destructive" Size="sm" @onclick="@(() => ConfirmDeleteProduct(product))" aria-label="@($"Xóa món {product.Name}")"><Icon Name="trash-2" />Xóa</AlertDialogTrigger>
                                                     }
                                                 </div>
@@ -292,9 +292,9 @@
                     <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
                         <p>Hiển thị <span class="font-bold text-foreground">@PagedProducts.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredProducts.Count</span> món</p>
                         <ButtonGroup>
-                            <Button Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                            <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                             <Button Size="sm" disabled>@_page / @TotalPages</Button>
-                            <Button Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                            <Button Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                         </ButtonGroup>
                     </footer>
                 }
@@ -313,8 +313,8 @@
             <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><FieldLabel For="category-active">Đang dùng</FieldLabel><Switch id="category-active" Size="sm" @bind-Checked="_categoryActive" /></Field>
         </div>
         <DialogFooter Class="border-t border-border px-5 py-3">
-            <DialogClose Variant="secondary" Size="sm" @onclick="CancelCategory">Hủy</DialogClose>
-            <Button Type="button" Size="sm" OnClick="SaveCategory">Lưu danh mục</Button>
+            <DialogClose Variant="secondary" Size="sm" @onclick="CancelCategory"><Icon Name="x" />Hủy</DialogClose>
+            <Button Type="button" Size="sm" OnClick="SaveCategory"><Icon Name="check" />Lưu danh mục</Button>
         </DialogFooter>
     </Dialog>
 
@@ -412,7 +412,7 @@
                                         <Label><Switch Size="sm" Checked="@value.IsDefault" CheckedChanged="@((bool selected) => UpdateOptionValueDefault(value.Id, selected))" Disabled="@(!value.IsAvailable)" aria-label="@($"Mặc định {value.Label}")" />Mặc định</Label>
                                     </Field>
                                 </div>
-                                <Button Type="button" Variant="ghost" Size="sm" Class="col-span-12 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))">Xóa</Button>
+                                <Button Type="button" Variant="ghost" Size="sm" Class="col-span-12 justify-self-end text-destructive sm:col-span-1" OnClick="@(() => RemoveOptionValue(value.Id))"><Icon Name="trash-2" />Xóa</Button>
                             </div>
                         }
                     </CardContent>
@@ -426,8 +426,8 @@
         </ScrollArea>
 
         <DialogFooter Class="border-t border-border bg-background/40 px-6 py-4">
-            <DialogClose Variant="secondary" Size="sm" @onclick="CancelOptionGroup">Hủy</DialogClose>
-            <Button Type="button" Size="sm" OnClick="SaveOptionGroup">Lưu nhóm</Button>
+            <DialogClose Variant="secondary" Size="sm" @onclick="CancelOptionGroup"><Icon Name="x" />Hủy</DialogClose>
+            <Button Type="button" Size="sm" OnClick="SaveOptionGroup"><Icon Name="check" />Lưu nhóm</Button>
         </DialogFooter>
     </Dialog>
 
@@ -501,7 +501,7 @@
                                         @if (slot.EligibilityError is not null) { <FieldError role="alert">@slot.EligibilityError</FieldError> }
                                     </Field>
                                 </div>
-                                <ButtonGroup><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder == 0)" OnClick="@(() => MoveComboSlot(slot.Id, -1))" aria-label="Đưa slot lên"><Icon Name="chevron-up" /></Button><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder >= _comboSlotEditors.Count - 1)" OnClick="@(() => MoveComboSlot(slot.Id, 1))" aria-label="Đưa slot xuống"><Icon Name="chevron-down" /></Button><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveComboSlot(slot.Id))">Gỡ slot</Button></ButtonGroup>
+                                <ButtonGroup><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder == 0)" OnClick="@(() => MoveComboSlot(slot.Id, -1))" aria-label="Đưa slot lên"><Icon Name="chevron-up" /></Button><Button Type="button" Variant="ghost" Size="icon-sm" Disabled="@(slot.SortOrder >= _comboSlotEditors.Count - 1)" OnClick="@(() => MoveComboSlot(slot.Id, 1))" aria-label="Đưa slot xuống"><Icon Name="chevron-down" /></Button><Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveComboSlot(slot.Id))"><Icon Name="trash-2" />Gỡ slot</Button></ButtonGroup>
                             </CardContent>
                         </Card>
                     }
@@ -510,7 +510,7 @@
                 @if (_comboError is not null) { <FieldError role="alert">@_comboError</FieldError> }
             </div>
         </ScrollArea>
-        <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary" Size="sm" @onclick="CancelCombo">Hủy</DialogClose><Button Type="button" Size="sm" OnClick="SaveCombo">Lưu combo</Button></DialogFooter>
+        <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary" Size="sm" @onclick="CancelCombo"><Icon Name="x" />Hủy</DialogClose><Button Type="button" Size="sm" OnClick="SaveCombo"><Icon Name="check" />Lưu combo</Button></DialogFooter>
     </Dialog>
 
     <Dialog Id="@BulkOptionsDialogId"
@@ -621,7 +621,7 @@
                                          Placeholder="Thêm cả món trong danh mục…" aria-label="Thêm cả món trong danh mục" />
                             @if (_bulkProductIds.Count > 0)
                             {
-                                <Button Type="button" Size="sm" Variant="ghost" Class="text-destructive justify-self-start sm:justify-self-end" OnClick="ClearBulkProducts">Xóa lựa chọn</Button>
+                                <Button Type="button" Size="sm" Variant="ghost" Class="text-destructive justify-self-start sm:justify-self-end" OnClick="ClearBulkProducts"><Icon Name="trash-2" />Xóa lựa chọn</Button>
                             }
                         </div>
                         @if (BulkSelectedProducts.Count > 0)
@@ -644,9 +644,9 @@
         </ScrollArea>
 
         <DialogFooter Class="border-t border-border px-5 py-3">
-            <DialogClose Variant="secondary" Size="sm" @onclick="CloseBulkOptions">Hủy</DialogClose>
+            <DialogClose Variant="secondary" Size="sm" @onclick="CloseBulkOptions"><Icon Name="x" />Hủy</DialogClose>
             <Button Type="button" Size="sm" Variant="@(_bulkMode == "remove" ? "destructive" : null)"
-                    OnClick="ApplyBulkOptions">@(_bulkMode == "remove" ? "Gỡ tùy chọn" : "Thêm tùy chọn")</Button>
+                    OnClick="ApplyBulkOptions"><Icon Name="trash-2" />@(_bulkMode == "remove" ? "Gỡ tùy chọn" : "Thêm tùy chọn")</Button>
         </DialogFooter>
         }
     </Dialog>
@@ -727,7 +727,7 @@
                                             <FieldLabel>Bắt buộc</FieldLabel>
                                             <Switch Size="sm" Checked="@assignment.IsRequired" CheckedChanged="@((bool required) => SetProductOptionAssignmentRequired(assignment.OptionGroupId, required))" aria-label="@($"Bắt buộc {group?.Label}")" />
                                         </Field>
-                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveProductOptionAssignment(assignment.OptionGroupId))">Gỡ</Button>
+                                        <Button Type="button" Variant="ghost" Size="sm" Class="text-destructive" OnClick="@(() => RemoveProductOptionAssignment(assignment.OptionGroupId))"><Icon Name="trash-2" />Gỡ</Button>
                                     </ButtonGroup>
                                 </ItemActions>
                             </Item>
@@ -759,7 +759,7 @@
                             @if (!string.IsNullOrWhiteSpace(_image))
                             {
                                 <Button Variant="ghost" Size="sm" Class="px-2 text-xs text-muted-foreground"
-                                        OnClick="ClearImage" aria-label="Xóa ảnh món">Xóa</Button>
+                                        OnClick="ClearImage" aria-label="Xóa ảnh món"><Icon Name="trash-2" />Xóa</Button>
                             }
                         </div>
                     </div>
@@ -774,8 +774,8 @@
         </ScrollArea>
 
         <DialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
-            <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="Cancel">Hủy</DialogClose>
-            <Button Type="button" Size="sm" Class="min-w-20" OnClick="Save">@(_editingId is null ? "Thêm món" : "Lưu món")</Button>
+            <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="Cancel"><Icon Name="x" />Hủy</DialogClose>
+            <Button Type="button" Size="sm" Class="min-w-20" OnClick="Save"><Icon Name="check" />@(_editingId is null ? "Thêm món" : "Lưu món")</Button>
         </DialogFooter>
     </Dialog>
 </div>

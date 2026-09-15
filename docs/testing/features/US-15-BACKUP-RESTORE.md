@@ -1,8 +1,8 @@
 # US-15 — Sao lưu, phục hồi và xuất dữ liệu
 
-**Capability:** US-15 — Sao lưu, phục hồi và xuất dữ liệu · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-15 — Sao lưu, phục hồi và xuất dữ liệu · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — focused automated suite passed; clean-machine restore rehearsal pending
 
-> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: `WebViewCommercialSafetyTests` đạt **7/7** và Core `CommercialSafetyTests` đạt **7/7**. Coverage gồm backup/change/restore database + user assets qua restart, manifest/hash/integrity, lịch và backup sau kết ca, health states, disabled backup, corrupt restore rejection, same-path restore rejection và cleanup pending-restore artifact. Không dùng evidence này để suy ra clean-machine/device-identity/rollback deployment sign-off.
 >
 > **RETEST REQUIRED — 2026-09-11:** backup manifest giờ kèm metadata tổ chức/chi nhánh/thiết bị; màn hình có cảnh báo backup tắt/chưa chạy/thất bại/quá hạn, preview metadata và xác nhận máy thay thế/clone khi package có Device ID; kết ca sẽ backup nếu lịch đã được cấu hình. Test lại tạo backup, cảnh báo stale/failure, backup sau kết ca, validate manifest, restore sang profile/máy mới, đổi Device ID trên máy thay thế và xác nhận đúng dữ liệu + đúng chi nhánh.
 
@@ -36,12 +36,12 @@ Dùng dữ liệu synthetic tối thiểu: backup UAT-15 trước và sau khi c�
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US15-01 | Happy path | Mở `/settings hoặc backup/restore flow`; tạo/chuẩn bị backup UAT-15 trước và sau khi có order paid; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; backup chứa database/config cần thiết, restore có preflight/confirm, app mở lại được; không restore đè khi có pending payment. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | RETEST REQUIRED | ____ |
-| US15-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US15-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | RETEST REQUIRED | ____ |
+| US15-01 | Happy path | Mở `/data-protection`; tạo backup UAT-15, thay đổi database/user asset, preview/restore rồi restart. | Backup chứa database/config/assets cần thiết, restore có preflight/confirm, app mở lại đúng snapshot; pending payment không bị ghi đè. | PASS — AUTOMATED | 2026-09-15: WebView backup/change/restore roundtrip verifies database and user asset content returns after restart; Core verifies manifest/checksum/integrity and migration. Manual clean-machine/device identity remains pending. |
+| US15-02 | Invalid/boundary | Thử destination trùng database, package hỏng/hash sai/schema không tương thích và pending restore artifact. | Lỗi bị chặn rõ ràng; live database không bị thay; temporary/pending restore state được dọn an toàn. | PASS — AUTOMATED | 2026-09-15: Core rejects corrupt backup; WebView rejects same-file database destination and proves a failed restore leaves no pending artifact and does not alter live content after restart. |
+| US15-03 | Disabled/unavailable | Tắt backup tự động hoặc dùng destination không ghi được; kiểm health, kết ca và bán hàng. | Cảnh báo đúng, không báo backup success giả; kết ca đã commit không bị rollback bởi backup failure; local sales remains usable. | PASS — AUTOMATED | 2026-09-15: Core covers disabled close-shift backup plus never-run/failed/stale health states; WebView covers disabled schedule warning and close-shift backup behavior. |
 | US15-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/settings hoặc backup/restore flow`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/... dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied ...` expanded permission run passed 23/23 for `/data-protection` protected route/direct navigation; cashier link hidden and direct URL redirected to access denied. |
-| US15-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | RETEST REQUIRED | ____ |
-| US15-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | NOT RUN | ____ |
+| US15-05 | Restart/offline | Sau backup/restore, đóng app hoàn toàn, mở lại cùng database/profile và kiểm dữ liệu/assets/health. | Snapshot phục hồi local; restart không nhân đôi order/ledger/asset và không cần network. | PASS — AUTOMATED | 2026-09-15: WebView performs the restore then a full process restart before asserting database and user asset snapshot. Manual restore to a separate clean Windows profile remains pending. |
+| US15-06 | Failure/retry/recovery | Thử restore package hỏng và package hợp lệ sau thất bại; kiểm live DB và pending artifact qua restart. | Failure giữ live DB, cleanup staging, retry an toàn; không để app boot vào partial restore. | PASS — AUTOMATED | 2026-09-15: corrupt restore rejection and the new failed-restore/no-pending-artifact WebView case passed; subsequent restart preserves original live content. |
 
 ## Chi tiết thực thi bắt buộc
 
@@ -71,6 +71,13 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+
+## Automated evidence — 2026-09-15 comprehensive run
+
+- `WebViewCommercialSafetyTests`: **7/7 passed, 0 failed, 0 skipped** in 1m26s; TRX `TestResults/us15-all-commercial-safety-20260915.trx`.
+- Core `CommercialSafetyTests`: **7/7 passed**; TRX `TestResults/us15-core-comprehensive-20260915.trx`.
+- App/component filter attempted for backup-specific tests matched zero tests and is not evidence.
+- Manual clean-machine/profile restore, external destination permissions/media failure and replacement-device identity confirmation remain required before release sign-off.
 
 ## Bằng chứng thủ công
 

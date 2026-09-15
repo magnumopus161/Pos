@@ -67,7 +67,7 @@
                     }
                     else if (FilteredRows.Count == 0)
                     {
-                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy khách hàng phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader><Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button></Empty>
+                        <Empty Class="border border-border bg-card"><EmptyHeader><EmptyDescription>Không tìm thấy khách hàng phù hợp. Hãy đổi từ khóa hoặc bộ lọc.</EmptyDescription></EmptyHeader><Button Variant="outline" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button></Empty>
                     }
                     else
                     {
@@ -88,7 +88,7 @@
                                     }
                                     else
                                     {
-                                        <Button Variant="outline" OnClick="@(() => RestoreAsync(row))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                        <Button Variant="outline" OnClick="@(() => RestoreAsync(row))"><Icon Name="rotate-cw" />Khôi phục</Button>
                                     }
                                 </div>
                                 <Input aria-label="Ghi chú khách hàng" @bind-Value="row.Note" Placeholder="Ghi chú nội bộ" Disabled="@(row.Status == CustomerStatus.Inactive)" />
@@ -100,9 +100,9 @@
                                 @if (HasFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
                             </div>
                             <ButtonGroup aria-label="Phân trang danh sách khách hàng">
-                                <Button Variant="outline" Size="sm" Disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                                <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" Disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                                 <Button Size="sm" Disabled>@_page / @TotalPages</Button>
-                                <Button Variant="outline" Size="sm" Disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                             </ButtonGroup>
                         </footer>
                     }
@@ -125,14 +125,14 @@
                 <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[.6fr_1fr_auto] sm:items-end">
                     <Field><FieldLabel For="loyalty-adjust-points">Điều chỉnh điểm</FieldLabel><Input id="loyalty-adjust-points" type="number" step="1" @bind-Value="_loyaltyAdjustPoints" /></Field>
                     <Field><FieldLabel For="loyalty-adjust-reason">Lý do</FieldLabel><Input id="loyalty-adjust-reason" @bind-Value="_loyaltyAdjustReason" /></Field>
-                    <Button Variant="outline" OnClick="AdjustCustomerPointsAsync">Ghi điều chỉnh</Button>
+                    <Button Variant="outline" OnClick="AdjustCustomerPointsAsync"><Icon Name="pencil" />Ghi điều chỉnh</Button>
                 </div>
                 @if (_history.Orders.Count > 0)
                 {
                     <div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <Field><FieldLabel For="loyalty-reverse-order">Đơn hoàn/hủy</FieldLabel><PosCombobox Id="loyalty-reverse-order" Items="@LoyaltyOrderChoices" @bind-Value="_loyaltyReverseOrderCode" aria-label="Đơn hoàn hoặc hủy" /></Field>
                         <Field><FieldLabel For="loyalty-reverse-reason">Lý do đảo điểm</FieldLabel><Input id="loyalty-reverse-reason" @bind-Value="_loyaltyReverseReason" /></Field>
-                        <Button Variant="outline" OnClick="ReverseCustomerOrderPointsAsync">Đảo điểm đơn</Button>
+                        <Button Variant="outline" OnClick="ReverseCustomerOrderPointsAsync"><Icon Name="repeat" />Đảo điểm đơn</Button>
                     </div>
                 }
                 <div class="max-h-40 space-y-1 overflow-y-auto" aria-label="Sổ điểm thành viên">@foreach (var entry in _historyLoyaltyEntries.OrderByDescending(item => item.CreatedAt)) { <p class="rounded border border-border px-2 py-1 text-xs">@entry.Type · @entry.Points.ToString("+0;-0;0") điểm · @entry.Reason · @entry.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</p> }</div>
@@ -140,7 +140,7 @@
             @foreach (var order in _history.Orders) { <Item Class="rounded-md border border-border px-3 py-2"><ItemContent><ItemTitle>@order.Code</ItemTitle><ItemDescription>@order.PlacedAt.ToLocalTime().ToString("HH:mm dd/MM/yyyy") · @order.ItemCount món</ItemDescription></ItemContent><ItemActions>@Money.Format(order.Total)</ItemActions></Item> }
         }
     </div>
-    <DialogFooter><DialogClose Variant="outline" @onclick="CloseHistory">Đóng</DialogClose></DialogFooter>
+    <DialogFooter><DialogClose Variant="outline" @onclick="CloseHistory"><Icon Name="x" />Đóng</DialogClose></DialogFooter>
 </Dialog>
 
 @code {

@@ -11,8 +11,15 @@ public sealed class WebViewSalesTests
 
     private static async Task CreateProductAsync(IPage page)
     {
-        await page.GetByText("Danh mục món", new() { Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Danh mục", Exact = true }).ClickAsync();
+        var categoryButton = page.GetByRole(AriaRole.Button, new() { Name = "Danh mục", Exact = true });
+        if (!await categoryButton.IsVisibleAsync())
+        {
+            await page.Locator("[data-purpose='catalog-collapsible-card']")
+                .Filter(new() { HasText = "Danh mục món" })
+                .Locator("[data-slot='collapsible-trigger']")
+                .ClickAsync();
+        }
+        await categoryButton.ClickAsync();
         await page.Locator("#category-name").FillAsync("Trà E2E");
         await page.GetByRole(AriaRole.Button, new() { Name = "Lưu danh mục", Exact = true }).ClickAsync();
         await page.Keyboard.PressAsync("Escape");
@@ -57,21 +64,27 @@ public sealed class WebViewSalesTests
         var page = app.Page;
         try
         {
+            await ObserveAsync("US33-01: tạo món UAT trong quản lý món");
             await CreateProductAsync(page);
+            await ObserveAsync("Chuyển sang Bán hàng, tìm món và thêm vào giỏ");
             await page.GetByRole(AriaRole.Link, new() { Name = "Bán hàng", Exact = true }).ClickAsync();
             await page.GetByPlaceholder("Tìm kiếm sản phẩm...").FillAsync(ProductName);
             await page.GetByRole(AriaRole.Button).Filter(new() { HasText = ProductName }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Thêm vào giỏ", Exact = false }).ClickAsync();
+            await ObserveAsync("Giỏ có món, bấm Hoàn tất để vào checkout");
             await page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = false }).ClickAsync();
             var confirm = page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = false });
             await Expect(confirm).ToBeDisabledAsync();
             await Expect(page.Locator("header p")).ToContainTextAsync("ORD-");
             var orderCode = (await page.Locator("header p").InnerTextAsync()).Trim();
             Assert.That(orderCode, Does.StartWith("ORD-"));
+            await ObserveAsync("Checkout đã có mã đơn " + orderCode + "; chọn tiền khách đưa 100.000 ₫");
             await page.GetByRole(AriaRole.Button, new() { Name = "100.000 ₫", Exact = true }).ClickAsync();
             await Expect(confirm).ToBeEnabledAsync();
+            await ObserveAsync("Xác nhận thanh toán tiền mặt");
             await confirm.ClickAsync();
             await Expect(page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+            await ObserveAsync("Mở Lịch sử để kiểm đơn paid đã lưu");
             await page.GetByRole(AriaRole.Link, new() { Name = "Lịch sử", Exact = true }).ClickAsync();
             var savedOrder = page.GetByRole(AriaRole.Row).Filter(new() { HasText = orderCode });
             await Expect(savedOrder).ToHaveCountAsync(1);
@@ -81,5 +94,12 @@ public sealed class WebViewSalesTests
             await Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
         }
         finally { await app.CaptureAsync("cash-checkout"); }
+    }
+
+    private static async Task ObserveAsync(string message)
+    {
+        TestContext.Progress.WriteLine("[observe] " + message);
+        if (int.TryParse(Environment.GetEnvironmentVariable("POS_E2E_STEP_DELAY_MS"), out var delay) && delay > 0)
+            await Task.Delay(delay);
     }
 }

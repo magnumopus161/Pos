@@ -69,11 +69,11 @@
             {
                 <Empty Class="border border-dashed py-16">
                     <EmptyHeader>
-                        <EmptyIcon><Icon Name="search-x" /></EmptyIcon>
+                        <EmptyIcon><Icon Name="search" /></EmptyIcon>
                         <EmptyTitle>Không tìm thấy đơn hàng</EmptyTitle>
                         <EmptyDescription>Thử đổi bộ lọc hoặc nội dung tìm kiếm.</EmptyDescription>
                     </EmptyHeader>
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                 </Empty>
             }
             else
@@ -134,9 +134,9 @@
                 <footer class="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row">
                     <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredOrders.Count</span> đơn hàng</p>
                     <ButtonGroup>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                        <Icon Name="chevron-left" /><Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                         <Button Type="button" Size="sm" disabled>@_page / @TotalPages</Button>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                     </ButtonGroup>
                 </footer>
             }

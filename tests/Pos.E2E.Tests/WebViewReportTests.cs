@@ -171,6 +171,49 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Disabled_reports_module_survives_restart_denies_all_report_routes_and_keeps_sales_available()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật báo cáo / lịch sử / đơn hàng", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        foreach (var label in new[] { "Đơn hàng", "Lịch sử", "Báo cáo" })
+            await Expect(Page.GetByRole(AriaRole.Link, new() { Name = label, Exact = true })).ToHaveCountAsync(0);
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        await Expect(Page.GetByRole(AriaRole.Switch, new() { Name = "Bật báo cáo / lịch sử / đơn hàng", Exact = true })).Not.ToBeCheckedAsync();
+        foreach (var route in new[] { "/orders", "/history", "/reports/daily" })
+        {
+            await Navigate(route);
+            await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        }
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Repeated_refresh_and_csv_export_are_consistent_and_do_not_duplicate_paid_data()
+    {
+        await ArrangeCheckout();
+        await PayCash();
+        await Navigate("/reports/daily");
+        await Page.EvaluateAsync("() => { window.__reportExports = []; window.pos.downloadText = (name, text) => window.__reportExports.push({ name, text }); }");
+
+        await Button("Làm mới").ClickAsync();
+        await Button("Làm mới").ClickAsync();
+        await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("1");
+        await Expect(Metric("Doanh thu thuần")).ToHaveTextAsync("54.000 ₫");
+        await Button("Xuất CSV").ClickAsync();
+        await Button("Xuất CSV").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.__reportExports.length === 2");
+        var consistent = await Page.EvaluateAsync<bool>("() => window.__reportExports[0].text === window.__reportExports[1].text");
+        Assert.That(consistent, Is.True, "Retrying a read-only export must reproduce the same snapshot.");
+        await Expect(Metric("Đơn hoàn tất")).ToHaveTextAsync("1");
+    }
+
+    [Test]
     public async Task Report_date_picker_changes_the_report_and_prevents_future_selection()
     {
         await ArrangeCheckout();

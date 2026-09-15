@@ -1,8 +1,8 @@
 # US-17 — Sổ quỹ và thu/chi
 
-**Capability:** US-17 — Sổ quỹ và thu/chi · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-17 — Sổ quỹ và thu/chi · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — all six cases PASS (AUTOMATED); manual release UAT pending
 
-> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: focused opening cash, closing cash và close-shift reconciliation đạt **14/14** với `POS_RUN_WEBVIEW_E2E=1`. E2E hiện kiểm tra chính xác lỗi field-local, `aria-invalid`, liên kết mô tả và nút kết ca bị khóa cho tiền thực tế không hợp lệ/lý do chênh lệch trống. Các test ledger, toggle, permission, restart và responsive/accessibility trước đó vẫn đạt.
 
 ## Cách dùng checklist
 
@@ -34,12 +34,12 @@ Dùng dữ liệu synthetic tối thiểu: ca UAT-17, opening cash 1. Không dù
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US17-01 | Happy path | Mở `/cash hoặc close shift/report`; tạo/chuẩn bị ca UAT-17, opening cash 1; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; opening + sales + paid-in/out - refunds = expected cash; thiếu/thừa cần reason; ledger immutable/audit đầy đủ. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | NOT RUN | ____ |
-| US17-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | NOT RUN | ____ |
-| US17-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | NOT RUN | ____ |
-| US17-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/cash hoặc close shift/report`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-13: `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/... dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied ...` expanded permission run passed 23/23 for `/cash-ledger` protected route/direct navigation; cashier link hidden and direct URL redirected to access denied. |
-| US17-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | NOT RUN | ____ |
-| US17-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | NOT RUN | ____ |
+| US17-01 | Happy path | Mở `/cash-ledger` và `/close-shift`; tạo ca UAT-17, bán tiền mặt, ghi thu 100.000 ₫ có lý do, hoàn tiền, đối soát và kết ca; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted; opening + sales + paid-in/out - refunds = expected cash; thiếu/thừa cần lý do; ledger bất biến và có actor/reason. | PASS — AUTOMATED | 2026-09-14: focused WebView partial/full/cancel correction tests passed 2/2; cash ledger shows refund −54.000 ₫ and paid-in 100.000 ₫ “Bổ sung tiền lẻ”. Three exact close-shift reconciliation cases passed for thiếu, thừa and khớp tiền. |
+| US17-02 | Invalid/boundary | Kiểm tra actual cash `-1`, trống, `1.5`, vượt `999999999999`; thiếu/thừa không có lý do; hoàn tiền vượt số còn lại. | Mỗi lỗi bị chặn bằng thông báo field-local hoặc alert rõ ràng; nút kết ca không enable sai; không ghi một phần và baseline tài chính không đổi. | PASS — AUTOMATED | 2026-09-15: expanded boundary E2E checks exact field-local actual-cash and discrepancy-reason messages, `aria-invalid`, disabled close action and successful recovery after correction; all 14 focused executions passed. |
+| US17-03 | Disabled/unavailable | Tắt **Bật sổ quỹ** trong `/settings`, kiểm navigation, direct `/cash-ledger`, sau đó quay lại bán hàng. | Link Sổ quỹ bị ẩn, direct route fail-closed tại `/access-denied`; bán hàng không liên quan vẫn hoạt động. | PASS — AUTOMATED | 2026-09-14: new `Disabled_cash_ledger_module_is_hidden_and_direct_route_is_denied` WebView test passed 1/1. |
+| US17-04 | Permission denial | Đăng nhập tài khoản thiếu `CashManage`; kiểm navigation và direct `/cash-ledger`. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS — AUTOMATED | 2026-09-14: focused `/cash-ledger` parameter of `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed 1/1. |
+| US17-05 | Restart/offline | Mở ca với actual cash biên, đóng/mở lại app cùng database; kết ca rồi restart và kiểm trạng thái mở ca mới. | Dữ liệu local phục hồi; không tự tạo movement/order trùng. | PASS — AUTOMATED | 2026-09-14: opening-cash boundary `0` and `999999999999` each completed current passing execution including restart; all three close-shift reconciliation cases passed through post-close restart. Network loss remains manual because this flow is local-only. |
+| US17-06 | Failure/retry/recovery | Retry cùng idempotency key và đảo movement đã ghi thay vì sửa/xóa ledger cũ. | Kết quả đúng một lần; ledger gốc bất biến; expected cash chính xác và không double movement/refund. | PASS — AUTOMATED | 2026-09-14: focused Core tests passed 2/2; repeated partial-refund request returns the same correction, cash movement reversal retains the original row and repeated reversal returns the same reversal; expected cash is exactly 480.000 ₫. |
 
 ## Chi tiết thực thi bắt buộc
 
@@ -70,10 +70,22 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
-## Automated evidence — 2026-09-13 requested WebView/Core run
+## Automated evidence — 2026-09-15 complete mapped E2E rerun
 
-- `POS_RUN_WEBVIEW_E2E=1` `WebViewCommercialSafetyTests.Paid_order_can_be_partially_refunded_and_cash_ledger_explains_the_reversal` — **1/1 passed**. Evidence covers a paid-order partial refund and the related cash-ledger reversal explanation.
-- `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore --filter FullyQualifiedName~CommercialSafetyTests|FullyQualifiedName~CrashRecoveryTests -v:minimal` — **13/13 passed**. Relevant core evidence includes cash ledger reversal rather than editing historical rows and expected-cash reconciliation.
+- Full mapped `WebViewCommercialSafetyTests`: **6/6 passed, 0 failed, 0 skipped** in 2m13s; TRX `TestResults/us17-full-mapped-commercial-safety-e2e-20260915.trx`. The two directly relevant correction/ledger tests also passed independently **2/2** in 27s (`us17-cash-ledger-corrections-e2e-20260915.trx`).
+- All opening/closing-cash boundary and reconciliation executions: **14/14 passed, 0 failed, 0 skipped** in 1m50s; TRX `TestResults/us17-all-cash-boundary-reconciliation-e2e-20260915.trx`.
+- Cash-ledger permission, disabled toggle, and cash-ledger/report/close-shift surface audits were part of `TestResults/us05-us17-route-permission-quality-e2e-20260915.trx`: **14/14 passed** for the combined selection, including four widths for each relevant surface.
+- Superseding field-error run: opening cash, closing cash and close-shift reconciliation selection **14/14 passed, 0 failed, 0 skipped** in 3m; TRX `TestResults/us17-expanded-field-errors-e2e-20260915.trx`. `Closing_cash_invalid_boundaries_disable_commit` now asserts exact visible errors plus accessible invalid state.
+- Result: all six US-17 checklist categories have passing automated evidence. Manual till counting, native-DPI visual review and independent release sign-off remain pending.
+
+## Automated evidence — 2026-09-14 focused rerun
+
+- App under test: `C:/tmp/pos-build-us28-toggle-serial/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.App.exe`; `POS_RUN_WEBVIEW_E2E=1` was set for every WebView execution.
+- Commercial cash-ledger flows passed **2/2** in isolated runs: partial refund + cash-ledger paid-in, and full refund + paid-transaction cancellation with exact cash reversals.
+- Closing-cash invalid boundaries passed **4/4**; close-shift thiếu/thừa/khớp reconciliation passed **3/3**; opening-cash `0` and maximum boundary both have current passing restart executions (**2/2 across focused run plus isolated startup-flake retry**).
+- Disabled module passed **1/1** and cashier permission denial for `/cash-ledger` passed **1/1**.
+- Focused Core idempotency/immutable-ledger tests passed **2/2**.
+- Initial parallel/grouped attempts contained WebView startup timeouts and a checkout-code wait failure. They are not counted as passing evidence; checkout wait was stabilized to 15 seconds and every affected business assertion subsequently completed in a passing focused execution.
 
 ## Bằng chứng thủ công
 

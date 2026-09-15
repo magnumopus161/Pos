@@ -18,7 +18,7 @@
                 <Field><FieldLabel For="reconciliation-date">Ngày đối soát</FieldLabel><PosDatePicker Id="reconciliation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" Max="@Today" aria-label="Ngày đối soát thanh toán" /></Field>
                 <Field><FieldLabel For="reconciliation-status">Phân loại</FieldLabel><Select id="reconciliation-status" @bind-Value="_statusFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="Matched">Khớp</SelectItem><SelectItem Value="Missing">Thiếu provider</SelectItem><SelectItem Value="AmountMismatch">Lệch số tiền</SelectItem><SelectItem Value="Duplicate">Trùng giao dịch</SelectItem><SelectItem Value="Unexpected">Không có attempt POS</SelectItem></Select></Field>
                 <Field><FieldLabel For="reconciliation-resolution-filter">Xử lý</FieldLabel><Select id="reconciliation-resolution-filter" @bind-Value="_resolutionFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="open">Chưa xử lý</SelectItem><SelectItem Value="resolved">Đã xử lý</SelectItem></Select></Field>
-                <Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                <Button Variant="outline" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
             </CardContent></Card>
 
             @if (_summary is null)
@@ -71,7 +71,7 @@
         <Field><FieldLabel For="reconciliation-resolution-kind">Kết quả</FieldLabel><Select id="reconciliation-resolution-kind" @bind-Value="_resolution"><SelectItem Value="Investigated">Đã điều tra</SelectItem><SelectItem Value="AcceptedException">Chấp nhận ngoại lệ</SelectItem></Select></Field>
         <Field Invalid="@(_editorError is not null)"><FieldLabel For="reconciliation-reason">Lý do bắt buộc</FieldLabel><Textarea id="reconciliation-reason" @bind-Value="_reason" Placeholder="Nêu bằng chứng đã kiểm tra và cách xử lý" />@if (_editorError is not null) { <FieldError>@_editorError</FieldError> }</Field>
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="ResolveAsync" Disabled="@(_saving || _selected is null)">Lưu audit</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="ResolveAsync" Disabled="@(_saving || _selected is null)"><Icon Name="check" />Lưu audit</Button></DialogFooter>
 </Dialog>
 
 @code {

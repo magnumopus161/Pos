@@ -638,6 +638,25 @@ public sealed record LocalStoreIdentity(
     }
 }
 
+public sealed record SelfOrderLanSettings(
+    bool Enabled = false,
+    int Port = 8787,
+    string PublicUrl = "",
+    bool WaiterEnabled = false)
+{
+    public SelfOrderLanSettings Validate()
+    {
+        var normalized = this with { PublicUrl = (PublicUrl ?? string.Empty).Trim().TrimEnd('/') };
+        if (normalized.Port is < 1024 or > 65535) throw new InvalidOperationException("Port QR tự gọi món phải từ 1024 đến 65535.");
+        if (!string.IsNullOrWhiteSpace(normalized.PublicUrl))
+        {
+            if (!Uri.TryCreate(normalized.PublicUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException("URL QR tự gọi món phải là địa chỉ HTTP/HTTPS hợp lệ.");
+        }
+        return normalized;
+    }
+}
+
 public interface ISettingsStore
 {
     Task<decimal> GetVatRateAsync();
@@ -652,6 +671,8 @@ public interface ISettingsStore
     Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy) => Task.CompletedTask;
     Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(new FeatureToggleSettings());
     Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) => Task.CompletedTask;
+    Task<SelfOrderLanSettings> GetSelfOrderLanSettingsAsync() => Task.FromResult(new SelfOrderLanSettings());
+    Task SetSelfOrderLanSettingsAsync(SelfOrderLanSettings settings) => Task.CompletedTask;
     Task<CloudSyncSettings> GetCloudSyncSettingsAsync() => Task.FromResult(new CloudSyncSettings());
     Task SetCloudSyncSettingsAsync(CloudSyncSettings settings) => Task.CompletedTask;
     Task<LocalStoreIdentity> GetLocalStoreIdentityAsync() => Task.FromResult(new LocalStoreIdentity());

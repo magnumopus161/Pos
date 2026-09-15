@@ -15,7 +15,7 @@
     <div class="ui-page-content">
 
         <Alert>
-            <Icon Name="monitor" />
+            <Icon Name="telescope" />
             <AlertDescription>Dữ liệu local trên máy POS · Cập nhật lần cuối: @GeneratedLabel. Xem từ điện thoại và tổng hợp nhiều chi nhánh chưa khả dụng vì chưa cấu hình đồng bộ an toàn.</AlertDescription>
         </Alert>
 
@@ -44,7 +44,7 @@
                 </Field>
                 <div class="flex items-end">
                     <Button Type="button" Class="w-full" OnClick="ApplyFiltersAsync" disabled="@_loading">
-                        <Icon Name="list-filter" /> Áp dụng bộ lọc
+                        <Icon Name="search" /> Áp dụng bộ lọc
                     </Button>
                 </div>
             </CardContent>
@@ -54,7 +54,7 @@
         {
             <Alert Variant="destructive">
                 <Icon Name="circle-alert" />
-                <AlertDescription>@_error <Button Type="button" Variant="link" Size="sm" OnClick="ReloadAsync">Thử lại</Button></AlertDescription>
+                <AlertDescription>@_error <Button Type="button" Variant="link" Size="sm" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Thử lại</Button></AlertDescription>
             </Alert>
         }
         else if (_loading)
@@ -89,7 +89,7 @@
             {
                 <Empty Class="border border-dashed py-14">
                     <EmptyHeader>
-                        <EmptyIcon><Icon Name="chart-bar" /></EmptyIcon>
+                        <EmptyIcon><Icon Name="trending-up" /></EmptyIcon>
                         <EmptyTitle>Chưa có doanh thu</EmptyTitle>
                         <EmptyDescription>Không có đơn đã thanh toán trong phạm vi bộ lọc này.</EmptyDescription>
                     </EmptyHeader>
@@ -217,7 +217,7 @@
                 <CardHeader><CardTitle>Tồn kho</CardTitle></CardHeader>
                 <CardContent>
                     <Empty Class="py-7">
-                        <EmptyHeader><EmptyIcon><Icon Name="package-open" /></EmptyIcon><EmptyTitle>Chưa bật tồn kho</EmptyTitle><EmptyDescription>POS chưa có module tồn kho/định lượng đáng tin cậy nên không giả lập số liệu tồn.</EmptyDescription></EmptyHeader>
+                        <EmptyHeader><EmptyIcon><Icon Name="folder" /></EmptyIcon><EmptyTitle>Chưa bật tồn kho</EmptyTitle><EmptyDescription>POS chưa có module tồn kho/định lượng đáng tin cậy nên không giả lập số liệu tồn.</EmptyDescription></EmptyHeader>
                     </Empty>
                 </CardContent>
             </Card>

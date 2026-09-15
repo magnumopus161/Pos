@@ -460,6 +460,18 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
         return inner.SetFeatureToggleSettingsAsync(settings);
     }
 
+    public Task<SelfOrderLanSettings> GetSelfOrderLanSettingsAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.GetSelfOrderLanSettingsAsync();
+    }
+
+    public Task SetSelfOrderLanSettingsAsync(SelfOrderLanSettings settings)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetSelfOrderLanSettingsAsync(settings);
+    }
+
     public Task<CloudSyncSettings> GetCloudSyncSettingsAsync()
     {
         if (!auth.HasPermission(PosPermission.CloudSyncManage) && !auth.HasPermission(PosPermission.SettingsManage))

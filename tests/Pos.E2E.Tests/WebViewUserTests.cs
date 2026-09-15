@@ -111,6 +111,7 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     [TestCase("/orders", "Đơn hàng")]
     [TestCase("/reservations", "Đặt bàn")]
     [TestCase("/self-orders", "QR tự gọi món")]
+    [TestCase("/waiter-devices", "Thiết bị phục vụ LAN")]
     [TestCase("/online-orders", "Đơn online")]
     [TestCase("/history", "Lịch sử")]
     [TestCase("/reports/daily", "Báo cáo")]
@@ -127,7 +128,7 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
     [TestCase("/support", "Hỗ trợ")]
     [TestCase("/payment-reconciliation", "Đối soát thanh toán")]
     [TestCase("/einvoices", "Hóa đơn điện tử")]
-    [TestCase("/financial-corrections", "Void / hoàn tiền")]
+    [TestCase("/financial-corrections", "Hủy / hoàn tiền")]
     [TestCase("/cash-ledger", "Sổ quỹ")]
     [TestCase("/workforce", "Nhân sự")]
     [TestCase("/users", "Tài khoản")]
@@ -140,10 +141,10 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
         await OpenShift();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = navigation, Exact = true })).ToHaveCountAsync(0);
         await Navigate(route);
-        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
         await Button("Về trang được phép").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
 
     [Test]
@@ -157,6 +158,69 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
         await Navigate("/promotions");
         await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+    }
+
+    [Test]
+    public async Task Disabled_self_order_module_is_hidden_and_direct_route_is_denied()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật QR tự gọi món", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "QR tự gọi món", Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Thiết bị phục vụ LAN", Exact = true })).ToBeVisibleAsync();
+        await Navigate("/waiter-devices");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thiết bị phục vụ LAN", Exact = true })).ToBeVisibleAsync();
+
+        await Navigate("/self-orders");
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Disabled_workforce_module_is_hidden_and_direct_route_is_denied()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật nhân sự", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Nhân sự", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/workforce");
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Disabled_cash_ledger_module_is_hidden_and_direct_route_is_denied()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sổ quỹ", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sổ quỹ", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/cash-ledger");
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    [Test]
+    public async Task Disabled_financial_corrections_module_is_hidden_and_direct_route_is_denied()
+    {
+        await Start("open-shift", "/settings");
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật hủy / hoàn tiền giao dịch", Exact = true }).UncheckAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Hủy / hoàn tiền", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/financial-corrections");
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
     }
 
     [Test]

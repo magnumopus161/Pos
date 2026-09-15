@@ -85,7 +85,7 @@
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật sổ quỹ</span><Switch Size="sm" @bind-Checked="_featureCashLedger" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kết ca</span><Switch Size="sm" @bind-Checked="_featureShifts" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật nhân sự</span><Switch Size="sm" @bind-Checked="_featureWorkforce" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật void / hoàn tiền</span><Switch Size="sm" @bind-Checked="_featureFinancialCorrections" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hủy / hoàn tiền giao dịch</span><Switch Size="sm" @bind-Checked="_featureFinancialCorrections" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật đối soát thanh toán</span><Switch Size="sm" @bind-Checked="_featurePaymentReconciliation" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hóa đơn điện tử</span><Switch Size="sm" @bind-Checked="_featureEInvoices" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật khuyến mãi / coupon</span><Switch Size="sm" @bind-Checked="_featurePromotions" /></Label></Field>
@@ -99,7 +99,7 @@
                     <FieldDescription Class="sm:col-span-2 lg:col-span-3">Quản lý món, bán hàng, bill đang mở và thanh toán là chức năng lõi nên không có công tắc tắt. License/package quyết định trần module được phép dùng; công tắc tại đây chỉ ẩn/tắt module đã được cấp để UI gọn theo nhu cầu từng quán. US-9, US-10 và US-11 phụ thuộc US-8. Nếu bật NCC/nhập hàng khi Kho đang tắt, hệ thống tự bật Kho; nếu tắt Kho, các module kho phụ thuộc cũng tắt theo và bị ẩn khỏi màn Kho.</FieldDescription>
                 </CardContent>
                 <CardFooter Class="mt-3 justify-end gap-2 border-t border-border">
-                    <Button Href="/inventory" Variant="outline"><Icon Name="warehouse" />Mở kho</Button>
+                    <Button Href="/inventory" Variant="outline"><Icon Name="folder" />Mở kho</Button>
                     <Button OnClick="SaveFeatureTogglesAsync"><Icon Name="check" />Lưu tính năng</Button>
                 </CardFooter>
             </Card>
@@ -129,7 +129,7 @@
                         @if (_cloudMessage is not null) { <FieldDescription Class="@CloudMessageClass">@_cloudMessage</FieldDescription> }
                     </CardContent>
                     <CardFooter Class="justify-end gap-2 border-t border-border">
-                        <Button Variant="outline" OnClick="RefreshCloudStatusAsync">Làm mới trạng thái</Button>
+                        <Button Variant="outline" OnClick="RefreshCloudStatusAsync"><Icon Name="refresh-cw" />Làm mới trạng thái</Button>
                         <Button Variant="outline" OnClick="SyncCloudNowAsync" Disabled="@(!_cloudEnabled)">Đồng bộ ngay</Button>
                         <Button OnClick="SaveCloudSettingsAsync"><Icon Name="check" />Lưu cloud</Button>
                     </CardFooter>
@@ -256,8 +256,8 @@
                                 </div>
                             </Field>
                             <div class="sm:col-span-2 flex flex-wrap gap-2">
-                                <DialogTrigger Target="einvoice-credential-dialog" Variant="outline" data-testid="einvoice-credential-open" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="shield-check" />@(_invoiceCredentialsConfigured ? "Cập nhật credential" : "Cấu hình credential")</DialogTrigger>
-                                <Button data-testid="einvoice-credential-delete" Type="button" Variant="ghost" Class="text-destructive" OnClick="DeleteEInvoiceCredentialsAsync" Disabled="@(!_invoiceCredentialsConfigured || _savingInvoiceCredentials)"><Icon Name="trash" />Xóa credential</Button>
+                                <DialogTrigger Target="einvoice-credential-dialog" Variant="outline" data-testid="einvoice-credential-open" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="badge-check" />@(_invoiceCredentialsConfigured ? "Cập nhật credential" : "Cấu hình credential")</DialogTrigger>
+                                <Button data-testid="einvoice-credential-delete" Type="button" Variant="ghost" Class="text-destructive" OnClick="DeleteEInvoiceCredentialsAsync" Disabled="@(!_invoiceCredentialsConfigured || _savingInvoiceCredentials)"><Icon Name="trash-2" />Xóa credential</Button>
                             </div>
                             <Alert Class="sm:col-span-2"><AlertDescription>Client ID và secret được Windows DPAPI mã hóa theo tài khoản Windows hiện tại, nằm ngoài SQLite, backup và diagnostic bundle.</AlertDescription></Alert>
                         }
@@ -307,7 +307,7 @@
                     }
                     <div class="flex gap-2">
                         <Button Variant="outline" OnClick="TestPrintAsync" Disabled="@_testingPrint">
-                            <Icon Name="printer" />
+                            <Icon Name="file-text" />
                             @(_testingPrint ? "Đang in thử..." : "In thử")
                         </Button>
                         @if (_invoiceMode != nameof(EInvoiceMode.Disabled))
@@ -360,7 +360,7 @@
                     <Alert><AlertDescription>Ca hoạt động không được chồng giờ. Ca qua nửa đêm như 22:30–06:30 mặc định dùng ngày bắt đầu ca.</AlertDescription></Alert>
                 </CardContent>
                 <CardFooter Class="justify-end border-t border-border">
-                    <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-ccw" />Khôi phục mặc định</Button>
+                    <Button Variant="outline" OnClick="ResetShiftDefaults"><Icon Name="rotate-cw" />Khôi phục mặc định</Button>
                 </CardFooter>
             </Card>
 
@@ -378,7 +378,7 @@
                     <Field Class="sm:col-span-2"><FieldLabel For="shift-editor-note">Ghi chú</FieldLabel><Input id="shift-editor-note" @bind-Value="_shiftEditor.Note" Placeholder="Không bắt buộc" /></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 sm:col-span-2"><FieldLabel>Hoạt động</FieldLabel><Switch Size="sm" @bind-Checked="_shiftEditor.Active" aria-label="Ca đang hoạt động" /></Field>
                 </div>
-                <DialogFooter><DialogClose Variant="outline">Hủy</DialogClose><Button Type="button" OnClick="SaveShiftEditorAsync">Lưu ca làm việc</Button></DialogFooter>
+                <DialogFooter><DialogClose Variant="outline"><Icon Name="x" />Hủy</DialogClose><Button Type="button" OnClick="SaveShiftEditorAsync"><Icon Name="pencil" />Lưu ca làm việc</Button></DialogFooter>
             </Dialog>
 
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -459,7 +459,7 @@
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
                     <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
-                        <Icon Name="archive-restore" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
+                        <Icon Name="refresh-cw" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
                     </Button>
                     <Button OnClick="SavePayments"><Icon Name="check" />Lưu thanh toán</Button>
                 </CardFooter>
@@ -479,7 +479,7 @@
         <Alert><AlertDescription>Các giá trị được mã hóa bằng Windows DPAPI cho tài khoản Windows hiện tại và không nằm trong SQLite, backup hoặc diagnostic bundle.</AlertDescription></Alert>
     </div>
     <DialogFooter Class="border-t border-border px-5 py-3">
-        <DialogClose Variant="secondary" Size="sm" @onclick="ClearEInvoiceCredentialInputs">Hủy</DialogClose>
+        <DialogClose Variant="secondary" Size="sm" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="x" />Hủy</DialogClose>
         <Button data-testid="einvoice-credential-save" Type="button" Size="sm" OnClick="SaveEInvoiceCredentialsAsync" Disabled="@_savingInvoiceCredentials"><Icon Name="check" />@(_savingInvoiceCredentials ? "Đang lưu..." : "Lưu credential")</Button>
     </DialogFooter>
 </Dialog>
@@ -929,6 +929,7 @@
             await SettingsStore.SetFeatureToggleSettingsAsync(settings);
             LoadFeatureToggles(settings);
             await Auth.RefreshAsync();
+            await Services.GetRequiredService<SelfOrderLanHost>().ReloadSettingsAsync();
             _featureMessage = "Đã lưu tính năng tùy chọn.";
             await JS.InvokeVoidAsync("toast.success", _featureMessage);
         }

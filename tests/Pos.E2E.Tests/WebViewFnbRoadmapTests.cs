@@ -16,10 +16,12 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Login();
         await OpenShift();
         await Navigate("/");
-        await Expect(Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn E2E 1" })).ToBeVisibleAsync();
+        await Page.Locator("#sales-service-location").ClickAsync();
+        await Expect(Page.Locator("#sales-service-location-list [data-slot='combobox-item']").Filter(new() { HasText = "Bàn E2E 1" })).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Escape");
 
         await CreateProductViaMenuThenReturnToSales();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn E2E 1" }).ClickAsync();
+        await ChooseCombobox("sales-service-location", "Sảnh E2E · Bàn E2E 1 · Trống");
         await AddToCart();
         await Navigate("/tables");
         await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("Occupied");
@@ -90,7 +92,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Start("open-shift", "/tables");
         await CreateAreaAndTable("Sảnh thanh toán E2E", "Bàn TT E2E");
         await CreateProductViaMenuThenReturnToSales();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn TT E2E" }).ClickAsync();
+        await ChooseCombobox("sales-service-location", "Sảnh thanh toán E2E · Bàn TT E2E · Trống");
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
@@ -110,8 +112,9 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Chưa có bill đang mở", new() { Exact = true })).ToBeVisibleAsync();
 
         await Navigate("/");
-        await Expect(Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn TT E2E" })).ToBeDisabledAsync();
-        await Button("Mang đi").ClickAsync();
+        await Page.Locator("#sales-service-location").ClickAsync();
+        await Expect(Page.Locator("#sales-service-location-list [data-slot='combobox-item']").Filter(new() { HasText = "Bàn TT E2E" })).ToHaveCountAsync(0);
+        await Page.Keyboard.PressAsync("Escape");
         await AddToCart("mang đi");
         await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" }).GetByText("Mang đi", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Button("Hoàn tất")).ToBeEnabledAsync();
@@ -127,7 +130,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await ObserveAsync("Tạo món rồi quay lại màn bán hàng");
         await CreateProductViaMenuThenReturnToSales();
         await ObserveAsync("Chọn Bàn A và thêm món vào bill đang mở");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn A E2E" }).ClickAsync();
+        await ChooseCombobox("sales-service-location", "Tầng E2E · Bàn A E2E · Trống");
         await AddToCart();
 
         await ObserveAsync("Mở Chuyển bàn, chọn Bàn B làm bàn đích");
@@ -203,7 +206,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByLabel("Tên quầy").First).ToHaveValueAsync("Bar E2E");
 
         await Navigate("/");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Bàn bếp E2E" }).ClickAsync();
+        await ChooseCombobox("sales-service-location", "Khu bếp E2E · Bàn bếp E2E · Trống");
         await AddConfiguredProductToCart("không ống hút");
         await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi bar/bếp" }).ClickAsync();
         await Expect(Page.GetByText("Đã gửi 1 phiếu", new() { Exact = true })).ToBeVisibleAsync();

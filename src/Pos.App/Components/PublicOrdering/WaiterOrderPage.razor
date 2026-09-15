@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi" data-density="compact">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Thiết bị phục vụ · Beans &amp; Bills</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/assets/fonts.css" />
+    <link rel="stylesheet" href="/assets/app.css" />
+    <link rel="stylesheet" href="/assets/brand.css" />
+    <link rel="stylesheet" href="/assets/compact.css" />
+</head>
+<body class="bg-background text-foreground h-screen" data-waiter-order>
+<section id="pair" class="grid min-h-screen place-items-center bg-background px-4 py-6">
+    <Card Class="w-full max-w-md shadow-none">
+        <CardHeader Class="border-b border-border">
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                <Badge Variant="outline"><Icon Name="send" />LAN nội bộ</Badge>
+                <Badge Variant="secondary">Thiết bị phục vụ</Badge>
+            </div>
+            <CardTitle Class="font-display">Ghép nối bằng QR</CardTitle>
+            <CardDescription>Quét QR do quản lý phát hành từ POS. Điện thoại không cần nhập mã, tài khoản hoặc mật khẩu.</CardDescription>
+        </CardHeader>
+        <CardContent Class="space-y-4 pt-4">
+            <Alert><AlertDescription>Nếu bạn mở trang này thủ công, hãy quay lại máy POS, mở <strong>Thiết bị phục vụ LAN</strong> và quét QR ghép nối mới.</AlertDescription></Alert>
+            <Field>
+                <FieldLabel For="device">Tên thiết bị</FieldLabel>
+                <Input id="device" maxlength="80" Value="Điện thoại phục vụ" ValueChanged="@((string? _) => { })" />
+                <FieldError id="pair-error" role="alert" hidden />
+            </Field>
+            <p id="network" class="min-h-5 text-xs text-muted-foreground" role="status" aria-live="polite"></p>
+        </CardContent>
+        <CardFooter Class="border-t border-border">
+            <Button id="pairButton" Type="button" Class="w-full shadow-none"><Icon Name="qr-code" />Ghép thiết bị này</Button>
+        </CardFooter>
+    </Card>
+</section>
+
+<section id="workspace" class="hidden h-screen" hidden>
+    <SalesWorkspace Title="Đặt món tại bàn">
+        <Filters>
+            <div class="flex items-end justify-between gap-3">
+                <Field Class="min-w-0 flex-1">
+                    <FieldLabel For="sales-product-search">Tìm món</FieldLabel>
+                    <div class="relative max-w-3xl">
+                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4"><Icon Name="search" /></span>
+                        <Input id="sales-product-search" Placeholder="Tìm kiếm sản phẩm..." Class="pl-10 shadow-none" data-icon-start />
+                    </div>
+                </Field>
+                <Button id="logout" Type="button" Variant="outline" Size="icon" aria-label="Đăng xuất thiết bị"><Icon Name="log-out" /></Button>
+            </div>
+            <div class="grid gap-3 md:grid-cols-[minmax(12rem,18rem)_minmax(12rem,18rem)] md:items-end">
+                <Field>
+                    <FieldLabel For="table">Khu vực · Bàn</FieldLabel>
+                    <PosCombobox Id="table" Items="@EmptyChoices" Placeholder="Chọn bàn" aria-label="Chọn bàn" />
+                </Field>
+                <Field>
+                    <FieldLabel For="sales-category-filter">Danh mục món</FieldLabel>
+                    <PosCombobox Id="sales-category-filter" Value="" Items="@EmptyChoices" Placeholder="Tất cả danh mục" aria-label="Lọc danh mục món" />
+                </Field>
+            </div>
+        </Filters>
+        <Menu>
+            <div id="menu" class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"></div>
+            <p id="no-products" class="py-8 text-center text-sm text-muted-foreground" hidden>Không có sản phẩm nào khớp.</p>
+        </Menu>
+        <Cart>
+            <CardHeader Class="shrink-0 border-b border-border p-5">
+                <div class="flex items-center justify-between gap-2"><Badge Variant="outline" id="employee">Nhân viên</Badge><Badge Variant="secondary"><Icon Name="send" />LAN</Badge></div>
+                <CardTitle Class="font-display">Bill đang thao tác</CardTitle>
+                <CardDescription><span id="selected-table">Chọn bàn</span> · <span id="bill">Chưa có bill mở</span></CardDescription>
+            </CardHeader>
+            <div id="cart" class="min-h-0 flex-1 overflow-y-auto">
+                <Empty id="empty-cart" Class="h-full px-8 border-0"><EmptyHeader><EmptyIcon><Icon Name="shopping-cart" /></EmptyIcon><EmptyDescription>Chạm vào một món bên trái để thêm vào bill.</EmptyDescription></EmptyHeader></Empty>
+            </div>
+            <CardFooter Class="shrink-0 flex-col gap-3 border-t border-border p-5">
+                <div class="flex w-full items-center justify-between text-sm"><span id="item-count" class="text-muted-foreground">0 món</span><strong id="bill-total" class="tabular-nums">0 ₫</strong></div>
+                <p id="status" class="min-h-5 text-xs leading-5 text-muted-foreground" role="status" aria-live="polite"></p>
+                <Button id="save" Type="button" Class="w-full font-semibold shadow-none">Lưu bill</Button>
+            </CardFooter>
+        </Cart>
+    </SalesWorkspace>
+</section>
+
+<Dialog Id="waiter-product" Class="ui-editor-dialog max-h-[calc(100dvh-1rem)] overflow-hidden sm:max-h-[calc(100vh-2rem)]" CloseLabel="Đóng chọn món">
+    <DialogHeader Class="shrink-0"><DialogTitle data-dialog-name>Chọn món</DialogTitle><DialogDescription data-dialog-price></DialogDescription></DialogHeader>
+    <div class="max-h-[60dvh] min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:max-h-[60vh]" data-configurator tabindex="0" aria-label="Tùy chọn món">
+        <div class="space-y-4" data-options></div>
+        <Field>
+            <FieldLabel For="waiter-quantity">Số lượng</FieldLabel>
+            <div class="flex items-center gap-2">
+                <Button Type="button" Variant="ghost" Size="icon-sm" aria-label="Giảm số lượng" data-quantity-decrease><Icon Name="minus" /></Button>
+                <Input id="waiter-quantity" Type="number" min="1" max="99" Value="1" ValueChanged="@((string? _) => { })" Class="w-16 text-center tabular-nums" data-quantity data-qty />
+                <Button Type="button" Variant="ghost" Size="icon-sm" aria-label="Tăng số lượng" data-quantity-increase><Icon Name="plus" /></Button>
+            </div>
+            <FieldError data-quantity-error role="alert" hidden />
+        </Field>
+        <Field><FieldLabel For="waiter-note">Ghi chú</FieldLabel><Textarea id="waiter-note" maxlength="200" data-note /></Field>
+    </div>
+    <DialogFooter Class="shrink-0 border-t border-border"><Button Type="button" data-add>Thêm vào bill</Button></DialogFooter>
+</Dialog>
+<template id="product-template">
+    <SalesProductTile Name="Tên món" Price="0" Target="waiter-product" data-product="">
+        <span class="mb-2 text-xs text-muted-foreground" data-category-label></span>
+    </SalesProductTile>
+</template>
+<template id="option-group-template">
+    <Card Size="sm" Class="border-border shadow-none" data-option-group="">
+        <CardHeader><CardTitle data-option-label></CardTitle><CardDescription data-option-range></CardDescription></CardHeader>
+        <CardContent Class="space-y-2"><div class="flex flex-wrap gap-2" data-option-values></div><FieldError data-option-error role="alert" hidden /></CardContent>
+    </Card>
+</template>
+<template id="option-value-template">
+    <SalesOptionChoice Label="Lựa chọn" PriceAdjustment="0" data-option-value="" data-on-class="@ButtonVariants.Of("default", "sm")" data-off-class="@ButtonVariants.Of("outline", "sm")" />
+</template>
+<template id="cart-row-template">
+    <Item Class="rounded-none border-b border-border/60 p-4">
+        <ItemContent><ItemTitle data-line-name /><ItemDescription data-line-note /></ItemContent>
+        <ItemActions>
+            <Button Type="button" Variant="ghost" Size="icon-sm" data-remove aria-label="Xóa món"><Icon Name="trash-2" /></Button>
+            <span data-line-quantity class="text-xs tabular-nums"></span>
+            <span data-line-total class="text-sm font-semibold tabular-nums"></span>
+        </ItemActions>
+    </Item>
+</template>
+<script src="/assets/waiter-order.js" defer></script>
+</body>
+</html>
+@code {
+    private static readonly Choice[] EmptyChoices = [];
+}

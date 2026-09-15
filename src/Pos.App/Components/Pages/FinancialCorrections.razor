@@ -5,49 +5,51 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Void & hoàn tiền" Description="Giao dịch gốc được giữ nguyên; tiền, kho và loyalty được đảo bằng record liên kết.">
-        <Kicker><Badge Variant="outline"><Icon Name="undo-2" /> Adjustment bất biến</Badge></Kicker>
-        <Actions>@if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo adjustment</DialogTrigger> }</Actions>
+    <PosPageHeader Title="Hủy / hoàn tiền giao dịch" Description="Giao dịch gốc được giữ nguyên; hệ thống ghi một bản điều chỉnh liên kết để đảo tiền, kho và điểm khách hàng.">
+        <Kicker><Badge Variant="outline"><Icon Name="repeat" /> Bản điều chỉnh bất biến</Badge></Kicker>
+        <Actions>@if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo hủy / hoàn tiền</DialogTrigger> }</Actions>
     </PosPageHeader>
-    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung void và hoàn tiền">
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung hủy và hoàn tiền giao dịch">
         <div class="ui-page-content ui-form-surface">
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
-            <div class="grid gap-3 sm:grid-cols-3"><Metric Label="Tổng adjustment hôm nay" Value="@Money.Format(_rows.Sum(x => x.Amount))" Icon="circle-dollar-sign" /><Metric Label="Hoàn tiền mặt" Value="@Money.Format(_rows.Where(x => x.RefundMethod == PaymentMethod.Cash).Sum(x => x.Amount))" Icon="banknote" /><Metric Label="Số thao tác" Value="@_rows.Count.ToString()" Icon="history" /></div>
+            <div class="grid gap-3 sm:grid-cols-3"><Metric Label="Tổng điều chỉnh hôm nay" Value="@Money.Format(_rows.Sum(x => x.Amount))" Icon="circle-dollar-sign" /><Metric Label="Hoàn tiền mặt" Value="@Money.Format(_rows.Where(x => x.RefundMethod == PaymentMethod.Cash).Sum(x => x.Amount))" Icon="banknote" /><Metric Label="Số thao tác" Value="@_rows.Count.ToString()" Icon="history" /></div>
             <Card Class="overflow-hidden p-0 shadow-none">
-                <CardHeader Class="px-4 py-3"><CardTitle>Lịch sử adjustment</CardTitle><CardDescription>Actor, ca, lý do và phê duyệt được lưu cùng record.</CardDescription></CardHeader>
-                @if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="undo-2" /></EmptyIcon><EmptyTitle>Chưa có void hoặc hoàn tiền</EmptyTitle><EmptyDescription>Adjustment phát sinh sẽ hiển thị riêng, không làm mất giao dịch gốc.</EmptyDescription></EmptyHeader></Empty> }
-                else { <Table aria-label="Lịch sử void và hoàn tiền"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Đơn hàng</TableHead><TableHead>Loại</TableHead><TableHead>Lý do</TableHead><TableHead>Actor / duyệt</TableHead><TableHead Class="text-right">Adjustment</TableHead></TableRow></TableHeader><TableBody>@foreach (var row in _rows) { <TableRow><TableCell>@row.CreatedAt.ToString("dd/MM HH:mm")</TableCell><TableCell Class="font-bold">@row.OrderCode</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge>@if (row.RequiresInvoiceCorrection) { <Badge Variant="outline" Class="ms-1 border-warning/30 bg-warning-light text-warning-text">Chờ xử lý HĐĐT</Badge> }</TableCell><TableCell><div>@row.Reason</div><div class="text-xs text-muted-foreground">@PaymentLabel(row.RefundMethod) · @row.Lines.Sum(x => x.Quantity) món</div></TableCell><TableCell><div>@row.ActorName</div><div class="text-xs text-muted-foreground">@(row.ApprovedByName ?? "Tự phê duyệt theo quyền")</div></TableCell><TableCell Class="text-right font-bold text-destructive">−@Money.Format(row.Amount)</TableCell></TableRow> }</TableBody></Table> }
+                <CardHeader Class="px-4 py-3"><CardTitle>Lịch sử hủy / hoàn tiền</CardTitle><CardDescription>Người thao tác, ca làm việc, lý do và người phê duyệt được lưu cùng bản điều chỉnh.</CardDescription></CardHeader>
+                @if (_rows.Count == 0) { <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="repeat" /></EmptyIcon><EmptyTitle>Chưa có hủy hoặc hoàn tiền</EmptyTitle><EmptyDescription>Bản điều chỉnh sẽ hiển thị riêng, không làm mất giao dịch gốc.</EmptyDescription></EmptyHeader></Empty> }
+                else { <Table aria-label="Lịch sử hủy và hoàn tiền"><TableHeader><TableRow><TableHead>Thời gian</TableHead><TableHead>Đơn hàng</TableHead><TableHead>Loại</TableHead><TableHead>Lý do</TableHead><TableHead>Người thao tác / duyệt</TableHead><TableHead Class="text-right">Số tiền điều chỉnh</TableHead></TableRow></TableHeader><TableBody>@foreach (var row in _rows) { <TableRow><TableCell>@row.CreatedAt.ToString("dd/MM HH:mm")</TableCell><TableCell Class="font-bold">@row.OrderCode</TableCell><TableCell><Badge Variant="outline">@TypeLabel(row.Type)</Badge>@if (row.RequiresInvoiceCorrection) { <Badge Variant="outline" Class="ms-1 border-warning/30 bg-warning-light text-warning-text">Chờ xử lý HĐĐT</Badge> }</TableCell><TableCell><div>@row.Reason</div><div class="text-xs text-muted-foreground">@PaymentLabel(row.RefundMethod) · @row.Lines.Sum(x => x.Quantity) món</div></TableCell><TableCell><div>@row.ActorName</div><div class="text-xs text-muted-foreground">@(row.ApprovedByName ?? "Tự phê duyệt theo quyền")</div></TableCell><TableCell Class="text-right font-bold text-destructive">−@Money.Format(row.Amount)</TableCell></TableRow> }</TableBody></Table> }
             </Card>
         </div>
     </div>
 </div>
 
-<Dialog Id="financial-correction-editor" Class="ui-editor-dialog max-w-3xl">
-    <DialogHeader><DialogTitle>Tạo void / hoàn tiền</DialogTitle><DialogDescription>Không thể sửa hoặc xóa adjustment sau khi xác nhận.</DialogDescription></DialogHeader>
-    <div class="space-y-4 px-5 py-4">
-        <div class="flex gap-2"><Field Class="flex-1"><FieldLabel For="correction-order-code">Mã đơn hàng</FieldLabel><Input id="correction-order-code" @bind-Value="_orderCode" Placeholder="ORD-..." /></Field><Button Type="button" Variant="outline" Class="self-end" OnClick="LoadOrderAsync">Kiểm tra đơn</Button></div>
+<Dialog Id="financial-correction-editor" Class="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-3xl" data-density="compact" data-purpose="financial-correction-editor-dialog">
+    <DialogHeader Class="px-5 pb-3 pt-5 pe-14"><DialogTitle>Tạo hủy / hoàn tiền</DialogTitle><DialogDescription>Không thể sửa hoặc xóa bản điều chỉnh sau khi xác nhận.</DialogDescription></DialogHeader>
+    <ScrollArea Class="min-h-0 flex-1 px-5 pb-2 pt-1">
+    <div class="space-y-4 py-3">
+        <div class="flex gap-2"><Field Class="flex-1"><FieldLabel For="correction-order-code">Mã đơn hàng</FieldLabel><Input id="correction-order-code" @bind-Value="_orderCode" Placeholder="ORD-..." /></Field><Button Type="button" Variant="outline" Class="self-end" OnClick="LoadOrderAsync"><Icon Name="refresh-cw" />Kiểm tra đơn</Button></div>
         @if (_editorError is not null) { <Alert Variant="destructive"><AlertDescription>@_editorError</AlertDescription></Alert> }
         @if (_editorSuccess is not null) { <Alert><AlertDescription>@_editorSuccess</AlertDescription></Alert> }
         @if (_order is not null)
         {
             <Card Size="sm" Class="bg-secondary/40 shadow-none"><CardContent Class="flex flex-wrap justify-between gap-3"><div><strong>@_order.Code</strong><p class="text-xs text-muted-foreground">@_order.PlacedAt.ToString("dd/MM/yyyy HH:mm") · @_order.CashierName</p></div><div class="text-right"><span class="text-xs text-muted-foreground">Còn có thể hoàn</span><div class="font-bold">@Money.Format(Remaining)</div></div></CardContent></Card>
-            <Field><FieldLabel>Loại xử lý</FieldLabel><ButtonGroup><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.Void)" OnClick="@(() => SetType(FinancialCorrectionType.Void))">Void</Button><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.FullRefund)" OnClick="@(() => SetType(FinancialCorrectionType.FullRefund))">Hoàn toàn bộ</Button><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.PartialRefund)" OnClick="@(() => SetType(FinancialCorrectionType.PartialRefund))">Hoàn một phần</Button></ButtonGroup></Field>
+            <Field><FieldLabel>Loại xử lý</FieldLabel><ButtonGroup><Icon Name="x" /><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.Void)" OnClick="@(() => SetType(FinancialCorrectionType.Void))"><Icon Name="x" />Hủy giao dịch</Button><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.FullRefund)" OnClick="@(() => SetType(FinancialCorrectionType.FullRefund))">Hoàn toàn bộ</Button><Button Type="button" Variant="@TypeVariant(FinancialCorrectionType.PartialRefund)" OnClick="@(() => SetType(FinancialCorrectionType.PartialRefund))">Hoàn một phần</Button></ButtonGroup></Field>
             @if (_type == FinancialCorrectionType.PartialRefund)
             {
                 <div class="space-y-2"><FieldLabel>Chọn dòng và số lượng hoàn</FieldLabel>@for (var index = 0; index < _order.Items.Count; index++) { var i = index; var item = _order.Items[i]; <div class="grid grid-cols-[auto_1fr_7rem] items-center gap-3 rounded-md border border-border bg-secondary/40 px-3 py-2"><Checkbox id="@($"refund-line-{i}")" Checked="@(_quantities[i] > 0)" CheckedChanged="@(value => ToggleLine(i, value))" Disabled="@(AvailableQuantity(i) == 0)" /><Label For="@($"refund-line-{i}")" Class="block"><span>@item.Name</span><span class="block text-xs text-muted-foreground">Còn @AvailableQuantity(i) / @item.Quantity × @Money.Format(item.UnitPrice)</span></Label><Input Type="number" min="0" max="@AvailableQuantity(i)" Value="@_quantities[i].ToString()" ValueChanged="@(value => SetQuantity(i, value))" aria-label="@($"Số lượng hoàn {item.Name}")" /></div> }</div>
             }
-            <div class="grid gap-3 sm:grid-cols-2"><Field><FieldLabel For="correction-amount">Số tiền hoàn</FieldLabel><Input id="correction-amount" Type="number" min="1" max="@Remaining" step="1000" @bind-Value="_amount" Disabled="@(_type != FinancialCorrectionType.PartialRefund)" /></Field><Field><FieldLabel>Phương thức hoàn</FieldLabel><ButtonGroup><Button Type="button" Variant="@MethodVariant(PaymentMethod.Cash)" OnClick="@(() => _method = PaymentMethod.Cash)">Tiền mặt</Button><Button Type="button" Variant="@MethodVariant(PaymentMethod.QrTransfer)" OnClick="@(() => _method = PaymentMethod.QrTransfer)">QR</Button><Button Type="button" Variant="@MethodVariant(PaymentMethod.Card)" OnClick="@(() => _method = PaymentMethod.Card)">Thẻ</Button></ButtonGroup></Field></div>
-            <Field><FieldLabel For="correction-reason">Lý do bắt buộc</FieldLabel><Textarea id="correction-reason" @bind-Value="_reason" Placeholder="Mô tả sai sót và cách xử lý với khách" /></Field>
+            <div class="grid gap-3 sm:grid-cols-2"><Field Invalid="@(_amountError is not null)"><FieldLabel For="correction-amount">Số tiền hoàn</FieldLabel><Input id="correction-amount" Type="number" min="1" max="@Remaining" step="1000" Value="@_amount" ValueChanged="SetAmount" Disabled="@(_type != FinancialCorrectionType.PartialRefund)" aria-invalid="@(_amountError is not null ? "true" : null)" />@if (_amountError is not null) { <FieldError role="alert">@_amountError</FieldError> }</Field><Field><FieldLabel>Phương thức hoàn</FieldLabel><ButtonGroup><Button Type="button" Variant="@MethodVariant(PaymentMethod.Cash)" OnClick="@(() => _method = PaymentMethod.Cash)">Tiền mặt</Button><Button Type="button" Variant="@MethodVariant(PaymentMethod.QrTransfer)" OnClick="@(() => _method = PaymentMethod.QrTransfer)">QR</Button><Button Type="button" Variant="@MethodVariant(PaymentMethod.Card)" OnClick="@(() => _method = PaymentMethod.Card)">Thẻ</Button></ButtonGroup></Field></div>
+            <Field Invalid="@(_reasonError is not null)"><FieldLabel For="correction-reason">Lý do bắt buộc</FieldLabel><Textarea id="correction-reason" Value="@_reason" ValueChanged="SetReason" Placeholder="Mô tả sai sót và cách xử lý với khách" aria-invalid="@(_reasonError is not null ? "true" : null)" />@if (_reasonError is not null) { <FieldError role="alert">@_reasonError</FieldError> }</Field>
             @if (!Auth.HasPermission(PosPermission.FinancialApprove)) { <Alert><AlertDescription>Tài khoản hiện tại cần quản lý phê duyệt thao tác này.</AlertDescription></Alert><div class="grid gap-3 sm:grid-cols-2"><Field><FieldLabel For="correction-manager">Tài khoản quản lý</FieldLabel><Input id="correction-manager" @bind-Value="_manager" /></Field><Field><FieldLabel For="correction-manager-password">Mật khẩu quản lý</FieldLabel><Input id="correction-manager-password" Type="password" @bind-Value="_managerPassword" /></Field></div> }
         }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button Variant="destructive" OnClick="ApplyAsync" Disabled="@(_saving || _order is null || Remaining <= 0)">Xác nhận adjustment</Button></DialogFooter>
+    </ScrollArea>
+    <DialogFooter Class="border-t border-border px-5 py-3"><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button Variant="destructive" OnClick="ApplyAsync" Disabled="@(_saving || _order is null || Remaining <= 0)"><Icon Name="x" />Xác nhận hủy / hoàn tiền</Button></DialogFooter>
 </Dialog>
 
 @code {
     private IReadOnlyList<FinancialCorrection> _rows = [], _orderCorrections = [];
     private Order? _order; private string _orderCode = "", _reason = "", _manager = "", _managerPassword = "";
-    private string? _message, _editorError, _editorSuccess; private bool _error, _saving;
+    private string? _message, _editorError, _editorSuccess, _reasonError, _amountError; private bool _error, _saving;
     private FinancialCorrectionType _type = FinancialCorrectionType.FullRefund; private PaymentMethod _method = PaymentMethod.Cash; private string _amount = "";
     private decimal Amount => decimal.TryParse(_amount, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0m;
     private readonly Dictionary<int, int> _quantities = [];
@@ -55,10 +57,12 @@
     protected override async Task OnInitializedAsync() => _rows = await Corrections.SearchAsync(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today));
     private async Task LoadOrderAsync() { _editorError = null; _editorSuccess = null; try { _orderCorrections = await Corrections.ByOrderAsync(_orderCode.Trim()); _order = await GetOrderAsync(_orderCode.Trim()); if (_order is null) throw new InvalidOperationException("Không tìm thấy đơn hàng."); _quantities.Clear(); for (var i = 0; i < _order.Items.Count; i++) _quantities[i] = 0; SetType(FinancialCorrectionType.FullRefund); } catch (Exception ex) { _order = null; _editorError = ex.Message; } }
     private Task<Order?> GetOrderAsync(string code) => Corrections.FindOrderAsync(code);
-    private void SetType(FinancialCorrectionType type) { _type = type; _amount = (type == FinancialCorrectionType.PartialRefund ? SelectedAmount() : Remaining).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+    private void SetType(FinancialCorrectionType type) { _type = type; _amountError = null; _amount = (type == FinancialCorrectionType.PartialRefund ? SelectedAmount() : Remaining).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+    private void SetAmount(string value) { _amount = value; _amountError = null; }
+    private void SetReason(string value) { _reason = value; _reasonError = null; }
     private int AvailableQuantity(int index) => _order is null ? 0 : Math.Max(0, _order.Items[index].Quantity - _orderCorrections.SelectMany(x => x.Lines).Where(x => x.OrderLineIndex == index).Sum(x => x.Quantity));
-    private void ToggleLine(int index, bool value) { _quantities[index] = value && AvailableQuantity(index) > 0 ? 1 : 0; _amount = SelectedAmount().ToString(System.Globalization.CultureInfo.InvariantCulture); }
-    private void SetQuantity(int index, string value) { _quantities[index] = int.TryParse(value, out var q) ? Math.Clamp(q, 0, AvailableQuantity(index)) : 0; _amount = SelectedAmount().ToString(System.Globalization.CultureInfo.InvariantCulture); }
+    private void ToggleLine(int index, bool value) { _quantities[index] = value && AvailableQuantity(index) > 0 ? 1 : 0; _amount = SelectedAmount().ToString(System.Globalization.CultureInfo.InvariantCulture); _amountError = null; }
+    private void SetQuantity(int index, string value) { _quantities[index] = int.TryParse(value, out var q) ? Math.Clamp(q, 0, AvailableQuantity(index)) : 0; _amount = SelectedAmount().ToString(System.Globalization.CultureInfo.InvariantCulture); _amountError = null; }
     private decimal SelectedAmount()
     {
         if (_order is null) return 0;
@@ -66,8 +70,22 @@
         return gross <= 0 ? 0 : _quantities.Sum(x => decimal.Round(_order.Total * _order.Items[x.Key].UnitPrice * x.Value / gross, 2, MidpointRounding.AwayFromZero));
     }
     private IReadOnlyList<FinancialCorrectionLine> SelectedLines() => _order is null ? [] : _quantities.Where(x => x.Value > 0).Select(x => new FinancialCorrectionLine(x.Key, _order.Items[x.Key].ProductId, _order.Items[x.Key].Name, x.Value, 0m)).ToArray();
-    private async Task ApplyAsync() { if (_order is null) return; _saving = true; _editorError = null; try { var result = await Corrections.CorrectAsync(new(_order.Code, _type, Amount, _method, SelectedLines(), _reason, $"ui-correction:{Guid.NewGuid():N}", _manager, _managerPassword)); _message = $"Đã ghi {TypeLabel(result.Type)} cho {result.OrderCode}: {Money.Format(result.Amount)}."; _editorSuccess = _message; _error = false; _rows = await Corrections.SearchAsync(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today)); _orderCorrections = await Corrections.ByOrderAsync(_order.Code); } catch (Exception ex) { _editorError = ex.Message; } finally { _saving = false; } }
+    private async Task ApplyAsync() { if (_order is null) return; ClearValidationErrors(); if (!ValidateFields()) return; _saving = true; _editorError = null; try { var result = await Corrections.CorrectAsync(new(_order.Code, _type, Amount, _method, SelectedLines(), _reason, $"ui-correction:{Guid.NewGuid():N}", _manager, _managerPassword)); _message = $"Đã ghi {TypeLabel(result.Type)} cho {result.OrderCode}: {Money.Format(result.Amount)}."; _editorSuccess = null; _error = false; _rows = await Corrections.SearchAsync(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today)); _orderCorrections = await Corrections.ByOrderAsync(_order.Code); ResetEditor(); await JS.InvokeVoidAsync("pos.closeDialog", "financial-correction-editor"); } catch (Exception ex) { MapEditorException(ex.Message); } finally { _saving = false; } }
+    private void ResetEditor() { _order = null; _orderCorrections = []; _orderCode = ""; _reason = ""; _manager = ""; _managerPassword = ""; _amount = ""; _quantities.Clear(); _type = FinancialCorrectionType.FullRefund; _method = PaymentMethod.Cash; ClearValidationErrors(); }
+    private void ClearValidationErrors() { _reasonError = null; _amountError = null; _editorError = null; }
+    private bool ValidateFields()
+    {
+        if (string.IsNullOrWhiteSpace(_reason)) _reasonError = "Lý do hủy/hoàn tiền là bắt buộc.";
+        if (Amount <= 0 || Amount > Remaining) _amountError = "Số tiền hoàn phải lớn hơn 0 và không vượt số tiền còn có thể hoàn.";
+        return _reasonError is null && _amountError is null;
+    }
+    private void MapEditorException(string message)
+    {
+        if (message.Contains("Lý do", StringComparison.OrdinalIgnoreCase)) _reasonError = "Lý do hủy/hoàn tiền là bắt buộc.";
+        else if (message.Contains("Số tiền hoàn", StringComparison.OrdinalIgnoreCase)) _amountError = "Số tiền hoàn phải lớn hơn 0 và không vượt số tiền còn có thể hoàn.";
+        else _editorError = message;
+    }
     private string TypeVariant(FinancialCorrectionType value) => _type == value ? "default" : "outline"; private string MethodVariant(PaymentMethod value) => _method == value ? "default" : "outline";
-    private static string TypeLabel(FinancialCorrectionType type) => type switch { FinancialCorrectionType.Void => "Void", FinancialCorrectionType.FullRefund => "Hoàn toàn bộ", _ => "Hoàn một phần" };
+    private static string TypeLabel(FinancialCorrectionType type) => type switch { FinancialCorrectionType.Void => "Hủy giao dịch", FinancialCorrectionType.FullRefund => "Hoàn toàn bộ", _ => "Hoàn một phần" };
     private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Hoàn tiền mặt", PaymentMethod.QrTransfer => "Hoàn QR/chuyển khoản", PaymentMethod.Card => "Hoàn thẻ", PaymentMethod.EWallet => "Hoàn ví", _ => "Hoàn phương thức khác" };
 }

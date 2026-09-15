@@ -19,7 +19,7 @@
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Chấm công của tôi</CardTitle><CardDescription>@ClockStatus</CardDescription></CardHeader>
                 <CardContent Class="flex flex-wrap items-center gap-2 pt-4">
-                    @if (_active is null) { <Button OnClick="ClockInAsync"><Icon Name="log-in" />Chấm vào</Button> }
+                    @if (_active is null) { <Button OnClick="ClockInAsync"><Icon Name="arrow-right" />Chấm vào</Button> }
                     else if (_active.State == AttendanceState.Working) { <Button Variant="outline" OnClick="StartBreakAsync">Bắt đầu nghỉ</Button><Button OnClick="ClockOutAsync"><Icon Name="log-out" />Chấm ra</Button> }
                     else { <Button OnClick="EndBreakAsync">Kết thúc nghỉ</Button> }
                     @if (_active is not null) { <Badge Variant="secondary">Phiên bản @_active.Version · @Worked(_active)</Badge> }
@@ -39,21 +39,21 @@
                 <div class="grid gap-4 lg:grid-cols-3">
                     @foreach (var row in _report)
                     {
-                        <Card Size="sm" Class="gap-2 shadow-none"><CardHeader Class="flex-row items-center justify-between"><CardDescription Class="text-[11px] font-semibold uppercase tracking-wider">@row.DisplayName</CardDescription><Icon Name="clock" Class="size-4 text-muted-foreground" /></CardHeader><CardContent><p class="font-display text-xl font-bold tabular-nums">@row.Worked.TotalHours.ToString("0.##") giờ</p><p class="mt-1 text-xs text-muted-foreground">@row.OrderCount đơn · @Money.Format(row.Revenue) · muộn @row.LateMinutes phút</p></CardContent></Card>
+                        <Card Size="sm" Class="gap-2 shadow-none" data-report-user-id="@row.UserId"><CardHeader Class="flex-row items-center justify-between"><CardDescription Class="text-[11px] font-semibold uppercase tracking-wider">@row.DisplayName</CardDescription><Icon Name="clock" Class="size-4 text-muted-foreground" /></CardHeader><CardContent><p class="font-display text-xl font-bold tabular-nums">@row.Worked.TotalHours.ToString("0.##") giờ</p><p class="mt-1 text-xs text-muted-foreground">@row.OrderCount đơn · @Money.Format(row.Revenue) · muộn @row.LateMinutes phút</p></CardContent></Card>
                     }
                 </div>
 
                 <div class="grid gap-4 xl:grid-cols-[1.1fr_.9fr]">
                     <Card Class="gap-0 overflow-hidden shadow-none">
                         <CardHeader Class="flex-row items-center justify-between border-b border-border"><div><CardTitle>Lịch làm</CardTitle><CardDescription>Ca qua đêm hiển thị cả ngày kết thúc.</CardDescription></div>@if (CanSchedule) { <DialogTrigger Target="workforce-schedule-editor" @onclick="BeginSchedule"><Icon Name="plus" />Xếp lịch</DialogTrigger> }</CardHeader>
-                        @if (_schedule.Count == 0) { <Empty Class="py-10"><EmptyHeader><EmptyIcon><Icon Name="calendar-x" /></EmptyIcon><EmptyTitle>Chưa có lịch</EmptyTitle><EmptyDescription>Tạo lịch cho khoảng ngày đang xem.</EmptyDescription></EmptyHeader></Empty> }
+                        @if (_schedule.Count == 0) { <Empty Class="py-10"><EmptyHeader><EmptyIcon><Icon Name="calendar" /></EmptyIcon><EmptyTitle>Chưa có lịch</EmptyTitle><EmptyDescription>Tạo lịch cho khoảng ngày đang xem.</EmptyDescription></EmptyHeader></Empty> }
                         else { <CardContent Class="space-y-2 pt-4">@foreach (var shift in _schedule) { <article class="rounded-lg border border-border p-3" data-schedule-id="@shift.Id"><div class="flex items-start justify-between gap-2"><div><p class="font-semibold">@shift.DisplayName</p><p class="text-xs text-muted-foreground">@shift.StartsAt.ToString("dd/MM HH:mm") → @shift.EndsAt.ToString("dd/MM HH:mm") · v@(shift.Version)</p></div>@if (shift.CrossesMidnight) { <Badge Variant="outline">Qua đêm</Badge> }</div>@if (!string.IsNullOrWhiteSpace(shift.Note)) { <p class="mt-2 text-xs">@shift.Note</p> }</article> }</CardContent> }
                     </Card>
 
                     <Card Class="gap-0 overflow-hidden shadow-none">
                         <CardHeader Class="border-b border-border"><CardTitle>Chấm công</CardTitle><CardDescription>Sửa công cần đúng phiên bản và lý do.</CardDescription></CardHeader>
                         @if (_attendance.Count == 0) { <Empty Class="py-10"><EmptyHeader><EmptyIcon><Icon Name="clock" /></EmptyIcon><EmptyTitle>Chưa có dữ liệu</EmptyTitle><EmptyDescription>Không có lượt chấm công trong khoảng đã chọn.</EmptyDescription></EmptyHeader></Empty> }
-                        else { <CardContent Class="space-y-2 pt-4">@foreach (var item in _attendance) { <article class="rounded-lg border border-border p-3" data-attendance-id="@item.Id"><div class="flex items-start justify-between gap-2"><div><p class="font-semibold">@item.DisplayName</p><p class="text-xs text-muted-foreground">@item.ClockedInAt.ToString("dd/MM HH:mm") → @(item.ClockedOutAt?.ToString("dd/MM HH:mm") ?? "Đang mở") · @Worked(item)</p></div>@if (CanManage && item.ClockedOutAt is not null) { <DialogTrigger Target="workforce-correction" Size="sm" Variant="outline" @onclick="@(() => BeginCorrection(item))">Sửa</DialogTrigger> }</div></article> }</CardContent> }
+                        else { <CardContent Class="space-y-2 pt-4">@foreach (var item in _attendance) { <article class="rounded-lg border border-border p-3" data-attendance-id="@item.Id"><div class="flex items-start justify-between gap-2"><div><p class="font-semibold">@item.DisplayName</p><p class="text-xs text-muted-foreground">@item.ClockedInAt.ToString("dd/MM HH:mm") → @(item.ClockedOutAt?.ToString("dd/MM HH:mm") ?? "Đang mở") · @Worked(item)</p></div>@if (CanManage && item.ClockedOutAt is not null) { <DialogTrigger Target="workforce-correction" Size="sm" Variant="outline" @onclick="@(() => BeginCorrection(item))"><Icon Name="pencil" />Sửa</DialogTrigger> }</div></article> }</CardContent> }
                     </Card>
                 </div>
 
@@ -65,7 +65,7 @@
                 @if (CanManage)
                 {
                     <div class="grid gap-4 lg:grid-cols-[.8fr_1.2fr]">
-                        <Card Size="sm" Class="gap-0 shadow-none"><CardHeader Class="border-b border-border"><CardTitle>Retention dữ liệu</CardTitle><CardDescription>Chỉ xóa lượt đã hoàn tất trước ngày chọn; audit được giữ lại.</CardDescription></CardHeader><CardContent Class="grid gap-3 pt-4"><Field><FieldLabel For="retention-before">Xóa trước ngày</FieldLabel><PosDatePicker Id="retention-before" Value="@_retentionBefore" ValueChanged="@(value => _retentionBefore = value ?? "")" Max="@DateOnly.FromDateTime(DateTime.Today).AddDays(-1).ToString("yyyy-MM-dd")" /></Field><Field><FieldLabel For="retention-reason">Lý do</FieldLabel><Input id="retention-reason" @bind-Value="_retentionReason" /></Field><Button Variant="destructive" OnClick="PurgeAsync">Áp dụng retention</Button></CardContent></Card>
+                        <Card Size="sm" Class="gap-0 shadow-none"><CardHeader Class="border-b border-border"><CardTitle>Retention dữ liệu</CardTitle><CardDescription>Chỉ xóa lượt đã hoàn tất trước ngày chọn; audit được giữ lại.</CardDescription></CardHeader><CardContent Class="grid gap-3 pt-4"><Field><FieldLabel For="retention-before">Xóa trước ngày</FieldLabel><PosDatePicker Id="retention-before" Value="@_retentionBefore" ValueChanged="@(value => _retentionBefore = value ?? "")" Max="@DateOnly.FromDateTime(DateTime.Today).AddDays(-1).ToString("yyyy-MM-dd")" /></Field><Field><FieldLabel For="retention-reason">Lý do</FieldLabel><Input id="retention-reason" @bind-Value="_retentionReason" /></Field><Button Variant="destructive" OnClick="PurgeAsync"><Icon Name="check" />Áp dụng retention</Button></CardContent></Card>
                         <Card Size="sm" Class="gap-0 overflow-hidden shadow-none"><CardHeader Class="border-b border-border"><CardTitle>Audit nhân sự</CardTitle><CardDescription>Actor, thời gian và lý do của thao tác nhạy cảm.</CardDescription></CardHeader>@if (_audits.Count == 0) { <Empty Class="py-8"><EmptyHeader><EmptyTitle>Chưa có audit</EmptyTitle></EmptyHeader></Empty> } else { <CardContent Class="max-h-64 space-y-2 overflow-y-auto pt-4">@foreach (var audit in _audits) { <div class="rounded border border-border p-2 text-xs"><strong>@audit.Action</strong> · @audit.Timestamp.ToString("dd/MM/yyyy HH:mm") · @audit.ActorName<br />@audit.SafeSummary@if (!string.IsNullOrWhiteSpace(audit.Reason)) { <span> · @audit.Reason</span> }</div> }</CardContent> }</Card>
                     </div>
                 }
@@ -77,22 +77,30 @@
 <Dialog Id="workforce-schedule-editor" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Xếp lịch làm</DialogTitle><DialogDescription>Thời điểm kết thúc có thể ở ngày kế tiếp cho ca qua đêm.</DialogDescription></DialogHeader>
     <div class="grid gap-4 px-5 py-4 sm:grid-cols-2">
-        <Field Class="sm:col-span-2"><FieldLabel For="schedule-user">Nhân viên</FieldLabel><PosCombobox Id="schedule-user" Items="@UserChoices" @bind-Value="_scheduleUserId" Placeholder="Chọn nhân viên" /></Field>
-        <Field><FieldLabel For="schedule-start-date">Ngày bắt đầu</FieldLabel><PosDatePicker Id="schedule-start-date" Value="@_scheduleStartDate" ValueChanged="@(value => _scheduleStartDate = value ?? "")" /></Field>
-        <Field><FieldLabel For="schedule-start-time">Giờ bắt đầu</FieldLabel><Input id="schedule-start-time" Type="time" @bind-Value="_scheduleStartTime" /></Field>
-        <Field><FieldLabel For="schedule-end-date">Ngày kết thúc</FieldLabel><PosDatePicker Id="schedule-end-date" Value="@_scheduleEndDate" ValueChanged="@(value => _scheduleEndDate = value ?? "")" /></Field>
-        <Field><FieldLabel For="schedule-end-time">Giờ kết thúc</FieldLabel><Input id="schedule-end-time" Type="time" @bind-Value="_scheduleEndTime" /></Field>
+        <Field Class="sm:col-span-2" Invalid="@(_scheduleUserError is not null)"><FieldLabel For="schedule-user">Nhân viên</FieldLabel><PosCombobox Id="schedule-user" Items="@UserChoices" Value="@_scheduleUserId" ValueChanged="SetScheduleUser" Placeholder="Chọn nhân viên" aria-invalid="@(_scheduleUserError is not null ? "true" : null)" />@if (_scheduleUserError is not null) { <FieldError role="alert">@_scheduleUserError</FieldError> }</Field>
+        <Field Invalid="@(_scheduleStartDateError is not null)"><FieldLabel For="schedule-start-date">Ngày bắt đầu</FieldLabel><PosDatePicker Id="schedule-start-date" Value="@_scheduleStartDate" ValueChanged="SetScheduleStartDate" aria-invalid="@(_scheduleStartDateError is not null ? "true" : null)" />@if (_scheduleStartDateError is not null) { <FieldError role="alert">@_scheduleStartDateError</FieldError> }</Field>
+        <Field Invalid="@(_scheduleStartTimeError is not null)"><FieldLabel For="schedule-start-time">Giờ bắt đầu</FieldLabel><Input id="schedule-start-time" Type="time" step="60" Value="@_scheduleStartTime" ValueChanged="SetScheduleStartTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_scheduleStartTimeError is not null ? "true" : null)" />@if (_scheduleStartTimeError is not null) { <FieldError role="alert">@_scheduleStartTimeError</FieldError> }</Field>
+        <Field Invalid="@(_scheduleEndDateError is not null)"><FieldLabel For="schedule-end-date">Ngày kết thúc</FieldLabel><PosDatePicker Id="schedule-end-date" Value="@_scheduleEndDate" ValueChanged="SetScheduleEndDate" aria-invalid="@(_scheduleEndDateError is not null ? "true" : null)" />@if (_scheduleEndDateError is not null) { <FieldError role="alert">@_scheduleEndDateError</FieldError> }</Field>
+        <Field Invalid="@(_scheduleEndTimeError is not null)"><FieldLabel For="schedule-end-time">Giờ kết thúc</FieldLabel><Input id="schedule-end-time" Type="time" step="60" Value="@_scheduleEndTime" ValueChanged="SetScheduleEndTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_scheduleEndTimeError is not null ? "true" : null)" />@if (_scheduleEndTimeError is not null) { <FieldError role="alert">@_scheduleEndTimeError</FieldError> }</Field>
         <Field Class="sm:col-span-2"><FieldLabel For="schedule-note">Ghi chú</FieldLabel><Input id="schedule-note" @bind-Value="_scheduleNote" /></Field>
-        <Field Class="sm:col-span-2"><FieldLabel For="schedule-reason">Lý do xếp lịch</FieldLabel><Textarea id="schedule-reason" @bind-Value="_scheduleReason" /></Field>
-        @if (_pendingScheduleConflict) { <Alert Variant="destructive" Class="sm:col-span-2"><AlertDescription>Lịch trùng với @_scheduleConflicts.Count ca khác. Chỉ ghi đè khi đã xác minh.</AlertDescription></Alert> }
+        <Field Class="sm:col-span-2" Invalid="@(_scheduleReasonError is not null)"><FieldLabel For="schedule-reason">Lý do xếp lịch</FieldLabel><Textarea id="schedule-reason" Value="@_scheduleReason" ValueChanged="SetScheduleReason" aria-invalid="@(_scheduleReasonError is not null ? "true" : null)" />@if (_scheduleReasonError is not null) { <FieldError role="alert">@_scheduleReasonError</FieldError> }</Field>
+        @if (_pendingScheduleConflict) { <Alert Variant="destructive" Class="sm:col-span-2" role="alert"><AlertDescription>Lịch trùng với @_scheduleConflicts.Count ca khác. Chỉ ghi đè khi đã xác minh.</AlertDescription></Alert> }
+        @if (_scheduleFormError is not null) { <Alert Variant="destructive" Class="sm:col-span-2" role="alert"><AlertDescription>@_scheduleFormError</AlertDescription></Alert> }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose>@if (_pendingScheduleConflict) { <Button Variant="destructive" OnClick="@(() => SaveScheduleAsync(true))">Ghi đè lịch trùng</Button> } else { <Button OnClick="@(() => SaveScheduleAsync(false))">Lưu lịch</Button> }</DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose>@if (_pendingScheduleConflict) { <Button Variant="destructive" OnClick="@(() => SaveScheduleAsync(true))"><Icon Name="check" />Ghi đè lịch trùng</Button> } else { <Button OnClick="@(() => SaveScheduleAsync(false))"><Icon Name="check" />Lưu lịch</Button> }</DialogFooter>
 </Dialog>
 
 <Dialog Id="workforce-correction" Class="ui-editor-dialog">
     <DialogHeader><DialogTitle>Sửa chấm công</DialogTitle><DialogDescription>Không xóa bản ghi; thay đổi version và tạo audit.</DialogDescription></DialogHeader>
-    <div class="grid gap-4 px-5 py-4 sm:grid-cols-2"><Field><FieldLabel For="correct-in-date">Ngày vào</FieldLabel><PosDatePicker Id="correct-in-date" Value="@_correctInDate" ValueChanged="@(value => _correctInDate = value ?? "")" /></Field><Field><FieldLabel For="correct-in-time">Giờ vào</FieldLabel><Input id="correct-in-time" Type="time" @bind-Value="_correctInTime" /></Field><Field><FieldLabel For="correct-out-date">Ngày ra</FieldLabel><PosDatePicker Id="correct-out-date" Value="@_correctOutDate" ValueChanged="@(value => _correctOutDate = value ?? "")" /></Field><Field><FieldLabel For="correct-out-time">Giờ ra</FieldLabel><Input id="correct-out-time" Type="time" @bind-Value="_correctOutTime" /></Field><Field Class="sm:col-span-2"><FieldLabel For="correct-reason">Lý do sửa</FieldLabel><Textarea id="correct-reason" @bind-Value="_correctReason" /></Field></div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="CorrectAsync">Lưu sửa công</Button></DialogFooter>
+    <div class="grid gap-4 px-5 py-4 sm:grid-cols-2">
+        <Field Invalid="@(_correctInDateError is not null)"><FieldLabel For="correct-in-date">Ngày vào</FieldLabel><PosDatePicker Id="correct-in-date" Value="@_correctInDate" ValueChanged="SetCorrectInDate" aria-invalid="@(_correctInDateError is not null ? "true" : null)" />@if (_correctInDateError is not null) { <FieldError role="alert">@_correctInDateError</FieldError> }</Field>
+        <Field Invalid="@(_correctInTimeError is not null)"><FieldLabel For="correct-in-time">Giờ vào</FieldLabel><Input id="correct-in-time" Type="time" step="60" Value="@_correctInTime" ValueChanged="SetCorrectInTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_correctInTimeError is not null ? "true" : null)" />@if (_correctInTimeError is not null) { <FieldError role="alert">@_correctInTimeError</FieldError> }</Field>
+        <Field Invalid="@(_correctOutDateError is not null)"><FieldLabel For="correct-out-date">Ngày ra</FieldLabel><PosDatePicker Id="correct-out-date" Value="@_correctOutDate" ValueChanged="SetCorrectOutDate" aria-invalid="@(_correctOutDateError is not null ? "true" : null)" />@if (_correctOutDateError is not null) { <FieldError role="alert">@_correctOutDateError</FieldError> }</Field>
+        <Field Invalid="@(_correctOutTimeError is not null)"><FieldLabel For="correct-out-time">Giờ ra</FieldLabel><Input id="correct-out-time" Type="time" step="60" Value="@_correctOutTime" ValueChanged="SetCorrectOutTime" Class="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none" aria-invalid="@(_correctOutTimeError is not null ? "true" : null)" />@if (_correctOutTimeError is not null) { <FieldError role="alert">@_correctOutTimeError</FieldError> }</Field>
+        <Field Class="sm:col-span-2" Invalid="@(_correctReasonError is not null)"><FieldLabel For="correct-reason">Lý do sửa</FieldLabel><Textarea id="correct-reason" Value="@_correctReason" ValueChanged="SetCorrectReason" aria-invalid="@(_correctReasonError is not null ? "true" : null)" />@if (_correctReasonError is not null) { <FieldError role="alert">@_correctReasonError</FieldError> }</Field>
+        @if (_correctFormError is not null) { <Alert Variant="destructive" Class="sm:col-span-2" role="alert"><AlertDescription>@_correctFormError</AlertDescription></Alert> }
+    </div>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="CorrectAsync"><Icon Name="pencil" />Lưu sửa công</Button></DialogFooter>
 </Dialog>
 
 @code {
@@ -104,7 +112,9 @@
     private IReadOnlyList<WorkforceAuditEvent> _audits = [];
     private DateOnly _from = DateOnly.FromDateTime(DateTime.Today.AddDays(-7)), _to = DateOnly.FromDateTime(DateTime.Today.AddDays(7));
     private string _scheduleUserId = "", _scheduleStartDate = "", _scheduleEndDate = "", _scheduleStartTime = "08:00", _scheduleEndTime = "16:00", _scheduleNote = "", _scheduleReason = "";
+    private string? _scheduleUserError, _scheduleStartDateError, _scheduleStartTimeError, _scheduleEndDateError, _scheduleEndTimeError, _scheduleReasonError, _scheduleFormError;
     private string _swapFirst = "", _swapSecond = "", _swapReason = "", _correctInDate = "", _correctInTime = "", _correctOutDate = "", _correctOutTime = "", _correctReason = "";
+    private string? _correctInDateError, _correctInTimeError, _correctOutDateError, _correctOutTimeError, _correctReasonError, _correctFormError;
     private string _retentionBefore = DateOnly.FromDateTime(DateTime.Today).AddYears(-2).ToString("yyyy-MM-dd"), _retentionReason = "";
     private bool _pendingScheduleConflict, _pendingSwapConflict, _error;
     private string? _message;
@@ -127,11 +137,86 @@
     private async Task EndBreakAsync() => await RunClock(() => WorkforceStore.EndBreakAsync(Auth.User!, DateTimeOffset.Now));
     private async Task ClockOutAsync() => await RunClock(() => WorkforceStore.ClockOutAsync(Auth.User!, DateTimeOffset.Now));
     private async Task RunClock(Func<Task<AttendanceRecord>> action) { try { var updated = await action(); if (updated.State == AttendanceState.Completed) { _active = null; if (CanView) _attendance = [updated, .. _attendance.Where(x => x.Id != updated.Id)]; } else _active = updated; _message = "Đã ghi chấm công."; _error = false; } catch (Exception ex) { Error(ex); } }
-    private void BeginSchedule() { var date = DateOnly.FromDateTime(DateTime.Today); _scheduleUserId = Auth.User?.Id ?? ""; _scheduleStartDate = date.ToString("yyyy-MM-dd"); _scheduleEndDate = date.ToString("yyyy-MM-dd"); _scheduleStartTime = "08:00"; _scheduleEndTime = "16:00"; _scheduleNote = _scheduleReason = ""; _pendingScheduleConflict = false; }
-    private async Task SaveScheduleAsync(bool overwrite) { try { var user = _users.FirstOrDefault(x => x.Id == _scheduleUserId) ?? throw new InvalidOperationException("Vui lòng chọn nhân viên."); if (!DateOnly.TryParse(_scheduleStartDate, out var sd) || !DateOnly.TryParse(_scheduleEndDate, out var ed) || !TimeOnly.TryParse(_scheduleStartTime, out var st) || !TimeOnly.TryParse(_scheduleEndTime, out var et)) throw new InvalidOperationException("Ngày hoặc giờ không hợp lệ."); var shift = new ScheduledWorkShift(Guid.NewGuid().ToString("N"), user.Id, user.DisplayName, At(sd, st), At(ed, et), _scheduleNote, 1, Environment.MachineName, DateTimeOffset.Now); var result = await WorkforceStore.SaveScheduleAsync(shift, null, Auth.User!, _scheduleReason, overwrite); if (!result.Success) { _pendingScheduleConflict = true; _scheduleConflicts = result.Conflicts ?? []; _message = result.Error; _error = true; return; } await JS.InvokeVoidAsync("pos.closeDialog", "workforce-schedule-editor"); _message = "Đã lưu lịch làm."; _error = false; _pendingScheduleConflict = false; await LoadManagerDataAsync(); } catch (Exception ex) { Error(ex); } }
+    private void BeginSchedule() { var date = DateOnly.FromDateTime(DateTime.Today); _scheduleUserId = Auth.User?.Id ?? ""; _scheduleStartDate = date.ToString("yyyy-MM-dd"); _scheduleEndDate = date.ToString("yyyy-MM-dd"); _scheduleStartTime = "08:00"; _scheduleEndTime = "16:00"; _scheduleNote = _scheduleReason = ""; _pendingScheduleConflict = false; _scheduleConflicts = []; ClearScheduleErrors(); }
+    private async Task SaveScheduleAsync(bool overwrite)
+    {
+        ClearScheduleErrors();
+        var user = _users.FirstOrDefault(x => x.Id == _scheduleUserId);
+        if (user is null) _scheduleUserError = "Vui lòng chọn nhân viên.";
+        var hasStartDate = DateOnly.TryParse(_scheduleStartDate, out var startDate);
+        var hasStartTime = TimeOnly.TryParse(_scheduleStartTime, out var startTime);
+        var hasEndDate = DateOnly.TryParse(_scheduleEndDate, out var endDate);
+        var hasEndTime = TimeOnly.TryParse(_scheduleEndTime, out var endTime);
+        if (!hasStartDate) _scheduleStartDateError = "Vui lòng chọn ngày bắt đầu.";
+        if (!hasStartTime) _scheduleStartTimeError = "Vui lòng nhập giờ bắt đầu hợp lệ.";
+        if (!hasEndDate) _scheduleEndDateError = "Vui lòng chọn ngày kết thúc.";
+        if (!hasEndTime) _scheduleEndTimeError = "Vui lòng nhập giờ kết thúc hợp lệ.";
+        var cleanReason = _scheduleReason.Trim();
+        if (cleanReason.Length is < 3 or > 300) _scheduleReasonError = "Lý do phải từ 3 đến 300 ký tự.";
+        if (hasStartDate && hasStartTime && hasEndDate && hasEndTime)
+        {
+            var duration = At(endDate, endTime) - At(startDate, startTime);
+            if (duration <= TimeSpan.Zero || duration > TimeSpan.FromHours(24))
+                _scheduleEndTimeError = "Thời điểm kết thúc phải sau thời điểm bắt đầu và ca không được quá 24 giờ.";
+        }
+        if (HasScheduleErrors || user is null) return;
+
+        try
+        {
+            var shift = new ScheduledWorkShift(Guid.NewGuid().ToString("N"), user.Id, user.DisplayName, At(startDate, startTime), At(endDate, endTime), _scheduleNote, 1, Environment.MachineName, DateTimeOffset.Now);
+            var result = await WorkforceStore.SaveScheduleAsync(shift, null, Auth.User!, cleanReason, overwrite);
+            if (!result.Success) { _scheduleConflicts = result.Conflicts ?? []; _pendingScheduleConflict = _scheduleConflicts.Count > 0; _scheduleFormError = _pendingScheduleConflict ? null : result.Error; return; }
+            await JS.InvokeVoidAsync("pos.closeDialog", "workforce-schedule-editor"); _message = "Đã lưu lịch làm."; _error = false; _pendingScheduleConflict = false; await LoadManagerDataAsync();
+        }
+        catch (Exception ex) { _scheduleFormError = ex.Message; }
+    }
+    private bool HasScheduleErrors => new[] { _scheduleUserError, _scheduleStartDateError, _scheduleStartTimeError, _scheduleEndDateError, _scheduleEndTimeError, _scheduleReasonError }.Any(x => x is not null);
+    private void ClearScheduleErrors() => _scheduleUserError = _scheduleStartDateError = _scheduleStartTimeError = _scheduleEndDateError = _scheduleEndTimeError = _scheduleReasonError = _scheduleFormError = null;
+    private void ClearScheduleConflict() { _pendingScheduleConflict = false; _scheduleConflicts = []; _scheduleFormError = null; }
+    private void SetScheduleUser(string value) { _scheduleUserId = value; _scheduleUserError = null; ClearScheduleConflict(); }
+    private void SetScheduleStartDate(string? value) { _scheduleStartDate = value ?? ""; _scheduleStartDateError = _scheduleEndTimeError = null; ClearScheduleConflict(); }
+    private void SetScheduleStartTime(string value) { _scheduleStartTime = value; _scheduleStartTimeError = _scheduleEndTimeError = null; ClearScheduleConflict(); }
+    private void SetScheduleEndDate(string? value) { _scheduleEndDate = value ?? ""; _scheduleEndDateError = _scheduleEndTimeError = null; ClearScheduleConflict(); }
+    private void SetScheduleEndTime(string value) { _scheduleEndTime = value; _scheduleEndTimeError = null; ClearScheduleConflict(); }
+    private void SetScheduleReason(string value) { _scheduleReason = value; _scheduleReasonError = null; _scheduleFormError = null; }
     private async Task SwapAsync(bool overwrite) { try { var first = _schedule.FirstOrDefault(x => x.Id == _swapFirst) ?? throw new InvalidOperationException("Vui lòng chọn ca thứ nhất."); var second = _schedule.FirstOrDefault(x => x.Id == _swapSecond) ?? throw new InvalidOperationException("Vui lòng chọn ca thứ hai."); var result = await WorkforceStore.SwapAsync(first.Id, first.Version, second.Id, second.Version, Auth.User!, _swapReason, overwrite); if (!result.Success) { _pendingSwapConflict = true; _message = result.Error; _error = true; return; } _pendingSwapConflict = false; _message = "Đã đổi ca."; _error = false; await LoadManagerDataAsync(); } catch (Exception ex) { Error(ex); } }
-    private void BeginCorrection(AttendanceRecord item) { _correcting = item; _correctInDate = item.ClockedInAt.ToString("yyyy-MM-dd"); _correctInTime = item.ClockedInAt.ToString("HH:mm"); _correctOutDate = item.ClockedOutAt?.ToString("yyyy-MM-dd") ?? ""; _correctOutTime = item.ClockedOutAt?.ToString("HH:mm") ?? ""; _correctReason = ""; }
-    private async Task CorrectAsync() { try { if (_correcting is null || !DateOnly.TryParse(_correctInDate, out var inDate) || !TimeOnly.TryParse(_correctInTime, out var inTime) || !DateOnly.TryParse(_correctOutDate, out var outDate) || !TimeOnly.TryParse(_correctOutTime, out var outTime)) throw new InvalidOperationException("Giờ sửa không hợp lệ."); await WorkforceStore.CorrectAsync(_correcting.Id, At(inDate, inTime), At(outDate, outTime), _correcting.Version, Auth.User!, _correctReason); await JS.InvokeVoidAsync("pos.closeDialog", "workforce-correction"); _message = "Đã sửa công và ghi audit."; _error = false; await LoadManagerDataAsync(); } catch (Exception ex) { Error(ex); } }
+    private void BeginCorrection(AttendanceRecord item) { _correcting = item; _correctInDate = item.ClockedInAt.ToString("yyyy-MM-dd"); _correctInTime = item.ClockedInAt.ToString("HH:mm"); _correctOutDate = item.ClockedOutAt?.ToString("yyyy-MM-dd") ?? ""; _correctOutTime = item.ClockedOutAt?.ToString("HH:mm") ?? ""; _correctReason = ""; ClearCorrectionErrors(); }
+    private async Task CorrectAsync()
+    {
+        ClearCorrectionErrors();
+        var hasInDate = DateOnly.TryParse(_correctInDate, out var inDate);
+        var hasInTime = TimeOnly.TryParse(_correctInTime, out var inTime);
+        var hasOutDate = DateOnly.TryParse(_correctOutDate, out var outDate);
+        var hasOutTime = TimeOnly.TryParse(_correctOutTime, out var outTime);
+        if (!hasInDate) _correctInDateError = "Vui lòng chọn ngày vào.";
+        if (!hasInTime) _correctInTimeError = "Vui lòng nhập giờ vào hợp lệ.";
+        if (!hasOutDate) _correctOutDateError = "Vui lòng chọn ngày ra.";
+        if (!hasOutTime) _correctOutTimeError = "Vui lòng nhập giờ ra hợp lệ.";
+        var cleanReason = _correctReason.Trim();
+        if (cleanReason.Length is < 3 or > 300) _correctReasonError = "Lý do phải từ 3 đến 300 ký tự.";
+        if (hasInDate && hasInTime && hasOutDate && hasOutTime)
+        {
+            var duration = At(outDate, outTime) - At(inDate, inTime);
+            if (duration <= TimeSpan.Zero || duration > TimeSpan.FromHours(36))
+                _correctOutTimeError = "Thời điểm ra phải sau thời điểm vào và khoảng chấm công không được quá 36 giờ.";
+        }
+        if (HasCorrectionErrors) return;
+        if (_correcting is null) { _correctFormError = "Không tìm thấy lượt chấm công cần sửa."; return; }
+
+        try
+        {
+            await WorkforceStore.CorrectAsync(_correcting.Id, At(inDate, inTime), At(outDate, outTime), _correcting.Version, Auth.User!, cleanReason);
+            await JS.InvokeVoidAsync("pos.closeDialog", "workforce-correction"); _message = "Đã sửa công và ghi audit."; _error = false; await LoadManagerDataAsync();
+        }
+        catch (Exception ex) { _correctFormError = ex.Message; }
+    }
+    private bool HasCorrectionErrors => new[] { _correctInDateError, _correctInTimeError, _correctOutDateError, _correctOutTimeError, _correctReasonError }.Any(x => x is not null);
+    private void ClearCorrectionErrors() => _correctInDateError = _correctInTimeError = _correctOutDateError = _correctOutTimeError = _correctReasonError = _correctFormError = null;
+    private void SetCorrectInDate(string value) { _correctInDate = value; _correctInDateError = _correctOutTimeError = null; _correctFormError = null; }
+    private void SetCorrectInTime(string value) { _correctInTime = value; _correctInTimeError = _correctOutTimeError = null; _correctFormError = null; }
+    private void SetCorrectOutDate(string value) { _correctOutDate = value; _correctOutDateError = _correctOutTimeError = null; _correctFormError = null; }
+    private void SetCorrectOutTime(string value) { _correctOutTime = value; _correctOutTimeError = null; _correctFormError = null; }
+    private void SetCorrectReason(string value) { _correctReason = value; _correctReasonError = null; _correctFormError = null; }
     private async Task PurgeAsync() { try { if (!DateOnly.TryParse(_retentionBefore, out var before)) throw new InvalidOperationException("Ngày retention không hợp lệ."); var count = await WorkforceStore.PurgeAsync(At(before, TimeOnly.MinValue), Auth.User!, _retentionReason); _message = $"Đã xóa {count} lượt chấm công theo retention."; _error = false; await LoadManagerDataAsync(); } catch (Exception ex) { Error(ex); } }
     private async Task ExportAsync() { try { var csv = WorkforceReportService.ExportCsv(_report, Auth.User!); await JS.InvokeVoidAsync("pos.downloadText", $"nhan-su-{_from:yyyy-MM-dd}-{_to:yyyy-MM-dd}.csv", "\uFEFF" + csv, "text/csv;charset=utf-8"); } catch (Exception ex) { Error(ex); } }
     private async Task SetFromAsync(string? value) { if (DateOnly.TryParse(value, out var date)) { _from = date; await LoadManagerDataAsync(); } }

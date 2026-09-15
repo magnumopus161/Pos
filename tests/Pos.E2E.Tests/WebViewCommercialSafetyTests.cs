@@ -56,6 +56,62 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Corrupt_backup_and_wrong_confirmation_are_rejected_then_valid_restore_can_be_retried()
+    {
+        await Start("open-shift", "/data-protection");
+        await Page.Locator("#restore-file").SetInputFilesAsync(new FilePayload
+        {
+            Name = "corrupt.bbbackup",
+            MimeType = "application/zip",
+            Buffer = "not-a-backup"u8.ToArray(),
+        });
+        await Expect(Page.GetByText("Backup không hợp lệ", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeDisabledAsync();
+
+        await Button("Sao lưu ngay").ClickAsync();
+        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await Page.Locator("#restore-file").SetInputFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
+        await Page.Locator("#restore-confirmation").FillAsync("SAI");
+        await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
+        await Expect(Page.GetByText("Nhập KHÔI PHỤC để xác nhận thay toàn bộ dữ liệu hiện tại.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Chờ khởi động lại", new() { Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/menu-management");
+        await CreateProduct();
+        await Navigate("/");
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        await Navigate("/data-protection");
+        await Page.Locator("#restore-file").SetInputFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
+        await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
+        await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
+        await Expect(Page.GetByText("Không thể khôi phục khi còn phiên thanh toán đang chờ hoặc chưa xác định. Hãy xử lý giao dịch trước.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Chờ khởi động lại", new() { Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/checkout");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Quay lại bán hàng", Exact = true }).ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/data-protection");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Sao lưu & khôi phục", Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#restore-file").SetInputFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
+        await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
+        await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
+        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Chờ khởi động lại", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Support_diagnostics_runs_test_job_and_exports_redacted_bundle_without_database()
     {
         await Start("open-shift", "/support");
@@ -134,10 +190,34 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Paid_order_can_be_partially_refunded_and_cash_ledger_explains_the_reversal()
+    public async Task Paid_orders_can_be_voided_and_fully_refunded_with_exact_cash_reversals()
     {
         await ArrangeCheckout();
-        var code = await PayCash();
+        var fullRefundCode = await PayCash();
+        await ArrangeCheckoutFromSales();
+        var voidCode = await PayCash();
+
+        await ApplyFinancialCorrection(fullRefundCode, "Hoàn toàn bộ", "Hoàn toàn bộ do khách đổi ý");
+        await ApplyFinancialCorrection(voidCode, "Hủy giao dịch", "Hủy giao dịch nhập nhầm");
+
+        await Expect(Page.GetByText("Tổng điều chỉnh hôm nay", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.Locator("body")).ToContainTextAsync("108.000 ₫");
+        await Expect(Page.Locator("body")).ToContainTextAsync("Số thao tác");
+        await Expect(Page.Locator("body")).ToContainTextAsync("2");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = fullRefundCode })).ToContainTextAsync("Hoàn toàn bộ");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = voidCode })).ToContainTextAsync("Hủy giao dịch");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = fullRefundCode })).ToContainTextAsync("−54.000 ₫");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = voidCode })).ToContainTextAsync("−54.000 ₫");
+
+        await Navigate("/cash-ledger");
+        var ledger = Page.GetByRole(AriaRole.Table, new() { Name = "Sổ quỹ trong ca" });
+        await Expect(ledger.GetByText(new System.Text.RegularExpressions.Regex("−54[.,]000"))).ToHaveCountAsync(2);
+    }
+
+    [Test]
+    public async Task Paid_order_can_be_partially_refunded_and_cash_ledger_explains_the_reversal()
+    {
+        var code = await ArrangePaidOrderWithManyLinesForCorrectionDialog();
         await Navigate("/financial-corrections");
         await Page.Locator("button[data-target='financial-correction-editor']").ClickAsync();
         var dialog = Dialog("financial-correction-editor");
@@ -145,9 +225,25 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Button(dialog, "Kiểm tra đơn").ClickAsync();
         await Button(dialog, "Hoàn một phần").ClickAsync();
         await dialog.Locator("#refund-line-0").ClickAsync();
+        await dialog.EvaluateAsync("el => { el.style.height = '360px'; el.style.maxHeight = '360px'; }");
+        var scrollViewport = dialog.Locator("[data-slot='scroll-area-viewport']");
+        await Expect(scrollViewport).ToBeVisibleAsync();
+        Assert.That(await scrollViewport.EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight"), Is.True,
+            "Financial correction dialog body must become scrollable when content exceeds the available height.");
+        await scrollViewport.EvaluateAsync("el => el.scrollTop = el.scrollHeight");
+        Assert.That(await scrollViewport.EvaluateAsync<double>("el => el.scrollTop"), Is.GreaterThan(0));
+        await Button(dialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        var reasonField = dialog.Locator("#correction-reason").Locator("xpath=ancestor::*[@data-slot='field'][1]");
+        await Expect(reasonField).ToContainTextAsync("Lý do hủy/hoàn tiền là bắt buộc.");
         await dialog.Locator("#correction-reason").FillAsync("Khách trả lại món chưa sử dụng");
-        await Button(dialog, "Xác nhận adjustment").ClickAsync();
-        await Expect(dialog.GetByText($"Đã ghi Hoàn một phần cho {code}", new() { Exact = false })).ToBeVisibleAsync();
+        await dialog.Locator("#correction-amount").FillAsync("0");
+        await Button(dialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        var amountField = dialog.Locator("#correction-amount").Locator("xpath=ancestor::*[@data-slot='field'][1]");
+        await Expect(amountField).ToContainTextAsync("Số tiền hoàn phải lớn hơn 0 và không vượt số tiền còn có thể hoàn.");
+        await dialog.Locator("#correction-amount").FillAsync("54000");
+        await Button(dialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(Page.GetByText($"Đã ghi Hoàn một phần cho {code}", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Hoàn tiền mặt", new() { Exact = false }).First).ToBeVisibleAsync();
 
         await Navigate("/cash-ledger");
@@ -163,5 +259,90 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Button(movement, "Ghi sổ").ClickAsync();
         await Expect(Page.GetByText("Đã ghi movement vào sổ quỹ.")).ToBeVisibleAsync();
         await Expect(Page.GetByText("Bổ sung tiền lẻ", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    private async Task<string> ArrangePaidOrderWithManyLinesForCorrectionDialog()
+    {
+        await Start();
+        await CreateProduct(Product, "50000");
+        var extraProducts = Enumerable.Range(1, 7).Select(index => $"Món phụ hoàn tiền E2E {index}").ToArray();
+        foreach (var product in extraProducts) await CreateAdditionalProduct(product, "1000");
+        await Navigate("/");
+        await AddToCart(product: Product);
+        foreach (var product in extraProducts) await AddToCart(product: product);
+        await Button("Hoàn tất").ClickAsync();
+        return await PayCash();
+    }
+
+    private async Task CreateAdditionalProduct(string name, string price)
+    {
+        await Page.Locator("button[data-target='menu-product-editor']:visible").First.ClickAsync();
+        await Page.Locator("#product-name").FillAsync(name);
+        await Page.Locator("#product-price").FillAsync(price);
+        await Page.GetByLabel("Chọn danh mục món", new() { Exact = true }).ClickAsync();
+        await Page.Locator("#product-category-list [data-slot='combobox-item']").Filter(new() { HasText = "Trà E2E" }).ClickAsync();
+        await Button(Dialog("menu-product-editor"), "Thêm món").ClickAsync();
+        await Expect(Dialog("menu-product-editor")).ToBeHiddenAsync();
+        await Expect(Button("Sửa món " + name)).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Financial_corrections_support_qr_transfer_for_full_partial_and_cancel_and_close_dialog()
+    {
+        await ArrangeCheckout();
+        var fullRefundCode = await PayManual("QR", "US16-FULL-QR");
+        await ArrangeCheckoutFromSales();
+        var partialRefundCode = await PayManual("QR", "US16-PARTIAL-QR");
+        await ArrangeCheckoutFromSales();
+        var cancelCode = await PayManual("QR", "US16-CANCEL-QR");
+
+        await ApplyFinancialCorrection(fullRefundCode, "Hoàn toàn bộ", "QR hoàn toàn bộ", "QR");
+        await ApplyFinancialCorrection(partialRefundCode, "Hoàn một phần", "QR hoàn một phần", "QR", partial: true);
+        await ApplyFinancialCorrection(cancelCode, "Hủy giao dịch", "QR hủy giao dịch", "QR");
+
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = fullRefundCode })).ToContainTextAsync("Hoàn QR/chuyển khoản");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = partialRefundCode })).ToContainTextAsync("Hoàn QR/chuyển khoản");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = cancelCode })).ToContainTextAsync("Hoàn QR/chuyển khoản");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = fullRefundCode })).ToContainTextAsync("−54.000 ₫");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = partialRefundCode })).ToContainTextAsync("−54.000 ₫");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = cancelCode })).ToContainTextAsync("−54.000 ₫");
+        await Expect(Dialog("financial-correction-editor")).ToBeHiddenAsync();
+    }
+
+    private async Task<string> PayManual(string method, string reference)
+    {
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button(method).ClickAsync();
+        await Page.Locator("#payment-reference").FillAsync(reference);
+        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        return code;
+    }
+
+    private async Task ArrangeCheckoutFromSales()
+    {
+        await Navigate("/");
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+    }
+
+    private async Task ApplyFinancialCorrection(string code, string type, string reason, string method = "Tiền mặt", bool partial = false)
+    {
+        await Navigate("/financial-corrections");
+        await Page.Locator("button[data-target='financial-correction-editor']").ClickAsync();
+        var dialog = Dialog("financial-correction-editor");
+        await dialog.Locator("#correction-order-code").FillAsync(code);
+        await Button(dialog, "Kiểm tra đơn").ClickAsync();
+        await Button(dialog, type).ClickAsync();
+        if (partial) await dialog.Locator("#refund-line-0").ClickAsync();
+        await Button(dialog, method).ClickAsync();
+        await dialog.Locator("#correction-reason").FillAsync(reason);
+        await Button(dialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(Page.GetByText($"Đã ghi {type} cho {code}", new() { Exact = false })).ToBeVisibleAsync();
     }
 }

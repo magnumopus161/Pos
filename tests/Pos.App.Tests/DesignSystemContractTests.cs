@@ -226,6 +226,33 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Literal_icons_exist_in_the_bundled_set_and_sidebar_icons_are_unique()
+    {
+        var repositoryRoot = Directory.GetParent(RepositoryPath("src"))!.FullName;
+        var iconCatalogPath = Path.GetFullPath(Path.Combine(repositoryRoot, "..", "Unpoly.Blazor.Shadcn", "src",
+            "Unpoly.Blazor.Shadcn", "LucideIcons.g.cs"));
+        var available = Regex.Matches(File.ReadAllText(iconCatalogPath), "\\[\"([^\"]+)\"\\]")
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var violations = RazorFiles()
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), "<Icon\\s+Name=\"([^\"@]+)\"")
+                .Where(match => !available.Contains(match.Groups[1].Value))
+                .Select(match => $"{Relative(path)} uses unsupported icon '{match.Groups[1].Value}', which renders an empty SVG."))
+            .ToList();
+
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var navIcons = Regex.Matches(nav, "new\\(\"[^\"]+\",\\s*\"([^\"]+)\",\\s*\"/")
+            .Select(match => match.Groups[1].Value)
+            .ToList();
+        var duplicates = navIcons.GroupBy(icon => icon, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"Sidebar icon '{group.Key}' is used {group.Count()} times.");
+
+        violations.AddRange(duplicates);
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
     public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
     {
         var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));

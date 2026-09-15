@@ -76,8 +76,8 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
     {
         await ReadyAsync();
         await _db.InsertAsync(new WaiterPairingRow { Id = pairing.Id, CodeHash = pairing.CodeHash,
-            IssuedBy = pairing.IssuedBy, IssuedAt = pairing.IssuedAt.ToString("O"), ExpiresAt = pairing.ExpiresAt.ToString("O"),
-            UsedAt = pairing.UsedAt?.ToString("O") });
+            IssuedBy = pairing.IssuedBy, IssuedAt = pairing.IssuedAt.ToString("O"),
+            ExpiresAt = DateTimeOffset.MaxValue.ToString("O"), UsedAt = pairing.UsedAt?.ToString("O") });
     }
 
     public async Task<WaiterDevice> PairAsync(string codeHash, WaiterDevice device, WaiterAudit audit, DateTimeOffset now,
@@ -87,7 +87,7 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
         await _db.RunInTransactionAsync(connection =>
         {
             var code = connection.Table<WaiterPairingRow>().FirstOrDefault(x => x.CodeHash == codeHash);
-            if (code is null || code.UsedAt is not null || DateTimeOffset.Parse(code.ExpiresAt) <= now)
+            if (code is null || code.UsedAt is not null)
                 throw new UnauthorizedAccessException("Thông tin đăng nhập hoặc mã ghép nối không hợp lệ.");
             code.UsedAt = now.ToString("O");
             connection.Update(code);
@@ -95,6 +95,13 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
             connection.Insert(ToRow(audit));
         });
         return device;
+    }
+
+    public async Task<WaiterPairingCode?> FindPairingByCodeHashAsync(string codeHash, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var row = await _db.Table<WaiterPairingRow>().Where(x => x.CodeHash == codeHash).FirstOrDefaultAsync();
+        return row is null ? null : ToPairing(row);
     }
 
     public async Task<WaiterDevice?> FindByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
@@ -218,11 +225,13 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
         await _db.InsertOrReplaceAsync(ToRow(audit));
     }
 
+    private static WaiterPairingCode ToPairing(WaiterPairingRow x) => new(x.Id, x.CodeHash, x.IssuedBy,
+        DateTimeOffset.Parse(x.IssuedAt), string.IsNullOrWhiteSpace(x.UsedAt) ? null : DateTimeOffset.Parse(x.UsedAt));
     private static WaiterDeviceRow ToRow(WaiterDevice x) => new() { Id = x.Id, Name = x.Name, UserId = x.UserId,
         UserDisplayName = x.UserDisplayName, TokenHash = x.TokenHash, PairedAt = x.PairedAt.ToString("O"),
-        ExpiresAt = x.ExpiresAt.ToString("O"), LastSeenAt = x.LastSeenAt.ToString("O"), RevokedAt = x.RevokedAt?.ToString("O") };
+        ExpiresAt = DateTimeOffset.MaxValue.ToString("O"), LastSeenAt = x.LastSeenAt.ToString("O"), RevokedAt = x.RevokedAt?.ToString("O") };
     private static WaiterDevice ToDevice(WaiterDeviceRow x) => new(x.Id, x.Name, x.UserId, x.UserDisplayName, x.TokenHash,
-        DateTimeOffset.Parse(x.PairedAt), DateTimeOffset.Parse(x.ExpiresAt), DateTimeOffset.Parse(x.LastSeenAt),
+        DateTimeOffset.Parse(x.PairedAt), DateTimeOffset.Parse(x.LastSeenAt),
         string.IsNullOrWhiteSpace(x.RevokedAt) ? null : DateTimeOffset.Parse(x.RevokedAt));
     private static WaiterAuditRow ToRow(WaiterAudit x) => new() { Id = x.Id, DeviceId = x.DeviceId, ActorId = x.ActorId,
         Action = x.Action, OccurredAt = x.OccurredAt.ToString("O"), BillId = x.BillId, Revision = x.Revision, SafeDetails = x.SafeDetails };

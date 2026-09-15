@@ -21,7 +21,7 @@
                     <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
                         <Field><FieldLabel For="ingredient-group-name">Tên nhóm</FieldLabel><Input id="ingredient-group-name" @bind-Value="_groupName" Placeholder="Ví dụ: Sữa" /></Field>
                         <ButtonGroup>
-                            @if (_groupId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientGroupEditor">Hủy sửa</Button> }
+                            <Icon Name="x" />@if (_groupId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientGroupEditor"><Icon Name="x" />Hủy sửa</Button> }
                             <Button OnClick="SaveIngredientGroupAsync"><Icon Name="check" />@(_groupId.Length == 0 ? "Tạo nhóm" : "Lưu nhóm")</Button>
                         </ButtonGroup>
                     </div>
@@ -59,7 +59,7 @@
                         <Field><FieldLabel For="ingredient-group">Nhóm</FieldLabel><PosCombobox Id="ingredient-group" Items="@ActiveIngredientGroupChoices" @bind-Value="_ingredientGroupId" Placeholder="Chọn nhóm…" Disabled="@(ActiveIngredientGroupChoices.Count == 0)" /></Field>
                         <Field><FieldLabel For="ingredient-min">Tồn tối thiểu</FieldLabel><Input id="ingredient-min" type="number" min="0" step="0.01" @bind-Value="_ingredientMin" /></Field>
                         <ButtonGroup>
-                            @if (_ingredientId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientEditor">Hủy sửa</Button> }
+                            <Icon Name="x" />@if (_ingredientId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientEditor"><Icon Name="x" />Hủy sửa</Button> }
                             <Button OnClick="SaveIngredientAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="check" />@(_ingredientId.Length == 0 ? "Thêm" : "Lưu")</Button>
                         </ButtonGroup>
                     </div>
@@ -67,7 +67,7 @@
                         <DebouncedInput Value="@_ingredientSearch" ValueChanged="SetIngredientSearch" Delay="250" ResetToken="@_ingredientFilterResetToken" Placeholder="Tìm tên, nhóm, đơn vị…" aria-label="Tìm nguyên liệu" />
                         <PosCombobox Id="ingredient-group-filter" Items="@IngredientGroupChoices" Value="@_ingredientGroupFilter" ValueChanged="SetIngredientGroupFilter" @key="@("ingredient-group-" + _ingredientFilterResetToken)" Placeholder="Tất cả nhóm" aria-label="Lọc nhóm nguyên liệu" />
                         <Select @key="@("ingredient-status-" + _ingredientFilterResetToken)" Value="@_ingredientStatusFilter" ValueChanged="SetIngredientStatusFilter" aria-label="Lọc trạng thái nguyên liệu"><SelectItem Value="active">Đang dùng</SelectItem><SelectItem Value="inactive">Đã lưu trữ</SelectItem><SelectItem Value="low">Sắp hết / hết</SelectItem><SelectItem Value="all">Tất cả</SelectItem></Select>
-                        <Button Variant="outline" OnClick="ClearIngredientFilters">Xóa bộ lọc</Button>
+                        <Button Variant="outline" OnClick="ClearIngredientFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                     </div>
                     <div class="space-y-2">
                         @foreach (var row in PagedIngredientRows)
@@ -83,7 +83,7 @@
                                     }
                                     else
                                     {
-                                        <Button Size="sm" Variant="outline" OnClick="@(() => RestoreIngredientAsync(row.Ingredient.Id))"><Icon Name="rotate-ccw" />Khôi phục</Button>
+                                        <Button Size="sm" Variant="outline" OnClick="@(() => RestoreIngredientAsync(row.Ingredient.Id))"><Icon Name="rotate-cw" />Khôi phục</Button>
                                     }
                                 </div>
                             </div>
@@ -96,14 +96,14 @@
                         <Field><FieldLabel For="movement-type">Loại phiếu</FieldLabel><Select id="movement-type" @bind-Value="_movementType"><SelectItem Value="Issue">Xuất</SelectItem><SelectItem Value="Adjust">Điều chỉnh</SelectItem><SelectItem Value="Count">Kiểm kê</SelectItem></Select></Field>
                         <Field Invalid="@(_movementQuantityError is not null)"><FieldLabel For="movement-qty">Số lượng</FieldLabel><Input id="movement-qty" type="number" step="0.01" @bind-Value="_movementQuantity" aria-invalid="@(_movementQuantityError is not null ? "true" : null)" />@if (_movementQuantityError is not null) { <FieldError role="alert">@_movementQuantityError</FieldError> }</Field>
                         <Field Invalid="@(_movementReasonError is not null)"><FieldLabel For="movement-reason">Lý do</FieldLabel><Input id="movement-reason" @bind-Value="_movementReason" Placeholder="Bắt buộc" aria-invalid="@(_movementReasonError is not null ? "true" : null)" />@if (_movementReasonError is not null) { <FieldError role="alert">@_movementReasonError</FieldError> }</Field>
-                        <Button OnClick="SaveMovementAsync" Disabled="@(!_features.InventoryEnabled)">Lưu phiếu</Button>
+                        <Button OnClick="SaveMovementAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="check" />Lưu phiếu</Button>
                     </div>
                     <Separator />
                     <div class="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]">
                         <DebouncedInput Value="@_movementSearch" ValueChanged="SetMovementSearch" Delay="250" ResetToken="@_movementFilterResetToken" Placeholder="Tìm lý do hoặc nguyên liệu…" aria-label="Tìm sổ biến động" />
                         <Select @key="@("movement-type-" + _movementFilterResetToken)" Value="@_movementTypeFilter" ValueChanged="SetMovementTypeFilter" aria-label="Lọc loại phiếu"><SelectItem Value="all">Tất cả loại</SelectItem>@foreach (var type in Enum.GetValues<InventoryMovementType>()) { <SelectItem Value="@type.ToString()">@MovementLabel(type)</SelectItem> }</Select>
                         <PosCombobox Id="movement-filter-ingredient" Items="@AllIngredientChoices" Value="@_movementIngredientFilter" ValueChanged="SetMovementIngredientFilter" @key="@("movement-ingredient-" + _movementFilterResetToken)" Placeholder="Tất cả nguyên liệu" aria-label="Lọc ledger theo nguyên liệu" />
-                        <Button Variant="outline" OnClick="ClearMovementFilters">Xóa bộ lọc</Button>
+                        <Button Variant="outline" OnClick="ClearMovementFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                     </div>
                     <section class="space-y-1" aria-label="Sổ biến động kho">@foreach (var movement in PagedMovements) { <p class="rounded-md border border-border px-3 py-2 text-xs"><strong>@MovementLabel(movement.Type)</strong> · Mã @DisplayReference(movement) · @IngredientName(movement.IngredientId) · @movement.QuantityDelta.ToString("+0.##;-0.##;0") · @movement.Reason · @movement.CreatedAt.ToString("dd/MM HH:mm")</p> }</section>
                     <PosPagination Label="biến động" Total="@FilteredMovements.Count" Page="@_movementPage" PageChanged="@(page => _movementPage = page)" />
@@ -123,7 +123,7 @@
                         <Field Class="md:col-span-2"><FieldLabel For="supplier-note">Ghi chú</FieldLabel><Input id="supplier-note" @bind-Value="_supplierNote" Placeholder="optional" /></Field>
                         <Button OnClick="SaveSupplierAsync" Disabled="@(!_features.PurchasingEnabled)"><Icon Name="check" />@(_supplierId.Length == 0 ? "Thêm NCC" : "Lưu NCC")</Button>
                     </div>
-                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_auto]"><DebouncedInput Value="@_supplierSearch" ValueChanged="SetSupplierSearch" Delay="250" ResetToken="@_supplierFilterResetToken" Placeholder="Tìm tên, SĐT, email…" aria-label="Tìm nhà cung cấp" /><Select @key="@("supplier-status-" + _supplierFilterResetToken)" Value="@_supplierStatusFilter" ValueChanged="SetSupplierStatusFilter" aria-label="Lọc trạng thái nhà cung cấp"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="active">Đang hoạt động</SelectItem><SelectItem Value="inactive">Đã lưu trữ</SelectItem></Select><Button Variant="outline" OnClick="ClearSupplierFilters">Xóa bộ lọc</Button></div>
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_auto]"><DebouncedInput Value="@_supplierSearch" ValueChanged="SetSupplierSearch" Delay="250" ResetToken="@_supplierFilterResetToken" Placeholder="Tìm tên, SĐT, email…" aria-label="Tìm nhà cung cấp" /><Select @key="@("supplier-status-" + _supplierFilterResetToken)" Value="@_supplierStatusFilter" ValueChanged="SetSupplierStatusFilter" aria-label="Lọc trạng thái nhà cung cấp"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="active">Đang hoạt động</SelectItem><SelectItem Value="inactive">Đã lưu trữ</SelectItem></Select><Button Variant="outline" OnClick="ClearSupplierFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button></div>
                     <div class="space-y-1">
                         @foreach (var supplier in PagedSuppliers)
                         {
@@ -212,12 +212,12 @@
                             </div>
                         }
                         <div class="flex flex-wrap justify-end gap-2">
-                            @if (_recipeDrafts.Count > 0 || _editingRecipeId.Length > 0) { <Button Variant="ghost" OnClick="ClearRecipeDrafts">Hủy thay đổi</Button> }
+                            @if (_recipeDrafts.Count > 0 || _editingRecipeId.Length > 0) { <Button Variant="ghost" OnClick="ClearRecipeDrafts"><Icon Name="x" />Hủy thay đổi</Button> }
                             <Button OnClick="SaveRecipeAsync" Disabled="@(!_features.RecipeEnabled || _recipeDrafts.Count == 0)"><Icon Name="check" />Lưu công thức</Button>
                         </div>
                     </div>
 
-                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]"><DebouncedInput Value="@_recipeSearch" ValueChanged="SetRecipeSearch" Delay="250" ResetToken="@_recipeFilterResetToken" Placeholder="Tìm món, size hoặc nguyên liệu…" aria-label="Tìm công thức" /><Select @key="@("recipe-type-" + _recipeFilterResetToken)" Value="@_recipeTypeFilter" ValueChanged="SetRecipeTypeFilter" aria-label="Lọc loại công thức"><SelectItem Value="all">Tất cả loại</SelectItem><SelectItem Value="Product">Món mặc định</SelectItem><SelectItem Value="ProductVariant">Biến thể của món</SelectItem></Select><PosCombobox Id="recipe-filter-ingredient" Items="@AllIngredientChoices" Value="@_recipeIngredientFilter" ValueChanged="SetRecipeIngredientFilter" @key="@("recipe-ingredient-" + _recipeFilterResetToken)" Placeholder="Tất cả nguyên liệu" aria-label="Lọc công thức theo nguyên liệu" /><Button Variant="outline" OnClick="ClearRecipeFilters">Xóa bộ lọc</Button></div>
+                    <div class="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]"><DebouncedInput Value="@_recipeSearch" ValueChanged="SetRecipeSearch" Delay="250" ResetToken="@_recipeFilterResetToken" Placeholder="Tìm món, size hoặc nguyên liệu…" aria-label="Tìm công thức" /><Select @key="@("recipe-type-" + _recipeFilterResetToken)" Value="@_recipeTypeFilter" ValueChanged="SetRecipeTypeFilter" aria-label="Lọc loại công thức"><SelectItem Value="all">Tất cả loại</SelectItem><SelectItem Value="Product">Món mặc định</SelectItem><SelectItem Value="ProductVariant">Biến thể của món</SelectItem></Select><PosCombobox Id="recipe-filter-ingredient" Items="@AllIngredientChoices" Value="@_recipeIngredientFilter" ValueChanged="SetRecipeIngredientFilter" @key="@("recipe-ingredient-" + _recipeFilterResetToken)" Placeholder="Tất cả nguyên liệu" aria-label="Lọc công thức theo nguyên liệu" /><Button Variant="outline" OnClick="ClearRecipeFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button></div>
                     <div class="space-y-2">
                         @foreach (var group in PagedRecipeGroups)
                         {
@@ -240,7 +240,7 @@
                     <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <Field><FieldLabel For="margin-from">Từ ngày</FieldLabel><PosDatePicker Id="margin-from" Max="@TodayIso" @bind-Value="_marginFrom" aria-label="Từ ngày tính lãi gộp" /></Field>
                         <Field><FieldLabel For="margin-to">Đến ngày</FieldLabel><PosDatePicker Id="margin-to" Max="@TodayIso" @bind-Value="_marginTo" aria-label="Đến ngày tính lãi gộp" /></Field>
-                        <Button Variant="outline" OnClick="LoadMarginAsync">Xem lãi gộp</Button>
+                        <Button Variant="outline" OnClick="LoadMarginAsync"><Icon Name="eye" />Xem lãi gộp</Button>
                     </div>
                     @foreach (var availability in _availability)
                     {

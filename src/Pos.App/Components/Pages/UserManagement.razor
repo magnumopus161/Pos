@@ -140,8 +140,8 @@
         </div>
     </ScrollArea>
     <DialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
-        <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="CancelUser">Hủy</DialogClose>
-        <Button Type="button" Size="sm" Class="min-w-24" OnClick="SaveUser" Disabled="@_savingUser">@(_savingUser ? "Đang lưu..." : "Lưu tài khoản")</Button>
+        <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="CancelUser"><Icon Name="x" />Hủy</DialogClose>
+        <Button Type="button" Size="sm" Class="min-w-24" OnClick="SaveUser" Disabled="@_savingUser"><Icon Name="check" />@(_savingUser ? "Đang lưu..." : "Lưu tài khoản")</Button>
     </DialogFooter>
 </Dialog>
 
@@ -198,8 +198,8 @@
         </div>
     </ScrollArea>
     <DialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
-        <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="CancelRole">Hủy</DialogClose>
-        <Button Type="button" Size="sm" Class="min-w-24" OnClick="SaveRole" Disabled="@_savingRole">@(_confirmRoleReduction ? "Xác nhận và lưu" : _savingRole ? "Đang lưu..." : "Lưu vai trò")</Button>
+        <DialogClose Variant="secondary" Size="sm" Class="min-w-20" @onclick="CancelRole"><Icon Name="x" />Hủy</DialogClose>
+        <Button Type="button" Size="sm" Class="min-w-24" OnClick="SaveRole" Disabled="@_savingRole"><Icon Name="check" />@(_confirmRoleReduction ? "Xác nhận và lưu" : _savingRole ? "Đang lưu..." : "Lưu vai trò")</Button>
     </DialogFooter>
 </Dialog>
 

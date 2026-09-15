@@ -79,32 +79,34 @@
 
     private static readonly NavItem[] Items =
     [
-        new("Bán hàng", "utensils", "/", string.Empty, true, PosPermission.SalesAccess),
-        new("Bill đang mở", "receipt", "/bills", "bills", false, PosPermission.SalesAccess),
+        new("Bán hàng", "shopping-cart", "/", string.Empty, true, PosPermission.SalesAccess),
+        new("Bill đang mở", "bookmark", "/bills", "bills", false, PosPermission.SalesAccess),
         new("Đặt bàn", "calendar", "/reservations", "reservations", false, PosPermission.ReservationsView),
         new("QR tự gọi món", "qr-code", "/self-orders", "self-orders", false, PosPermission.SettingsManage),
-        new("Đơn online", "receipt", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
+        new("Thiết bị phục vụ LAN", "send", "/waiter-devices", "waiter-devices", false, PosPermission.SettingsManage),
+        new("Đơn online", "globe", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
         new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
         new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
         new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
         new("Kết ca", "clock", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
-        new("Nhân sự", "user", "/workforce", "workforce", false, PosPermission.AttendanceClock),
-        new("Void / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
+        new("Nhân sự", "user-plus", "/workforce", "workforce", false, PosPermission.AttendanceClock),
+        new("Hủy / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
         new("Đối soát thanh toán", "wallet-cards", "/payment-reconciliation", "payment-reconciliation", false, PosPermission.PaymentReconciliationView),
-        new("Hóa đơn điện tử", "receipt", "/einvoices", "einvoices", false, PosPermission.InvoicesManage),
+        new("Hóa đơn điện tử", "file-text", "/einvoices", "einvoices", false, PosPermission.InvoicesManage),
         new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
-        new("Báo cáo chi nhánh", "receipt", "/branch-reports", "branch-reports", false, PosPermission.ReportsOrders),
+        new("Báo cáo chi nhánh", "git-branch", "/branch-reports", "branch-reports", false, PosPermission.ReportsOrders),
         new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
-        new("Khách hàng", "user", "/customers", "customers", false, PosPermission.CustomersManage),
-        new("Bảng giá", "receipt", "/pricing", "pricing", false, PosPermission.PricingManage),
+        new("Khách hàng", "heart", "/customers", "customers", false, PosPermission.CustomersManage),
+        new("Bảng giá", "credit-card", "/pricing", "pricing", false, PosPermission.PricingManage),
         new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
-        new("Bàn", "layout-grid", "/tables", "tables", false, PosPermission.DiningManage),
+        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.KitchenManage),
+        new("Bàn", "circle", "/tables", "tables", false, PosPermission.DiningManage),
         new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
         new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
         new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
         new("Sao lưu dữ liệu", "upload", "/data-protection", "data-protection", false, PosPermission.DataBackupManage),
         new("Nhập dữ liệu", "download", "/data-onboarding", "data-onboarding", false, PosPermission.DataImportManage),
-        new("Hỗ trợ", "settings", "/support", "support", false, PosPermission.SupportDiagnostics),
+        new("Hỗ trợ", "message-circle", "/support", "support", false, PosPermission.SupportDiagnostics),
         new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
     ];
 
@@ -113,6 +115,7 @@
     private bool CanSee(NavItem item) =>
         FeatureEnabled(item.Href) &&
         (Auth.HasPermission(item.Permission) ||
+        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
         (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)));
 
     private bool FeatureEnabled(string href) => href switch

@@ -122,7 +122,7 @@
                     </EmptyHeader>
                     @if (HasFilters)
                     {
-                        <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                        <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                     }
                 </Empty>
             }
@@ -201,7 +201,7 @@
                                 </ScrollArea>
                                 <DialogFooter Class="border-t px-5 py-3">
                                     <Button Variant="outline" OnClick="@(() => ExportShiftReportAsync(report))"><Icon Name="download" /> Xuất báo cáo</Button>
-                                    <DialogClose>Đóng</DialogClose>
+                                    <DialogClose><Icon Name="x" />Đóng</DialogClose>
                                 </DialogFooter>
                         </Dialog>
                     }
@@ -277,9 +277,9 @@
                 <footer class="flex flex-col items-center justify-between gap-3 pb-2 text-xs text-muted-foreground md:flex-row">
                     <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@Visible.Count</span> giao dịch</p>
                     <ButtonGroup>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+       <Icon Name="chevron-left" />                 <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                         <Button Type="button" Size="sm" disabled="true">@_page / @TotalPages</Button>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                     </ButtonGroup>
                     <div class="flex flex-wrap justify-end gap-2">
                         <Card Size="sm" Class="gap-0 py-2 shadow-none">

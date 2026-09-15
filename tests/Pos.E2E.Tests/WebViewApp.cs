@@ -54,6 +54,10 @@ public sealed class WebViewApp : IAsyncDisposable
         // Only this child process exposes a loopback debug endpoint, never the production app.
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
         start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        // Most UI tests do not exercise the LAN host and may run beside the real app.
+        // Focused self-order/waiter tests opt in with an isolated port below.
+        start.Environment["POS_SELF_ORDER_ENABLED"] = "0";
+        start.Environment["POS_WAITER_ENABLED"] = "0";
         foreach (var item in _childEnvironment) start.Environment[item.Key] = item.Value;
         _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start POS.");
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };

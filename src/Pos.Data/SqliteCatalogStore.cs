@@ -95,6 +95,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string LabelPrinterKey = "label-printer-settings";
     private const string LoyaltyPolicyKey = "loyalty-policy";
     private const string FeatureToggleKey = "feature-toggles";
+    private const string SelfOrderLanKey = "self-order-lan-settings";
     private const string CloudSyncKey = "cloud-sync-settings";
     private const string LocalStoreIdentityKey = "local-store-identity";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
@@ -226,6 +227,25 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         await _db.InsertOrReplaceAsync(new SettingRow
         {
             Key = FeatureToggleKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
+    public async Task<SelfOrderLanSettings> GetSelfOrderLanSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(SelfOrderLanKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new SelfOrderLanSettings();
+        try { return (JsonSerializer.Deserialize<SelfOrderLanSettings>(row.StringValue) ?? new SelfOrderLanSettings()).Validate(); }
+        catch { return new SelfOrderLanSettings(); }
+    }
+
+    public async Task SetSelfOrderLanSettingsAsync(SelfOrderLanSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = SelfOrderLanKey,
             StringValue = JsonSerializer.Serialize(settings.Validate()),
         });
     }
