@@ -32,6 +32,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         { "orders", ctx => ctx.Render<Orders>().Nodes },
         { "daily revenue report", ctx => ctx.Render<Pos.App.Components.Pages.DailyRevenueReport>().Nodes },
         { "close shift", ctx => ctx.Render<CloseShift>().Nodes },
+        { "branch reports", ctx => ctx.Render<BranchReports>().Nodes },
         { "settings", ctx => ctx.Render<Settings>().Nodes },
         { "hardware support", ctx => ctx.Render<HardwareSupport>().Nodes },
         { "user management", ctx => ctx.Render<UserManagement>().Nodes },
@@ -123,14 +124,18 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
+        Services.AddSingleton<ICustomerTierStore>(new InMemoryCustomerTierStore());
         Services.AddSingleton<IDiningTableStore>(new EmptyDiningTableStore());
         Services.AddSingleton<IKitchenTicketStore>(new EmptyKitchenTicketStore());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
+        Services.AddSingleton<IProtectedCredentialStore>(new AccessibilityCredentialStore());
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
         Services.AddSingleton<ICloseShiftService>(new AccessibilityCloseShiftService(auth));
+        Services.AddSingleton<IDataProtectionService>(new AccessibilityDataProtectionService());
+        Services.AddSingleton<IBranchReportService>(new AccessibilityBranchReportService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
@@ -292,8 +297,12 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task<IReadOnlyList<DiningTable>> TablesAsync(bool includeArchived = false) => Task.FromResult<IReadOnlyList<DiningTable>>([]);
         public Task SaveAreaAsync(DiningArea area) => Task.CompletedTask;
         public Task ArchiveAreaAsync(string areaId) => Task.CompletedTask;
+        public Task RestoreAreaAsync(string areaId) => Task.CompletedTask;
+        public Task DeleteAreaAsync(string areaId) => Task.CompletedTask;
         public Task SaveTableAsync(DiningTable table) => Task.CompletedTask;
         public Task ArchiveTableAsync(string tableId) => Task.CompletedTask;
+        public Task RestoreTableAsync(string tableId) => Task.CompletedTask;
+        public Task DeleteTableAsync(string tableId) => Task.CompletedTask;
         public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null) => Task.CompletedTask;
         public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null) => Task.CompletedTask;
         public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<DiningTableAuditEvent>>([]);
@@ -347,6 +356,13 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task<WorkSession?> FindAsync(string id) => Task.FromResult(Current?.Id == id ? Current : null);
     }
 
+    private sealed class AccessibilityCredentialStore : IProtectedCredentialStore
+    {
+        public bool IsConfigured(string reference) => false;
+        public Task SaveAsync(string reference, string value, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string reference, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class AccessibilityCashDrawer : ICashDrawer
     {
         public Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default) =>
@@ -381,5 +397,31 @@ public sealed class AccessibilityAuditTests : BunitContext
     {
         public Task<Pos.Core.DailyRevenueReport> GenerateAsync(DailyRevenueFilter filter) =>
             Task.FromResult(Pos.Core.DailyRevenueReport.Empty(filter, DateTimeOffset.Now));
+    }
+
+    private sealed class AccessibilityBranchReportService : IBranchReportService
+    {
+        public Task<string> ExportAsync(DateOnly from, DateOnly through, string? destinationDirectory = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-branch-export.posreport");
+        public Task<BranchReportAggregate> ImportAsync(IReadOnlyList<string> filePaths, CancellationToken cancellationToken = default) =>
+            Task.FromResult(BranchReportAggregate.Empty(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today)));
+    }
+
+    private sealed class AccessibilityDataProtectionService : IDataProtectionService
+    {
+        public Task<BackupStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BackupStatus(new BackupSchedule()));
+        public Task SetScheduleAsync(BackupSchedule schedule, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<string> CreateBackupAsync(string? destinationDirectory = null, bool automatic = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-backup.bbbackup");
+        public Task<string?> CreateCloseShiftBackupIfConfiguredAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
+        public Task<BackupValidation> ValidateAsync(Stream package, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BackupValidation(false, Error: "Không kiểm tra file trong kiểm thử accessibility."));
+        public Task<string> QueueRestoreAsync(Stream package, string confirmation, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-safety.bbbackup");
+        public Task<string> ExportBusinessDataAsync(string? destinationDirectory = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult("a11y-export.zip");
+        public Task RunScheduledBackupIfDueAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

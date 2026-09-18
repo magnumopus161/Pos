@@ -25,6 +25,10 @@ Before database initialization for a new schema marker, startup:
 
 A failure blocks startup with recovery guidance and does not replace the original database. Existing queued restore safety behavior remains unchanged.
 
+### Menu/catalog update impact (2026-09-11)
+
+Bulk option assignment, unique-name validation across archived records, and archive restore/permanent-delete actions do **not** change schema 1, data paths, environment variables, installer properties, restart requirements or backup format. Existing catalog rows remain compatible. Before update, take the normal verified backup; after update, smoke-test `/menu-management`, one product-option assignment and one restart. Rollback to another schema-1-compatible build preserves catalog data, but older builds may not expose the new restore/delete and bulk actions. Do not use an older build to bypass duplicate-name validation or manually delete SQLite rows.
+
 ## Candidate rehearsal
 
 On a dedicated clean Windows account, run:
@@ -45,3 +49,7 @@ Rollback only to a signed build explicitly compatible with schema 1. Preserve `%
 A license-server outage does not interrupt an active checkout. Cached entitlement continues through its signed offline grace. Trial, last-observed time, cached license, and cached manifest state are protected with Windows DPAPI for the current user; clock rollback, state editing, or deleting only the state file cannot restart or extend trial/grace. Once trial/grace is exhausted, starting a new counter, QR self-order, or waiter bill is blocked while existing carts/bills, support, and backup access remain available.
 
 If `/support` reports that distribution state was changed, deleted, or belongs to another Windows account, do not recreate files manually. Preserve `%LOCALAPPDATA%\BeansAndBills\POS`, export a redacted diagnostic bundle, and escalate for license re-provisioning under the intended Windows account.
+
+## Commercial Platform impact
+
+**Removed 2026-09-11.** The commercial SaaS backend (PostgreSQL schema, OIDC registration and its migration/rollback path) was deleted with the local-first/no-cloud pivot. Desktop update behaviour is therefore unaffected by any commercial component: `src/Pos.Portal.Web` is a standalone website with no external database and no migration path of its own: it is updated by redeploying the site, keeping the same `POS_PORTAL_DATA_DIR` orders file. Its licence orders must be backed up separately from customer backups as described in [LICENSE-PORTAL-HOSTING.md](LICENSE-PORTAL-HOSTING.md). Guidance for dismantling an existing Commercial deployment is in `COMMERCIAL-PLATFORM.md`.

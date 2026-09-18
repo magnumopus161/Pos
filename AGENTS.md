@@ -1,5 +1,9 @@
 # AGENTS.md
 
+> **Start here:** read [`MEMORY.md`](MEMORY.md) before working in this repository. It holds the durable product
+> direction, architecture invariants, licence/payment contracts, environment gotchas, tooling traps, the verified
+> test baseline and the open items. Update it (in the same change) whenever one of those facts changes.
+
 ## Project rules
 
 ### UI component usage
@@ -12,12 +16,16 @@
 
 ### Design consistency
 
-- Similar screens and components must use one shared visual system. Do not create a one-off style for a dialog, button, field, card, filter, or status control when an established pattern already exists.
+- Similar screens and components must use one shared visual system. Do not create a one-off style for a dialog, button, field, card, filter, header, page shell, or status control when an established pattern already exists.
+- Every authenticated operational route must use the shared `PosPageHeader` and page-shell classes (`ui-page-shell`, `ui-page-scroll`, `ui-page-content`). The menu-management page is the visual reference: a flat white/card header with one bottom border, identical responsive horizontal/vertical padding, one title/description scale, aligned actions, and content beginning on the same spacing grid. Badges are optional metadata and must not change header geometry. Authentication, checkout, sales workspace, and empty-state routes are the only default exceptions because they use dedicated layouts.
+- Do not place a page title/header inside the scrolling padded content area or recreate header background, padding, margin, title, or description utilities per page. Extend the shared component/theme when the pattern needs to change, and update all consuming routes together.
 - Treat the product add/edit dialog as the reference for all editor dialogs: flat white dialog surface, consistent header/body/footer spacing, display-font title, compact typography, sand-tinted controls, borders, radii, and action sizing.
 - Shared visual rules belong in theme styles or reusable components, not duplicated page-specific utility classes. Page-specific classes may control only layout constraints such as width, responsive columns, scrolling, and maximum height.
+- Form validation must be field-local whenever one field can be identified: mark the library `Field` invalid, set `aria-invalid` on its control, and render `FieldError` immediately below that control. Do not place field-specific errors at the bottom of a form or dialog. Use a form-level alert/error only for cross-field rules, authentication failures, conflicts, network/storage failures, or other errors that cannot be attributed to one control.
 - Before completing UI work, compare every related state and surface (create/edit, empty/populated, enabled/disabled, desktop/narrow viewport) and fix visible differences in typography, spacing, colors, dimensions, and interaction behavior.
 - Preserve the app-wide compact density and flat design: no shadows and no isolated oversized controls.
-- Use `FieldLabel` or `Label` from `Unpoly.Blazor.Shadcn` for every visible form label. Form-label typography is global (`0.75rem` in compact density); pages must not scope, enlarge, or recreate it with native `<label>` markup.
+- Use `FieldLabel` or `Label` from `Unpoly.Blazor.Shadcn` for every visible form label. Form-label typography and color are global (`0.75rem`, medium, foreground in compact density); pages must not scope, enlarge, recolor, or recreate it with native `<label>` markup.
+- Card and item slots use one global semantic scale: title `0.875rem`/semibold, description `0.75rem`/regular, and card content `--control-text`. Card titles/content use card foreground and descriptions use muted foreground; items keep the same scale but may inherit an intentional semantic surface color (for example primary/selected). Pages may control card layout only; they must not override these sizes/weights, invent neutral colors, or add shadows. A card title acting as the dedicated setup/auth page heading may use the shared page-title scale.
 - UI contract tests must scan all files under `Components/Pages`, not only previously reported call sites. Native form elements are forbidden when a library equivalent exists; hidden inputs required for component state/form submission are the only default exception.
 
 ### Test selection and anti-regression policy
@@ -28,6 +36,7 @@
 - If a change touches shared app shell, routing, authentication/session, order/payment lifecycle, SQLite migrations, design tokens, or test bootstrap, broaden the E2E selection to all affected downstream flows.
 - If skipping the full E2E suite, state exactly which tests were run and why they are sufficient; also list deferred broader tests as recommended follow-up when risk remains.
 - Treat skipped E2E tests as "not run", never as passing evidence. `POS_RUN_WEBVIEW_E2E=1` must be set for WebView E2E evidence.
+- When any code, configuration, migration, permission, shared component, route, or behavior change affects a feature or manual test case previously recorded as `PASS`, immediately change that result to `RETEST REQUIRED`; update its guide/evidence with the impacted behavior and change date; and explicitly tell the user which cases must be tested again. A historical `PASS` must never be presented as current evidence after an impacting change, even when automated tests pass. Restore `PASS` only after the required manual retest is confirmed, except for cases explicitly designated and fully covered as automated-only.
 - Prefer E2E filters by class/category/name, for example `FullyQualifiedName~WebViewPaymentTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewSettingsTests`, `WebViewUserTests`, `WebViewReportTests`, `WebViewHistoryTests`, or `TestCategory=WebView&TestCategory=Functional` only when the affected surface is broad.
 
 ### Documentation and deployment handoff policy

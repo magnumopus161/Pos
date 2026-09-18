@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-release-gate.ps1 `
   -Evidence C:\secure\pos-release-evidence.json
 ```
 
-Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewPaymentReconciliationTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, `WebViewSelfOrderTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table, bar/kitchen ticket and cup-label roadmap flows. `WebViewPaymentReconciliationTests` uses the DEBUG-only `POS_E2E_SEPAY` child-process simulation; it proves the real UI/process/persistence workflow but is not live merchant certification. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
+Focused groups: `--filter 'FullyQualifiedName~WebViewBoundaryTests'`, `WebViewSettingsTests`, `WebViewPaymentTests`, `WebViewPaymentReconciliationTests`, `WebViewUserTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewDynamicQrTests`, `WebViewReportTests`, `WebViewHistoryTests`, `WebViewSelfOrderTests`, or `WebViewFnbRoadmapTests` for dining table, transfer-table and cup-label roadmap flows. `WebViewPaymentReconciliationTests` uses the DEBUG-only `POS_E2E_SEPAY` child-process simulation; it proves the real UI/process/persistence workflow but is not live merchant certification. Restart scenarios terminate/relaunch the process using the same isolated database, reauthenticate through the login form, and open a new shift as required by the current application contract.
 
 ## Affected-test selection rule for agents
 
@@ -32,7 +32,7 @@ Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set 
 | Setup/login/session/route protection/open shift | `AuthenticationTests`, `FirstRunSetupTests`, `LocalLoginTests`, `ShiftOpeningGateTests`, `SessionLogoutTests` | `FullyQualifiedName~WebViewBoundaryTests` and/or `FullyQualifiedName~WebViewUserTests` |
 | Roles/users/permissions/navigation visibility | `RoleAuthorizationTests`, app authorization tests | `FullyQualifiedName~WebViewUserTests` |
 | Cart, product search, notes, discounts in cart | `ConfigurableCartTests`, `DiscountsTests` | `FullyQualifiedName~WebViewCartTests` |
-| FnB dining tables, table transfer, bar/kitchen ticket sending, cup labels | `DiningTableTests`, `KitchenTicketTests`, `CupLabelTests`, affected cart/payment tests | `FullyQualifiedName~WebViewFnbRoadmapTests` plus payment/settings groups only when checkout or settings persistence changed |
+| FnB dining tables, table transfer, cup labels | `DiningTableTests`, `CupLabelTests`, affected cart/payment tests | `FullyQualifiedName~WebViewFnbRoadmapTests` plus payment/settings groups only when checkout or settings persistence changed |
 | Menu/products/categories/catalog persistence | `CatalogCategoryTests`, `SqliteProductStoreTests` | `FullyQualifiedName~WebViewSalesTests` plus specific catalog flow names if present |
 | Options/topping/size/modifier | option-related core/store tests | `FullyQualifiedName~WebViewOptionTests` |
 | Combo behavior | combo-related core/store tests | `FullyQualifiedName~WebViewComboTests` |
@@ -40,7 +40,6 @@ Do **not** run the full WebView E2E suite by default. Pick the smallest E2E set 
 | Receipt, printer, e-invoice, cash drawer settings | `ReceiptTests`, `ReceiptCompletionTests`, settings/store tests | `FullyQualifiedName~WebViewSettingsTests` plus payment/history tests only if checkout/history UI changed |
 | Order history/orders search/export/pagination | `SqliteOrderStoreTests` | `FullyQualifiedName~WebViewHistoryTests` |
 | Reports/revenue/close shift | `DailyRevenueReportTests`, `CloseShiftTests` | `FullyQualifiedName~WebViewReportTests` and/or close-shift boundary tests |
-| Optional cloud sync and remote dashboard | `CloudSyncTests` | Build `Pos.App` and `Pos.Cloud`, then `FullyQualifiedName~WebViewCloudSyncTests` with real WebView enabled |
 | Layout/theme/design tokens/shared components/responsive/a11y | `DesignSystemContractTests`, `AccessibilityAuditTests`, affected page component tests | `Name~Surface_` for affected surfaces; broaden if shell/layout changed |
 | Cross-cutting models, SQLite migrations, order/payment lifecycle, auth/session, app shell | all relevant fast suites | Multiple affected focused groups; use full functional filter only if risk spans many flows |
 

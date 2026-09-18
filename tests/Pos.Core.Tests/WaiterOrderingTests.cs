@@ -11,15 +11,17 @@ public sealed class WaiterOrderingTests : IDisposable
     public WaiterOrderingTests() => Directory.CreateDirectory(_dir);
 
     [Fact]
-    public async Task Pairing_is_one_time_hashed_expiring_and_immediately_revocable()
+    public async Task Pairing_is_one_time_hashed_non_expiring_and_immediately_revocable()
     {
         var c = await CreateAsync();
         var pairing = await c.Service.IssuePairingAsync(c.Manager);
+        c.Clock.Advance(TimeSpan.FromDays(365));
         var session = await c.Service.PairAsync(pairing.Code, c.Waiter.Username, Password, "Máy bàn 1");
         Assert.NotEqual(WaiterOrderingService.Hash(pairing.Code), pairing.Code);
         Assert.Equal(WaiterOrderingService.Hash(session.Token), session.Device.TokenHash);
         Assert.NotEqual(session.Token, session.Device.TokenHash);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => c.Service.PairAsync(pairing.Code, c.Waiter.Username, Password, "Máy khác"));
+        c.Clock.Advance(TimeSpan.FromDays(365));
         Assert.Single((await c.Service.OverviewAsync(session.Token)).Tables);
         await c.Service.RevokeAsync(c.Manager, session.Device.Id);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => c.Service.OverviewAsync(session.Token));
@@ -147,7 +149,9 @@ public sealed class WaiterOrderingTests : IDisposable
         UserAccount Manager, SqliteOpenBillStore Bills, SqliteKitchenTicketStore Kitchen, AdjustableClock Clock);
     private sealed class AdjustableClock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        private DateTimeOffset _now = now;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan duration) => _now = _now.Add(duration);
     }
     private sealed class PricingStore(IReadOnlyList<PriceBook> books) : IPricingStore
     {

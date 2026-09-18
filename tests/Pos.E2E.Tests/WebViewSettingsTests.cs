@@ -22,6 +22,35 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         }
     }
 
+    [Test]
+    public async Task Sepay_credentials_are_saved_within_pos_and_survive_restart_without_redisplay()
+    {
+        await Start("open-shift", "/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Page.GetByTestId("einvoice-credential-open").ClickAsync();
+        await Page.GetByTestId("einvoice-client-id").FillAsync("e2e-client-id");
+        await Page.GetByTestId("einvoice-client-secret").FillAsync("e2e-secret-value");
+        await Page.GetByTestId("einvoice-credential-save").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
+        await Expect(Page.GetByText("Đã lưu credential SePay bằng Windows DPAPI. Hãy kiểm tra lại HĐĐT.")).ToBeVisibleAsync();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
+        await Page.GetByTestId("einvoice-credential-open").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-client-id")).ToHaveValueAsync("");
+        await Expect(Page.GetByTestId("einvoice-client-secret")).ToHaveValueAsync("");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true }).ClickAsync();
+
+        await Page.GetByTestId("einvoice-credential-delete").ClickAsync();
+        await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Chưa cấu hình");
+    }
+
     [TestCase("-0.01")][TestCase("100.01")][TestCase("")]
     public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value)
     {
@@ -167,5 +196,34 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Button("Hoàn tất").ClickAsync();
         await Expect(Button("QR")).ToBeVisibleAsync();
         await Expect(Button("Tiền mặt")).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task Feature_toggle_repeated_save_survives_restart_and_fails_closed_without_disabling_sales()
+    {
+        await Start("open-shift", "/settings");
+        var backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
+        await backup.UncheckAsync();
+
+        // Repeated submission of the same complete settings state must remain an idempotent overwrite.
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/settings");
+        backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
+        await Expect(backup).Not.ToBeCheckedAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
+
+        await Navigate("/data-protection");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
     }
 }

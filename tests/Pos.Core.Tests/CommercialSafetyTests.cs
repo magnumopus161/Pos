@@ -22,10 +22,24 @@ public sealed class CommercialSafetyTests
             }
             Directory.CreateDirectory(Path.Combine(root, "user-assets"));
             await File.WriteAllTextAsync(Path.Combine(root, "user-assets", "logo.txt"), "original-logo");
+            var identity = new LocalStoreIdentity(
+                OrganizationId: "org-chain", OrganizationName: "Chuỗi nhỏ", StoreId: "store-q1",
+                StoreCode: "Q1", StoreName: "Chi nhánh Quận 1", DeviceId: "device-1", DeviceName: "Máy thu ngân", LicenseId: "lic-1");
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                db.Execute("CREATE TABLE IF NOT EXISTS settings (Key TEXT PRIMARY KEY, DecimalValue NUMERIC NOT NULL DEFAULT 0, TextValue TEXT NOT NULL DEFAULT '', StringValue TEXT NOT NULL DEFAULT '')");
+                db.Execute("INSERT OR REPLACE INTO settings (Key, StringValue) VALUES (?, ?)", "local-store-identity", System.Text.Json.JsonSerializer.Serialize(identity));
+            }
 
             var protection = new LocalDataProtectionService(root, dbPath, auth.Auth);
             var backup = await protection.CreateBackupAsync(Path.Combine(root, "external-backups"));
             Assert.DoesNotMatch("\\.partial$", backup);
+            await using (var package = File.OpenRead(backup))
+            {
+                var validation = await protection.ValidateAsync(package);
+                Assert.Equal("store-q1", validation.Manifest?.StoreIdentity?.StoreId);
+                Assert.Equal("Chi nhánh Quận 1", validation.Manifest?.StoreIdentity?.StoreName);
+            }
             await File.WriteAllTextAsync(Path.Combine(root, "user-assets", "logo.txt"), "changed-logo");
             using (var db = new SQLiteConnection(dbPath)) db.Execute("DELETE FROM orders");
 
@@ -61,10 +75,48 @@ public sealed class CommercialSafetyTests
             Assert.NotNull((await service.GetStatusAsync()).LastSuccessfulAt);
             await service.RunScheduledBackupIfDueAsync();
             Assert.Single(Directory.GetFiles(destination, "*.bbbackup"));
+            var closeShiftBackup = await service.CreateCloseShiftBackupIfConfiguredAsync();
+            Assert.NotNull(closeShiftBackup);
+            Assert.Equal(2, Directory.GetFiles(destination, "*.bbbackup").Length);
             var export = await service.ExportBusinessDataAsync(Path.Combine(root, "exports"));
             using var archive = System.IO.Compression.ZipFile.OpenRead(export);
             Assert.Contains(archive.Entries, x => x.FullName == "orders.csv");
             Assert.Contains(archive.Entries, x => x.FullName == "cash-ledger.csv");
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Backup_health_warns_when_disabled_failed_or_stale()
+    {
+        var now = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal(BackupHealthState.AutomaticBackupOff,
+            BackupHealthPolicy.Evaluate(new(new(false, 24, "backups")), now).State);
+        Assert.Equal(BackupHealthState.NeverSucceeded,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups")), now).State);
+        Assert.Equal(BackupHealthState.Stale,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-49)), now).State);
+        Assert.Equal(BackupHealthState.Failed,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-1), LastError: "Disk full", LastAttemptAt: now), now).State);
+        Assert.Equal(BackupHealthState.Healthy,
+            BackupHealthPolicy.Evaluate(new(new(true, 24, "backups"), now.AddHours(-23)), now).State);
+    }
+
+    [Fact]
+    public async Task Close_shift_backup_is_skipped_when_schedule_is_not_configured()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var dbPath = Path.Combine(root, "pos.db3");
+            using (var db = new SQLiteConnection(dbPath)) db.CreateTable<ProofRow>();
+            var auth = await AuthContext.CreateAsync();
+            var service = new LocalDataProtectionService(root, dbPath, auth.Auth);
+
+            Assert.Null(await service.CreateCloseShiftBackupIfConfiguredAsync());
+            Assert.Empty(Directory.Exists(Path.Combine(root, "backups"))
+                ? Directory.GetFiles(Path.Combine(root, "backups"), "*.bbbackup")
+                : []);
         }
         finally { TryDelete(root); }
     }
@@ -86,6 +138,41 @@ public sealed class CommercialSafetyTests
             await Assert.ThrowsAsync<InvalidDataException>(() => service.QueueRestoreAsync(corruptRestore, "KHÔI PHỤC"));
             using var verify = new SQLiteConnection(dbPath);
             Assert.Equal("live", verify.Find<ProofRow>(1).Value);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public async Task Restore_is_blocked_while_payment_is_unresolved_and_can_retry_after_resolution()
+    {
+        var root = TempDirectory();
+        try
+        {
+            var dbPath = Path.Combine(root, "pos.db3");
+            using (var db = new SQLiteConnection(dbPath)) { db.CreateTable<ProofRow>(); db.Insert(new ProofRow { Id = 1, Value = "safe" }); }
+            var auth = await AuthContext.CreateAsync();
+            var service = new LocalDataProtectionService(root, dbPath, auth.Auth);
+            var backup = await service.CreateBackupAsync(Path.Combine(root, "external-backups"));
+            var session = PaymentSession.Create("ORD-PENDING-RESTORE", 50_000m, "cashier", "Thu ngân", "shift");
+            using (var db = new SQLiteConnection(dbPath))
+            {
+                db.Execute("CREATE TABLE payment_sessions (Id TEXT PRIMARY KEY, OrderCode TEXT, Status INTEGER, SessionJson TEXT, UpdatedAt TEXT)");
+                db.Execute("INSERT INTO payment_sessions (Id, OrderCode, Status, SessionJson, UpdatedAt) VALUES (?, ?, ?, ?, ?)",
+                    session.Id, session.OrderCode, (int)session.Status, System.Text.Json.JsonSerializer.Serialize(session), DateTimeOffset.Now.ToString("O"));
+            }
+
+            await using (var stream = File.OpenRead(backup))
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.QueueRestoreAsync(stream, "KHÔI PHỤC"));
+                Assert.Contains("phiên thanh toán đang chờ", error.Message);
+            }
+            Assert.False((await service.GetStatusAsync()).RestorePending);
+
+            var paid = session with { Status = PaymentSessionStatus.Paid };
+            using (var db = new SQLiteConnection(dbPath))
+                db.Execute("UPDATE payment_sessions SET Status = ?, SessionJson = ? WHERE Id = ?", (int)paid.Status, System.Text.Json.JsonSerializer.Serialize(paid), paid.Id);
+            await using (var retry = File.OpenRead(backup)) await service.QueueRestoreAsync(retry, "KHÔI PHỤC");
+            Assert.True((await service.GetStatusAsync()).RestorePending);
         }
         finally { TryDelete(root); }
     }

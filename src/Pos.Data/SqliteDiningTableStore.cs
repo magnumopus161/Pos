@@ -96,6 +96,26 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         await _db.UpdateAsync(area);
     }
 
+    public async Task RestoreAreaAsync(string areaId)
+    {
+        await ReadyAsync();
+        var area = await _db.FindAsync<DiningAreaRow>(areaId);
+        if (area is null) throw new InvalidOperationException("Không tìm thấy khu vực.");
+        area.IsArchived = false;
+        await _db.UpdateAsync(area);
+    }
+
+    public async Task DeleteAreaAsync(string areaId)
+    {
+        await ReadyAsync();
+        var area = await _db.FindAsync<DiningAreaRow>(areaId);
+        if (area is null) return;
+        if (!area.IsArchived) throw new InvalidOperationException("Chỉ xóa được khu vực đã lưu trữ.");
+        var referencedTables = await _db.Table<DiningTableRow>().Where(row => row.AreaId == areaId).CountAsync();
+        if (referencedTables > 0) throw new InvalidOperationException("Không thể xóa khu vực còn bàn. Hãy xóa hoặc chuyển các bàn trước.");
+        await _db.DeleteAsync(area);
+    }
+
     public async Task SaveTableAsync(DiningTable table)
     {
         await ReadyAsync();
@@ -116,6 +136,30 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         table.CurrentOrderCode = null;
         table.UpdatedAt = DateTimeOffset.Now.ToString("O");
         await _db.UpdateAsync(table);
+    }
+
+    public async Task RestoreTableAsync(string tableId)
+    {
+        await ReadyAsync();
+        var table = await _db.FindAsync<DiningTableRow>(tableId);
+        if (table is null) throw new InvalidOperationException("Không tìm thấy bàn.");
+        var area = await _db.FindAsync<DiningAreaRow>(table.AreaId);
+        if (area is null || area.IsArchived) throw new InvalidOperationException("Hãy khôi phục khu vực của bàn trước.");
+        table.IsArchived = false;
+        table.Status = (int)DiningTableStatus.Available;
+        table.CurrentOrderCode = null;
+        table.UpdatedAt = DateTimeOffset.Now.ToString("O");
+        await _db.UpdateAsync(table);
+    }
+
+    public async Task DeleteTableAsync(string tableId)
+    {
+        await ReadyAsync();
+        var table = await _db.FindAsync<DiningTableRow>(tableId);
+        if (table is null) return;
+        if (!table.IsArchived) throw new InvalidOperationException("Chỉ xóa được bàn đã lưu trữ.");
+        if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw new InvalidOperationException("Không thể xóa bàn còn đơn đang phục vụ.");
+        await _db.DeleteAsync(table);
     }
 
     public async Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null)

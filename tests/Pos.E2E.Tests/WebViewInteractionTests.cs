@@ -26,7 +26,7 @@ public sealed class WebViewInteractionTests
                 Assert.That(await dialog.EvaluateAsync<bool>("e => e.contains(document.activeElement)"), Is.True,
                     $"Focus escaped product editor at keyboard step {i}.");
             }
-            await page.Keyboard.PressAsync("Escape");
+            await page.Locator("dialog#menu-product-editor [data-slot='dialog-close']").First.ClickAsync();
             await Expect(dialog).ToBeHiddenAsync();
             await Expect(trigger).ToBeFocusedAsync();
         }

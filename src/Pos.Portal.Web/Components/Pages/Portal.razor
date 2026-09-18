@@ -1,0 +1,215 @@
+@page "/portal"
+@inject PortalCheckoutService Checkout
+@inject PortalOptions Options
+
+<PageTitle>Mua license · Pos</PageTitle>
+
+<div class="grid gap-6">
+    <div class="grid gap-3">
+        <Badge Variant="outline" Class="w-fit">Không cần tài khoản</Badge>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Mua license Pos</h1>
+        <p class="max-w-3xl leading-7 text-muted-foreground">
+            Chọn gói, thanh toán, rồi tải file <code>.bblicense</code> để kích hoạt Pos trên máy của quán.
+            Không cần tạo tài khoản và không cần kết nối cloud.
+        </p>
+    </div>
+
+    <Alert>
+        <AlertTitle>Không lưu dữ liệu bán hàng</AlertTitle>
+        <AlertDescription>Website chỉ lưu đơn mua license: gói đã mua, thông tin liên hệ, trạng thái thanh toán và file license đã phát hành. Pos không có dữ liệu POS của quán và không có cloud dashboard.</AlertDescription>
+    </Alert>
+
+    @if (_blockers.Count > 0)
+    {
+        <Alert Variant="destructive" role="alert">
+            <AlertTitle>Chưa bật được bước thanh toán</AlertTitle>
+            <AlertDescription>
+                <ul class="grid list-disc gap-1 pl-5">
+                    @foreach (var blocker in _blockers)
+                    {
+                        <li>@blocker</li>
+                    }
+                </ul>
+                Vẫn có thể liên hệ hỗ trợ để mua license thủ công.
+            </AlertDescription>
+        </Alert>
+    }
+
+    @if (_result?.Order is not null)
+    {
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader Class="border-b border-border">
+                <CardTitle>Đơn @_result.Order.Reference</CardTitle>
+                <CardDescription>@_result.Order.PlanName · @Money(_result.Order.AmountVnd) · @_result.Order.OrganizationName</CardDescription>
+            </CardHeader>
+            <CardContent Class="grid gap-4 pt-4">
+                @if (_result.Warning is not null)
+                {
+                    <Alert Variant="destructive" role="alert"><AlertDescription>@_result.Warning</AlertDescription></Alert>
+                }
+
+                @if (_result.Payment?.CheckoutUrl is not null)
+                {
+                    <p class="text-sm leading-6 text-muted-foreground">Bấm nút bên dưới để mở trang thanh toán an toàn của ngân hàng. Sau khi chuyển khoản thành công, license được phát hành tự động cho đơn này.</p>
+                    <div class="flex flex-wrap gap-3">
+                        <Button Href="@_result.Payment.CheckoutUrl">Thanh toán @Money(_result.Order.AmountVnd)</Button>
+                    </div>
+                }
+                else if (_result.Payment?.Instructions is not null)
+                {
+                    <div class="whitespace-pre-line rounded-md border border-border bg-secondary/40 p-3 text-sm leading-6">@_result.Payment.Instructions</div>
+                }
+
+                <Alert>
+                    <AlertTitle>Lưu mã đơn để tải license</AlertTitle>
+                    <AlertDescription>
+                        Mã đơn <strong>@_result.Order.Reference</strong> và số điện thoại @_result.Order.BuyerPhone dùng để tải lại license.
+                        Không nhập thông tin thẻ, mật khẩu ngân hàng hay mã OTP vào bất kỳ biểu mẫu nào — Pos không bao giờ hỏi những thông tin đó.
+                    </AlertDescription>
+                </Alert>
+
+                <div class="flex flex-wrap gap-3">
+                    <Button Href="@($"/don-hang/{_result.Order.Reference}")" Variant="outline">Tra cứu và tải license</Button>
+                    <Button Href="/guides/install" Variant="ghost">Hướng dẫn cài đặt</Button>
+                </div>
+            </CardContent>
+        </Card>
+    }
+
+    <Card Size="sm" Class="shadow-none">
+        <CardHeader Class="border-b border-border">
+            <CardTitle>@(_result?.Order is null ? "Thông tin mua license" : "Mua gói khác")</CardTitle>
+            <CardDescription>Giá và giới hạn lấy từ bảng giá niêm yết; website không nhận giá từ trình duyệt.</CardDescription>
+        </CardHeader>
+        <CardContent Class="pt-4">
+            @* The form is always rendered, even after an order exists: a Razor static form can only be
+               dispatched while its handler is present on the page. *@
+            <EditForm Model="Form" FormName="purchase" OnSubmit="SubmitAsync" class="grid gap-4">
+                @if (_errors.TryGetValue("form", out var formError))
+                {
+                    <Alert Variant="destructive" role="alert"><AlertDescription>@formError</AlertDescription></Alert>
+                }
+
+                    <Field Invalid="@_errors.ContainsKey("plan")">
+                        <FieldLabel For="plan">Gói license</FieldLabel>
+                        <Select id="plan" name="Purchase.PlanCode">
+                            @foreach (var plan in PortalPlanCatalog.All)
+                            {
+                                <SelectItem Value="@plan.Code" Selected="@(plan.Code == Form.PlanCode)">@plan.Name · @Money(plan.OneTimePriceVnd) · @plan.IncludedStores quán / @plan.IncludedDevices máy</SelectItem>
+                            }
+                        </Select>
+                        @if (_errors.TryGetValue("plan", out var planError))
+                        {
+                            <FieldError role="alert">@planError</FieldError>
+                        }
+                    </Field>
+
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <Field Invalid="@_errors.ContainsKey("name")">
+                            <FieldLabel For="buyer-name">Tên người mua</FieldLabel>
+                            <Input id="buyer-name" name="Purchase.BuyerName" autocomplete="name"
+                                   @bind-Value="Form.BuyerName"
+                                   aria-invalid="@(_errors.ContainsKey("name") ? "true" : null)" />
+                            @if (_errors.TryGetValue("name", out var nameError))
+                            {
+                                <FieldError role="alert">@nameError</FieldError>
+                            }
+                        </Field>
+
+                        <Field Invalid="@_errors.ContainsKey("phone")">
+                            <FieldLabel For="buyer-phone">Số điện thoại</FieldLabel>
+                            <Input id="buyer-phone" name="Purchase.BuyerPhone" inputmode="tel" autocomplete="tel"
+                                   placeholder="09xxxxxxxx"
+                                   @bind-Value="Form.BuyerPhone"
+                                   aria-invalid="@(_errors.ContainsKey("phone") ? "true" : null)" />
+                            @if (_errors.TryGetValue("phone", out var phoneError))
+                            {
+                                <FieldError role="alert">@phoneError</FieldError>
+                            }
+                            else
+                            {
+                                <p class="text-xs text-muted-foreground">Dùng để tra cứu đơn và tải lại license.</p>
+                            }
+                        </Field>
+
+                        <Field Invalid="@_errors.ContainsKey("email")">
+                            <FieldLabel For="buyer-email">Email (không bắt buộc)</FieldLabel>
+                            <Input id="buyer-email" name="Purchase.BuyerEmail" Type="email" autocomplete="email"
+                                   @bind-Value="Form.BuyerEmail"
+                                   aria-invalid="@(_errors.ContainsKey("email") ? "true" : null)" />
+                            @if (_errors.TryGetValue("email", out var emailError))
+                            {
+                                <FieldError role="alert">@emailError</FieldError>
+                            }
+                        </Field>
+
+                        <Field Invalid="@_errors.ContainsKey("organization")">
+                            <FieldLabel For="buyer-organization">Tên quán / tổ chức</FieldLabel>
+                            <Input id="buyer-organization" name="Purchase.OrganizationName" autocomplete="organization"
+                                   @bind-Value="Form.OrganizationName"
+                                   aria-invalid="@(_errors.ContainsKey("organization") ? "true" : null)" />
+                            @if (_errors.TryGetValue("organization", out var organizationError))
+                            {
+                                <FieldError role="alert">@organizationError</FieldError>
+                            }
+                            else
+                            {
+                                <p class="text-xs text-muted-foreground">Tên này được ghi vào license làm định danh tổ chức.</p>
+                            }
+                        </Field>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <Button Disabled="@(_submitting || _blockers.Count > 0)">@(_result?.Order is null ? "Tiếp tục thanh toán" : "Tạo đơn mới")</Button>
+                        <span class="text-xs text-muted-foreground">
+                            Thanh toán qua @(Options.IsPayOs ? "cổng thanh toán tự động" : "chuyển khoản và được xác nhận bởi người bán").
+                        </span>
+                    </div>
+                </EditForm>
+            </CardContent>
+        </Card>
+</div>
+
+@code {
+    [SupplyParameterFromForm(FormName = "purchase")] public PurchaseInput? Purchase { get; set; }
+
+    /// <summary>Never-null view of the posted form; names in markup must stay prefixed with "Purchase".</summary>
+    PurchaseInput Form => Purchase ??= new();
+
+    IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+    IReadOnlyList<string> _blockers = [];
+    PortalPurchaseResult? _result;
+    bool _submitting;
+
+    protected override void OnInitialized()
+    {
+        _blockers = Checkout.BlockerList();
+    }
+
+    async Task SubmitAsync()
+    {
+        _submitting = true;
+        try
+        {
+            _blockers = Checkout.BlockerList();
+            _result = await Checkout.PurchaseAsync(new PortalPurchaseRequest(
+                Form.PlanCode, Form.BuyerName, Form.BuyerPhone, Form.BuyerEmail, Form.OrganizationName));
+            _errors = _result.Errors;
+
+            // Clear the buyer details once the order exists so a second submit cannot duplicate it by accident.
+            if (_result.Order is not null) Purchase = new PurchaseInput();
+        }
+        finally { _submitting = false; }
+    }
+
+    static string Money(int value) => PortalCopy.FormatVnd(value);
+
+    public sealed class PurchaseInput
+    {
+        public string PlanCode { get; set; } = PortalPlanCatalog.Mini.Code;
+        public string BuyerName { get; set; } = "";
+        public string BuyerPhone { get; set; } = "";
+        public string BuyerEmail { get; set; } = "";
+        public string OrganizationName { get; set; } = "";
+    }
+}

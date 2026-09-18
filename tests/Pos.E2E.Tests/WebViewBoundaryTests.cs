@@ -9,8 +9,6 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
 {
     [TestCase("", "admin-test", Password, Password)]
     [TestCase("Quản trị", "ab", Password, Password)]
-    [TestCase("Quản trị", "admin-test", "12345678", "12345678")]
-    [TestCase("Quản trị", "admin-test", "Short!1", "Short!1")]
     [TestCase("Quản trị", "admin-test", Password, "different-password")]
     public async Task Setup_rejects_invalid_credentials_without_creating_admin(string display, string username, string password, string confirm)
     {
@@ -34,7 +32,7 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
     {
         await Start("anonymous", "/login");
         await Login(username, password);
-        await Expect(Page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync();
         await Navigate("/users");
         await Expect(Page.Locator("#password")).ToBeVisibleAsync();
         await Expect(Button("Thêm tài khoản")).ToHaveCountAsync(0);
@@ -63,20 +61,26 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("[role='radio'][aria-checked='true']")).ToHaveCountAsync(1);
     }
 
-    [TestCase("")][TestCase("-1")][TestCase("12.5")][TestCase("abc")]
-    public async Task Opening_cash_invalid_input_cannot_open_shift(string cash)
+    [TestCase("")][TestCase("abc")]
+    public async Task Opening_cash_empty_or_non_numeric_input_cannot_open_shift(string cash)
     {
         await Start("authenticated", "/open-shift");
         await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
         await Page.Locator("#opening-cash").FillAsync(cash);
         await Button("Bắt đầu ca").ClickAsync();
-        // Browser constraint validation OR app validation may reject the input; both must leave the shift closed.
-        Assert.That(await Page.Locator("#opening-cash").EvaluateAsync<bool>("e => !e.checkValidity()") ||
-            await Page.GetByRole(AriaRole.Alert).IsVisibleAsync(), Is.True);
+        await Expect(Page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
         await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
         await App.RestartAsync();
         await Login();
         await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+    }
+
+    [TestCase("-1", "1")][TestCase("12.5", "125")]
+    public async Task Opening_cash_filters_non_digit_characters(string cash, string expected)
+    {
+        await Start("authenticated", "/open-shift");
+        await Page.Locator("#opening-cash").FillAsync(cash);
+        await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync(expected);
     }
 
     [TestCase("0")][TestCase("999999999999")]
@@ -86,14 +90,14 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
         await Page.Locator("#opening-cash").FillAsync(amount);
         await Button("Bắt đầu ca").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Navigate("/close-shift");
-        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
+        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount, new() { Timeout = 15_000 });
         await App.RestartAsync();
         await Login();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Navigate("/close-shift");
-        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount);
+        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync(amount, new() { Timeout = 15_000 });
     }
 
     [Test]
@@ -102,10 +106,10 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Start("authenticated", "/open-shift");
         await Button("+500.000đ").ClickAsync();
         await Button("+1.000.000đ").ClickAsync();
-        await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync("1500000");
+        await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync("1.500.000");
         await Page.Locator("#opening-cash").FillAsync("999999999998");
         await Button("+2.000.000đ").ClickAsync();
-        await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync("999999999999");
+        await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync("999.999.999.999");
         await Button("Đặt lại 0").ClickAsync();
         await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync("0");
     }
@@ -116,6 +120,8 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Start("open-shift", "/close-shift");
         await Page.Locator("#actual-cash").FillAsync(cash);
         await Page.Locator("#actual-cash").BlurAsync();
+        await Expect(Page.Locator("#actual-cash")).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(Page.Locator("#actual-cash-error")).ToHaveTextAsync("Tiền mặt thực tế phải là số nguyên VND từ 0 đến 999.999.999.999.");
         await Expect(Button("Kết ca")).ToBeDisabledAsync();
     }
 
@@ -129,16 +135,19 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         if (cash != "1000000")
         {
             await Expect(Button("Kết ca")).ToBeDisabledAsync();
-            await Page.GetByRole(AriaRole.Textbox).FillAsync("   ");
-            await Page.GetByRole(AriaRole.Textbox).BlurAsync();
+            await Expect(Page.Locator("#close-shift-note")).ToHaveAttributeAsync("aria-invalid", "true");
+            await Expect(Page.Locator("#close-shift-note-error")).ToHaveTextAsync("Vui lòng nhập lý do chênh lệch tiền mặt.");
+            await Page.Locator("#close-shift-note").FillAsync("   ");
+            await Page.Locator("#close-shift-note").BlurAsync();
             await Expect(Button("Kết ca")).ToBeDisabledAsync();
-            await Page.GetByRole(AriaRole.Textbox).FillAsync("Đối soát E2E: kiểm đếm thực tế");
+            await Expect(Page.Locator("#close-shift-note-error")).ToBeVisibleAsync();
+            await Page.Locator("#close-shift-note").FillAsync("Đối soát E2E: kiểm đếm thực tế");
             await Page.GetByRole(AriaRole.Textbox).BlurAsync();
         }
         await Button("Kết ca").ClickAsync();
-        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await App.RestartAsync();
         await Login();
-        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
 }

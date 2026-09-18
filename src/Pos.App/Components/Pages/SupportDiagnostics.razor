@@ -1,16 +1,17 @@
 @page "/support"
 @attribute [RequirePermission(PosPermission.SupportDiagnostics)]
 @inject ISupportDiagnosticsService Diagnostics
+@inject ISettingsStore SettingsStore
 @inject IServiceProvider Services
 
 <PageTitle>Hỗ trợ & chẩn đoán</PageTitle>
 
-<div class="mx-auto max-w-6xl space-y-4 ui-form-surface">
-    <div>
-        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Triển khai & hỗ trợ</p>
-        <h1 class="font-display text-2xl font-semibold tracking-tight">Kiểm tra thiết bị</h1>
-        <p class="mt-1 text-sm text-muted-foreground">Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật.</p>
-    </div>
+<div class="ui-page-shell ui-form-surface">
+    <PosPageHeader Title="Kiểm tra thiết bị" Description="Phiếu thử luôn có mã TEST và không tạo order hoặc payment. Kết quả không thay thế nghiệm thu thiết bị thật." ContainerClass="max-w-6xl">
+        <Kicker><Badge Variant="outline"><Icon Name="telescope" /> Triển khai &amp; hỗ trợ</Badge></Kicker>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung hỗ trợ và chẩn đoán">
+    <div class="ui-page-content max-w-6xl gap-4">
 
     <Alert>
         <Icon Name="badge-check" />
@@ -51,6 +52,22 @@
         }
     </div>
 
+    @if (_localStoreIdentity is not null)
+    {
+        <Card id="local-store-identity">
+            <CardHeader>
+                <CardTitle Class="text-base">Định danh local</CardTitle>
+                <CardDescription>Thông tin dùng để đối chiếu license, backup và hỗ trợ chi nhánh. POS không gửi dữ liệu bán hàng lên cloud.</CardDescription>
+            </CardHeader>
+            <CardContent Class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><div class="text-xs text-muted-foreground">Tổ chức</div><div class="font-medium">@DisplayValue(_localStoreIdentity.OrganizationName, _localStoreIdentity.OrganizationId)</div></div>
+                <div><div class="text-xs text-muted-foreground">Chi nhánh</div><div class="font-medium">@DisplayValue(_localStoreIdentity.StoreName, _localStoreIdentity.StoreCode)</div></div>
+                <div><div class="text-xs text-muted-foreground">Thiết bị</div><div class="font-medium">@DisplayValue(_localStoreIdentity.DeviceName, _localStoreIdentity.DeviceId)</div></div>
+                <div><div class="text-xs text-muted-foreground">License</div><div class="font-medium">@DisplayValue(_localStoreIdentity.LicenseId, "Chưa gán")</div></div>
+            </CardContent>
+        </Card>
+    }
+
     @if (_distributionStatus is not null)
     {
         <Card id="distribution-status">
@@ -61,8 +78,13 @@
             <CardContent Class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div><div class="text-xs text-muted-foreground">Ứng dụng / build</div><div class="font-medium">@_distributionStatus.ApplicationVersion / @_distributionStatus.Build</div></div>
                 <div><div class="text-xs text-muted-foreground">Schema / kênh</div><div class="font-medium">@_distributionStatus.SchemaVersion / @ChannelLabel(_distributionStatus.Update.Channel)</div></div>
-                <div><div class="text-xs text-muted-foreground">Bản quyền</div><div class="font-medium">@LicenseLabel(_distributionStatus.License.State) · @_distributionStatus.License.DaysRemaining ngày</div></div>
+                <div><div class="text-xs text-muted-foreground">Gói bản quyền</div><div class="font-medium">@PlanLabel(_distributionStatus.License)</div></div>
+                <div><div class="text-xs text-muted-foreground">Trạng thái</div><div class="font-medium">@LicenseLabel(_distributionStatus.License.State) · @LicenseTermLabel(_distributionStatus.License)</div></div>
+                <div><div class="text-xs text-muted-foreground">Hỗ trợ / cập nhật đến</div><div class="font-medium">@SupportUntilLabel(_distributionStatus.License)</div></div>
+                <div><div class="text-xs text-muted-foreground">Giới hạn cài đặt</div><div class="font-medium">@_distributionStatus.License.StoreLimit chi nhánh · @_distributionStatus.License.DeviceLimit thiết bị</div></div>
+                <div><div class="text-xs text-muted-foreground">Module</div><div class="font-medium">@ModuleCountLabel(_distributionStatus.License)</div></div>
                 <div><div class="text-xs text-muted-foreground">An toàn khởi động</div><div class="font-medium">@(_distributionStatus.StartupSafety.State == StartupSafetyState.Ready ? "Sẵn sàng" : "Đã chặn")</div></div>
+                <div class="sm:col-span-2 lg:col-span-4 text-muted-foreground">@_distributionStatus.License.Message</div>
                 <div class="sm:col-span-2 lg:col-span-4 text-muted-foreground">@_distributionStatus.Update.Message</div>
                 @if (_distributionStatus.Update.AvailableUpdate is { } availableUpdate && !string.IsNullOrWhiteSpace(availableUpdate.ReleaseNotes))
                 {
@@ -83,7 +105,9 @@
             <CardFooter Class="flex-wrap gap-2 border-t border-border">
                 <Field Class="min-w-52 flex-1">
                     <FieldLabel For="distribution-license-file">File bản quyền đã ký</FieldLabel>
-                    <InputFile id="distribution-license-file" OnChange="SelectLicense" accept=".bblicense,application/json" />
+                    <FileInput Id="distribution-license-file" OnChange="SelectLicense" Accept=".bblicense,application/json"
+                               Prompt="Chọn file bản quyền" SelectedFileName="@_licenseFile?.Name"
+                               Hint=".bblicense hoặc JSON đã ký" ChooseLabel="Chọn file" Icon="badge-check" />
                 </Field>
                 <Button id="distribution-import-license" Variant="outline" OnClick="ImportLicenseAsync" Disabled="@(_distributionBusy || _licenseFile is null)"><Icon Name="badge-check" />Kích hoạt</Button>
                 <Button id="distribution-check-update" Variant="outline" OnClick="CheckUpdatesAsync" Disabled="@_distributionBusy"><Icon Name="refresh-cw" />Kiểm tra cập nhật</Button>
@@ -127,6 +151,8 @@
         </CardFooter>
     </Card>
 </div>
+</div>
+</div>
 
 @code {
     private sealed record TestItem(HardwareTestKind Kind, string Title, string Description, string Icon);
@@ -148,9 +174,11 @@
     private bool _distributionBusy;
     private IBrowserFile? _licenseFile;
     private VerifiedUpdatePackage? _verifiedUpdate;
+    private LocalStoreIdentity? _localStoreIdentity;
 
     protected override async Task OnInitializedAsync()
     {
+        _localStoreIdentity = await SettingsStore.GetLocalStoreIdentityAsync();
         _distribution = Services.GetService<IDistributionService>();
         if (_distribution is not null)
         {
@@ -172,6 +200,7 @@
                 ?? throw new InvalidDataException("File bản quyền trống.");
             await _distribution.ImportLicenseAsync(envelope);
             _distributionStatus = await _distribution.GetStatusAsync();
+            _localStoreIdentity = await SettingsStore.GetLocalStoreIdentityAsync();
             _licenseFile = null;
         }
         catch (Exception ex) { _distributionError = ex.Message; }
@@ -239,7 +268,27 @@
         _ => "Đang chạy",
     };
     private static string KindId(HardwareTestKind kind) => kind.ToString().ToLowerInvariant();
+    private static string DisplayValue(string primary, string fallback) => !string.IsNullOrWhiteSpace(primary) ? primary : (!string.IsNullOrWhiteSpace(fallback) ? fallback : "Chưa đặt");
     private static string ChannelLabel(ReleaseChannel channel) => channel == ReleaseChannel.Pilot ? "Pilot" : "Stable";
+    private static string PlanLabel(LicenseStatus license)
+    {
+        if (string.IsNullOrWhiteSpace(license.Edition)) return license.State == LicenseState.Trial ? "Dùng thử" : "Chưa xác định";
+        try { return LicensePlans.ByCode(license.Edition).Name; }
+        catch (InvalidOperationException) { return license.Edition; }
+    }
+
+    private static string LicenseTermLabel(LicenseStatus license) => license.Perpetual
+        ? "Mua một lần"
+        : $"còn {license.DaysRemaining} ngày";
+
+    private static string SupportUntilLabel(LicenseStatus license) => license.SupportUntil is { } until
+        ? until.ToLocalTime().ToString("dd/MM/yyyy")
+        : license.Perpetual ? "Không kèm thời hạn" : "Theo thời hạn license";
+
+    private static string ModuleCountLabel(LicenseStatus license) => license.LicensedModules.Count == 0
+        ? "Theo gói mặc định"
+        : $"{license.LicensedModules.Count} module đã cấp";
+
     private static string LicenseLabel(LicenseState state) => state switch
     {
         LicenseState.Trial => "Dùng thử",

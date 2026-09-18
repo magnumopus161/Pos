@@ -4,13 +4,13 @@
 @inject AuthSession Auth
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="qr-code" /> Provider evidence</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đối soát thanh toán</h1><p class="mt-1 text-xs text-muted-foreground">So khớp attempt POS với giao dịch provider; không sửa order đã thanh toán.</p></div>
-                <Button OnClick="RefreshAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang đối soát…" : "Lấy dữ liệu provider")</Button>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đối soát thanh toán" Description="So khớp attempt POS với giao dịch provider; không sửa order đã thanh toán.">
+        <Kicker><Badge Variant="outline"><Icon Name="qr-code" /> Provider evidence</Badge></Kicker>
+        <Actions><Button OnClick="RefreshAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang đối soát…" : "Lấy dữ liệu provider")</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đối soát thanh toán">
+        <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
 
@@ -18,7 +18,7 @@
                 <Field><FieldLabel For="reconciliation-date">Ngày đối soát</FieldLabel><PosDatePicker Id="reconciliation-date" Value="@_dateValue" ValueChanged="SelectDateAsync" Max="@Today" aria-label="Ngày đối soát thanh toán" /></Field>
                 <Field><FieldLabel For="reconciliation-status">Phân loại</FieldLabel><Select id="reconciliation-status" @bind-Value="_statusFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="Matched">Khớp</SelectItem><SelectItem Value="Missing">Thiếu provider</SelectItem><SelectItem Value="AmountMismatch">Lệch số tiền</SelectItem><SelectItem Value="Duplicate">Trùng giao dịch</SelectItem><SelectItem Value="Unexpected">Không có attempt POS</SelectItem></Select></Field>
                 <Field><FieldLabel For="reconciliation-resolution-filter">Xử lý</FieldLabel><Select id="reconciliation-resolution-filter" @bind-Value="_resolutionFilter"><SelectItem Value="all">Tất cả</SelectItem><SelectItem Value="open">Chưa xử lý</SelectItem><SelectItem Value="resolved">Đã xử lý</SelectItem></Select></Field>
-                <Button Variant="outline" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                <Button Variant="outline" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
             </CardContent></Card>
 
             @if (_summary is null)
@@ -71,7 +71,7 @@
         <Field><FieldLabel For="reconciliation-resolution-kind">Kết quả</FieldLabel><Select id="reconciliation-resolution-kind" @bind-Value="_resolution"><SelectItem Value="Investigated">Đã điều tra</SelectItem><SelectItem Value="AcceptedException">Chấp nhận ngoại lệ</SelectItem></Select></Field>
         <Field Invalid="@(_editorError is not null)"><FieldLabel For="reconciliation-reason">Lý do bắt buộc</FieldLabel><Textarea id="reconciliation-reason" @bind-Value="_reason" Placeholder="Nêu bằng chứng đã kiểm tra và cách xử lý" />@if (_editorError is not null) { <FieldError>@_editorError</FieldError> }</Field>
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="ResolveAsync" Disabled="@(_saving || _selected is null)">Lưu audit</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="ResolveAsync" Disabled="@(_saving || _selected is null)"><Icon Name="check" />Lưu audit</Button></DialogFooter>
 </Dialog>
 
 @code {

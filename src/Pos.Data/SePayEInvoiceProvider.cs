@@ -134,7 +134,7 @@ public sealed class SePayEInvoiceProvider(
             {
                 line_number = items.Count + 1,
                 line_type = 3,
-                item_name = "Giảm do void/hoàn tiền " + correction.FinancialCorrectionId,
+                item_name = "Giảm do hủy/hoàn tiền " + correction.FinancialCorrectionId,
                 before_discount_and_tax_amount = correction.Amount
             }));
             payload = node;

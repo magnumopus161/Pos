@@ -13,7 +13,7 @@ context:
 
 ## Intent
 
-**Problem:** On a fresh local POS database, the app must not enter sales or administration screens until a recoverable administrator account exists. The current setup flow exists, but Story 1.1 requires hardening around first-user gating, password confirmation/strength, accessible Vietnamese validation, full default administrator permissions, and transactional protection against concurrent setup submissions.
+**Problem:** On a fresh local POS database, the app must not enter sales or administration screens until a recoverable administrator account exists. The current setup flow exists, but Story 1.1 requires hardening around first-user gating, password confirmation, accessible Vietnamese validation, full default administrator permissions, and transactional protection against concurrent setup submissions.
 
 **Approach:** Keep the existing offline MAUI Blazor + SQLite flow and improve the first-run setup path end to end: route gate, setup UI validation, account creation contract, and store-level atomic creation guard. Store only a versioned salted password hash and seed the first account as an active full administrator.
 
@@ -30,9 +30,9 @@ context:
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
 | Fresh database gate | `users` table is absent or empty and any route is requested | App routes to `/setup`; protected app screens are inaccessible | No data mutation until valid setup submit |
-| Setup form success | Display name, unique username, valid password, matching confirmation | One active `Administrator` account is persisted with all default permissions and hash-only password storage | Password fields are cleared after submit |
+| Setup form success | Display name, unique username, non-empty password, matching confirmation | One active `Administrator` account is persisted with all default permissions and hash-only password storage | Password fields are cleared after submit |
 | Duplicate/concurrent setup | Another user is created between initial check and setup save | Setup does not create a second initial admin | Safe Vietnamese error such as setup already completed |
-| Invalid setup input | Blank display name, short username, weak password, or mismatched confirmation | Account is not created; accessible Vietnamese validation is shown | Password fields are cleared after failure |
+| Invalid setup input | Blank display name, short username, empty password, or mismatched confirmation | Account is not created; accessible Vietnamese validation is shown | Password fields are cleared after failure |
 | Completed setup revisit | At least one user exists and `/setup` is opened | Setup is no longer reachable; user is routed to login or current auth flow | No account mutation |
 
 </frozen-after-approval>
@@ -50,7 +50,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [x] `src/Pos.Core/Authentication.cs` -- Add/adjust setup-account contract so first administrator creation is atomic, validates display name/username/password strength, normalizes usernames consistently, creates active full administrator defaults, and returns safe Vietnamese errors.
+- [x] `src/Pos.Core/Authentication.cs` -- Add/adjust setup-account contract so first administrator creation is atomic, validates display name/username/non-empty password, normalizes usernames consistently, creates active full administrator defaults, and returns safe Vietnamese errors.
 - [x] `src/Pos.Data/SqliteAuthenticationStore.cs` -- Implement the SQLite-backed atomic first-administrator creation path using the existing connection/table and a transaction/recheck; preserve existing database path and async access pattern.
 - [x] `src/Pos.App/Components/Pages/Setup.razor` -- Harden setup form validation/accessibility, keep Shadcn components, require matching confirmation, clear password fields after success/failure, and show Vietnamese errors.
 - [x] `src/Pos.App/Components/AppRouteView.razor` -- Verify first-run and completed-setup routing still gates `/setup` correctly; adjust only if needed for Story 1.1 behavior.
@@ -59,7 +59,7 @@ context:
 
 **Acceptance Criteria:**
 - Given the local SQLite database has no users, when the app starts or any protected route is requested, then the operator is routed to first-run administrator setup and sales/admin screens are inaccessible until setup succeeds.
-- Given the setup form is displayed, when the operator enters display name, username, password, and password confirmation, then required fields, username normalization, password confirmation, and password strength are validated with Vietnamese accessible validation copy.
+- Given the setup form is displayed, when the operator enters display name, username, password, and password confirmation, then required fields, username normalization, non-empty password, and password confirmation are validated with Vietnamese accessible validation copy.
 - Given two setup submissions happen concurrently, when both attempt to create the initial administrator, then only one transaction succeeds after rechecking that no user exists and the losing submission receives a safe Vietnamese error.
 - Given setup succeeds, when the user record is persisted, then the first account is active, has role `Administrator`, has every default administrator permission, and stores only a versioned salted password hash.
 

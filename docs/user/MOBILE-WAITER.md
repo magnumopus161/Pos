@@ -1,32 +1,30 @@
-# Mobile waiter over secure LAN (US-28)
+# Mobile waiter over trusted LAN (US-28)
 
 ## Purpose
 
-Authorized floor staff can use a phone or tablet on the shop LAN to view tables and the current sellable menu, update an unpaid table bill, and send only new changes to bar/kitchen. Counter sales continue locally when the waiter network is unavailable.
+Authorized floor staff can use a phone or tablet on the shop LAN to view tables and the current sellable menu and update an unpaid table bill. Counter sales continue locally when the waiter network is unavailable.
 
-## Secure deployment
+## Kết nối trong mạng nội bộ
 
-The feature is disabled by default. Configure the POS process before startup:
+Thiết bị phục vụ sẵn sàng tự động, không có công tắc LAN riêng trong **Cài đặt**:
 
-- `POS_WAITER_ENABLED=1`
-- `POS_SELF_ORDER_PORT=<LAN port>`
-- `POS_SELF_ORDER_PUBLIC_URL=https://<POS host>:<port>`
-- `POS_WAITER_CERT_PATH=<path to a trusted PFX>`
-- `POS_WAITER_CERT_PASSWORD=<certificate password>`
+1. Mở **Thiết bị phục vụ LAN** (`/waiter-devices`); không cần bật module QR tự gọi món.
+2. Mở địa chỉ HTTP hiển thị trên trang từ điện thoại cùng mạng nội bộ.
+3. Nếu cần port hoặc địa chỉ riêng, quản trị hệ thống cấu hình theo `CONFIGURATION.md` rồi khởi động lại app.
 
-Allow the selected inbound TCP port only from the trusted shop LAN. Do not expose it through Internet port forwarding. Install the issuing CA on managed waiter devices when an internal certificate is used. Production builds reject plaintext waiter routes. `POS_WAITER_ALLOW_INSECURE_LOOPBACK=1` is compiled for DEBUG-only loopback E2E use and must not be deployed.
+Chỉ cho phép inbound TCP port từ LAN riêng tin cậy và không port-forward ra Internet. `POS_WAITER_ENABLED=0` chỉ dành cho chính sách triển khai/test cần tắt cưỡng bức; khi không đặt, mobile waiter được bật. US28 không yêu cầu chứng chỉ HTTPS.
 
 ## Roles and pairing
 
-1. In **Tài khoản**, grant both **Truy cập bán hàng** and **Thiết bị phục vụ LAN** only to the intended waiter role.
-2. In **QR tự gọi món**, select **Ghép thiết bị** and issue the one-time eight-digit code.
-3. On the phone, open the displayed HTTPS `/waiter` address and enter the code, employee username/password and a recognizable device name.
-4. The code expires after ten minutes and is consumed once. The device session expires after eight hours. Pairing and bearer secrets are stored only as hashes by POS; the bearer token stays in browser session storage.
+1. Trong **Tài khoản**, chỉ cấp cả hai quyền **Truy cập bán hàng** và **Thiết bị phục vụ LAN** cho đúng vai trò được dùng để phát hành QR ghép nối.
+2. Trong **Thiết bị phục vụ LAN** (`/waiter-devices`), chọn **Ghép thiết bị** và **Phát hành QR**.
+3. Trên điện thoại cùng mạng LAN, quét QR, đặt tên thiết bị dễ nhận biết rồi bấm **Ghép thiết bị này**. Không nhập mã tám chữ số, tài khoản hoặc mật khẩu trên điện thoại.
+4. QR/pairing code không hết hạn theo thời gian nhưng chỉ ghép được một thiết bị. Thiết bị đã ghép tiếp tục hoạt động cho đến khi quản lý bấm **Thu hồi** hoặc tài khoản/vai trò mất quyền. POS chỉ lưu hash của mã/token; bearer token nằm trong session storage của trình duyệt.
 
 ## Operation and recovery
 
-Select a table, change item quantities/options, and save. Prices, options, promotions, service charge, VAT, availability, account state and bill revision are checked again by POS. A stale or payment-locked bill is never overwritten; reload, review and submit a new intent.
+Chọn bàn, tìm/lọc món rồi chạm vào thẻ món như màn hình **Tự gọi món QR**. Trong hộp thoại, chọn tùy chọn, số lượng và ghi chú, sau đó bấm **Thêm vào bill**. Kiểm tra giỏ bên phải rồi bấm **Lưu bill**. Lưu thành công sẽ xóa giỏ trên điện thoại và đưa màn hình về **Chọn bàn** để tránh sửa/gửi lặp bill vừa lưu; chọn lại bàn nếu cần chỉnh tiếp. Khi đang xem một bàn và không có chỉnh sửa chưa lưu hoặc dialog đang mở, waiter tự đồng bộ bill/bàn/menu từ POS khoảng mỗi 2 giây; màn **Bill đang mở** trong app cũng tự cập nhật khi waiter lưu. Tổng bill lấy từ POS nên gồm khuyến mãi, phí phục vụ và VAT; số revision kỹ thuật không hiển thị cho nhân viên. Bill cũ hoặc đã khóa thanh toán không bị ghi đè; tải lại, kiểm tra và gửi một intent mới.
 
 If Wi-Fi drops, the screen reports that the outcome is unknown. Use the same **Lưu bill** action after connectivity returns: the client retains the pending idempotency key so POS returns the original result instead of creating a second revision. Never assume success while the offline warning is visible.
 
-To remove access immediately, use **Thu hồi** beside the device in **QR tự gọi món**, or deactivate the employee/role/remove either required permission. Device, employee, bill revision and kitchen-send actions remain in the local waiter audit. Rotate the TLS certificate and review firewall scope according to the shop security procedure.
+To remove access immediately, use **Thu hồi** beside the device in **Thiết bị phục vụ LAN**, or deactivate the employee/role/remove either required permission. Device, employee and bill-revision actions remain in the local waiter audit. Review private-LAN firewall scope according to the shop security procedure.

@@ -5,7 +5,7 @@ namespace Pos.Core.Tests;
 public sealed class DeactivatedLoginTests
 {
     [Fact]
-    public async Task Inactive_account_with_valid_password_gets_same_generic_failure_and_records_failed_attempt()
+    public async Task Inactive_account_with_valid_password_gets_actionable_message_without_failed_attempt()
     {
         var users = new DeactivatedUserStore(OneUser(active: false));
         var throttle = new CountingThrottle();
@@ -14,9 +14,9 @@ public sealed class DeactivatedLoginTests
         var result = await auth.LoginAsync("admin", "admin-password");
 
         Assert.False(result.Success);
-        Assert.Equal(AuthSession.GenericLoginFailure, result.Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, result.Error);
         Assert.False(auth.IsAuthenticated);
-        Assert.Equal("ADMIN", throttle.FailedUsernames.Single());
+        Assert.Empty(throttle.FailedUsernames);
     }
 
     [Fact]
@@ -33,19 +33,19 @@ public sealed class DeactivatedLoginTests
     }
 
     [Fact]
-    public async Task Repeated_deactivated_login_attempts_are_locked_without_disclosing_account_state()
+    public async Task Repeated_deactivated_login_with_valid_password_remains_actionable_and_is_not_throttled()
     {
         var users = new DeactivatedUserStore(OneUser(active: false));
         var throttle = new LocalLoginThrottle(threshold: 2, lockoutDuration: TimeSpan.FromMinutes(1));
         var auth = new AuthSession(users, new DeactivatedWorkSessionStore(), new DeactivatedPasswordHasher(), throttle);
 
-        Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
-        Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
-        Assert.Equal(AuthSession.GenericLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
+        Assert.Equal(AuthSession.InactiveLoginFailure, (await auth.LoginAsync("admin", "admin-password")).Error);
 
         Assert.False(auth.IsAuthenticated);
-        Assert.Equal(2, users.Lookups.Count);
-        Assert.True(throttle.GetState("ADMIN").IsLocked);
+        Assert.Equal(3, users.Lookups.Count);
+        Assert.False(throttle.GetState("ADMIN").IsLocked);
     }
 
     private static UserAccount OneUser(bool active)

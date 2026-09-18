@@ -183,7 +183,7 @@
         @if (CanReprint)
         {
             <Button OnClick="ReprintAsync" Disabled="@_printing">
-                <Icon Name="printer" />@(_printing ? "Đang in..." : "In lại hóa đơn")
+                <Icon Name="receipt" />@(_printing ? "Đang in..." : "In lại hóa đơn")
             </Button>
         }
     </DialogFooter>
@@ -328,7 +328,7 @@
 
     private static string CorrectionLabel(FinancialCorrectionType type) => type switch
     {
-        FinancialCorrectionType.Void => "Void",
+        FinancialCorrectionType.Void => "Hủy giao dịch",
         FinancialCorrectionType.FullRefund => "Hoàn toàn bộ",
         _ => "Hoàn một phần"
     };

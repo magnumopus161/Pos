@@ -5,6 +5,7 @@
 @inject Cart Cart
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
+@inject IJSRuntime JS
 
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
     <header class="flex shrink-0 items-center justify-between border-b border-border/70 bg-card/90 px-5 py-2.5">
@@ -81,11 +82,11 @@
                 </div>
             </section>
 
-            <EditForm Model="_model" OnSubmit="Open" Class="flex min-h-[540px] flex-col justify-between bg-card px-6 py-7 sm:px-9">
+            <EditForm Model="_model" OnSubmit="Open" Class="flex min-h-[540px] flex-col justify-between bg-card px-6 py-7 sm:px-9" novalidate="novalidate">
                 <div>
                     <CardHeader Class="px-0">
                         <Badge Variant="outline" Class="w-fit border-0 px-0 uppercase tracking-[0.12em] text-primary shadow-none">
-                            <Icon Name="calendar-days" Class="size-3.5" />
+                            <Icon Name="calendar" Class="size-3.5" />
                             Quy trình bắt đầu ca
                         </Badge>
                         <CardTitle Class="font-display text-2xl sm:text-3xl"><h1>Mở ca làm việc</h1></CardTitle>
@@ -96,7 +97,7 @@
                     </CardHeader>
 
                     <CardContent Class="mt-5 space-y-5 px-0">
-                        <Field>
+                        <Field Invalid="@(_shiftError is not null)">
                             <div class="flex items-center justify-between gap-3">
                                 <FieldLabel>Ca làm việc <span class="text-primary">*</span></FieldLabel>
                                 <Button Type="button" Variant="ghost" Size="sm" OnClick="RefreshShiftSuggestionAsync" aria-label="Làm mới đề xuất ca">
@@ -110,7 +111,10 @@
                                     @_shiftSelectionMessage
                                 </FieldDescription>
                             }
-                            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true" data-selection-source="@_selectionSource">
+                            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Chọn ca làm việc" aria-required="true"
+                                 aria-invalid="@(_shiftError is not null ? "true" : null)"
+                                 aria-describedby="@(_shiftError is not null ? "shift-error" : null)"
+                                 data-selection-source="@_selectionSource">
                                 @foreach (var option in _shiftOptions)
                                 {
                                     var item = option;
@@ -132,9 +136,19 @@
                                     </Button>
                                 }
                             </div>
+                            @if (_shiftError is not null)
+                            {
+                                <FieldError id="shift-error" role="alert">@_shiftError</FieldError>
+                            }
+                            @if (_shiftOptions.Count == 0 && Auth.HasPermission(PosPermission.SettingsManage))
+                            {
+                                <Button Type="button" Variant="outline" Size="sm" Href="/settings">
+                                    <Icon Name="settings" />Mở cài đặt ca làm việc
+                                </Button>
+                            }
                         </Field>
 
-                        <Field>
+                        <Field Invalid="@(_openingCashError is not null)">
                             <div class="flex items-center justify-between gap-3">
                                 <FieldLabel For="opening-cash">Tiền mặt đầu ca <span class="text-primary">*</span></FieldLabel>
                                 <span class="text-[11px] text-muted-foreground">Đơn vị: VND</span>
@@ -143,8 +157,11 @@
                                 <InputGroupAddon>
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
-                                <Input id="opening-cash" Type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12"
-                                       Value="@_openingCash" ValueChanged="OpeningCashChanged"
+                                <Input id="opening-cash" Type="text" inputmode="numeric" maxlength="17"
+                                       Value="@FormattedOpeningCash" ValueChanged="OpeningCashChanged" Immediate="true"
+                                       data-digits-only="true" data-max-digits="13"
+                                       aria-invalid="@(_openingCashError is not null ? "true" : null)"
+                                       aria-describedby="@(_openingCashError is not null ? "opening-cash-error" : null)"
                                        data-slot="input-group-control"
                                        Class="flex-1 rounded-none border-0 bg-transparent font-mono font-semibold tabular-nums shadow-none focus-visible:ring-0" />
                                 <InputGroupAddon Align="inline-end">
@@ -155,6 +172,10 @@
                                 <Icon Name="info" Class="mr-1 inline size-3.5 text-primary" />
                                 Số tiền thực tế đang có trong ngăn kéo. Tối đa @Money.Format(AuthSession.MaxOpeningCash).
                             </FieldDescription>
+                            @if (_openingCashError is not null)
+                            {
+                                <FieldError id="opening-cash-error" role="alert">@_openingCashError</FieldError>
+                            }
                             <div class="flex flex-wrap items-center gap-1.5 pt-1">
                                 <span class="mr-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Cộng nhanh:</span>
                                 @foreach (var preset in CashPresets)
@@ -180,12 +201,6 @@
                             </CollapsibleContent>
                         </Collapsible>
 
-                        @if (_error is not null)
-                        {
-                            <Alert Variant="destructive" role="alert" aria-live="assertive">
-                                <AlertDescription>@_error</AlertDescription>
-                            </Alert>
-                        }
                     </CardContent>
                 </div>
 
@@ -203,7 +218,7 @@
                         }
                     </Button>
                     <Button Type="button" Variant="ghost" Size="sm" Class="text-muted-foreground" OnClick="Logout">
-                        Đăng xuất
+                        <Icon Name="log-out" />Đăng xuất
                     </Button>
                 </CardFooter>
             </EditForm>
@@ -235,7 +250,8 @@
     private bool _autoSelectionWarning;
     private string _openingCash = "0";
     private bool _busy;
-    private string? _error;
+    private string? _shiftError;
+    private string? _openingCashError;
 
     public OpenShift() { }
 
@@ -293,7 +309,11 @@
         }
         else
         {
-            _shiftSelectionMessage = selection.Warning + " Vui lòng chọn ca hoặc liên hệ quản trị viên.";
+            _shiftSelectionMessage = _shiftOptions.Count == 0
+                ? (Auth.HasPermission(PosPermission.SettingsManage)
+                    ? "Không có ca làm việc đang hoạt động. Mở cài đặt ca làm việc để kích hoạt hoặc tạo ca mới."
+                    : "Không có ca làm việc đang hoạt động. Vui lòng liên hệ quản trị viên.")
+                : selection.Warning + " Vui lòng chọn ca hoặc liên hệ quản trị viên.";
             _autoSelectionWarning = true;
         }
     }
@@ -327,13 +347,21 @@
         _selectionSource = WorkShiftSelectionSource.Manual;
         _shiftSelectionMessage = $"Chọn thủ công {option.Label}.";
         _autoSelectionWarning = false;
-        _error = null;
+        _shiftError = null;
     }
+
+    private string FormattedOpeningCash =>
+        string.IsNullOrEmpty(_openingCash) || !long.TryParse(_openingCash, out var amount)
+            ? _openingCash
+            : FormatCurrency(amount);
 
     private void OpeningCashChanged(string? value)
     {
-        _openingCash = value ?? "";
-        _error = null;
+        // Store canonical digits only; render a vi-VN thousands-separated value for readability.
+        // Both layers filter so programmatic input and browser paste follow the same contract.
+        var digitsOnly = new string((value ?? "").Where(character => character is >= '0' and <= '9').ToArray());
+        _openingCash = digitsOnly.Length <= 13 ? digitsOnly : digitsOnly[..13];
+        _openingCashError = null;
     }
 
     private void AddAmount(long amount)
@@ -341,13 +369,13 @@
         var current = ParseCurrency(_openingCash);
         var total = current > AuthSession.MaxOpeningCash - amount ? AuthSession.MaxOpeningCash : current + amount;
         _openingCash = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _error = null;
+        _openingCashError = null;
     }
 
     private void ResetAmount()
     {
         _openingCash = "0";
-        _error = null;
+        _openingCashError = null;
     }
 
     private static long ParseCurrency(string value) =>
@@ -371,27 +399,18 @@
     private async Task Open()
     {
         if (_busy) return;
-        if (_selectedTemplate is null)
-        {
-            _error = "Vui lòng chọn ca làm việc.";
-            return;
-        }
-
+        _shiftError = _selectedTemplate is null ? "Vui lòng chọn ca làm việc." : null;
         var validation = ValidateOpeningCash(_openingCash);
-        if (!validation.Success)
-        {
-            _error = validation.Error;
-            return;
-        }
+        _openingCashError = validation.Success ? null : validation.Error;
+        if (_shiftError is not null || _openingCashError is not null) return;
 
         _openingCash = validation.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _busy = true;
-        _error = null;
-        var result = await Auth.OpenShiftAsync(_selectedTemplate, validation.Amount, _selectedBusinessDate);
+        var result = await Auth.OpenShiftAsync(_selectedTemplate!, validation.Amount, _selectedBusinessDate);
         _busy = false;
         if (!result.Success)
         {
-            _error = result.Error;
+            await JS.InvokeVoidAsync("toast.error", result.Error ?? "Không thể mở ca. Vui lòng thử lại.");
             return;
         }
         Navigation.NavigateTo(Auth.TakeDestination(), true);

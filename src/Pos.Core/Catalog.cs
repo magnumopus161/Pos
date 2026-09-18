@@ -33,7 +33,8 @@ public sealed record MenuOptionValue(
     decimal PriceAdjustment,
     int SortOrder,
     bool IsAvailable = true,
-    bool IsArchived = false)
+    bool IsArchived = false,
+    bool IsDefault = false)
 {
     public string NormalizedLabel => Category.NormalizeName(Label);
 }
@@ -135,6 +136,7 @@ public interface ICategoryStore
     Task<IReadOnlyList<Category>> AllAsync();
     Task SaveAsync(Category category);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public interface IOptionGroupStore
@@ -142,6 +144,7 @@ public interface IOptionGroupStore
     Task<IReadOnlyList<MenuOptionGroup>> AllAsync();
     Task SaveAsync(MenuOptionGroup group);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public interface IProductOptionAssignmentStore
@@ -157,13 +160,15 @@ public interface IComboStore
     Task<IReadOnlyList<ComboProduct>> SellableAsync();
     Task SaveAsync(ComboProduct combo);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
 }
 
 public sealed class CatalogAdministration(
     ICategoryStore categories,
     IOptionGroupStore? optionGroups = null,
     IProductOptionAssignmentStore? productOptionAssignments = null,
-    IComboStore? combos = null)
+    IComboStore? combos = null,
+    IProductStore? products = null)
 {
     public async Task<CatalogResult> SaveCategoryAsync(string? id, string name, bool isActive)
     {
@@ -171,10 +176,12 @@ public sealed class CatalogAdministration(
         if (string.IsNullOrWhiteSpace(name)) return CatalogResult.Fail("Nhập tên danh mục.");
 
         var all = await categories.AllAsync();
-        var duplicate = all.FirstOrDefault(category => !category.IsArchived
-            && category.Id != id
+        var duplicate = all.FirstOrDefault(category => category.Id != id
             && Category.NormalizeName(category.Name) == Category.NormalizeName(name));
-        if (duplicate is not null) return CatalogResult.Fail("Danh mục đã tồn tại.");
+        if (duplicate is not null)
+            return CatalogResult.Fail(duplicate.IsArchived
+                ? "Tên danh mục đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa mục đó trước."
+                : "Danh mục đã tồn tại.");
 
         var existing = id is null ? null : all.FirstOrDefault(category => category.Id == id);
         await categories.SaveAsync(new Category(
@@ -186,6 +193,39 @@ public sealed class CatalogAdministration(
     }
 
     public Task ArchiveCategoryAsync(string id) => categories.ArchiveAsync(id);
+
+    public async Task<CatalogResult> DeleteCategoryAsync(string id)
+    {
+        var all = await categories.AllAsync();
+        var category = all.FirstOrDefault(item => item.Id == id);
+        if (category is null) return CatalogResult.Fail("Không tìm thấy danh mục.");
+        if (!category.IsArchived) return CatalogResult.Fail("Chỉ xóa được danh mục đã lưu trữ.");
+        if (products is not null)
+        {
+            var catalogProducts = await products.AllAsync();
+            if (catalogProducts.Any(item => item.CategoryId == id))
+                return CatalogResult.Fail($"Không thể xóa vì danh mục '{category.Name}' còn chứa món.");
+        }
+
+        await categories.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> RestoreCategoryAsync(string id)
+    {
+        var all = await categories.AllAsync();
+        var category = all.FirstOrDefault(item => item.Id == id);
+        if (category is null) return CatalogResult.Fail("Không tìm thấy danh mục để khôi phục.");
+        if (!category.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && Category.NormalizeName(item.Name) == Category.NormalizeName(category.Name));
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có danh mục cùng tên.");
+
+        await categories.SaveAsync(category with { IsArchived = false, IsActive = true });
+        return CatalogResult.Ok;
+    }
 
     public async Task<CatalogResult> SaveOptionGroupAsync(MenuOptionGroup group)
     {
@@ -204,8 +244,11 @@ public sealed class CatalogAdministration(
         }
 
         var existingGroups = await optionGroups.AllAsync();
-        if (existingGroups.Any(existing => !existing.IsArchived && existing.Id != group.Id && Category.NormalizeName(existing.Label) == Category.NormalizeName(normalizedLabel)))
-            return CatalogResult.Fail("Nhóm tùy chọn đã tồn tại.");
+        var duplicateGroup = existingGroups.FirstOrDefault(existing => existing.Id != group.Id && Category.NormalizeName(existing.Label) == Category.NormalizeName(normalizedLabel));
+        if (duplicateGroup is not null)
+            return CatalogResult.Fail(duplicateGroup.IsArchived
+                ? "Tên nhóm tùy chọn đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa mục đó trước."
+                : "Nhóm tùy chọn đã tồn tại.");
 
         var cleanedValues = new List<MenuOptionValue>();
         foreach (var value in group.Values.Where(value => !value.IsArchived).OrderBy(value => value.SortOrder))
@@ -218,6 +261,11 @@ public sealed class CatalogAdministration(
         }
 
         var activeValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived);
+        var defaultValueCount = cleanedValues.Count(value => value.IsAvailable && !value.IsArchived && value.IsDefault);
+        if (group.Mode == OptionSelectionMode.Single && defaultValueCount > 1)
+            return CatalogResult.Fail("Nhóm chọn một chỉ được có tối đa một giá trị mặc định.");
+        if (defaultValueCount > group.MaxSelections)
+            return CatalogResult.Fail("Số giá trị mặc định không được vượt quá số lựa chọn tối đa.");
         if (group.IsAvailable && !group.IsArchived && productOptionAssignments is not null && !string.IsNullOrWhiteSpace(group.Id))
         {
             var assignments = await productOptionAssignments.AllAsync();
@@ -249,10 +297,63 @@ public sealed class CatalogAdministration(
         return CatalogResult.Ok;
     }
 
-    public Task ArchiveOptionGroupAsync(string id)
+    public async Task ArchiveOptionGroupAsync(string id)
     {
         if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
-        return optionGroups.ArchiveAsync(id);
+        await optionGroups.ArchiveAsync(id);
+        await DetachOptionGroupAssignmentsAsync(id);
+    }
+
+    public async Task<CatalogResult> RestoreOptionGroupAsync(string id)
+    {
+        if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
+        var all = await optionGroups.AllAsync();
+        var group = all.FirstOrDefault(item => item.Id == id);
+        if (group is null) return CatalogResult.Fail("Không tìm thấy nhóm tùy chọn để khôi phục.");
+        if (!group.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && Category.NormalizeName(item.Label) == Category.NormalizeName(group.Label));
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có nhóm tùy chọn cùng tên.");
+
+        await optionGroups.SaveAsync(group with
+        {
+            IsArchived = false,
+            IsAvailable = true,
+            Values = [.. group.Values.Select(value => value with { IsArchived = false, IsAvailable = true })],
+        });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteOptionGroupAsync(string id)
+    {
+        if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
+        var all = await optionGroups.AllAsync();
+        var group = all.FirstOrDefault(item => item.Id == id);
+        if (group is null) return CatalogResult.Fail("Không tìm thấy nhóm tùy chọn.");
+        if (!group.IsArchived) return CatalogResult.Fail("Chỉ xóa được nhóm tùy chọn đã lưu trữ.");
+
+        await DetachOptionGroupAssignmentsAsync(id);
+        await optionGroups.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    private async Task DetachOptionGroupAssignmentsAsync(string id)
+    {
+        if (productOptionAssignments is null) return;
+        var assignments = await productOptionAssignments.AllAsync();
+        foreach (var productId in assignments.Where(item => item.OptionGroupId == id)
+                     .Select(item => item.ProductId).Distinct(StringComparer.Ordinal))
+        {
+            var remaining = assignments
+                .Where(item => item.ProductId == productId && item.OptionGroupId != id)
+                .OrderBy(item => item.SortOrder)
+                .ToList();
+            for (var index = 0; index < remaining.Count; index++)
+                remaining[index] = remaining[index] with { SortOrder = index };
+            await productOptionAssignments.SaveForProductAsync(productId, remaining);
+        }
     }
 
     public async Task<CatalogResult> SaveComboAsync(ComboProduct combo)
@@ -280,8 +381,11 @@ public sealed class CatalogAdministration(
         if (slots.Count == 0) return CatalogResult.Fail("Combo cần ít nhất một slot.");
 
         var all = await combos.AllAsync();
-        if (all.Any(existing => !existing.IsArchived && existing.Id != combo.Id && existing.NormalizedName == Category.NormalizeName(name)))
-            return CatalogResult.Fail("Combo đã tồn tại.");
+        var duplicateCombo = all.FirstOrDefault(existing => existing.Id != combo.Id && existing.NormalizedName == Category.NormalizeName(name));
+        if (duplicateCombo is not null)
+            return CatalogResult.Fail(duplicateCombo.IsArchived
+                ? "Tên combo đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa mục đó trước."
+                : "Combo đã tồn tại.");
 
         await combos.SaveAsync(combo with
         {
@@ -296,6 +400,89 @@ public sealed class CatalogAdministration(
     {
         if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
         return combos.ArchiveAsync(id);
+    }
+
+    public async Task<CatalogResult> RestoreComboAsync(string id)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        var all = await combos.AllAsync();
+        var combo = all.FirstOrDefault(item => item.Id == id);
+        if (combo is null) return CatalogResult.Fail("Không tìm thấy combo để khôi phục.");
+        if (!combo.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && item.NormalizedName == combo.NormalizedName);
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có combo cùng tên.");
+
+        await combos.SaveAsync(combo with { IsArchived = false, IsAvailable = true });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteComboAsync(string id)
+    {
+        if (combos is null) throw new InvalidOperationException("Combo store is not configured.");
+        var all = await combos.AllAsync();
+        var combo = all.FirstOrDefault(item => item.Id == id);
+        if (combo is null) return CatalogResult.Fail("Không tìm thấy combo.");
+        if (!combo.IsArchived) return CatalogResult.Fail("Chỉ xóa được combo đã lưu trữ.");
+
+        await combos.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> RestoreProductAsync(string id)
+    {
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+        var all = await products.AllAsync();
+        var product = all.FirstOrDefault(item => item.Id == id);
+        if (product is null) return CatalogResult.Fail("Không tìm thấy món để khôi phục.");
+        if (!product.IsArchived) return CatalogResult.Ok;
+
+        var duplicate = all.FirstOrDefault(item => !item.IsArchived
+            && item.Id != id
+            && Category.NormalizeName(item.Name) == Category.NormalizeName(product.Name));
+        if (duplicate is not null) return CatalogResult.Fail("Không thể khôi phục vì đã có món cùng tên.");
+
+        await products.SaveAsync(product with { IsArchived = false, IsAvailable = true });
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> DeleteProductAsync(string id)
+    {
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+        var all = await products.AllAsync();
+        var product = all.FirstOrDefault(item => item.Id == id);
+        if (product is null) return CatalogResult.Fail("Không tìm thấy món.");
+        if (!product.IsArchived) return CatalogResult.Fail("Chỉ xóa được món đã lưu trữ.");
+
+        await products.DeleteAsync(id);
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> SaveProductAsync(Product product)
+    {
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+        var name = CleanLabel(product.Name);
+        if (string.IsNullOrWhiteSpace(name)) return CatalogResult.Fail("Nhập tên món.");
+        if (product.Price < 0) return CatalogResult.Fail("Giá bán không được âm.");
+        if (string.IsNullOrWhiteSpace(product.Category)) return CatalogResult.Fail("Chọn danh mục cho món.");
+
+        var all = await products.AllAsync();
+        var normalized = Category.NormalizeName(name);
+        var duplicate = all.FirstOrDefault(existing => existing.Id != product.Id
+            && Category.NormalizeName(existing.Name) == normalized);
+        if (duplicate is not null)
+            return CatalogResult.Fail(duplicate.IsArchived
+                ? "Tên món đã tồn tại ở mục đã lưu trữ. Hãy khôi phục hoặc xóa món đó trước."
+                : "Tên món đã tồn tại.");
+
+        await products.SaveAsync(product with
+        {
+            Id = string.IsNullOrWhiteSpace(product.Id) ? Guid.NewGuid().ToString("N") : product.Id,
+            Name = name,
+        });
+        return CatalogResult.Ok;
     }
 
     public async Task<CatalogResult> SaveProductOptionAssignmentsAsync(string productId, IReadOnlyList<ProductOptionAssignment> assignments)
@@ -325,6 +512,87 @@ public sealed class CatalogAdministration(
         return CatalogResult.Ok;
     }
 
+    public async Task<CatalogResult> ApplyOptionGroupsToProductsAsync(
+        IReadOnlyCollection<string> productIds,
+        IReadOnlyCollection<string> optionGroupIds,
+        IReadOnlyDictionary<string, bool>? requiredByOptionGroup = null)
+    {
+        if (optionGroups is null) throw new InvalidOperationException("Option group store is not configured.");
+        if (productOptionAssignments is null) throw new InvalidOperationException("Product option assignment store is not configured.");
+        if (products is null) throw new InvalidOperationException("Product store is not configured.");
+
+        var productIdList = productIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+        if (productIdList.Count == 0) return CatalogResult.Fail("Chọn ít nhất một món để áp dụng.");
+
+        var groupIdList = optionGroupIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+        if (groupIdList.Count == 0) return CatalogResult.Fail("Chọn ít nhất một nhóm tùy chọn.");
+
+        var allGroups = await optionGroups.AllAsync();
+        var validGroups = allGroups
+            .Where(group => groupIdList.Contains(group.Id) && group.IsAvailable && !group.IsArchived)
+            .OrderBy(group => group.SortOrder)
+            .ThenBy(group => group.Label)
+            .ToList();
+        if (validGroups.Count == 0) return CatalogResult.Fail("Nhóm tùy chọn không hợp lệ hoặc đã ngừng dùng.");
+
+        var allProducts = await products.AllAsync();
+        var productIdsToApply = productIdList
+            .Where(id => allProducts.Any(item => item.Id == id && !item.IsArchived))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (productIdsToApply.Count == 0) return CatalogResult.Fail("Không tìm thấy món hợp lệ để áp dụng.");
+
+        foreach (var productId in productIdsToApply)
+        {
+            var existing = await productOptionAssignments.ByProductAsync(productId);
+            var previous = existing.OrderBy(assignment => assignment.SortOrder).Select(assignment => assignment.OptionGroupId).ToHashSet(StringComparer.Ordinal);
+            var nextOrder = existing.Count == 0 ? 0 : existing.Max(assignment => assignment.SortOrder) + 1;
+            var merged = new List<ProductOptionAssignment>(existing.OrderBy(assignment => assignment.SortOrder));
+            foreach (var group in validGroups)
+            {
+                if (previous.Contains(group.Id)) continue;
+                var isRequired = requiredByOptionGroup?.GetValueOrDefault(group.Id) ?? false;
+                merged.Add(new ProductOptionAssignment(productId, group.Id, nextOrder++, IsRequired: isRequired));
+            }
+
+            var normalized = new List<ProductOptionAssignment>();
+            foreach (var assignment in merged.OrderBy(assignment => assignment.SortOrder))
+                normalized.Add(assignment with { ProductId = productId, SortOrder = normalized.Count });
+            await productOptionAssignments.SaveForProductAsync(productId, normalized);
+        }
+        return CatalogResult.Ok;
+    }
+
+    public async Task<CatalogResult> RemoveOptionGroupsFromProductsAsync(
+        IReadOnlyCollection<string> productIds,
+        IReadOnlyCollection<string> optionGroupIds)
+    {
+        if (productOptionAssignments is null) throw new InvalidOperationException("Product option assignment store is not configured.");
+
+        var productIdList = productIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+        if (productIdList.Count == 0) return CatalogResult.Fail("Chọn ít nhất một món.");
+
+        var groupIdList = optionGroupIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+        if (groupIdList.Count == 0) return CatalogResult.Fail("Chọn ít nhất một nhóm tùy chọn.");
+
+        foreach (var productId in productIdList)
+        {
+            var existing = await productOptionAssignments.ByProductAsync(productId);
+            var remaining = existing
+                .Where(assignment => !groupIdList.Contains(assignment.OptionGroupId))
+                .OrderBy(assignment => assignment.SortOrder)
+                .ToList();
+            if (remaining.Count != existing.Count)
+            {
+                var normalized = new List<ProductOptionAssignment>();
+                foreach (var assignment in remaining)
+                    normalized.Add(assignment with { ProductId = productId, SortOrder = normalized.Count });
+                await productOptionAssignments.SaveForProductAsync(productId, normalized);
+            }
+        }
+        return CatalogResult.Ok;
+    }
+
     private static string CleanLabel(string? label) =>
         string.Join(' ', (label ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }
@@ -335,6 +603,58 @@ public interface IProductStore
     Task<IReadOnlyList<Product>> SellableAsync();
     Task SaveAsync(Product product);
     Task ArchiveAsync(string id);
+    Task DeleteAsync(string id);
+}
+
+public sealed record LocalStoreIdentity(
+    string OrganizationId = "",
+    string OrganizationName = "",
+    string StoreId = "",
+    string StoreCode = "",
+    string StoreName = "",
+    string DeviceId = "",
+    string DeviceName = "",
+    string LicenseId = "")
+{
+    public LocalStoreIdentity Validate()
+    {
+        static string Clean(string value) => string.Join(' ', (value ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var normalized = this with
+        {
+            OrganizationId = OrganizationId.Trim(),
+            OrganizationName = Clean(OrganizationName),
+            StoreId = StoreId.Trim(),
+            StoreCode = StoreCode.Trim(),
+            StoreName = Clean(StoreName),
+            DeviceId = DeviceId.Trim(),
+            DeviceName = Clean(DeviceName),
+            LicenseId = LicenseId.Trim(),
+        };
+        if (normalized.StoreCode.Length > 32) throw new InvalidOperationException("Mã chi nhánh tối đa 32 ký tự.");
+        if (normalized.OrganizationName.Length > 120) throw new InvalidOperationException("Tên tổ chức tối đa 120 ký tự.");
+        if (normalized.StoreName.Length > 120) throw new InvalidOperationException("Tên chi nhánh tối đa 120 ký tự.");
+        if (normalized.DeviceName.Length > 80) throw new InvalidOperationException("Tên thiết bị tối đa 80 ký tự.");
+        return normalized;
+    }
+}
+
+public sealed record SelfOrderLanSettings(
+    bool Enabled = false,
+    int Port = 8787,
+    string PublicUrl = "",
+    bool WaiterEnabled = false)
+{
+    public SelfOrderLanSettings Validate()
+    {
+        var normalized = this with { PublicUrl = (PublicUrl ?? string.Empty).Trim().TrimEnd('/') };
+        if (normalized.Port is < 1024 or > 65535) throw new InvalidOperationException("Port QR tự gọi món phải từ 1024 đến 65535.");
+        if (!string.IsNullOrWhiteSpace(normalized.PublicUrl))
+        {
+            if (!Uri.TryCreate(normalized.PublicUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException("URL QR tự gọi món phải là địa chỉ HTTP/HTTPS hợp lệ.");
+        }
+        return normalized;
+    }
 }
 
 public interface ISettingsStore
@@ -351,8 +671,12 @@ public interface ISettingsStore
     Task SetLoyaltyPolicyAsync(LoyaltyPolicy policy) => Task.CompletedTask;
     Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(new FeatureToggleSettings());
     Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) => Task.CompletedTask;
+    Task<SelfOrderLanSettings> GetSelfOrderLanSettingsAsync() => Task.FromResult(new SelfOrderLanSettings());
+    Task SetSelfOrderLanSettingsAsync(SelfOrderLanSettings settings) => Task.CompletedTask;
     Task<CloudSyncSettings> GetCloudSyncSettingsAsync() => Task.FromResult(new CloudSyncSettings());
     Task SetCloudSyncSettingsAsync(CloudSyncSettings settings) => Task.CompletedTask;
+    Task<LocalStoreIdentity> GetLocalStoreIdentityAsync() => Task.FromResult(new LocalStoreIdentity());
+    Task SetLocalStoreIdentityAsync(LocalStoreIdentity identity) => Task.CompletedTask;
     Task<IReadOnlyList<WorkShiftTemplate>> GetWorkShiftTemplatesAsync() => Task.FromResult(WorkShiftTemplate.Defaults);
     Task SetWorkShiftTemplatesAsync(IReadOnlyList<WorkShiftTemplate> templates) => Task.CompletedTask;
 }

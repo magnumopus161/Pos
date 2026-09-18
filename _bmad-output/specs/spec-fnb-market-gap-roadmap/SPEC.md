@@ -63,7 +63,7 @@ Commercial blockers hoặc còn thiếu:
 - **P0 — Core FnB (US-1 → US-5, done):** vận hành bàn, tách/gộp/chuyển bill, bar/bếp, tem và báo cáo bán chạy.
 - **P0-GATE — Bắt buộc trước general availability (US-15 → US-22, US-30):** backup/restore, void/refund, sổ quỹ, crash recovery, HĐĐT production theo phân khúc, installer/update/license, hardware diagnostics, release quality gate và tài liệu bàn giao.
 - **P1 — Back-office và tăng trưởng (US-6 → US-11, US-23 → US-27):** customer/loyalty, kho/cost, đặt bàn, price book/service charge, payment integration và onboarding/import.
-- **P2 — Mở rộng quy mô (US-12 → US-14, US-28 → US-29):** cloud/multi-branch, QR self-order, delivery, mobile waiter và nhân sự.
+- **P2 — Mở rộng quy mô (US-13 → US-14, US-28 → US-29):** QR self-order, delivery, mobile waiter và nhân sự.
 
 **Commercial policy:** paid pilot có hỗ trợ trực tiếp có thể bắt đầu với phân khúc nhỏ và giới hạn được ghi trong hợp đồng. Không công bố general availability trước khi US-15, US-16, US-18, US-20, US-21, US-22 và US-30 hoàn tất; US-19 là gate bắt buộc với khách thuộc phạm vi HĐĐT từ máy tính tiền.
 
@@ -135,23 +135,17 @@ Commercial blockers hoặc còn thiếu:
 - **success:** Min stock threshold; cảnh báo nguyên liệu thấp; món có trạng thái `Available/LowStock/OutOfStock`; checkout cảnh báo khi stock không đủ; có override permission nếu cấu hình cho phép.
 - **depends_on:** CAP-8, CAP-9.
 
-### CAP-12 — Dashboard quản lý từ xa/cloud sync [P2]
-
-- **intent:** Chủ quán xem doanh thu và trạng thái vận hành từ điện thoại/laptop ngoài cửa hàng.
-- **success:** Đồng bộ dữ liệu cần thiết lên cloud theo mô hình eventual consistency; dashboard web/mobile hiển thị doanh thu hôm nay, ca đang mở, order count, top items, alerts; offline POS vẫn bán được khi cloud down; conflict strategy rõ ràng.
-- **depends_on:** Stable local domain events, security model.
-
 ### CAP-13 — QR self-order [P2]
 
 - **intent:** Khách quét QR tại bàn để tự gọi món, giảm tải nhân viên.
 - **success:** QR theo bàn/session; khách tạo cart web; order vào hàng chờ xác nhận hoặc gửi bar theo cấu hình; không cho khách chỉnh giá/discount; thanh toán tại quầy hoặc online sau này.
-- **depends_on:** CAP-1, CAP-3, optional CAP-12.
+- **depends_on:** CAP-1, CAP-3.
 
 ### CAP-14 — Tích hợp delivery/online channel [P2]
 
 - **intent:** Nhận đơn từ kênh ngoài mà vẫn gom về POS và báo cáo.
 - **success:** Đơn online có source/channel; mapping món/options; trạng thái nhận/chế biến/hoàn tất; không trộn nhầm payment nội bộ; reconcile doanh thu theo channel.
-- **depends_on:** CAP-3, menu mapping, optional CAP-12.
+- **depends_on:** CAP-3, menu mapping.
 
 ### CAP-15 — Backup, restore và data portability [P0-GATE]
 
@@ -238,7 +232,7 @@ Commercial blockers hoặc còn thiếu:
 
 - Không làm lại size/topping/combo vì app đã có tùy chọn món.
 - Không triển khai kế toán/khai thuế đầy đủ như MISA; cash ledger, HĐĐT integration và export phục vụ vận hành POS vẫn nằm trong scope.
-- Không bắt buộc đa chi nhánh trước khi có cloud sync, backup/recovery và domain events ổn định.
+- Đa chi nhánh dùng backup/export/report file; realtime vendor cloud sync không thuộc scope hiện tại.
 - Không tự xây cổng thanh toán hoặc nhà cung cấp HĐĐT; triển khai adapter theo API/hợp đồng chính thức.
 - Không tuyên bố hỗ trợ mọi printer/driver; chỉ support model/connection đã có compatibility evidence.
 
@@ -292,17 +286,16 @@ Khuyến nghị sau P0-GATE: hoàn thiện **CAP-8/9/10/11** song song **CAP-23*
 
 | Lane | Features | Có thể chạy song song với | Tránh conflict |
 |---|---|---|---|
-| L | CAP-12 Cloud dashboard | CAP-13 design discovery | Không làm trước khi event/audit/outbox và backup/recovery ổn định |
-| M | CAP-13 QR self-order | L sau CAP-1/CAP-3 | Cần security/menu snapshot rõ |
-| N | CAP-14 Delivery channel | L/M | Cần channel mapping và order source model |
-| S | CAP-28 Mobile waiter | L/M | Secure LAN API, auth và open-bill concurrency ổn định |
-| T | CAP-29 Workforce | L/N | Stable user model; optional cloud sync |
+| M | CAP-13 QR self-order | Sau CAP-1/CAP-3 | Cần security/menu snapshot rõ |
+| N | CAP-14 Delivery channel | M | Cần channel mapping và order source model |
+| S | CAP-28 Mobile waiter | M | Secure LAN API, auth và open-bill concurrency ổn định |
+| T | CAP-29 Workforce | N | Stable user model |
 
 Khuyến nghị Wave 3 chỉ bắt đầu sau P0-GATE. Các client/kênh mới không được làm yếu offline counter sales, authorization hoặc recovery.
 
 ## Global acceptance constraints
 
-- Mọi feature giữ offline-first: POS local không phụ thuộc cloud để bán tại quầy.
+- Mọi feature giữ offline-first: POS local không phụ thuộc vendor cloud để bán tại quầy.
 - Migration SQLite phải idempotent, có test dữ liệu cũ.
 - Order/payment đã paid là bất biến về tài chính; thao tác tách/gộp chỉ trước paid hoặc tạo record điều chỉnh rõ ràng.
 - Tất cả thao tác nhạy cảm có permission và audit actor/time/work session.

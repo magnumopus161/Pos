@@ -3,20 +3,14 @@
 @inject IHardwareSupportService SupportService
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <header class="shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-6xl flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div>
-                <Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="stethoscope" /> Triển khai &amp; hỗ trợ</Badge>
-                <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Kiểm tra thiết bị</h1>
-                <p class="mt-1 text-sm text-muted-foreground">Kiểm tra có thời hạn, nhật ký theo mã đối chiếu và gói chẩn đoán đã che dữ liệu nhạy cảm.</p>
-            </div>
-            <Button Variant="outline" OnClick="ExportAsync" Disabled="@_busy"><Icon Name="download" />Xuất gói chẩn đoán</Button>
-        </div>
-    </header>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Kiểm tra thiết bị" Description="Kiểm tra có thời hạn, nhật ký theo mã đối chiếu và gói chẩn đoán đã che dữ liệu nhạy cảm." ContainerClass="max-w-6xl">
+        <Kicker><Badge Variant="outline"><Icon Name="telescope" /> Triển khai &amp; hỗ trợ</Badge></Kicker>
+        <Actions><Button Variant="outline" OnClick="ExportAsync" Disabled="@_busy"><Icon Name="download" />Xuất gói chẩn đoán</Button></Actions>
+    </PosPageHeader>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto grid max-w-6xl gap-3 lg:grid-cols-2">
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung kiểm tra thiết bị">
+        <div class="ui-page-content max-w-6xl grid gap-3 lg:grid-cols-2">
             @if (_message is not null)
             {
                 <Alert Variant="@(_error ? "destructive" : "default")" Class="lg:col-span-2"><AlertDescription>@_message</AlertDescription></Alert>
@@ -25,19 +19,19 @@
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Máy in hóa đơn</CardTitle><CardDescription>Tạo bản in kiểm tra, không tạo order hoặc payment.</CardDescription></CardHeader>
                 <CardContent Class="pt-4"><p class="text-sm text-muted-foreground">Dùng cấu hình máy in hóa đơn hiện tại. File preview chỉ xác nhận luồng phần mềm, không chứng nhận máy thật.</p></CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.ReceiptPrinter))" Disabled="@_busy"><Icon Name="printer" />In thử hóa đơn</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.ReceiptPrinter))" Disabled="@_busy"><Icon Name="file-text" />In thử hóa đơn</Button></CardFooter>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Máy in tem</CardTitle><CardDescription>Gửi một tem đánh dấu rõ là dữ liệu kiểm tra.</CardDescription></CardHeader>
                 <CardContent Class="pt-4"><p class="text-sm text-muted-foreground">Cấu hình phải được bật tại Cài đặt. Kết nối TCP tự dừng sau 5 giây.</p></CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.LabelPrinter))" Disabled="@_busy"><Icon Name="tag" />In thử tem</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.LabelPrinter))" Disabled="@_busy"><Icon Name="bookmark" />In thử tem</Button></CardFooter>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Két tiền</CardTitle><CardDescription>Yêu cầu quyền quản lý và một ca đang mở.</CardDescription></CardHeader>
                 <CardContent Class="pt-4"><p class="text-sm text-muted-foreground">Adapter chưa cấu hình sẽ trả về trạng thái rõ ràng thay vì giả lập thành công.</p></CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.CashDrawer))" Disabled="@_busy"><Icon Name="archive-restore" />Thử mở két</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.CashDrawer))" Disabled="@_busy"><Icon Name="refresh-cw" />Thử mở két</Button></CardFooter>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
@@ -46,7 +40,7 @@
                     <Field><FieldLabel For="support-network-host">Tên máy / IP</FieldLabel><Input id="support-network-host" @bind-Value="_host" Placeholder="printer.local" /></Field>
                     <Field><FieldLabel For="support-network-port">Cổng</FieldLabel><Input id="support-network-port" type="number" min="1" max="65535" @bind-Value="_port" /></Field>
                 </CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="TestNetworkAsync" Disabled="@_busy"><Icon Name="wifi" />Kiểm tra mạng</Button></CardFooter>
+                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="TestNetworkAsync" Disabled="@_busy"><Icon Name="globe" />Kiểm tra mạng</Button></CardFooter>
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none lg:col-span-2">

@@ -25,9 +25,8 @@ public sealed class WebViewMilkTeaTests : WebViewFeatureFixture
         await Button("Sửa món " + Product).ClickAsync();
         foreach (var name in Groups)
         {
-            await Page.GetByLabel("Chọn nhóm tùy chọn để gán", new() { Exact = true }).ClickAsync();
+            await Page.GetByLabel("Chọn nhóm tùy chọn để thêm vào món", new() { Exact = true }).ClickAsync();
             await Page.Locator("#product-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = name }).ClickAsync();
-            await Button(Dialog("menu-product-editor"), "Gán nhóm").ClickAsync();
             await Page.GetByRole(AriaRole.Switch, new() { Name = "Bắt buộc " + name, Exact = true }).SetCheckedAsync(name != Groups[3]);
         }
         await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();

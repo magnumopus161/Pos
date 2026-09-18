@@ -2,16 +2,9 @@
 @attribute [RequirePermission(PosPermission.ReportsOrders)]
 @inject IOrderStore Store
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div>
-                    <h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đơn hàng</h1>
-                    <p class="mt-1 text-sm text-muted-foreground">Các đơn đã tạo trong hôm nay</p>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đơn hàng" Description="Các đơn đã tạo trong hôm nay">
+        <Actions>
                     <ButtonGroup Class="rounded-md border border-border bg-card p-0.5">
                         <Button Type="button" Size="sm" Variant="@FilterVariant(OrderFilter.All)"
                                 OnClick="@(_ => SetFilter(OrderFilter.All))">
@@ -37,8 +30,10 @@
                             disabled="@_loading" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
                         <Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" />
                     </Button>
-                </div>
-            </section>
+        </Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đơn hàng">
+        <div class="ui-page-content">
 
             @if (_loading)
             {
@@ -74,11 +69,11 @@
             {
                 <Empty Class="border border-dashed py-16">
                     <EmptyHeader>
-                        <EmptyIcon><Icon Name="search-x" /></EmptyIcon>
+                        <EmptyIcon><Icon Name="search" /></EmptyIcon>
                         <EmptyTitle>Không tìm thấy đơn hàng</EmptyTitle>
                         <EmptyDescription>Thử đổi bộ lọc hoặc nội dung tìm kiếm.</EmptyDescription>
                     </EmptyHeader>
-                    <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters">Xóa bộ lọc</Button>
+                    <Button Type="button" Variant="outline" Size="sm" OnClick="ClearFilters"><Icon Name="trash-2" />Xóa bộ lọc</Button>
                 </Empty>
             }
             else
@@ -139,9 +134,9 @@
                 <footer class="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row">
                     <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredOrders.Count</span> đơn hàng</p>
                     <ButtonGroup>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage">Trước</Button>
+                        <Icon Name="chevron-left" /><Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                         <Button Type="button" Size="sm" disabled>@_page / @TotalPages</Button>
-                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage">Sau</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                     </ButtonGroup>
                 </footer>
             }

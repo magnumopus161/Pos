@@ -1,8 +1,17 @@
 # Support runbooks
 
-**Applies to:** current development build · **Owner:** Support · **Schema:** 1 · **Last reviewed:** 2026-09-09
+**Applies to:** current development build · **Owner:** Support · **Schema:** 1 · **Last reviewed:** 2026-09-11
 
 For every incident, record app version, Windows build, device model/firmware/driver, safe status, timestamp and correlation ID. Never request or attach a database, backup, password, token, customer contact, tax detail or private endpoint through an unsecured channel.
+
+## QR customer web — Razor UI review (2026-09-14)
+
+Owner: Support; applies to current development build, schema unchanged. See [operator steps](../user/TABLE-QR-SELF-ORDER.md) and [US-13 evidence](../testing/features/US-13-TABLE-QR-SELF-ORDER.md).
+
+- Missing styles/controls: verify matching app + bundled `wwwroot` assets; reload the guest page only after checking whether its request already arrived. Never resolve CSP errors by adding `unsafe-eval`.
+- Lost response after sending: keep the same page/payload and retry; edits are locked until a result is known. Staff checks requests before asking the guest to start again.
+- After staff confirms and the request shows **Đã vào bill**, use **Mở bill đang mở**, select the matching `QR-…` code, then **Mở bill bán hàng** to add items or proceed to payment. Do not ask the guest to submit again just because the request left the pending state.
+- No impact on backup/schema/financial contracts. Real Safari and physical Wi-Fi still require UAT; desktop automated evidence is not phone certification.
 
 ## Collect diagnostics
 
@@ -22,24 +31,64 @@ Confirm the paid order exists, then check paper/media, power, cable/network and 
 
 Confirm an authorized user and open shift, then verify adapter/wiring and printer power. Run the drawer test once. Never force the drawer or create/replay a cash payment to test it. An unconfigured adapter must return a safe failure; it is not a successful hardware test. If status remains uncertain after one controlled retry, escalate and record the exact model/configuration.
 
+## Mobile waiter không mở được hoặc vẫn truy cập sau khi tắt
+
+Mở route quản trị riêng **Thiết bị phục vụ LAN** (`/waiter-devices`). US28 sẵn sàng tự động và độc lập với công tắc QR tự gọi món; không còn card cấu hình LAN trùng lặp trong Settings. Kiểm tra port, private-LAN firewall, địa chỉ HTTP hiển thị và hai quyền `WaiterAccess` + `SalesAccess`, rồi đóng hoàn toàn/mở lại app nếu host không chạy. Thiết bị đã ghép không tự hết hạn; khi không còn dùng phải bấm **Thu hồi**. Nếu thiết bị đã thu hồi mà vẫn gọi API được, lưu diagnostic đã redaction và dừng dùng waiter. Không yêu cầu token/mật khẩu của nhân viên trong ticket. `POS_WAITER_ENABLED` chỉ là override triển khai có kiểm soát.
+
 ## Network endpoint unavailable
 
 Enter only `host:port`, `tcp://`, `http://` or `https://` endpoints without user info, token or password. The test opens TCP only and sends no sale/customer payload. Test once, check DNS/routing/firewall/VLAN and device power locally, then retry once. Reachability does not prove printer output or provider success. Stop if firewall/routing changes need authorization and escalate with the correlation ID.
 
 ## QR tự gọi món không truy cập hoặc không vào bếp
 
-Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORDER_ENABLED=1`, URL/IP/port đúng và Windows Firewall chỉ cho phép private network. Mở `/health` từ một thiết bị thử; không forward port ra Internet. Nếu IP POS đã đổi, cập nhật `POS_SELF_ORDER_PUBLIC_URL`, khởi động lại và rotate/in lại QR. Với request đang chờ, nhân viên xác nhận hoặc từ chối có lý do; với auto-routing, kiểm tra quầy mặc định và hàng đợi bar/bếp. Không sửa bảng SQLite, không dùng lại token đã thu hồi, và không yêu cầu khách gửi lại liên tục. Thu hồi QR ngay nếu ảnh QR bị chia sẻ sai bàn.
-## Cloud sync pending, retrying or stale
+Xác nhận điện thoại và POS ở cùng private/trusted LAN, `POS_SELF_ORDER_ENABLED=1`, URL/IP/port đúng và Windows Firewall chỉ cho phép private network. Mở `/health` từ một thiết bị thử; không forward port ra Internet. Nếu IP POS đã đổi, cập nhật `POS_SELF_ORDER_PUBLIC_URL`, khởi động lại và rotate/in lại QR. Request mới phải tự xuất hiện trên `/self-orders` ngay sau khi khách gửi thành công; nếu không, bấm **Làm mới danh sách** một lần để phục hồi rồi thu thập diagnostic đã redaction và kiểm tra app/LAN host. Với request đang chờ, nhân viên xác nhận hoặc từ chối có lý do; với auto-routing, kiểm tra quầy mặc định và hàng đợi bar/bếp. Không sửa bảng SQLite, không dùng lại token đã thu hồi, và không yêu cầu khách gửi lại liên tục. Thu hồi QR ngay nếu ảnh QR bị chia sẻ sai bàn.
+## Customer cannot buy a Pos licence
 
-Confirm the local paid order/report first; cloud status never determines whether a sale succeeded. In **Cài đặt → Dashboard từ xa & cloud sync**, record only the safe state, pending count and timestamps—never the endpoint or secret. If disabled intentionally, take no action. If retrying, verify the cloud `/health`, DNS/TLS/firewall and that the referenced environment variable exists on the POS and matches the cloud secret; restart only after an approved environment change. Use **Đồng bộ ngay** once after recovery. A restart must retain pending events, and a successful run must reduce the queue without doubling dashboard revenue. If the dashboard is over 15 minutes stale after one controlled retry, preserve POS/cloud logs without credentials, stop changing configuration and escalate to Deployment. Local sales continue unless a separate POS incident exists.
+The licence website (`src/Pos.Portal.Web`) has no accounts, so there is no registration to fail. Open `/portal`: if it shows **Chưa bật được bước thanh toán**, the host is missing the signing key or the payment credentials — check the startup log for `Licence purchase is not fully configured`, fix the environment values and restart. Information pages are unaffected, and the customer keeps selling in the local app meanwhile.
+
+Never ask the customer for passwords, OTP codes, card numbers, bank passwords or identity provider tokens. To sell by hand, set `POS_PAYMENT_PROVIDER=manual` with `POS_PORTAL_BANK_TRANSFER_INFO`, or take the transfer yourself and confirm it in `/admin`.
+
+## Customer paid but has no licence
+
+1. Ask for the order reference (`POS-XXXXXX`) and the payment time only. Do not ask for bank credentials or screenshots containing unrelated personal data.
+2. Open `/admin` and find the order.
+   - **Chờ thanh toán** with the money confirmed in the provider/bank report: press **Xác nhận đã nhận tiền**. The licence is issued immediately and the customer downloads it from `/don-hang` with the order reference and their phone number.
+   - **Sai số tiền**: the provider reported a different amount than the published price. Reconcile against the provider report, then refund or collect the difference. Never edit the amount on the order.
+   - **Sai số tiền** or **Chờ thanh toán** with no money: do not issue anything; ask the customer to complete the payment.
+   - Money not visible in any report: treat it as a payment incident and escalate to Deployment with the order reference, provider reference and timestamp.
+3. If the customer lost the download link, use the **Tải license** button on the order row and send it through the approved support channel. The link carries the order token, so send it only to the buyer.
+4. If the licence will not import, compare **Hỗ trợ** in the app with `/pricing` and `PortalPlanCatalog`. `PortalPricingTests` keeps both price lists equal, so a mismatch means the file is wrong, not the published price.
+5. If the app reports **Chưa xác định** for the package, the licence carries an unknown package code: re-issue from the order after confirming the catalogue still matches.
+
+## Payment webhook is not arriving
+
+Confirm the provider's webhook URL is exactly the one printed on `/admin` (`https://<host>/api/payments/payos/webhook`) and that it is reachable over HTTPS from the provider. Check the host log:
+
+- `Rejected payment notification` — the notification failed signature verification: `POS_PAYOS_CHECKSUM_KEY` does not match the merchant dashboard value.
+- Nothing logged at all — the request never reached the host: check DNS, TLS certificate, reverse-proxy rules and firewall.
+- `Payment notification for unknown order code` — the payment belongs to another environment (for example a sandbox pointing at production), or the orders database was restored from an older copy.
+
+Never mark an order paid without evidence from the provider or bank. After fixing the configuration, ask the provider to re-send the notification, or confirm the order manually in `/admin`.
+
+## Licence signing key is missing or mismatched
+
+If the startup log reports `POS_LICENSE_PRIVATE_KEY_PEM does not match POS_LICENSE_PUBLIC_KEY_PEM`, the key was replaced without updating the app's verifier: licences issued now would not import. Restore the correct key pair, or deploy the new public key (`/admin` shows it) to every installation before issuing again. If the private key is lost, the previously issued licences keep working — the desktop verifies signatures offline — but new licences require a new key pair and an app-side verifier update. Follow the key custody steps in [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md) and never paste key material into a ticket.
 
 ## Payment or invoice Pending/Unknown
 
 Do not charge or issue again. Search the provider/device using the existing safe reference, then use the product status/recovery flow. For SePay, an authorized user should run **Đối soát thanh toán** for the business date and classify missing, amount-mismatch, duplicate or unexpected evidence before any correction. A reasoned resolution is an audit note only and must not be treated as payment confirmation. Escalate if state remains unknown; include only the masked reference, order code and reconciliation run ID, never credentials, account numbers or raw callback payloads.
 
+## Menu báo trùng tên hoặc tùy chọn không đúng
+
+Tên danh mục, món, nhóm tùy chọn và combo được giữ duy nhất trên cả mục đang dùng và mục **Đã lưu trữ**. Tìm mục cùng tên trong danh sách đã lưu trữ; khôi phục hoặc, khi đã có phê duyệt và backup phù hợp, xóa vĩnh viễn rồi thử lại một lần. Không sửa trực tiếp SQLite và không đổi tên bằng khoảng trắng/chữ hoa để lách kiểm tra. Nếu áp tùy chọn hàng loạt thất bại, giữ dialog, kiểm tra còn chọn ít nhất một nhóm và một món, sau đó retry một lần; kiểm tra badge trên từng món để tránh gỡ nhầm. Lưu trữ nhóm sẽ gỡ assignment hiện tại nhưng không sửa snapshot đơn đã thanh toán. Nếu UI và dữ liệu lệch nhau sau restart, dừng chỉnh menu, ghi app/schema/version và xuất diagnostic đã redaction trước khi escalation.
+
 ## Crash, power loss, database/migration/restore or disk failure
 
-Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports and backup.
+Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. A rejected/corrupt restore must leave the live database unchanged and no pending restore artifact; restart once and verify that state before retrying with a checksum-verified package. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports, user assets and a new backup.
+
+## Data-onboarding import or rollback failure
+
+Stop importing if preview/commit counts differ or any row reports an error. Keep the source CSV and redacted validation output; do not edit SQLite. Confirm the template version and explicit duplicate policy (`Reject`, `Skip`, or `Update`). A failed commit must create no partial batch/entities. Roll back the newest dependent batch first; if rollback is dependency-blocked, preserve all batches and escalate rather than forcing deletion. After retry/restart, verify batch history and the affected catalogue/inventory records, then restore the feature toggle baseline.
 
 ## End-of-shift discrepancy
 
@@ -47,7 +96,7 @@ Do not rewrite paid orders or ledger entries. Recount cash, inspect authorized i
 
 ## Disk full or backup failed
 
-**Impact:** update/backup/migration may be blocked; continuing can risk recoverability. Stop new sales if writes are failing. Check free space and approved backup destination permissions without deleting `%LOCALAPPDATA%\BeansAndBills\POS`, SQLite sidecars, pending restore, or the newest verified backup. Remove only separately identified disposable exports/previews under owner policy, then retry backup once and verify checksum/integrity. If free space cannot meet migration preflight or backup still fails, stop and escalate with app/schema, free-space figure, error and redacted diagnostic. Confirm recovery with a new verified backup before update or destructive work.
+**Impact:** update/backup/migration may be blocked; continuing can risk recoverability. Nếu màn hình kết ca báo **ca đã kết thành công nhưng backup sau kết ca thất bại**, không kết ca lại: kiểm tra report ca trước, sau đó xử lý điểm đến và chạy backup thủ công. Stop new sales if database writes are failing. Check free space and approved backup destination permissions without deleting `%LOCALAPPDATA%\BeansAndBills\POS`, SQLite sidecars, pending restore, or the newest verified backup. Với OneDrive/Google Drive, phân biệt rõ **POS đã tạo file local** với **provider đã upload**: kiểm tra cloud client đã đăng nhập, không bị pause/quota/network error, chờ sync hoàn tất rồi xác nhận file trên website provider; không yêu cầu OAuth/token của khách hàng. Remove only separately identified disposable exports/previews under owner policy, then retry backup once and verify checksum/integrity. If free space cannot meet migration preflight or backup still fails, stop and escalate with app/schema, free-space figure, error and redacted diagnostic. Confirm recovery with a new verified backup before update or destructive work.
 
 ## Diagnostic/log storage
 

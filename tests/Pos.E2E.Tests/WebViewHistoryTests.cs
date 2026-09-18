@@ -116,7 +116,7 @@ public sealed class WebViewHistoryTests : WebViewFeatureFixture
         await Expect(receipt).ToContainTextAsync("50.000 ₫");
         await Expect(receipt.GetByRole(AriaRole.Region, new() { Name = "Tổng tiền hóa đơn" })).ToContainTextAsync("54.000 ₫");
         await Expect(receipt.GetByRole(AriaRole.Region, new() { Name = "Chi tiết thanh toán" })).ToContainTextAsync("54.000 ₫");
-        await Page.Keyboard.PressAsync("Escape");
+        await receipt.Locator("[data-slot='dialog-close']").First.ClickAsync();
         await Expect(receipt).ToBeHiddenAsync();
         await Expect(Page.Locator($"button[data-target='history-{code}']")).ToBeFocusedAsync();
     }

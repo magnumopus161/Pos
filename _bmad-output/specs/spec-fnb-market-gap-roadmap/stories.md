@@ -7,7 +7,7 @@
 | P0 — Core FnB | US-1 → US-5 | Vận hành bàn, bill, bếp/tem và báo cáo cơ bản — đã hoàn thành |
 | P0-GATE — Commercial blockers | US-15 → US-22, US-30 | Không mất dữ liệu/tiền, sửa sai có kiểm soát, tuân thủ, triển khai production và tài liệu bàn giao |
 | P1 — Back-office/growth | US-6 → US-11, US-23 → US-27 | Khách hàng, loyalty, kho, đặt bàn, giá bán, thanh toán tích hợp và onboarding |
-| P2 — Scale/differentiation | US-12 → US-14, US-28 → US-29 | Cloud, self-order, delivery, mobile waiter và nhân sự |
+| P2 — Scale/differentiation | US-13 → US-14, US-28 → US-29 | Self-order, delivery, mobile waiter và nhân sự |
 
 > **Quy tắc ưu tiên:** hoàn thành P0-GATE trước khi tuyên bố bán đại trà. Có thể bán paid pilot có hỗ trợ trực tiếp trước đó, nhưng không được quảng cáo HĐĐT production, khôi phục dữ liệu hoặc thiết bị tương thích nếu chưa có bằng chứng nghiệm thu.
 
@@ -156,19 +156,6 @@
 - Override bán khi hết nguyên liệu yêu cầu permission và audit.
 - Cảnh báo không làm chậm đáng kể màn hình bán hàng.
 
-## US-12 [P2] — Dashboard quản lý từ xa/cloud sync
-
-**Là chủ quán,** tôi muốn xem doanh thu và cảnh báo từ xa, **để** quản lý cửa hàng khi không có mặt tại quầy.
-
-### Acceptance criteria
-
-- POS local vẫn bán được khi cloud mất kết nối.
-- Có cơ chế sync eventual consistency bằng domain events/outbox.
-- Dashboard hiển thị doanh thu hôm nay, ca đang mở, số đơn, top món và cảnh báo tồn kho.
-- Sync không upload secret hoặc dữ liệu nhạy cảm không cần thiết.
-- Có xử lý retry/backoff và hiển thị trạng thái đồng bộ.
-- Conflict strategy được định nghĩa trước khi cho sửa dữ liệu từ cloud.
-
 ## US-13 [P2] — QR self-order tại bàn
 
 **Là khách hàng,** tôi muốn quét QR tại bàn để tự gọi món, **để** gọi thêm nhanh mà không chờ nhân viên.
@@ -180,7 +167,7 @@
 - Giá/discount/tax do server/POS tính, không tin dữ liệu giá từ client.
 - Order self-order vào hàng chờ xác nhận hoặc gửi bar theo cấu hình.
 - Nhân viên thấy nguồn order là QR và bàn tương ứng.
-- Không yêu cầu cloud nếu triển khai LAN mode; cloud mode là optional.
+- Không yêu cầu cloud; triển khai mặc định là LAN/local-first.
 
 ## US-14 [P2] — Kênh delivery/online order
 
@@ -479,10 +466,9 @@
 
 | Track | Stories | Dependency |
 |---|---|---|
-| L | US-12 | Domain events/outbox, security, backup/recovery |
-| M | US-13 | US-1 + US-3; optional US-12 |
-| N | US-14 | Channel/source model, menu mapping, optional US-12 |
+| M | US-13 | US-1 + US-3 |
+| N | US-14 | Channel/source model, menu mapping |
 | S | US-28 | Authenticated LAN API + stable open-bill concurrency |
-| T | US-29 | Stable user/work-session model; optional US-12 |
+| T | US-29 | Stable user/work-session model |
 
 **Khuyến nghị:** chưa làm Wave 3 trước khi P0-GATE hoàn tất. Cloud/self-order/delivery/mobile waiter mở thêm attack surface và nhân complexity của order lifecycle; không dùng chúng để trì hoãn backup/refund/recovery.

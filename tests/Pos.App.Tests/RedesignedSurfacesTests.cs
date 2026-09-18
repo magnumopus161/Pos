@@ -92,7 +92,12 @@ public sealed class PromotionManagementTests : BunitContext
 
 public sealed class MenuManagementTests : BunitContext
 {
-    public MenuManagementTests() => JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
+    public MenuManagementTests()
+    {
+        JSInterop.SetupVoid("pos.closeDialog", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("toast.success", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("toast.error", _ => true).SetVoidResult();
+    }
 
     [Fact]
     public void Filters_by_status_and_category_and_can_reset_an_empty_result()
@@ -155,6 +160,101 @@ public sealed class MenuManagementTests : BunitContext
     }
 
     [Fact]
+    public void Archived_option_group_shows_restore_and_delete_and_stays_out_of_product_assignment()
+    {
+        var productStore = new ProductStoreFake(new Product("coffee", "Cà phê", 35_000m, "Cà phê", categoryId: "coffee-cat"));
+        var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê"));
+        var optionStore = new OptionGroupStoreFake(
+            new MenuOptionGroup("archived-size", "Size", OptionSelectionMode.Single, 1, 1, 0, false, true,
+            [
+                new MenuOptionValue("s1", "L", 0, 0),
+            ]),
+            new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 0, 3, 1, true, false,
+            [
+                new MenuOptionValue("t1", "Trân châu", 5_000m, 0),
+            ]));
+        var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        // Nhóm đã lưu trữ hiển thị Khôi phục + Xóa và trạng thái.
+        Assert.Single(cut.FindAll("button[aria-label='Khôi phục nhóm tùy chọn Size']"));
+        Assert.Single(cut.FindAll("button[aria-label='Xóa nhóm tùy chọn Size']"));
+        Assert.Empty(cut.FindAll("button[aria-label='Khôi phục nhóm tùy chọn Topping']"));
+
+        // Nhóm đã lưu không xuất hiện trong danh sách để thêm vào món.
+        cut.Find("button[aria-label='Sửa món Cà phê']").Click();
+        var items = cut.FindAll("#product-option-group-list [data-slot='combobox-item']");
+        Assert.DoesNotContain(items, item => item.TextContent.Contains("Size"));
+        Assert.Contains(items, item => item.TextContent.Contains("Topping"));
+    }
+
+    [Fact]
+    public void Archived_option_group_delete_requires_confirmation_and_removes_it()
+    {
+        var optionStore = new OptionGroupStoreFake(
+            new MenuOptionGroup("archived-size", "Size", OptionSelectionMode.Single, 1, 1, 0, false, true,
+            [
+                new MenuOptionValue("s1", "L", 0, 0),
+            ]));
+        Services.AddSingleton<IProductStore>(new ProductStoreFake());
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
+        Services.AddSingleton(new CatalogAdministration(
+            new CategoryStoreFake(), optionStore, new ProductOptionAssignmentStoreFake(),
+            new ComboStoreFake(), new ProductStoreFake()));
+        var cut = Render<MenuManagement>();
+
+        cut.Find("button[aria-label='Xóa nhóm tùy chọn Size']").Click();
+        Assert.Contains("Xóa nhóm tùy chọn?", cut.Markup);
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Xóa nhóm").Click();
+        cut.WaitForAssertion(() => Assert.Empty(optionStore.Groups));
+        Assert.Contains(JSInterop.Invocations, invocation => invocation.Identifier == "pos.closeDialog"
+            && Equals(invocation.Arguments[0], "menu-option-group-delete"));
+    }
+
+    [Fact]
+    public void Archived_combo_restores_and_product_restores_from_archived_status()
+    {
+        var productStore = new ProductStoreFake(
+            new Product("coffee", "Cà phê", 35_000m, "Cà phê", isAvailable: true, isArchived: false, categoryId: "coffee-cat"),
+            new Product("tea", "Trà lài", 30_000m, "Trà", isAvailable: false, isArchived: true, categoryId: "tea-cat"));
+        var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê"), new Category("tea-cat", "Trà"));
+        var comboStore = new ComboStoreFake(
+            new ComboProduct("combo-old", "Combo cũ", 120_000m, 0, false, true,
+            [
+                new ComboSlot("drink", "Đồ uống", 1, 1, ["coffee"], ["coffee-cat"], true), // ctor: productSurcharge
+            ]));
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, new OptionGroupStoreFake(),
+            new ProductOptionAssignmentStoreFake(), comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        // Combo đã lưu trữ: có nút Khôi phục.
+        Assert.Single(cut.FindAll("button[aria-label='Khôi phục combo Combo cũ']"));
+        cut.Find("button[aria-label='Khôi phục combo Combo cũ']").Click();
+        cut.WaitForAssertion(() => Assert.True(comboStore.Combos.Single().IsAvailable));
+
+        // Món đã lưu trữ: lọc theo trạng thái rồi nhấn Khôi phục.
+        cut.Find("select[aria-label='Lọc theo trạng thái']").Change("archived");
+        Assert.Contains("Khôi phục món Trà lài", cut.Markup);
+        cut.FindAll("button[aria-label='Khôi phục món Trà lài']").Single().Click();
+        cut.WaitForAssertion(() => Assert.False(productStore.Products.Single(product => product.Id == "tea").IsArchived));
+    }
+
+    [Fact]
     public void Single_option_group_hides_redundant_rules_and_saves_fixed_cardinality()
     {
         var productStore = new ProductStoreFake(new Product("coffee", "Cà phê", 35_000m, "Cà phê", categoryId: "coffee-cat"));
@@ -167,7 +267,7 @@ public sealed class MenuManagementTests : BunitContext
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
         var cut = Render<MenuManagement>();
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
@@ -200,6 +300,68 @@ public sealed class MenuManagementTests : BunitContext
         Assert.Equal("Tối thiểu khi bắt buộc", cut.Find("label[for='option-group-min']").TextContent.Trim());
         Assert.NotNull(cut.Find("#option-group-max"));
         Assert.Empty(cut.FindAll("#option-group-required"));
+    }
+
+    [Fact]
+    public void Product_validation_marks_each_invalid_control_and_places_its_error_inside_the_field()
+    {
+        RegisterCatalogServices(new ProductStoreFake(), new Category("tea-cat", "Trà"));
+        var cut = Render<MenuManagement>();
+
+        cut.Find("button[data-target='menu-product-editor']").Click();
+        cut.Find("[data-purpose='product-editor-dialog']").QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Thêm món").Click();
+
+        AssertInvalidField(cut.Find("#product-name"), "Nhập tên món.");
+        AssertInvalidField(cut.Find("#product-price"), "Nhập giá bán hợp lệ");
+        var categoryTrigger = cut.Find("button[aria-label='Chọn danh mục món']");
+        AssertInvalidField(categoryTrigger, "Chọn một danh mục đang dùng.");
+        Assert.DoesNotContain("Nhập tên, chọn danh mục", cut.Markup);
+    }
+
+    [Fact]
+    public void Selected_product_category_updates_Blazor_state_and_saves_without_category_error()
+    {
+        var productStore = new ProductStoreFake();
+        RegisterCatalogServices(productStore, new Category("tea-cat", "Trà"));
+        var cut = Render<MenuManagement>();
+
+        cut.Find("button[data-target='menu-product-editor']").Click();
+        cut.Find("#product-name").Change("Trà đào");
+        cut.Find("#product-price").Change("35000");
+        cut.Find("#product-category-list [data-slot='combobox-item'][data-value='tea-cat']").Click();
+        cut.Find("[data-purpose='product-editor-dialog']").QuerySelectorAll("button").Single(button => button.TextContent.Trim() == "Thêm món").Click();
+
+        var product = Assert.Single(productStore.Products);
+        Assert.Equal("tea-cat", product.CategoryId);
+        Assert.DoesNotContain("Chọn một danh mục đang dùng.", cut.Markup);
+    }
+
+    [Fact]
+    public void Option_value_validation_is_rendered_below_the_specific_invalid_inputs()
+    {
+        RegisterCatalogServices(new ProductStoreFake(), new Category("tea-cat", "Trà"));
+        var cut = Render<MenuManagement>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
+        cut.Find("#option-group-order").Change("không-hợp-lệ");
+        cut.FindAll("input[placeholder='Ví dụ: L']").Single().Change("");
+        cut.Find("input[id^='option-value-price-']").Change("abc");
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Lưu nhóm").Click();
+
+        AssertInvalidField(cut.Find("#option-group-label"), "Nhập tên nhóm tùy chọn.");
+        AssertInvalidField(cut.Find("#option-group-order"), "Thứ tự phải là số nguyên từ 0.");
+        AssertInvalidField(cut.Find("input[id^='option-value-label-']"), "Nhập tên giá trị tùy chọn.");
+        AssertInvalidField(cut.Find("input[id^='option-value-price-']"), "Nhập mức điều chỉnh giá hợp lệ.");
+    }
+
+    private static void AssertInvalidField(AngleSharp.Dom.IElement control, string errorText)
+    {
+        Assert.Equal("true", control.GetAttribute("aria-invalid"));
+        var field = control.Closest("[data-slot='field']");
+        Assert.NotNull(field);
+        Assert.Equal("true", field!.GetAttribute("data-invalid"));
+        Assert.Contains(errorText, field.TextContent);
+        Assert.NotNull(field.QuerySelector("[data-slot='field-error']"));
     }
 
     [Fact]
@@ -261,14 +423,13 @@ public sealed class MenuManagementTests : BunitContext
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
         var cut = Render<MenuManagement>();
 
         cut.Find("button[aria-label='Sửa món Trà sữa']").Click();
         cut.Find("[data-slot='combobox-item'][data-value='size']").Click();
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Gán nhóm")).Click();
         cut.Find("[data-slot='combobox-item'][data-value='topping']").Click();
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Gán nhóm")).Click();
+        Assert.DoesNotContain(cut.FindAll("button"), button => button.TextContent.Contains("Gán nhóm"));
         cut.FindAll("button[aria-label='Đưa nhóm lên']").Last().Click();
         cut.Find("[aria-label='Bắt buộc Topping']").Change(true);
         cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu món")).Click();
@@ -276,6 +437,191 @@ public sealed class MenuManagementTests : BunitContext
         var assignments = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "milk-tea").OrderBy(assignment => assignment.SortOrder).ToList();
         Assert.Equal(["topping", "size"], assignments.Select(assignment => assignment.OptionGroupId).ToList());
         Assert.True(assignments[0].IsRequired);
+    }
+
+    [Fact]
+    public void Product_editor_hides_assigned_option_groups_until_removed()
+    {
+        var productStore = new ProductStoreFake(new Product("milk-tea", "Trà sữa", 55_000m, "Trà sữa", categoryId: "tea-cat"));
+        var categoryStore = new CategoryStoreFake(new Category("tea-cat", "Trà sữa"));
+        var optionStore = new OptionGroupStoreFake(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]));
+        var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        cut.Find("button[aria-label='Sửa món Trà sữa']").Click();
+        cut.Find("[data-slot='combobox-item'][data-value='size']").Click();
+        Assert.DoesNotContain(cut.FindAll("[data-slot='combobox-item']"), item => item.GetAttribute("data-value") == "size");
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Gỡ").Click();
+        Assert.Single(cut.FindAll("[data-slot='combobox-item'][data-value='size']"));
+    }
+
+    [Fact]
+    public void Bulk_option_dialog_applies_groups_to_many_products_and_can_remove_them()
+    {
+        var productStore = new ProductStoreFake(
+            new Product("milk-tea", "Trà sữa", 55_000m, "Trà sữa", categoryId: "tea-cat"),
+            new Product("coffee", "Cà phê", 30_000m, "Cà phê", categoryId: "coffee-cat"));
+        var categoryStore = new CategoryStoreFake(new Category("tea-cat", "Trà sữa"), new Category("coffee-cat", "Cà phê"));
+        var optionStore = new OptionGroupStoreFake(
+            new MenuOptionGroup("size", "Size", OptionSelectionMode.Single, 1, 1, 0, true, false, [new MenuOptionValue("m", "M", 0, 0)]),
+            new MenuOptionGroup("topping", "Topping", OptionSelectionMode.Multiple, 1, 2, 1, true, false, [new MenuOptionValue("pearl", "Trân châu", 5_000, 0)]),
+            new MenuOptionGroup("gone", "Size cũ", OptionSelectionMode.Single, 1, 1, 2, false, true, [new MenuOptionValue("c", "C", 0, 0)]));
+        var assignmentStore = new ProductOptionAssignmentStoreFake(new ProductOptionAssignment("coffee", "size", 0));
+        var comboStore = new ComboStoreFake();
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Áp tùy chọn hàng loạt")).Click();
+
+        Assert.DoesNotContain("Size cũ", cut.Find("#menu-bulk-options").TextContent);
+
+        cut.Find("#bulk-option-group-list [data-slot='combobox-item'][data-value='size']").Click();
+        cut.Find("#bulk-option-group-list [data-slot='combobox-item'][data-value='topping']").Click();
+        Assert.Contains("Tùy chọn", cut.Find("[data-purpose='bulk-option-requirement']").TextContent);
+        cut.Find("#bulk-required-topping").Change(true);
+        cut.Find("#bulk-product-list [data-slot='combobox-item'][data-value='milk-tea']").Click();
+        cut.Find("#bulk-product-list [data-slot='combobox-item'][data-value='coffee']").Click();
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm tùy chọn")).Click();
+
+        var milkTea = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "milk-tea").OrderBy(assignment => assignment.SortOrder).ToList();
+        Assert.Equal(["size", "topping"], milkTea.Select(assignment => assignment.OptionGroupId).ToList());
+        Assert.False(milkTea.Single(assignment => assignment.OptionGroupId == "size").IsRequired);
+        Assert.True(milkTea.Single(assignment => assignment.OptionGroupId == "topping").IsRequired);
+        var coffee = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "coffee").OrderBy(assignment => assignment.SortOrder).ToList();
+        Assert.Equal(["size", "topping"], coffee.Select(assignment => assignment.OptionGroupId).ToList());
+        Assert.False(coffee.Single(assignment => assignment.OptionGroupId == "size").IsRequired); // assignment cũ giữ nguyên
+        Assert.True(coffee.Single(assignment => assignment.OptionGroupId == "topping").IsRequired);
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Áp tùy chọn hàng loạt")).Click();
+        cut.Find("#bulk-mode-remove").Change(true);
+        cut.Find("#bulk-option-group-list [data-slot='combobox-item'][data-value='size']").Click();
+        cut.Find("#bulk-product-list [data-slot='combobox-item'][data-value='coffee']").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Gỡ tùy chọn")).Click();
+
+        var coffeeAfter = assignmentStore.Assignments.Where(assignment => assignment.ProductId == "coffee").ToList();
+        Assert.Equal(["topping"], coffeeAfter.Select(assignment => assignment.OptionGroupId).ToList());
+        Assert.Equal(2, assignmentStore.Assignments.Count(assignment => assignment.ProductId == "milk-tea"));
+    }
+
+    [Fact]
+    public void Combo_editor_shows_field_local_errors_instead_of_one_message_at_the_bottom()
+    {
+        var productStore = new ProductStoreFake();
+        var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê"));
+        var optionStore = new OptionGroupStoreFake();
+        var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Combo").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu combo")).Click();
+
+        var comboDialog = cut.Find("[data-purpose='combo-editor-dialog']");
+        var nameField = comboDialog.QuerySelectorAll("[data-slot='field']").Where(field => field.QuerySelector("#combo-name") is not null).First();
+        Assert.Contains("Nhập tên combo.", nameField.TextContent);
+        var labelField = comboDialog.QuerySelectorAll("[data-slot='field']").Where(field => field.QuerySelector("input[id^='combo-slot-label-']") is not null).First();
+        Assert.Contains("Nhập tên slot.", labelField.TextContent);
+        Assert.Contains("Chọn ít nhất một món hoặc danh mục.", comboDialog.TextContent);
+
+        comboDialog.QuerySelectorAll("input[id^='combo-slot-label-']")[0].Change("Đồ uống");
+        comboDialog.QuerySelectorAll("input[id^='combo-slot-quantity-']")[0].Change("0");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu combo")).Click();
+
+        var quantityField = comboDialog.QuerySelectorAll("[data-slot='field']").Where(field => field.QuerySelector("input[id^='combo-slot-quantity-']") is not null).First();
+        Assert.Contains("Số lượng phải lớn hơn 0.", quantityField.TextContent);
+        Assert.DoesNotContain("Nhập tên, giá và thứ tự combo hợp lệ.", cut.Markup);
+        Assert.Empty(comboStore.Combos);
+    }
+
+    [Fact]
+    public void Duplicate_category_product_and_combo_names_are_rejected_at_their_fields()
+    {
+        var productStore = new ProductStoreFake(new Product("coffee", "Cà phê", 35_000m, "Cà phê", categoryId: "coffee-cat"));
+        var categoryStore = new CategoryStoreFake(new Category("coffee-cat", "Cà phê"));
+        var optionStore = new OptionGroupStoreFake();
+        var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake(new ComboProduct("combo-old", "Combo cũ", 120_000m, 0, true, false,
+            [new ComboSlot("drink", "Đồ uống", 1, 0, ["coffee"], [])]));
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Danh mục").Click();
+        cut.Find("#category-name").Change("cà phê");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu danh mục")).Click();
+        var categoryField = cut.FindAll("[data-slot='field']").First(field => field.QuerySelector("#category-name") is not null);
+        Assert.Contains("Danh mục đã tồn tại.", categoryField.TextContent);
+        Assert.Single(categoryStore.Categories);
+
+        cut.Find("button[data-target='menu-product-editor']").Click();
+        cut.Find("#product-name").Change("cà  phê");
+        cut.Find("#product-price").Change("35000");
+        cut.Find("#product-category-list [data-slot='combobox-item'][data-value='coffee-cat']").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm món") && button.GetAttribute("data-target") is null).Click();
+        var productDialog = cut.Find("[data-purpose='product-editor-dialog']");
+        var productNameField = productDialog.QuerySelectorAll("[data-slot='field']").Where(field => field.QuerySelector("#product-name") is not null).First();
+        Assert.Contains("Tên món đã tồn tại.", productNameField.TextContent);
+        Assert.Single(productStore.Products);
+        Assert.Empty(assignmentStore.Assignments);
+
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Combo").Click();
+        cut.Find("#combo-name").Change("combo cũ");
+        cut.FindAll("input[id^='combo-slot-label-']")[0].Change("Đồ uống");
+        cut.Find("[id^='combo-product-list-'] [data-slot='combobox-item'][data-value='coffee']").Click();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu combo")).Click();
+        var comboDialog = cut.Find("[data-purpose='combo-editor-dialog']");
+        var comboNameField = comboDialog.QuerySelectorAll("[data-slot='field']").Where(field => field.QuerySelector("#combo-name") is not null).First();
+        Assert.Contains("Combo đã tồn tại.", comboNameField.TextContent);
+        Assert.Single(comboStore.Combos);
+    }
+
+    [Fact]
+    public void Archived_category_remains_visible_and_can_be_restored()
+    {
+        var productStore = new ProductStoreFake();
+        var categoryStore = new CategoryStoreFake(new Category("tea-cat", "Trà sữa"));
+        var optionStore = new OptionGroupStoreFake();
+        var assignmentStore = new ProductOptionAssignmentStoreFake();
+        var comboStore = new ComboStoreFake();
+        Services.AddSingleton<IProductStore>(productStore);
+        Services.AddSingleton<ICategoryStore>(categoryStore);
+        Services.AddSingleton<IOptionGroupStore>(optionStore);
+        Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
+        Services.AddSingleton<IComboStore>(comboStore);
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
+        var cut = Render<MenuManagement>();
+
+        cut.Find("button[aria-label='Lưu trữ danh mục Trà sữa']").Click();
+        Assert.Contains("Trà sữa", cut.Markup);
+        Assert.Contains("Đã lưu trữ", cut.Markup);
+        cut.Find("button[aria-label='Khôi phục danh mục Trà sữa']").Click();
+
+        Assert.Contains(categoryStore.Categories, category => category.Id == "tea-cat" && category.IsActive && !category.IsArchived);
+        Assert.NotEmpty(cut.FindAll("button[aria-label='Lưu trữ danh mục Trà sữa']"));
     }
 
     [Fact]
@@ -323,7 +669,7 @@ public sealed class MenuManagementTests : BunitContext
         Services.AddSingleton<IOptionGroupStore>(optionStore);
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
-        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
+        Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore, productStore));
     }
 }
 
@@ -332,6 +678,8 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     public OrderScreenConfiguratorTests()
     {
         Services.AddSingleton<IOrderStore>(new OrderStoreFake());
+        JSInterop.SetupVoid("pos.closeDialog", _ => true);
+        JSInterop.SetupVoid("toast.warning", _ => true);
     }
 
     [Fact]
@@ -367,6 +715,35 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Assert.Equal(60_000m, line.UnitPrice);
         Assert.Equal("L", Assert.Single(line.SelectedOptions).ValueLabel);
         Assert.Equal("không dùng sữa đặc", line.Note);
+    }
+
+    [Fact]
+    public async Task Insufficient_recipe_stock_blocks_add_to_cart_without_override_even_when_negative_stock_is_enabled()
+    {
+        var cart = new Cart();
+        var product = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
+        var inventory = new InMemoryInventoryStore();
+        await inventory.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "", 0m, IngredientStatus.Active));
+        await inventory.SaveRecipeAsync(new RecipeItem("recipe", RecipeTargetType.Product, product.Id, "milk", 40m));
+
+        Services.AddSingleton(cart);
+        Services.AddSingleton<IInventoryStore>(inventory);
+        Services.AddSingleton<IProductStore>(new ProductStoreFake(product));
+        Services.AddSingleton<ISettingsStore>(new SettingsStoreFake
+        {
+            Features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true, HardBlockOutOfStock: false, AllowNegativeStock: true)
+        });
+        Services.AddSingleton<ICategoryStore>(new CategoryStoreFake());
+        Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
+        Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
+        Services.AddSingleton<IComboStore>(new ComboStoreFake());
+
+        var cut = Render<OrderScreen>();
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Trà sữa") && button.TextContent.Contains("50.000")).Click();
+        await cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm vào giỏ")).ClickAsync(new MouseEventArgs());
+
+        cut.WaitForAssertion(() => Assert.Contains("Không đủ tồn kho để thêm vào giỏ: Sữa: cần 40 ml, hiện có 0 ml.", cut.Markup));
+        Assert.Empty(cart.Lines);
     }
 
     [Fact]
@@ -445,6 +822,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore([
             new Customer("c1", CustomerPrivacy.NormalizePhone("0912345678"), "An Nguyễn", "Gold")
         ]));
+        Services.AddSingleton<ICustomerTierStore>(new InMemoryCustomerTierStore());
         Services.AddSingleton<ILoyaltyBalanceReader>(new LoyaltyLedger([
             new LoyaltyLedgerEntry("e1", "c1", "OLD", LoyaltyLedgerEntryType.Earn, 42, 0m, "earn", "system", "shift", "test", DateTimeOffset.Now)
         ]));
@@ -456,9 +834,9 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Services.AddSingleton(auth);
 
         var cut = Render<OrderScreen>();
-        cut.Find("#customer-phone-search").Change("5678");
-        await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Tìm").ClickAsync(new());
-        cut.WaitForAssertion(() => Assert.Contains("***678", cut.Markup));
+        cut.Find("#customer-phone-search").Input("5678");
+        Assert.DoesNotContain(cut.FindAll("button"), button => button.TextContent.Trim() == "Tìm");
+        cut.WaitForAssertion(() => Assert.Contains("***678", cut.Markup), TimeSpan.FromSeconds(2));
         Assert.Contains("42 điểm", cut.Markup);
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Gắn").Click();
 
@@ -724,6 +1102,11 @@ internal sealed class ProductStoreFake(params Product[] products) : IProductStor
         Products[index] = Products[index] with { IsArchived = true, IsAvailable = false };
         return Task.CompletedTask;
     }
+    public Task DeleteAsync(string id)
+    {
+        Products.RemoveAll(product => product.Id == id);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class CategoryStoreFake(params Category[] categories) : ICategoryStore
@@ -740,6 +1123,11 @@ internal sealed class CategoryStoreFake(params Category[] categories) : ICategor
     {
         var index = Categories.FindIndex(category => category.Id == id);
         if (index >= 0) Categories[index] = Categories[index] with { IsArchived = true, IsActive = false };
+        return Task.CompletedTask;
+    }
+    public Task DeleteAsync(string id)
+    {
+        Categories.RemoveAll(category => category.Id == id);
         return Task.CompletedTask;
     }
 }
@@ -759,6 +1147,11 @@ internal sealed class OptionGroupStoreFake(params MenuOptionGroup[] groups) : IO
     {
         var index = Groups.FindIndex(group => group.Id == id);
         if (index >= 0) Groups[index] = Groups[index] with { IsArchived = true, IsAvailable = false };
+        return Task.CompletedTask;
+    }
+    public Task DeleteAsync(string id)
+    {
+        Groups.RemoveAll(group => group.Id == id);
         return Task.CompletedTask;
     }
 }
@@ -785,12 +1178,15 @@ internal sealed class PromotionStoreFake : IPromotionStore
 internal sealed class SettingsStoreFake : ISettingsStore
 {
     public decimal Rate { get; set; } = Vat.DefaultRate;
+    public FeatureToggleSettings Features { get; set; } = new();
     public Task<decimal> GetVatRateAsync() => Task.FromResult(Rate);
     public Task SetVatRateAsync(decimal rate)
     {
         Rate = rate;
         return Task.CompletedTask;
     }
+    public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => Task.FromResult(Features);
+    public Task SetFeatureToggleSettingsAsync(FeatureToggleSettings settings) { Features = settings; return Task.CompletedTask; }
 }
 
 internal sealed class ComboStoreFake(params ComboProduct[] combos) : IComboStore
@@ -809,6 +1205,11 @@ internal sealed class ComboStoreFake(params ComboProduct[] combos) : IComboStore
     {
         var index = Combos.FindIndex(combo => combo.Id == id);
         if (index >= 0) Combos[index] = Combos[index] with { IsArchived = true, IsAvailable = false };
+        return Task.CompletedTask;
+    }
+    public Task DeleteAsync(string id)
+    {
+        Combos.RemoveAll(combo => combo.Id == id);
         return Task.CompletedTask;
     }
 }

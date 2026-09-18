@@ -8,20 +8,41 @@ namespace Pos.App.Tests;
 public sealed class LocalLoginTests : BunitContext
 {
     [Fact]
-    public void Login_form_shows_accessible_vietnamese_validation_and_clears_password()
+    public void Login_form_shows_missing_username_below_invalid_input()
+    {
+        Services.AddSingleton<AuthSession>(Session(new LoginUserStore()));
+        var cut = Render<Login>();
+
+        Assert.Empty(cut.FindAll("#remember-account"));
+        Assert.DoesNotContain("Ghi nhớ tên đăng nhập", cut.Markup);
+        cut.Find("#password").Change("secret-value");
+        cut.Find("form").Submit();
+
+        var input = cut.Find("#username");
+        var error = cut.Find("#username-error");
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        Assert.Equal("username-error", input.GetAttribute("aria-describedby"));
+        Assert.Contains("Vui lòng nhập tên đăng nhập.", error.TextContent);
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Equal("secret-value", cut.Find("#password").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Login_form_shows_missing_password_below_invalid_input()
     {
         Services.AddSingleton<AuthSession>(Session(new LoginUserStore()));
         var cut = Render<Login>();
 
         cut.Find("#username").Change("admin");
-        cut.Find("#password").Change("secret-value");
-        cut.Find("#username").Change("");
         cut.Find("form").Submit();
 
-        var alert = cut.Find("[role='alert']");
-        Assert.Contains("Vui lòng nhập tên đăng nhập.", alert.TextContent);
-        Assert.Equal("assertive", alert.GetAttribute("aria-live"));
-        Assert.Equal(string.Empty, cut.Find("#password").GetAttribute("value"));
+        var input = cut.Find("#password");
+        var error = cut.Find("#password-error");
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        Assert.Equal("password-error", input.GetAttribute("aria-describedby"));
+        Assert.Contains("Vui lòng nhập mật khẩu.", error.TextContent);
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Empty(cut.FindAll("[data-slot='alert']"));
     }
 
     [Fact]
@@ -40,7 +61,7 @@ public sealed class LocalLoginTests : BunitContext
     }
 
     [Fact]
-    public void Login_form_shows_same_generic_error_for_deactivated_account_and_clears_password()
+    public void Login_form_explains_deactivated_account_after_valid_credentials_and_clears_password()
     {
         Services.AddSingleton<AuthSession>(Session(new LoginUserStore(OneUser(active: false))));
         var cut = Render<Login>();
@@ -50,8 +71,8 @@ public sealed class LocalLoginTests : BunitContext
         cut.Find("form").Submit();
 
         var alert = cut.Find("[role='alert']");
-        Assert.Contains(AuthSession.GenericLoginFailure, alert.TextContent);
-        Assert.DoesNotContain("vô hiệu", alert.TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(AuthSession.InactiveLoginFailure, alert.TextContent);
+        Assert.Contains("vô hiệu hóa", alert.TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(string.Empty, cut.Find("#password").GetAttribute("value"));
     }
 

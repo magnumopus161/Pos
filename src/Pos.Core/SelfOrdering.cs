@@ -16,7 +16,7 @@ public sealed record SelfOrderSession(
     SelfOrderRoutingMode RoutingMode,
     DateTimeOffset? RevokedAt = null)
 {
-    public bool IsValidAt(DateTimeOffset now) => RevokedAt is null && now >= IssuedAt && now < ExpiresAt;
+    public bool IsValidAt(DateTimeOffset now) => RevokedAt is null && now >= IssuedAt;
 }
 
 public sealed record SelfOrderSessionIssue(SelfOrderSession Session, string Token, string Url);
@@ -25,10 +25,11 @@ public sealed record SelfOrderOption(string GroupId, string GroupLabel, OptionSe
 public sealed record SelfOrderOptionValue(string Id, string Label, decimal PriceAdjustment);
 public sealed record SelfOrderMenuItem(string Id, string Name, string Category, decimal DisplayPrice,
     IReadOnlyList<SelfOrderOption> Options);
+public sealed record SelfOrderTableChoice(string Id, string AreaName, string Name);
 public sealed record SelfOrderMenu(string ShopName, string TableName, DateTimeOffset ExpiresAt,
-    IReadOnlyList<SelfOrderMenuItem> Items);
+    IReadOnlyList<SelfOrderMenuItem> Items, IReadOnlyList<SelfOrderTableChoice>? Tables = null);
 public sealed record SelfOrderLineInput(string ProductId, int Quantity, IReadOnlyList<string>? OptionValueIds = null, string Note = "");
-public sealed record SelfOrderSubmission(string IdempotencyKey, IReadOnlyList<SelfOrderLineInput> Lines);
+public sealed record SelfOrderSubmission(string IdempotencyKey, IReadOnlyList<SelfOrderLineInput> Lines, string? TableId = null);
 
 public sealed record SelfOrderRequest(
     string Id,
@@ -84,28 +85,35 @@ public sealed class SelfOrderService(
     IDistributionService? distribution = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    public event EventHandler? RequestsChanged;
     private static readonly UserAccount QrActor = new("self-order", "self-order", "SELF-ORDER", "QR tại bàn",
         UserRole.Cashier, "", new HashSet<PosPermission> { PosPermission.SalesAccess }, true,
         DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 
-    public async Task<SelfOrderSessionIssue> IssueAsync(string tableId, TimeSpan lifetime,
-        SelfOrderRoutingMode routingMode, string publicBaseUrl, CancellationToken cancellationToken = default)
+    public Task<SelfOrderSessionIssue> IssueAsync(string tableId, TimeSpan lifetime,
+        SelfOrderRoutingMode routingMode, string publicBaseUrl, CancellationToken cancellationToken = default) =>
+        IssueShopAsync(routingMode, publicBaseUrl, cancellationToken);
+
+    public async Task<SelfOrderSessionIssue> IssueShopAsync(SelfOrderRoutingMode routingMode,
+        string publicBaseUrl, CancellationToken cancellationToken = default)
     {
-        if (lifetime < TimeSpan.FromMinutes(5) || lifetime > TimeSpan.FromDays(30))
-            throw new InvalidOperationException("Thời hạn QR phải từ 5 phút đến 30 ngày.");
         if (!Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var baseUri)
             || (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
             throw new InvalidOperationException("Địa chỉ public phải là HTTP hoặc HTTPS URL hợp lệ.");
-        var table = (await tables.TablesAsync()).SingleOrDefault(item => item.Id == tableId && !item.IsArchived)
-            ?? throw new InvalidOperationException("Không tìm thấy bàn đang hoạt động.");
+        if (!(await tables.TablesAsync()).Any(item => !item.IsArchived && item.Status != DiningTableStatus.Disabled))
+            throw new InvalidOperationException("Chưa có bàn đang hoạt động để khách chọn khi gọi món.");
         var now = _clock.GetUtcNow();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        var session = new SelfOrderSession("qr-" + Guid.NewGuid().ToString("N"), table.Id, HashToken(token), now,
-            now.Add(lifetime), routingMode);
+        var session = new SelfOrderSession("qr-" + Guid.NewGuid().ToString("N"), "__shop__", HashToken(token), now,
+            DateTimeOffset.MaxValue, routingMode);
         await store.SaveSessionAsync(session, cancellationToken);
         var url = new Uri(baseUri, $"order/{token}").ToString();
         return new(session, token, url);
     }
+
+    public async Task<IReadOnlyList<SelfOrderSessionIssue>> IssueAllTablesAsync(SelfOrderRoutingMode routingMode,
+        string publicBaseUrl, CancellationToken cancellationToken = default) =>
+        [await IssueShopAsync(routingMode, publicBaseUrl, cancellationToken)];
 
     public async Task RevokeAsync(string sessionId, CancellationToken cancellationToken = default)
     {
@@ -117,10 +125,18 @@ public sealed class SelfOrderService(
     public async Task<SelfOrderMenu> MenuAsync(string token, string shopName, CancellationToken cancellationToken = default)
     {
         var session = await ValidSessionAsync(token, cancellationToken);
-        var table = (await tables.TablesAsync()).SingleOrDefault(item => item.Id == session.TableId && !item.IsArchived)
-            ?? throw new InvalidOperationException("Bàn của QR không còn hoạt động.");
-        var result = await MenuItemsAsync(table, cancellationToken);
-        return new(shopName.Trim(), table.Name, session.ExpiresAt, result);
+        var activeTables = (await tables.TablesAsync()).Where(item => !item.IsArchived && item.Status != DiningTableStatus.Disabled).ToList();
+        if (activeTables.Count == 0) throw new InvalidOperationException("Chưa có bàn đang hoạt động.");
+        var areas = await tables.AreasAsync();
+        var choices = activeTables
+            .OrderBy(item => areas.FirstOrDefault(area => area.Id == item.AreaId)?.SortOrder ?? 0)
+            .ThenBy(item => areas.FirstOrDefault(area => area.Id == item.AreaId)?.Name ?? "", StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(item => new SelfOrderTableChoice(item.Id, areas.FirstOrDefault(area => area.Id == item.AreaId)?.Name ?? "Khu vực", item.Name))
+            .ToList();
+        var selectedTable = activeTables.FirstOrDefault(item => item.Id == session.TableId) ?? activeTables[0];
+        var result = await MenuItemsAsync(selectedTable, cancellationToken);
+        return new(shopName.Trim(), session.TableId == "__shop__" ? "Chọn bàn" : selectedTable.Name, session.ExpiresAt, result, choices);
     }
 
     public async Task<SelfOrderRequest> SubmitAsync(string token, SelfOrderSubmission submission,
@@ -131,8 +147,10 @@ public sealed class SelfOrderService(
             throw new InvalidOperationException("Thiếu mã chống gửi trùng.");
         if (submission.Lines is null || submission.Lines.Count == 0 || submission.Lines.Count > 30)
             throw new InvalidOperationException("Đơn tự gọi phải có từ 1 đến 30 dòng món.");
-        var table = (await tables.TablesAsync()).SingleOrDefault(item => item.Id == session.TableId && !item.IsArchived)
-            ?? throw new InvalidOperationException("Bàn của QR không còn hoạt động.");
+        var selectedTableId = string.Equals(session.TableId, "__shop__", StringComparison.Ordinal) ? submission.TableId : session.TableId;
+        if (string.IsNullOrWhiteSpace(selectedTableId)) throw new InvalidOperationException("Vui lòng chọn bàn trước khi gửi món.");
+        var table = (await tables.TablesAsync()).SingleOrDefault(item => item.Id == selectedTableId && !item.IsArchived && item.Status != DiningTableStatus.Disabled)
+            ?? throw new InvalidOperationException("Bàn đã chọn không còn hoạt động.");
         var cart = await BuildCartAsync(table, submission.Lines, cancellationToken);
         var now = _clock.GetUtcNow();
         var id = "self-" + Guid.NewGuid().ToString("N");
@@ -156,6 +174,7 @@ public sealed class SelfOrderService(
             await RequireNewSaleAsync(cancellationToken);
             stored = await store.InsertRequestIdempotentlyAsync(request, cancellationToken);
         }
+        RequestsChanged?.Invoke(this, EventArgs.Empty);
         return session.RoutingMode == SelfOrderRoutingMode.AutoSendToKitchen && stored.Status == SelfOrderRequestStatus.Pending
             ? await AcceptAsync(stored.Id, "self-order", cancellationToken: cancellationToken)
             : stored;
@@ -220,6 +239,7 @@ public sealed class SelfOrderService(
             await store.TryTransitionAsync(request.Id, SelfOrderRequestStatus.Processing, completed,
                 Audit(request.Id, finalStatus.ToString(), actorId, finalStatus == SelfOrderRequestStatus.SentToKitchen
                     ? "Đã xác nhận và gửi bar/bếp." : "Đã xác nhận vào bill bàn."), cancellationToken);
+            RequestsChanged?.Invoke(this, EventArgs.Empty);
             return completed;
         }
         catch
@@ -241,6 +261,7 @@ public sealed class SelfOrderService(
         if (!await store.TryTransitionAsync(request.Id, SelfOrderRequestStatus.Pending, rejected,
             Audit(request.Id, "Reject", actorId, "Từ chối: " + reason.Trim()), cancellationToken))
             throw new InvalidOperationException("Chỉ yêu cầu đang chờ mới có thể từ chối.");
+        RequestsChanged?.Invoke(this, EventArgs.Empty);
         return rejected;
     }
 
@@ -260,11 +281,16 @@ public sealed class SelfOrderService(
             cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, areaName));
             cart.Add(product);
             var groups = allAssignments.Where(item => item.ProductId == product.Id).OrderBy(item => item.SortOrder)
-                .Select(item => allGroups.SingleOrDefault(group => group.Id == item.OptionGroupId))
-                .Where(group => group is not null && group.IsAvailable && !group.IsArchived)
-                .Select(group => new SelfOrderOption(group!.Id, group.Label, group.Mode, group.MinSelections, group.MaxSelections,
-                    group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder)
-                        .Select(value => new SelfOrderOptionValue(value.Id, value.Label, value.PriceAdjustment)).ToList()))
+                .Select(assignment => new { Assignment = assignment, Group = allGroups.SingleOrDefault(group => group.Id == assignment.OptionGroupId) })
+                .Where(item => item.Group is not null && item.Group.IsAvailable && !item.Group.IsArchived)
+                .Select(item =>
+                {
+                    var group = item.Group!;
+                    var minimum = item.Assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
+                    return new SelfOrderOption(group.Id, group.Label, group.Mode, minimum, group.MaxSelections,
+                        group.Values.Where(value => value.IsAvailable && !value.IsArchived).OrderBy(value => value.SortOrder)
+                            .Select(value => new SelfOrderOptionValue(value.Id, value.Label, value.PriceAdjustment)).ToList());
+                })
                 .ToList();
             result.Add(new(product.Id, product.Name, product.Category, cart.Lines[0].UnitPrice, groups));
         }
@@ -303,7 +329,7 @@ public sealed class SelfOrderService(
             {
                 if (!groups.TryGetValue(assignment.OptionGroupId, out var group) || !group.IsAvailable || group.IsArchived) continue;
                 var values = group.Values.Where(value => value.IsAvailable && !value.IsArchived && selectedIds.Contains(value.Id)).ToArray();
-                var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : group.MinSelections;
+                var minimum = assignment.IsRequired ? Math.Max(1, group.MinSelections) : 0;
                 if (values.Length < minimum || values.Length > group.MaxSelections || (group.Mode == OptionSelectionMode.Single && values.Length > 1))
                     throw new InvalidOperationException($"Lựa chọn cho {group.Label} không hợp lệ.");
                 selected.AddRange(values.Select(value => new CartSelectedOption(group.Id, group.Label, value.Id, value.Label, value.PriceAdjustment)));

@@ -62,6 +62,7 @@ internal sealed class OptionValueRow
     [Indexed] public int SortOrder { get; set; }
     [Indexed] public bool IsAvailable { get; set; } = true;
     [Indexed] public bool IsArchived { get; set; }
+    [Indexed] public bool IsDefault { get; set; }
 }
 
 [Table("combos")]
@@ -94,7 +95,9 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     private const string LabelPrinterKey = "label-printer-settings";
     private const string LoyaltyPolicyKey = "loyalty-policy";
     private const string FeatureToggleKey = "feature-toggles";
+    private const string SelfOrderLanKey = "self-order-lan-settings";
     private const string CloudSyncKey = "cloud-sync-settings";
+    private const string LocalStoreIdentityKey = "local-store-identity";
     private const string WorkShiftTemplatesKey = "work-shift-templates";
     private readonly SQLiteAsyncConnection _db = CreateConnection(databasePath);
 
@@ -228,6 +231,25 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         });
     }
 
+    public async Task<SelfOrderLanSettings> GetSelfOrderLanSettingsAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(SelfOrderLanKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new SelfOrderLanSettings();
+        try { return (JsonSerializer.Deserialize<SelfOrderLanSettings>(row.StringValue) ?? new SelfOrderLanSettings()).Validate(); }
+        catch { return new SelfOrderLanSettings(); }
+    }
+
+    public async Task SetSelfOrderLanSettingsAsync(SelfOrderLanSettings settings)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = SelfOrderLanKey,
+            StringValue = JsonSerializer.Serialize(settings.Validate()),
+        });
+    }
+
     public async Task<CloudSyncSettings> GetCloudSyncSettingsAsync()
     {
         await _db.CreateTableAsync<SettingRow>();
@@ -244,6 +266,25 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         {
             Key = CloudSyncKey,
             StringValue = JsonSerializer.Serialize(settings.Validate())
+        });
+    }
+
+    public async Task<LocalStoreIdentity> GetLocalStoreIdentityAsync()
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        var row = await _db.FindAsync<SettingRow>(LocalStoreIdentityKey);
+        if (string.IsNullOrWhiteSpace(row?.StringValue)) return new LocalStoreIdentity();
+        try { return (JsonSerializer.Deserialize<LocalStoreIdentity>(row.StringValue) ?? new LocalStoreIdentity()).Validate(); }
+        catch { return new LocalStoreIdentity(); }
+    }
+
+    public async Task SetLocalStoreIdentityAsync(LocalStoreIdentity identity)
+    {
+        await _db.CreateTableAsync<SettingRow>();
+        await _db.InsertOrReplaceAsync(new SettingRow
+        {
+            Key = LocalStoreIdentityKey,
+            StringValue = JsonSerializer.Serialize(identity.Validate()),
         });
     }
 
@@ -303,6 +344,12 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
         row.IsArchived = true;
         row.IsActive = false;
         await _db.UpdateAsync(row);
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.DeleteAsync<CategoryRow>(id);
     }
 
     private async Task ReadyAsync()
@@ -389,6 +436,17 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         });
     }
 
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Delete<OptionGroupRow>(id);
+            foreach (var value in connection.Table<OptionValueRow>().Where(value => value.GroupId == id).ToList())
+                connection.Delete(value);
+        });
+    }
+
     private async Task ReadyAsync()
     {
         if (_ready) return;
@@ -419,7 +477,8 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         row.PriceAdjustment,
         row.SortOrder,
         row.IsAvailable,
-        row.IsArchived);
+        row.IsArchived,
+        row.IsDefault);
 
     private static OptionGroupRow ToRow(MenuOptionGroup group) => new()
     {
@@ -444,6 +503,7 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
         SortOrder = value.SortOrder,
         IsAvailable = value.IsAvailable,
         IsArchived = value.IsArchived,
+        IsDefault = value.IsDefault,
     };
 }
 
@@ -484,6 +544,12 @@ public sealed class SqliteComboStore(string databasePath) : IComboStore
         row.IsArchived = true;
         row.IsAvailable = false;
         await _db.UpdateAsync(row);
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.DeleteAsync<ComboRow>(id);
     }
 
     private async Task ReadyAsync()
@@ -607,6 +673,17 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         row.IsArchived = true;
         row.IsAvailable = false;
         await _db.UpdateAsync(row);
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Delete<ProductRow>(id);
+            foreach (var assignment in connection.Table<ProductOptionAssignmentRow>().Where(item => item.ProductId == id).ToList())
+                connection.Delete(assignment);
+        });
     }
 
     private async Task ReadyAsync()

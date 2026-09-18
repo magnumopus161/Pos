@@ -5,19 +5,19 @@ using System.Text.Json;
 namespace Pos.Core;
 
 public sealed record WaiterPairingCode(string Id, string CodeHash, string IssuedBy, DateTimeOffset IssuedAt,
-    DateTimeOffset ExpiresAt, DateTimeOffset? UsedAt = null);
-public sealed record WaiterPairingIssue(string Code, DateTimeOffset ExpiresAt);
+    DateTimeOffset? UsedAt = null);
+public sealed record WaiterPairingIssue(string Code);
 public sealed record WaiterDevice(string Id, string Name, string UserId, string UserDisplayName, string TokenHash,
-    DateTimeOffset PairedAt, DateTimeOffset ExpiresAt, DateTimeOffset LastSeenAt, DateTimeOffset? RevokedAt = null)
+    DateTimeOffset PairedAt, DateTimeOffset LastSeenAt, DateTimeOffset? RevokedAt = null)
 {
-    public bool IsValidAt(DateTimeOffset now) => RevokedAt is null && now < ExpiresAt;
+    public bool IsActive => RevokedAt is null;
 }
 public sealed record WaiterSessionIssue(string Token, WaiterDevice Device);
 public sealed record WaiterAudit(string Id, string DeviceId, string ActorId, string Action, DateTimeOffset OccurredAt,
     string? BillId = null, int? Revision = null, string SafeDetails = "");
 public sealed record WaiterTable(string Id, string Name, string AreaName, DiningTableStatus Status, string? BillId,
-    string? OrderCode, int? Revision, IReadOnlyList<SelfOrderLineInput> Lines);
-public sealed record WaiterOverview(string EmployeeName, DateTimeOffset SessionExpiresAt,
+    string? OrderCode, int? Revision, IReadOnlyList<SelfOrderLineInput> Lines, int ItemCount, decimal Total);
+public sealed record WaiterOverview(string EmployeeName,
     IReadOnlyList<WaiterTable> Tables, IReadOnlyList<SelfOrderMenuItem> Menu);
 public sealed record WaiterBillSubmission(string IdempotencyKey, string TableId, string? BillId, int ExpectedRevision,
     IReadOnlyList<SelfOrderLineInput> Lines, bool SendToKitchen = false);
@@ -29,6 +29,7 @@ public interface IWaiterDeviceStore
     Task SavePairingAsync(WaiterPairingCode pairing, CancellationToken cancellationToken = default);
     Task<WaiterDevice> PairAsync(string codeHash, WaiterDevice device, WaiterAudit audit, DateTimeOffset now,
         CancellationToken cancellationToken = default);
+    Task<WaiterPairingCode?> FindPairingByCodeHashAsync(string codeHash, CancellationToken cancellationToken = default);
     Task<WaiterDevice?> FindByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<WaiterDevice>> DevicesAsync(CancellationToken cancellationToken = default);
     Task RevokeAsync(string deviceId, WaiterAudit audit, CancellationToken cancellationToken = default);
@@ -59,18 +60,16 @@ public sealed class WaiterOrderingService(
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILoginThrottle _loginThrottle = loginThrottle ?? new LocalLoginThrottle();
+    public event EventHandler? BillsChanged;
 
-    public async Task<WaiterPairingIssue> IssuePairingAsync(UserAccount actor, TimeSpan? lifetime = null,
+    public async Task<WaiterPairingIssue> IssuePairingAsync(UserAccount actor,
         CancellationToken cancellationToken = default)
     {
         Require(actor, PosPermission.SettingsManage);
-        var duration = lifetime ?? TimeSpan.FromMinutes(10);
-        if (duration < TimeSpan.FromMinutes(1) || duration > TimeSpan.FromMinutes(30))
-            throw new InvalidOperationException("Mã ghép nối phải có hạn từ 1 đến 30 phút.");
         var now = _clock.GetUtcNow();
         var code = RandomNumberGenerator.GetInt32(10000000, 100000000).ToString();
-        await devices.SavePairingAsync(new("pair-" + Guid.NewGuid().ToString("N"), Hash(code), actor.Id, now, now.Add(duration)), cancellationToken);
-        return new(code, now.Add(duration));
+        await devices.SavePairingAsync(new("pair-" + Guid.NewGuid().ToString("N"), Hash(code), actor.Id, now), cancellationToken);
+        return new(code);
     }
 
     public async Task<WaiterSessionIssue> PairAsync(string code, string username, string password, string deviceName,
@@ -80,20 +79,36 @@ public sealed class WaiterOrderingService(
         var throttleKey = "waiter:" + normalized;
         if (_loginThrottle.GetState(throttleKey).IsLocked) throw Denied();
         var user = await users.FindByUsernameAsync(normalized);
-        if (user is null || !user.IsActive || !user.RoleIsActive || !user.Permissions.Contains(PosPermission.WaiterAccess)
-            || !user.Permissions.Contains(PosPermission.SalesAccess) || !passwords.Verify(password ?? "", user.PasswordHash))
+        if (user is null || !CanUseWaiter(user) || !passwords.Verify(password ?? "", user.PasswordHash))
         {
             _loginThrottle.RecordFailure(throttleKey);
             throw Denied();
         }
+        var issued = await PairForUserAsync(code, user, deviceName, cancellationToken);
+        _loginThrottle.Reset(throttleKey);
+        return issued;
+    }
+
+    public async Task<WaiterSessionIssue> PairWithQrAsync(string code, string deviceName,
+        CancellationToken cancellationToken = default)
+    {
+        var pairing = await devices.FindPairingByCodeHashAsync(Hash(code?.Trim() ?? ""), cancellationToken);
+        if (pairing is null || pairing.UsedAt is not null) throw Denied();
+        var user = await users.FindByIdAsync(pairing.IssuedBy);
+        if (user is null || !CanUseWaiter(user)) throw Denied();
+        return await PairForUserAsync(code ?? "", user, deviceName, cancellationToken);
+    }
+
+    private async Task<WaiterSessionIssue> PairForUserAsync(string code, UserAccount user, string deviceName,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(deviceName) || deviceName.Trim().Length is < 2 or > 80) throw Denied();
         var now = _clock.GetUtcNow();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var device = new WaiterDevice("waiter-" + Guid.NewGuid().ToString("N"), deviceName.Trim(), user.Id,
-            user.DisplayName, Hash(token), now, now.AddHours(8), now);
-        var audit = Audit(device, user.Id, "Pair", "Thiết bị được ghép nối.");
-        var paired = await devices.PairAsync(Hash(code?.Trim() ?? ""), device, audit, now, cancellationToken);
-        _loginThrottle.Reset(throttleKey);
+            user.DisplayName, Hash(token), now, now);
+        var audit = Audit(device, user.Id, "Pair", "Thiết bị được ghép nối bằng QR.");
+        var paired = await devices.PairAsync(Hash(code.Trim()), device, audit, now, cancellationToken);
         return new(token, paired);
     }
 
@@ -107,14 +122,15 @@ public sealed class WaiterOrderingService(
         var tableRows = allTables.Select(table =>
         {
             var bill = active.FirstOrDefault(x => x.OrderCode == table.CurrentOrderCode);
-            var lines = bill?.RestoreCart().Lines.Select(line => new SelfOrderLineInput(line.Product.Id, line.Quantity,
+            var cart = bill?.RestoreCart();
+            var lines = cart?.Lines.Select(line => new SelfOrderLineInput(line.Product.Id, line.Quantity,
                 line.SelectedOptions.Select(option => option.ValueId).ToList(), line.Note)).ToList() ?? [];
             return new WaiterTable(table.Id, table.Name, areas.GetValueOrDefault(table.AreaId) ?? "", table.Status,
-                bill?.Id, bill?.OrderCode, bill?.Revision, lines);
+                bill?.Id, bill?.OrderCode, bill?.Revision, lines, cart?.ItemCount ?? 0, cart?.Total ?? 0m);
         }).ToList();
         var selected = allTables.FirstOrDefault(x => x.Id == tableId) ?? allTables.FirstOrDefault();
         var menu = selected is null ? [] : await cartBuilder.MenuItemsAsync(selected, cancellationToken);
-        return new(user.DisplayName, device.ExpiresAt, tableRows, menu);
+        return new(user.DisplayName, tableRows, menu);
     }
 
     public async Task<WaiterBillResult> SaveBillAsync(string token, WaiterBillSubmission submission,
@@ -173,6 +189,7 @@ public sealed class WaiterOrderingService(
             result = await devices.MarkKitchenSentAsync(device.Id, submission.IdempotencyKey.Trim(),
                 Audit(device, user.Id, "KitchenSend", "Đã gửi thay đổi đến bar/bếp.", saved), cancellationToken);
         }
+        BillsChanged?.Invoke(this, EventArgs.Empty);
         return result;
     }
 
@@ -200,7 +217,7 @@ public sealed class WaiterOrderingService(
     {
         if (string.IsNullOrWhiteSpace(token)) throw Denied();
         var device = await devices.FindByTokenHashAsync(Hash(token.Trim()), ct);
-        if (device is null || !device.IsValidAt(_clock.GetUtcNow())) throw Denied();
+        if (device is null || !device.IsActive) throw Denied();
         var user = await users.FindByIdAsync(device.UserId);
         if (user is null || !user.IsActive || !user.RoleIsActive || !user.Permissions.Contains(PosPermission.WaiterAccess)
             || !user.Permissions.Contains(PosPermission.SalesAccess)) throw new WaiterForbiddenException();
@@ -214,6 +231,9 @@ public sealed class WaiterOrderingService(
     {
         if (!user.IsActive || !user.RoleIsActive || !user.Permissions.Contains(permission)) throw new UnauthorizedAccessException();
     }
+
+    private static bool CanUseWaiter(UserAccount user) => user.IsActive && user.RoleIsActive
+        && user.Permissions.Contains(PosPermission.WaiterAccess) && user.Permissions.Contains(PosPermission.SalesAccess);
     private async Task RequireNewSaleAsync(CancellationToken cancellationToken)
     {
         if (distribution is null) return;

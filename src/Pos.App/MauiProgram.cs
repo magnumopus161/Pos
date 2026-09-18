@@ -63,6 +63,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteProductOptionAssignmentStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteComboStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCustomerStore(databasePath));
+		builder.Services.AddSingleton(_ => new SqliteCustomerTierStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteCouponStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteLoyaltyLedger(databasePath));
 		builder.Services.AddSingleton(_ => new SqlitePromotionStore(databasePath));
@@ -84,6 +85,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<BackupScheduler>();
 		builder.Services.AddSingleton<ICustomerStore>(sp =>
 			new AuthorizedCustomerStore(sp.GetRequiredService<SqliteCustomerStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ICustomerTierStore>(sp => sp.GetRequiredService<SqliteCustomerTierStore>());
 		builder.Services.AddSingleton<ICouponStore>(sp => sp.GetRequiredService<SqliteCouponStore>());
 		builder.Services.AddSingleton<IPromotionStore>(sp => sp.GetRequiredService<SqlitePromotionStore>());
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
@@ -162,11 +164,19 @@ public static class MauiProgram
 			sp.GetRequiredService<IFinancialCorrectionStore>(),
 			sp.GetRequiredService<ILoyaltyBalanceReader>(),
 			sp.GetRequiredService<SqliteSettingsStore>()));
+		builder.Services.AddSingleton<IBranchReportService>(sp => new AuthorizedBranchReportService(
+			new BranchReportService(
+				sp.GetRequiredService<IDailyRevenueReportService>(),
+				sp.GetRequiredService<SqliteSettingsStore>(),
+				sp.GetRequiredService<ICashLedgerStore>(),
+				defaultDirectory: Path.Combine(dataDir, "branch-reports")),
+			sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<CatalogAdministration>(sp => new CatalogAdministration(
 			sp.GetRequiredService<ICategoryStore>(),
 			sp.GetRequiredService<IOptionGroupStore>(),
 			sp.GetRequiredService<IProductOptionAssignmentStore>(),
-			sp.GetRequiredService<IComboStore>()));
+			sp.GetRequiredService<IComboStore>(),
+			sp.GetRequiredService<IProductStore>()));
 		builder.Services.AddSingleton<IOrderStore>(sp =>
 			new AuthorizedOrderStore(sp.GetRequiredService<SqliteOrderStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<ISettingsStore>(sp =>
@@ -200,7 +210,9 @@ public static class MauiProgram
 		builder.Services.AddSingleton<CloudSyncCoordinator>(sp => new CloudSyncCoordinator(
 			sp.GetRequiredService<SqliteSettingsStore>(), sp.GetRequiredService<ICloudSyncOutbox>(),
 			sp.GetRequiredService<ICloudDashboardSnapshotSource>(), sp.GetRequiredService<ICloudSyncTransport>()));
-		builder.Services.AddSingleton<IPaymentSecretResolver, EnvironmentPaymentSecretResolver>();
+		builder.Services.AddSingleton(_ => new WindowsProtectedCredentialStore(dataDir));
+		builder.Services.AddSingleton<IPaymentSecretResolver>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
+		builder.Services.AddSingleton<IProtectedCredentialStore>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
 		builder.Services.AddSingleton<IPaymentReconciliationStore>(_ => new SqlitePaymentReconciliationStore(databasePath));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
 			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));
@@ -251,7 +263,8 @@ public static class MauiProgram
 			sp.GetRequiredService<IDistributionService>()));
 
 #if DEBUG
-		builder.Services.AddBlazorWebViewDeveloperTools();
+		// Keep debug logging, but do not register BlazorWebView developer tools by default.
+		// WebView2 DevTools can auto-open or leave stale renderers during rapid UAT/test navigation.
 		builder.Logging.AddDebug();
 #endif
 

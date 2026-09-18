@@ -39,6 +39,9 @@ public sealed class SupportDiagnosticsTests
                 Invoice = new EInvoiceConfiguration(SecretReference: "token=very-secret")
             });
             await settings.SetLabelPrinterSettingsAsync(new LabelPrinterSettings(Enabled: true));
+            var protectedDirectory = Path.Combine(root, "protected-credentials");
+            Directory.CreateDirectory(protectedDirectory);
+            await File.WriteAllTextAsync(Path.Combine(protectedDirectory, "must-not-export.bin"), "protected-credential-payload");
             var logs = new RotatingSupportEventLog(Path.Combine(root, "logs"));
             await logs.WriteAsync("corr-123", "Test", "Failed", "token=abc user@example.com 0912345678");
             var service = new SupportDiagnosticsService(root, database, auth, settings,
@@ -57,6 +60,8 @@ public sealed class SupportDiagnosticsTests
             Assert.Contains("support-events-redacted.jsonl", names);
             var text = string.Join("\n", archive.Entries.Select(Read));
             Assert.DoesNotContain("very-secret", text);
+            Assert.DoesNotContain("protected-credential-payload", text);
+            Assert.DoesNotContain(names, name => name.Contains("protected-credentials", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain("user@example.com", text);
             Assert.DoesNotContain("0912345678", text);
             Assert.Contains("corr-123", text);

@@ -3,13 +3,62 @@
 ## Visual consistency rules
 
 - Use one shared visual system across all application pages. Do not create one-off typography, spacing, shadows, cards, dialogs, fields, or action styles for a single page.
-- Authenticated page headers use the same pattern as the menu management page: `font-display text-2xl font-bold tracking-tight sm:text-3xl` for the title, compact muted helper text, border-bottom card background, and responsive `px-4 py-5 sm:px-6` spacing.
-- Page bodies use compact spacing: `px-4 py-5 sm:px-6`, shared maximum width when applicable, and small consistent gaps (`gap-3`/`space-y-3`) instead of isolated oversized vertical rhythm.
+- Authenticated operational routes use `PosPageHeader` plus `ui-page-shell`, `ui-page-scroll`, and `ui-page-content`. This provides the menu-management reference pattern everywhere: a full-width flat white/card header, `font-display text-2xl font-bold tracking-tight sm:text-3xl` title, compact muted helper text, one bottom border, and responsive `px-4 py-5 sm:px-6` spacing.
+- Page bodies use the shared `ui-page-content` spacing and maximum-width grid. Page-specific classes may change only constraints such as maximum width and grid columns; they must not recreate header/body padding or isolated oversized vertical rhythm.
+- Field-specific validation belongs inside its library `Field`: set `Invalid`, set `aria-invalid` on the control, and place `FieldError` directly after it. Reserve a form-level alert for cross-field, authentication, conflict, network, or persistence failures that cannot be assigned to one control.
 - Use `Unpoly.Blazor.Shadcn` components whenever an equivalent exists. Native HTML controls are allowed only for hidden state or when the component library has no equivalent.
 - Preserve the flat design: cards, dialogs, buttons, avatars, product tiles, and form sections must use `shadow-none`. Interaction should rely on borders, background tint, and text color rather than drop shadows.
 - Editor dialogs should follow the product add/edit dialog reference: flat white/card surface, compact header/body/footer spacing, display-font title, sand-tinted controls, rounded borders, and compact actions.
 - Shared rules belong in theme/design documentation or reusable components. Page-specific classes should only control layout constraints such as grid columns, widths, scrolling, and max height.
 - Before finishing UI work, compare related states and surfaces: create/edit, empty/populated, enabled/disabled, desktop/narrow viewport, long text, and error/success states.
+
+## Action and button consistency contract
+
+Consistency takes priority over page-level preference. The same semantic action must use the same component, variant, size, icon, label order, and interaction pattern on every page and in every state.
+
+### Canonical action matrix
+
+| Action | Component and variant | Canonical icon | Rules |
+|---|---|---|---|
+| Add/create | `Button`, primary/default | `plus` | Use a clear noun in the label when context is not obvious. |
+| Save/confirm form | `Button`, primary/default | `check` | Use `Lưu` or a specific label such as `Lưu ca`; icon always precedes text. |
+| Edit | `Button`/`DialogTrigger`, `Variant="ghost"`, compact `Size="sm"` in item actions | `pencil` | Every visible text button labeled `Sửa` must include this icon. Icon-only edit actions require an accessible `aria-label`. |
+| Cancel | `DialogClose`/`AlertDialogCancel`, `Variant="secondary"` | none | Use `Hủy`; do not mix outline/ghost/default variants for equivalent dialog cancellation. |
+| Archive | `Button`, `Variant="destructive"` | `folder` | Use `Lưu trữ`; archive is destructive and must never appear as ghost/outline. |
+| Restore | `Button`, `Variant="outline"` | `rotate-ccw` | Use `Khôi phục`; all restore buttons include the icon. |
+| Permanently delete | `Button`/`AlertDialogTrigger`, `Variant="destructive"` | `trash-2` | Use `Xóa`; require confirmation for persisted entities. Do not emulate destructive styling with `Class="text-destructive"`. |
+| Move/reorder | `Button`, `Variant="ghost"`, `Size="icon-sm"` | `chevron-up` / `chevron-down` | Icon-only; provide an entity-specific accessible label and disable at boundaries. |
+| Clear filters | `Button`, `Variant="outline"` | optional `x` | Must reset search, every select/combobox filter, and page number to the documented defaults; visible component state and backing state must agree immediately. |
+| Close dialog | library dialog X/close mechanism | `x` | Dialogs do not close on backdrop click or Escape; only explicit X/Hủy actions close them. |
+
+### Enforcement rules
+
+- Never create two visual forms of the same semantic action. If one `Sửa`, `Lưu trữ`, `Khôi phục`, or `Xóa` action gains an icon or changes variant, audit and update all files under `src/Pos.App/Components/Pages` in the same change.
+- Use icons from `Unpoly.Blazor.Shadcn`; place icons before button text. Do not use emoji, text glyphs, or page-specific SVGs as substitutes.
+- Item-row actions use `Size="sm"`. Related actions must be grouped and use the same gap/alignment. Do not mix normal-size and compact buttons within one action group.
+- A destructive outcome uses the destructive variant, not a red-text ghost button. Outline means neutral/reversible; ghost means low-emphasis non-destructive; primary means the single main forward action.
+- Hidden/icon-only controls must retain an explicit accessible name. Visible-label controls should also receive entity-specific `aria-label` text when duplicate labels appear in lists and tests need unambiguous targets.
+- Success feedback uses `toast.success`; non-field operational/persistence failures use `toast.error`. Field-identifiable validation stays immediately below the invalid control with `FieldError` and red invalid state. Do not render these errors in a page-top alert.
+- Tests and UI contract scans must cover all page files, not a hand-picked list. A button audit is incomplete until create/edit, active/archived, enabled/disabled, desktop/narrow, dialog, and list-row states are compared.
+
+## Filter and reset contract
+
+- Search updates after debounce without requiring Enter.
+- `Xóa bộ lọc` resets the search term, every static `Select`, every searchable `PosCombobox`, and pagination to page 1.
+- Reset methods must force visual controls to synchronize when a component keeps internal state; use the established reset-token/`@key` pattern rather than changing only backing fields.
+- Each filter group has one documented default: normally active/current records for status and `Tất cả ...` for category/type/entity filters. The reset action must restore exactly those defaults.
+- Clearing filters must cancel pending debounced publications so stale text cannot reappear.
+
+## UI change completion checklist
+
+Before reporting UI work complete:
+
+1. Search all `Components/Pages` for equivalent action labels and semantic variants.
+2. Compare icon, variant, size, ordering, accessible name, disabled state, and confirmation behavior.
+3. Verify filter reset visibly resets every control and page index.
+4. Run design-system/component contract tests, then focused WebView E2E for changed flows.
+5. Mark previously passing manual cases `RETEST REQUIRED` whenever their visible or interactive contract changed.
+6. State which focused tests ran and which broader E2E tests remain deferred.
 
 ## Accessibility constraints
 

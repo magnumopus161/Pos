@@ -16,6 +16,36 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
 5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
 
+## Quản lý menu, tùy chọn và combo
+
+- Tên danh mục, món, nhóm tùy chọn và combo phải duy nhất, kể cả so với mục **Đã lưu trữ**. Khi trùng mục đã lưu trữ, hãy khôi phục mục đó hoặc xác nhận xóa vĩnh viễn trước; không tạo tên biến thể để lách kiểm tra.
+- Với nhiều món dùng chung option, mở **Áp tùy chọn hàng loạt**, chọn **Thêm** hoặc **Gỡ**, chọn nhóm và món; có thể thêm nhanh toàn bộ món của một danh mục. Kiểm tra badge option trên từng món sau khi áp dụng.
+- **Lưu trữ** giữ mục để khôi phục. **Xóa** chỉ có trên mục đã lưu trữ và cần xác nhận; sao lưu trước thao tác xóa hàng loạt hoặc dữ liệu khách hàng quan trọng.
+- Lưu trữ nhóm tùy chọn sẽ gỡ assignment của nhóm khỏi các món. Lịch sử đơn đã thanh toán vẫn dùng snapshot cũ; không sửa catalog để thay đổi lịch sử.
+- Nếu dialog báo lỗi, sửa ngay field viền đỏ và thông báo bên dưới. **Hủy** không lưu dữ liệu; sau conflict có thể sửa dữ liệu rồi lưu lại mà không tạo bản ghi trùng.
+
+## An toàn dữ liệu local
+
+- Mở **Sao lưu & khôi phục**, chọn **OneDrive**, **Google Drive** hoặc **USB / NAS / thư mục khác**, sau đó bật lịch backup. POS tự phát hiện cloud client phổ biến; nếu chưa tìm thấy, cài/đăng nhập ứng dụng provider rồi dùng **Chọn thư mục** để chọn thư mục đồng bộ, không cần nhập đường dẫn thủ công. Không chỉ lưu cùng ổ vật lý với database.
+- Chạy **Sao lưu ngay** ở đầu trang hoặc **Sao lưu thủ công** trong thẻ trạng thái lần đầu và xác nhận không còn cảnh báo chưa có backup. Thông báo thành công của POS chỉ có nghĩa file `.bbbackup` hoàn chỉnh đã được tạo trên máy; phải chờ ứng dụng cloud báo đồng bộ xong và kiểm tra file trên website OneDrive/Google Drive. Ứng dụng cảnh báo nếu lịch tắt, backup chưa từng thành công, lần chạy gần nhất lỗi hoặc quá hạn.
+- Khi lịch đã cấu hình, kết ca thành công sẽ tạo thêm backup. Nếu ca đã kết nhưng backup lỗi, giữ nguyên kết quả ca, ghi lại thông báo và sửa thư mục/quyền ghi rồi chạy backup thủ công; không kết ca lần nữa để thử.
+- Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Không chọn chính file database đang chạy làm điểm đến backup. Package hỏng/hash sai phải bị từ chối mà không đổi dữ liệu live; nếu restore lỗi, đóng/mở lại app và xác nhận không còn trạng thái phục hồi chờ xử lý trước khi retry.
+- Sau restore và restart, kiểm tra order/ca/report cùng tài sản người dùng (ví dụ ảnh món), rồi tạo backup mới trước khi mở bán.
+- File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
+
+## Nhập dữ liệu ban đầu
+
+- Mở **Nhập dữ liệu** và dùng đúng template CSV được app cung cấp cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. Preview toàn bộ lỗi trước khi commit.
+- Chọn rõ policy duplicate: **Từ chối** để dừng an toàn, **Bỏ qua** để giữ bản ghi cũ, hoặc **Cập nhật** để thay dữ liệu có cùng stable key. Không đổi policy giữa preview và commit.
+- Import theo thứ tự phụ thuộc; rollback batch mới nhất trước. Nếu app báo có batch phụ thuộc mới hơn, không sửa/xóa SQLite: rollback dependency trước hoặc giữ nguyên và escalation.
+
+## Báo cáo chi nhánh (chuỗi nhỏ, không cloud)
+
+- Mỗi chi nhánh chạy database riêng. Cuối kỳ, mở **Báo cáo chi nhánh**, chọn đúng kỳ và lưu file `.posreport` vào thư mục gửi cho quản lý chuỗi.
+- File có checksum SHA-256 nên nếu bị sửa sẽ bị từ chối khi tổng hợp. Không chỉnh sửa file bằng tay.
+- Tại quản lý chuỗi, cần quyền `Data.ImportManage` để chọn nhiều file và xem tổng hợp. File trùng export ID sẽ bị bỏ qua, không cộng trùng doanh thu.
+- Không có đồng bộ realtime: phải tự đối chiếu đủ số chi nhánh và đọc cảnh báo file lỗi trước khi dùng số liệu.
+
 ## Không được làm
 
 Không chia sẻ secret, không ép restore khi payment unresolved, không xem preview/loopback là chứng nhận thiết bị. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.

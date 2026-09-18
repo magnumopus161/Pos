@@ -133,6 +133,73 @@ internal sealed class LoyaltyLedgerEntryRow
     public string CreatedAt { get; set; } = "";
 }
 
+internal sealed class CustomerTierRow
+{
+    [PrimaryKey] public string Id { get; set; } = "";
+    [Indexed] public string Name { get; set; } = "";
+    public string CreatedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+}
+
+public sealed class SqliteCustomerTierStore(string databasePath) : ICustomerTierStore
+{
+    private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);
+    private bool _ready;
+
+    public async Task<IReadOnlyList<CustomerTier>> AllAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var rows = await _db.Table<CustomerTierRow>().OrderBy(row => row.Name).ToListAsync();
+        return rows.Select(row => new CustomerTier(row.Id, row.Name)).ToList();
+    }
+
+    public async Task SaveAsync(CustomerTier tier, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        var id = string.IsNullOrWhiteSpace(tier.Id) ? Guid.NewGuid().ToString("N") : tier.Id.Trim();
+        var name = (tier.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Nhập tên hạng thành viên.");
+        var now = DateTimeOffset.Now.ToString("O");
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var duplicate = connection.Table<CustomerTierRow>().FirstOrDefault(row => row.Id != id && row.Name.ToLower() == name.ToLower());
+            if (duplicate is not null) throw new InvalidOperationException("Hạng thành viên đã tồn tại.");
+            var existing = connection.Find<CustomerTierRow>(id);
+            connection.InsertOrReplace(new CustomerTierRow { Id = id, Name = name, CreatedAt = existing?.CreatedAt ?? now, UpdatedAt = now });
+        });
+    }
+
+    public async Task DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var row = connection.Find<CustomerTierRow>(id);
+            if (row is null) return;
+            var inUse = connection.Table<CustomerRow>().Any(customer => customer.TierName == row.Name);
+            if (inUse) throw new InvalidOperationException("Không thể xóa hạng đang được gán cho khách hàng.");
+            connection.Delete(row);
+        });
+    }
+
+    private async Task ReadyAsync()
+    {
+        if (_ready) return;
+        await _db.CreateTableAsync<CustomerTierRow>();
+        var defaults = new[] { new CustomerTier("member", "Thành viên"), new CustomerTier("silver", "Bạc"), new CustomerTier("gold", "Vàng"), new CustomerTier("diamond", "Kim cương") };
+        var now = DateTimeOffset.Now.ToString("O");
+        await _db.RunInTransactionAsync(connection =>
+        {
+            foreach (var tier in defaults)
+            {
+                if (connection.Find<CustomerTierRow>(tier.Id) is null && !connection.Table<CustomerTierRow>().Any(row => row.Name == tier.Name))
+                    connection.Insert(new CustomerTierRow { Id = tier.Id, Name = tier.Name, CreatedAt = now, UpdatedAt = now });
+            }
+        });
+        _ready = true;
+    }
+}
+
 public sealed class SqliteCustomerStore(string databasePath) : ICustomerStore
 {
     private readonly SQLiteAsyncConnection _db = SqliteSettingsStore.CreateConnection(databasePath);

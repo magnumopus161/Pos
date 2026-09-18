@@ -110,11 +110,11 @@ html[data-density="compact"] [data-slot="input"][data-login-input="both"] {
     padding-inline-end: 2.25rem;
 }
 
-/* Input luôn chỉ có đúng một đường viền 1px. Không cộng thêm focus ring bên
-   ngoài vì border 1px + halo 1px vẫn nhìn thành viền 2px. !important chủ ý
-   ghi đè focus-visible:ring-[3px] từ recipe của component. */
-html[data-density="compact"] [data-slot="input"]:hover,
-html[data-density="compact"] [data-slot="input"]:focus-visible,
+/* Input, Textarea và InputGroup dùng cùng một focus contract: đúng một đường
+   viền 1px, không cộng thêm halo/ring bên ngoài. !important chủ ý ghi đè
+   focus-visible:ring-[3px] từ recipe mặc định của component. */
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):hover,
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:hover,
 html[data-density="compact"] [data-slot="input-group"]:focus-within {
     border-width: 1px !important;
@@ -123,12 +123,12 @@ html[data-density="compact"] [data-slot="input-group"]:focus-within {
     --tw-ring-shadow: 0 0 transparent !important;
 }
 
-html[data-density="compact"] [data-slot="input"]:focus-visible,
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:focus-within {
     border-color: var(--ring);
 }
 
-html[data-density="compact"] [data-slot="input"][aria-invalid="true"]:focus-visible {
+html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"]:focus-visible {
     border-color: var(--destructive);
 }
 
@@ -235,10 +235,40 @@ html[data-density="compact"] [data-slot="field-legend"] {
 /* Surfaces */
 html[data-density="compact"] [data-slot="card"] {
     --card-spacing: 0.75rem;
+    color: var(--card-foreground);
+    box-shadow: none;
 }
 
 html[data-density="compact"] [data-slot="card-header"] {
     gap: 0.25rem;
+}
+
+/* Card and item typography is semantic and global. Feature pages may arrange these
+   slots, but must not invent a different type scale or neutral text colour. */
+html[data-density="compact"] :is([data-slot="card-title"], [data-slot="item-title"]) {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+html[data-density="compact"] [data-slot="card-title"] {
+    color: var(--card-foreground);
+}
+
+html[data-density="compact"] :is([data-slot="card-description"], [data-slot="item-description"]) {
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+html[data-density="compact"] [data-slot="card-description"] {
+    color: var(--muted-foreground);
+}
+
+html[data-density="compact"] [data-slot="card-content"] {
+    color: var(--card-foreground);
+    font-size: var(--control-text);
+    line-height: 1.5;
 }
 
 html[data-density="compact"] [data-slot="item"][data-size="default"] {
@@ -328,7 +358,9 @@ html[data-density="compact"] :is(
     [data-slot="field-label"],
     [data-slot="label"]
 ) {
+    color: var(--foreground);
     font-size: 0.75rem;
+    font-weight: 500;
     line-height: 1.25;
 }
 
@@ -420,7 +452,7 @@ html[data-density="compact"] .ui-form-surface [data-slot="card-title"][aria-leve
     letter-spacing: -0.025em;
 }
 
-html[data-density="compact"] .ui-page-header {
+html[data-density="compact"] .ui-page-header:not([data-slot="page-header"]) {
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--border);

@@ -1,6 +1,6 @@
 @using System.Globalization
 
-<PopoverTrigger Target="@PanelId" id="@Id" Variant="outline" Class="@Cn("w-full justify-between font-normal", Class)"
+<PopoverTrigger Target="@PanelId" id="@Id" Variant="outline" Class="@Cn("w-full justify-between border-input font-normal shadow-none transition-[color,box-shadow] focus-visible:border-input focus-visible:ring-0", Class)"
                 disabled="@Disabled" @attributes="AdditionalAttributes">
     <span>@(Text ?? DisplayValue)</span>
     <Icon Name="calendar" Class="shrink-0 opacity-60" />

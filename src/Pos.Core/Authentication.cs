@@ -12,6 +12,8 @@ public enum PosPermission
     ReportsOrders,
     ReportsHistory,
     CatalogManage,
+    DiningManage,
+    KitchenManage,
     SettingsManage,
     UsersManage,
     RolesManage,
@@ -26,6 +28,7 @@ public enum PosPermission
     PricingManage,
     PriceOverride,
     CustomersLookup,
+    CustomersManage,
     LoyaltyRedeem,
     InventoryOverride,
     DataBackupManage,
@@ -352,6 +355,8 @@ public static class PermissionClaimCatalog
         new(PosPermission.ReportsOrders, "Reports.Orders", "Báo cáo", "Báo cáo đơn hàng", "Xem đơn hàng và doanh thu."),
         new(PosPermission.ReportsHistory, "Reports.History", "Báo cáo", "Lịch sử giao dịch", "Xem lịch sử giao dịch."),
         new(PosPermission.CatalogManage, "Catalog.Manage", "Quản trị", "Quản lý thực đơn", "Tạo, sửa và lưu trữ dữ liệu thực đơn."),
+        new(PosPermission.DiningManage, "Dining.Manage", "Vận hành", "Quản lý bàn và khu vực", "Tạo, sửa, lưu trữ, khôi phục và xóa khu vực hoặc bàn phục vụ."),
+        new(PosPermission.KitchenManage, "Kitchen.Manage", "Vận hành", "Quản lý quầy bar/bếp", "Cấu hình quầy nhận món và truy cập màn hình vận hành bar/bếp."),
         new(PosPermission.SettingsManage, "Settings.Manage", "Quản trị", "Quản lý cài đặt", "Thay đổi cấu hình cửa hàng và hệ thống."),
         new(PosPermission.UsersManage, "Users.Manage", "Quản trị", "Quản lý tài khoản", "Tạo, khóa, gán vai trò và đặt lại mật khẩu."),
         new(PosPermission.RolesManage, "Roles.Manage", "Quản trị", "Quản lý vai trò", "Tạo vai trò và phân quyền cho vai trò."),
@@ -366,13 +371,14 @@ public static class PermissionClaimCatalog
         new(PosPermission.PricingManage, "Pricing.Manage", "Giá bán", "Quản lý bảng giá", "Tạo, xem trước và phát hành bảng giá cùng phụ thu theo kênh, chi nhánh và thời gian."),
         new(PosPermission.PriceOverride, "Pricing.Override", "Giá bán", "Override giá bán", "Đổi giá một dòng hàng với lý do và dấu vết kiểm toán."),
         new(PosPermission.CustomersLookup, "Customers.Lookup", "Khuyến mãi", "Tra cứu thành viên", "Tìm và gắn khách hàng thành viên theo số điện thoại."),
+        new(PosPermission.CustomersManage, "Customers.Manage", "Khách hàng", "Quản lý khách hàng", "Tạo, sửa, lưu trữ hồ sơ khách hàng và xem lịch sử mua hàng."),
         new(PosPermission.LoyaltyRedeem, "Loyalty.Redeem", "Khuyến mãi", "Dùng điểm", "Dùng điểm tích lũy để giảm giá đơn hàng khi khách đồng ý."),
         new(PosPermission.InventoryOverride, "Inventory.Override", "Bán hàng", "Bán vượt tồn kho", "Cho phép bán khi thiếu nguyên liệu nếu cấu hình tồn âm được bật; movement kho ghi actor và order."),
         new(PosPermission.DataBackupManage, "Data.BackupManage", "Quản trị", "Sao lưu và khôi phục", "Tạo backup, export dữ liệu và chuẩn bị khôi phục có safety backup."),
         new(PosPermission.DataImportManage, "Data.ImportManage", "Quản trị", "Nhập dữ liệu và onboarding", "Preview, import, rollback dữ liệu danh mục/khách hàng/kho và xác nhận checklist go-live."),
-        new(PosPermission.FinancialCorrectionsView, "FinancialCorrections.View", "Tài chính", "Xem void và hoàn tiền", "Xem adjustment, reversal và trạng thái hoàn của giao dịch."),
-        new(PosPermission.FinancialCorrect, "FinancialCorrections.Create", "Tài chính", "Void và hoàn tiền", "Tạo void hoặc hoàn tiền toàn phần/một phần với lý do."),
-        new(PosPermission.FinancialApprove, "FinancialCorrections.Approve", "Tài chính", "Duyệt void và hoàn tiền", "Phê duyệt thao tác sửa giao dịch nhạy cảm."),
+        new(PosPermission.FinancialCorrectionsView, "FinancialCorrections.View", "Tài chính", "Xem hủy và hoàn tiền", "Xem bản điều chỉnh, đảo giao dịch và trạng thái hoàn tiền."),
+        new(PosPermission.FinancialCorrect, "FinancialCorrections.Create", "Tài chính", "Hủy và hoàn tiền", "Tạo hủy giao dịch hoặc hoàn tiền toàn phần/một phần với lý do."),
+        new(PosPermission.FinancialApprove, "FinancialCorrections.Approve", "Tài chính", "Duyệt hủy và hoàn tiền", "Phê duyệt thao tác sửa giao dịch nhạy cảm."),
         new(PosPermission.CashLedgerView, "CashLedger.View", "Sổ quỹ", "Xem sổ quỹ", "Xem lịch sử và xuất các movement tiền mặt theo ca."),
         new(PosPermission.CashLedgerCreate, "CashLedger.Create", "Sổ quỹ", "Tạo phiếu thu/chi", "Ghi nhận paid-in và paid-out ngoài bán hàng."),
         new(PosPermission.CashLedgerReverse, "CashLedger.Reverse", "Sổ quỹ", "Đảo phiếu quỹ", "Phê duyệt khoản lớn và đảo movement sai bằng bút toán tham chiếu."),
@@ -408,6 +414,10 @@ public static class AccessPolicy
 {
     public const string CashierRoleId = "role-cashier";
     public const string AdministratorRoleId = "role-administrator";
+    public const int MaxDisplayNameLength = 100;
+    public const int MaxUsernameLength = 64;
+    public const int MaxRoleNameLength = 80;
+    public const int MaxRoleDescriptionLength = 500;
     public static IReadOnlySet<PosPermission> CashierDefaults { get; } = new HashSet<PosPermission> { PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.ShiftsClose };
     public static IReadOnlySet<PosPermission> Defaults(UserRole role) => role == UserRole.Administrator ? PermissionClaimCatalog.EveryPermission : CashierDefaults;
     public static string RoleLabel(UserRole role) => role == UserRole.Administrator ? "Quản trị viên" : "Thu ngân";
@@ -423,6 +433,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 {
     public const long MaxOpeningCash = 999_999_999_999;
     public const string GenericLoginFailure = "Tên đăng nhập hoặc mật khẩu không đúng.";
+    public const string InactiveLoginFailure = "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.";
     private readonly ILoginThrottle _loginThrottle = loginThrottle ?? new LocalLoginThrottle();
     public UserAccount? User { get; private set; }
     public WorkSession? WorkSession { get; private set; }
@@ -453,12 +464,14 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         var normalized = AccessPolicy.NormalizeUsername(username);
         if (_loginThrottle.GetState(normalized).IsLocked) return (false, GenericLoginFailure);
         var account = await users.FindByUsernameAsync(normalized);
-        if (account is null || !account.IsActive || !account.RoleIsActive || !passwords.Verify(password, account.PasswordHash))
+        if (account is null || !passwords.Verify(password, account.PasswordHash))
         {
             _loginThrottle.RecordFailure(normalized);
             return (false, GenericLoginFailure);
         }
         _loginThrottle.Reset(normalized);
+        if (!account.IsActive || !account.RoleIsActive)
+            return (false, InactiveLoginFailure);
         if (passwords.NeedsRehash(account.PasswordHash))
         {
             account = account with { PasswordHash = passwords.Hash(password), UpdatedAt = DateTimeOffset.Now };
@@ -523,8 +536,18 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         if (User is null) return;
         var current = await users.FindByIdAsync(User.Id);
         if (current?.IsActive != true || !current.RoleIsActive) { Logout(); return; }
-        // Quyền được snapshot tới lần đăng nhập sau; chỉ trạng thái tài khoản/vai trò được kiểm tra ngay.
-        User = User with { IsActive = current.IsActive, RoleIsActive = current.RoleIsActive, RoleName = current.RoleName };
+        // Quyền được snapshot tới lần đăng nhập sau. Thông tin nhận diện phải cập nhật ngay
+        // để shell/sidebar không giữ tên cũ sau khi người dùng sửa chính tài khoản đang đăng nhập.
+        var refreshed = User with
+        {
+            Username = current.Username,
+            NormalizedUsername = current.NormalizedUsername,
+            DisplayName = current.DisplayName,
+            IsActive = current.IsActive,
+            RoleIsActive = current.RoleIsActive,
+            RoleName = current.RoleName
+        };
+        SetIdentity(refreshed);
         Changed?.Invoke();
     }
 
@@ -550,13 +573,13 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public static string? ValidateCredentials(string displayName, string username, string password)
     {
         if (string.IsNullOrWhiteSpace(displayName)) return "Vui lòng nhập tên hiển thị.";
-        if (string.IsNullOrWhiteSpace(username) || AccessPolicy.CleanUsername(username).Length < 3) return "Tên đăng nhập phải có ít nhất 3 ký tự.";
+        if (displayName.Trim().Normalize(NormalizationForm.FormKC).Length > AccessPolicy.MaxDisplayNameLength)
+            return $"Tên hiển thị không được vượt quá {AccessPolicy.MaxDisplayNameLength} ký tự.";
+        var cleanUsername = AccessPolicy.CleanUsername(username);
+        if (string.IsNullOrWhiteSpace(cleanUsername) || cleanUsername.Length < 3) return "Tên đăng nhập phải có ít nhất 3 ký tự.";
+        if (cleanUsername.Length > AccessPolicy.MaxUsernameLength)
+            return $"Tên đăng nhập không được vượt quá {AccessPolicy.MaxUsernameLength} ký tự.";
         if (string.IsNullOrWhiteSpace(password)) return "Vui lòng nhập mật khẩu.";
-        if (password.Length < 8) return "Mật khẩu phải có ít nhất 8 ký tự.";
-        var normalized = password.Trim().Normalize(NormalizationForm.FormKC).ToUpperInvariant();
-        string[] common = ["123456", "12345678", "123456789", "PASSWORD", "PASSWORD1", "QWERTY", "ADMIN", "ADMIN123", "MATKHAU", "MATKHAU123", "11111111", "00000000"];
-        if (common.Contains(normalized) || normalized == AccessPolicy.NormalizeUsername(username) || normalized == displayName.Trim().Normalize(NormalizationForm.FormKC).ToUpperInvariant())
-            return "Mật khẩu quá phổ biến hoặc dễ đoán. Vui lòng chọn mật khẩu mạnh hơn.";
         return null;
     }
 }
@@ -611,13 +634,19 @@ public sealed class RoleAdministration(IRoleStore roles, AuthSession auth)
         EnsureAuthorized();
         var clean = AccessPolicy.CleanRoleName(name);
         if (string.IsNullOrWhiteSpace(clean)) return AdministrationResult.Fail("Vui lòng nhập tên vai trò.");
+        if (clean.Length > AccessPolicy.MaxRoleNameLength)
+            return AdministrationResult.Fail($"Tên vai trò không được vượt quá {AccessPolicy.MaxRoleNameLength} ký tự.");
+        var cleanDescription = description.Trim().Normalize(NormalizationForm.FormKC);
+        if (cleanDescription.Length > AccessPolicy.MaxRoleDescriptionLength)
+            return AdministrationResult.Fail($"Mô tả vai trò không được vượt quá {AccessPolicy.MaxRoleDescriptionLength} ký tự.");
+        if (claims.Count == 0) return AdministrationResult.Fail("Vui lòng chọn ít nhất một quyền cho vai trò.");
         if (claims.Any(x => !PermissionClaimCatalog.IsKnown(x))) return AdministrationResult.Fail("Danh sách quyền chứa claim không được hỗ trợ.");
         var existing = id is null ? null : await roles.FindByIdAsync(id);
         if (claims.Except(existing?.Claims ?? new HashSet<PosPermission>()).Except(auth.User!.Permissions).Any())
             return AdministrationResult.Fail("Bạn không thể cấp quyền mà mình không có.");
         var now = DateTimeOffset.Now;
         var role = new RoleRecord(existing?.Id ?? Guid.NewGuid().ToString("N"), clean, AccessPolicy.NormalizeRoleName(clean),
-            description.Trim().Normalize(NormalizationForm.FormKC), active, claims.ToHashSet(), existing?.CreatedAt ?? now, now);
+            cleanDescription, active, claims.ToHashSet(), existing?.CreatedAt ?? now, now);
         return await roles.SaveManagedAsync(role, auth.User!.Id, auth.User.Permissions, confirmAccessReduction);
     }
 

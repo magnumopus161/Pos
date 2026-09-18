@@ -165,8 +165,13 @@ public sealed class LocalDistributionService : IDistributionService
         var state = await ReadAsync(cancellationToken);
         var entitlement = SignedEnvelopeVerifier.Verify<LicenseEntitlement>(envelope, _licensePublicKeyPem);
         var now = DateTimeOffset.UtcNow;
-        if (string.IsNullOrWhiteSpace(entitlement.LicenseId) || entitlement.ExpiresAt <= entitlement.IssuedAt
-            || entitlement.IssuedAt > now.AddMinutes(5) || entitlement.OfflineGraceDays is < 0 or > 90)
+        if (string.IsNullOrWhiteSpace(entitlement.LicenseId)
+            || string.IsNullOrWhiteSpace(entitlement.Edition)
+            || entitlement.ExpiresAt <= entitlement.IssuedAt
+            || entitlement.IssuedAt > now.AddMinutes(5)
+            || entitlement.OfflineGraceDays is < 0 or > 3650
+            || entitlement.StoreLimit < 1
+            || entitlement.DeviceLimit < 1)
             throw new InvalidDataException("Nội dung bản quyền không hợp lệ.");
         if (state.LicenseEnvelope is not null)
         {
@@ -180,11 +185,32 @@ public sealed class LocalDistributionService : IDistributionService
             LastOnlineValidation = now,
             LastObservedAt = Max(current.LastObservedAt, now)
         }, cancellationToken);
+        await SyncLocalStoreIdentityAsync(entitlement);
         return EvaluateLicense(state);
     }
 
     public Task DeferUpdateAsync(DateTimeOffset until, CancellationToken cancellationToken = default) =>
         MutateAsync(state => state with { Settings = (state.Settings with { DeferredUntil = until }).Validate() }, cancellationToken);
+
+    private async Task SyncLocalStoreIdentityAsync(LicenseEntitlement entitlement)
+    {
+        try
+        {
+            var settings = new SqliteSettingsStore(_databasePath);
+            var current = await settings.GetLocalStoreIdentityAsync();
+            var next = current with
+            {
+                OrganizationId = string.IsNullOrWhiteSpace(entitlement.OrganizationId) ? current.OrganizationId : entitlement.OrganizationId,
+                OrganizationName = string.IsNullOrWhiteSpace(entitlement.OrganizationName) ? current.OrganizationName : entitlement.OrganizationName,
+                LicenseId = entitlement.LicenseId,
+            };
+            await settings.SetLocalStoreIdentityAsync(next);
+        }
+        catch
+        {
+            // License import must not fail only because optional branch metadata could not be cached.
+        }
+    }
 
     private LicenseStatus EvaluateLicense(PersistedState state)
     {

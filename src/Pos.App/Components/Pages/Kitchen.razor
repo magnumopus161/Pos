@@ -1,62 +1,63 @@
 @page "/kitchen"
-@attribute [RequireAnyPermission(PosPermission.SalesAccess, PosPermission.SettingsManage)]
+@attribute [RequireAnyPermission(PosPermission.SalesAccess, PosPermission.KitchenManage)]
 @inject IKitchenTicketStore Tickets
 @inject AuthSession Auth
 
-<div class="h-full overflow-y-auto px-4 py-5 sm:px-6">
-    <div class="mx-auto flex max-w-7xl flex-col gap-4">
-        <section class="flex flex-wrap items-center justify-between gap-3">
-            <div><h1 class="font-display text-2xl font-bold">Bar / bếp</h1><p class="text-xs text-muted-foreground">Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.</p></div>
-            <Button Variant="outline" Size="sm" Disabled="@_busy" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button>
-        </section>
-        <Field>
-            <FieldLabel For="kitchen-station-filter">Quầy nhận món</FieldLabel>
-            <PosCombobox Id="kitchen-station-filter" Items="@StationChoices" @bind-Value="_stationId" aria-label="Quầy nhận món" />
-        </Field>
-        @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
-        @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
-        @if (_loading) { <Skeleton Class="h-32 w-full" /> }
-        else if (!VisibleTickets.Any())
-        {
-            <Empty><EmptyHeader><EmptyTitle>Chưa có phiếu</EmptyTitle><EmptyDescription>Gửi món từ màn hình bán hàng, sau đó bấm Làm mới.</EmptyDescription></EmptyHeader></Empty>
-        }
-        else
-        {
-            <div class="grid gap-4 lg:grid-cols-2">
-                @foreach (var ticket in VisibleTickets)
-                {
-                    <Card Size="sm" @key="ticket.Id">
-                        <CardHeader>
-                            <CardTitle>@ticket.OrderCode · @(ticket.TableName ?? "Mang đi")</CardTitle>
-                            <CardDescription>@ticket.StationName · @ticket.SentAt.ToString("HH:mm dd/MM") · Người gửi: @ticket.ActorId</CardDescription>
-                            <Badge Variant="outline">@KindLabel(ticket.Kind)</Badge>
-                            @if (ticket.Kind == KitchenTicketKind.Routing) { <CardDescription>@ticket.SafeError</CardDescription> }
-                        </CardHeader>
-                        <CardContent>
-                            @foreach (var line in ticket.Lines)
-                            {
-                                var status = CurrentStatus(ticket, line);
-                                <Item>
-                                    <ItemContent>
-                                        <ItemTitle>@line.Quantity × @line.ProductName</ItemTitle>
-                                        <ItemDescription>@string.Join(" · ", line.Options) @line.Note</ItemDescription>
-                                        <Badge Variant="outline">@StatusLabel(status)</Badge>
-                                    </ItemContent>
-                                    @if (ticket.Kind is not (KitchenTicketKind.Cancel or KitchenTicketKind.Reprint or KitchenTicketKind.Routing) && Next(status) is { } next)
-                                    {
-                                        <ItemActions><Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => AdvanceAsync(ticket, line, next))">@ActionLabel(next)</Button></ItemActions>
-                                    }
-                                </Item>
-                            }
-                        </CardContent>
-                        <CardFooter>
-                            <Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => ResendAsync(ticket))"><Icon Name="copy" />Gửi lại · IN LẠI</Button>
-                        </CardFooter>
-                    </Card>
-                }
-            </div>
-            <p class="text-xs text-muted-foreground">Hiển thị tối đa 500 phiếu gần nhất. Gửi lại tạo bản sao có nhãn IN LẠI, không tạo lượt chế biến hoặc đơn thanh toán mới.</p>
-        }
+<div class="ui-page-shell">
+    <PosPageHeader Title="Bar / bếp" Description="Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.">
+        <Actions><Button Variant="outline" Size="sm" Disabled="@_busy" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bar và bếp">
+        <div class="ui-page-content gap-4">
+            <Field>
+                <FieldLabel For="kitchen-station-filter">Quầy nhận món</FieldLabel>
+                <PosCombobox Id="kitchen-station-filter" Items="@StationChoices" @bind-Value="_stationId" aria-label="Quầy nhận món" />
+            </Field>
+            @if (_error is not null) { <Alert Variant="destructive"><AlertDescription>@_error</AlertDescription></Alert> }
+            @if (_message is not null) { <Alert><AlertDescription>@_message</AlertDescription></Alert> }
+            @if (_loading) { <Skeleton Class="h-32 w-full" /> }
+            else if (!VisibleTickets.Any())
+            {
+                <Empty><EmptyHeader><EmptyTitle>Chưa có phiếu</EmptyTitle><EmptyDescription>Gửi món từ màn hình bán hàng, sau đó bấm Làm mới.</EmptyDescription></EmptyHeader></Empty>
+            }
+            else
+            {
+                <div class="grid gap-4 lg:grid-cols-2">
+                    @foreach (var ticket in VisibleTickets)
+                    {
+                        <Card Size="sm" @key="ticket.Id">
+                            <CardHeader>
+                                <CardTitle>@ticket.OrderCode · @(ticket.TableName ?? "Mang đi")</CardTitle>
+                                <CardDescription>@ticket.StationName · @ticket.SentAt.ToString("HH:mm dd/MM") · Người gửi: @ticket.ActorId</CardDescription>
+                                <Badge Variant="outline">@KindLabel(ticket.Kind)</Badge>
+                                @if (ticket.Kind == KitchenTicketKind.Routing) { <CardDescription>@ticket.SafeError</CardDescription> }
+                            </CardHeader>
+                            <CardContent>
+                                @foreach (var line in ticket.Lines)
+                                {
+                                    var status = CurrentStatus(ticket, line);
+                                    <Item>
+                                        <ItemContent>
+                                            <ItemTitle>@line.Quantity × @line.ProductName</ItemTitle>
+                                            <ItemDescription>@string.Join(" · ", line.Options) @line.Note</ItemDescription>
+                                            <Badge Variant="outline">@StatusLabel(status)</Badge>
+                                        </ItemContent>
+                                        @if (ticket.Kind is not (KitchenTicketKind.Cancel or KitchenTicketKind.Reprint or KitchenTicketKind.Routing) && Next(status) is { } next)
+                                        {
+                                            <ItemActions><Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => AdvanceAsync(ticket, line, next))">@ActionLabel(next)</Button></ItemActions>
+                                        }
+                                    </Item>
+                                }
+                            </CardContent>
+                            <CardFooter>
+                                <Button Size="sm" Variant="outline" Disabled="@_busy" OnClick="@(() => ResendAsync(ticket))"><Icon Name="copy" />Gửi lại · IN LẠI</Button>
+                            </CardFooter>
+                        </Card>
+                    }
+                </div>
+                <p class="text-xs text-muted-foreground">Hiển thị tối đa 500 phiếu gần nhất. Gửi lại tạo bản sao có nhãn IN LẠI, không tạo lượt chế biến hoặc đơn thanh toán mới.</p>
+            }
+        </div>
     </div>
 </div>
 

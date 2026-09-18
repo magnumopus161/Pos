@@ -65,6 +65,19 @@ html { caret-color: var(--color-primary); }
     .pos-combobox-search { @apply border-b border-border p-2; }
     .pos-date-calendar > [data-slot="calendar-nav"] { display: none; }
 
+    /* Operational pages share one shell and one full-width white header. Layout spacing
+       belongs here so new routes cannot drift from the catalog-management reference. */
+    .ui-page-shell { @apply flex h-full min-h-0 flex-col bg-background text-foreground; }
+    .ui-page-scroll { @apply min-h-0 flex-1 overflow-y-auto; }
+    .ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }
+    .ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }
+    .ui-page-header-inner { @apply mx-auto flex w-full flex-col justify-between gap-3 sm:flex-row sm:items-start; }
+    .ui-page-header-content { @apply mx-auto mt-4 w-full; }
+    .ui-page-title { @apply font-display text-2xl font-bold tracking-tight sm:text-3xl; }
+    .ui-page-description { @apply mt-1 max-w-3xl text-sm text-muted-foreground; }
+    .ui-page-kicker { @apply mb-2 flex w-fit items-center; }
+    .ui-page-actions { @apply flex shrink-0 flex-wrap items-center gap-2; }
+
 }
 
 /* Keep this rule outside Tailwind's cascade layers so generated disabled:opacity-50 utilities
@@ -104,6 +117,8 @@ input[type="number"]::-webkit-outer-spin-button {
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* Không hiển thị nút mũi tên trên/dưới của scrollbar (đè styling Chromium mặc định). */
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; background: transparent; }
 ::-webkit-scrollbar-thumb {
     background-color: var(--scrollbar);
     border-radius: 999px;

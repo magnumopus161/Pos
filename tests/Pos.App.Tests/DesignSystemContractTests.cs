@@ -35,29 +35,36 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Authenticated_page_titles_use_shared_display_header_type()
+    public void Operational_routes_use_the_shared_page_header_and_shell()
     {
-        var requiredTitleClass = new[] { "font-display", "text-2xl", "font-bold", "tracking-tight", "sm:text-3xl" };
-        var pages = new[]
+        var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Checkout.razor",
-            "CloseShift.razor",
-            "DailyRevenueReport.razor",
-            "MenuManagement.razor",
-            "Orders.razor",
-            "Settings.razor",
-            "TransactionHistory.razor",
-            "UserManagement.razor"
+            "AccessDenied.razor", "Checkout.razor", "Login.razor", "Logout.razor",
+            "NotFound.razor", "OpenShift.razor", "OrderScreen.razor", "Setup.razor"
         };
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .Where(path => File.ReadAllText(path).Contains("@page ", StringComparison.Ordinal))
+            .Where(path => !dedicatedLayoutPages.Contains(Path.GetFileName(path)));
 
-        var violations = pages
-            .Select(file => RepositoryPath("src/Pos.App/Components/Pages", file))
-            .Select(path => (path, match: H1ClassRegex().Match(File.ReadAllText(path))))
-            .Where(item => !item.match.Success || requiredTitleClass.Any(token => !item.match.Groups[1].Value.Contains(token, StringComparison.Ordinal)))
-            .Select(item => $"{Relative(item.path)} h1 must use shared authenticated header classes: {string.Join(' ', requiredTitleClass)}")
-            .ToList();
+        var violations = pages.SelectMany(path =>
+        {
+            var source = File.ReadAllText(path);
+            var issues = new List<string>();
+            if (!source.Contains("<PosPageHeader ", StringComparison.Ordinal)) issues.Add("must render PosPageHeader");
+            if (!source.Contains("ui-page-shell", StringComparison.Ordinal)) issues.Add("must use ui-page-shell");
+            if (!Regex.IsMatch(source, "ui-page-scroll(?=[^>]*role=\\\"region\\\")(?=[^>]*tabindex=\\\"0\\\")(?=[^>]*aria-label=\\\"[^\\\"]+\\\")[^>]*", RegexOptions.Singleline)) issues.Add("must expose its named scroll region to keyboard and assistive technology");
+            if (!source.Contains("ui-page-content", StringComparison.Ordinal)) issues.Add("must use ui-page-content");
+            if (H1ClassRegex().IsMatch(source)) issues.Add("must not recreate a page h1 outside PosPageHeader");
+            return issues.Select(issue => $"{Relative(path)} {issue}.");
+        }).ToList();
 
+        var header = File.ReadAllText(RepositoryPath("src/Pos.App/Components/PosPageHeader.razor"));
+        var theme = File.ReadAllText(RepositoryPath("src/Pos.App/Styles/app.tailwind.css"));
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+        Assert.Contains("data-slot=\"page-header\"", header);
+        Assert.Contains("ui-page-title", header);
+        Assert.Contains(".ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }", theme);
+        Assert.Contains(".ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }", theme);
     }
 
     [Fact]
@@ -79,9 +86,10 @@ public sealed partial class DesignSystemContractTests
         {
             "daily-report-shift", "daily-report-product-sort", "movement-type", "recipe-target-type",
             "Lọc theo trạng thái", "promotion-kind", "receipt-adapter", "paper-width", "invoice-mode", "einvoice-provider", "einvoice-api", "label-transport",
-            "Trạng thái bàn", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
+            "Trạng thái bàn", "Lọc bàn theo trạng thái", "Lọc quầy theo trạng thái", "loyalty-basis", "edc-mode", "shift-business-date-policy", "charge-kind", "charge-vat",
             "import-module", "duplicate-policy", "coupon-admin-kind", "qr-provider",
-            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution"
+            "reconciliation-status", "reconciliation-resolution-filter", "reconciliation-resolution",
+            "Lọc trạng thái nguyên liệu", "Lọc loại phiếu", "Lọc trạng thái nhà cung cấp", "Lọc loại công thức"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => SelectOpenRegex().Matches(File.ReadAllText(path))
@@ -105,8 +113,7 @@ public sealed partial class DesignSystemContractTests
     [Fact]
     public void Every_page_uses_library_form_components_and_global_compact_label_type()
     {
-        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components/Pages"), "*.razor", SearchOption.AllDirectories));
+        var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories);
         var violations = pages.SelectMany(path => NativeFormElementRegex().Matches(File.ReadAllText(path))
                 .Where(match => !Regex.IsMatch(match.Value, @"^<input\b[^>]*\btype\s*=\s*""hidden""", RegexOptions.IgnoreCase))
                 .Select(match => $"{Relative(path)} uses native form markup '{match.Value}'. Use the equivalent Unpoly.Blazor.Shadcn component."))
@@ -116,6 +123,11 @@ public sealed partial class DesignSystemContractTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
         Assert.Matches(@"html\[data-density=""compact""\]\s+:is\(\s*\[data-slot=""field-label""\],\s*\[data-slot=""label""\]", css);
         Assert.Contains("font-size: 0.75rem", css);
+        Assert.Contains("color: var(--foreground)", css);
+        Assert.Contains(":is([data-slot=\"card-title\"], [data-slot=\"item-title\"])", css);
+        Assert.Contains(":is([data-slot=\"card-description\"], [data-slot=\"item-description\"])", css);
+        Assert.Contains("color: var(--card-foreground)", css);
+        Assert.Contains("color: var(--muted-foreground)", css);
     }
 
     [Fact]
@@ -145,17 +157,109 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Cloud_sync_uses_optional_outbox_HMAC_and_library_dashboard_controls()
+    public void Legacy_cloud_dashboard_is_removed_and_cloud_settings_stay_hidden()
     {
         var settings = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/Settings.razor"));
         var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
-        var cloud = File.ReadAllText(RepositoryPath("src/Pos.Cloud/Program.cs"));
 
-        Assert.Contains("Bật đồng bộ cloud", settings);
+        // The cloud dashboard web app is no longer part of the local-first/no-cloud product.
+        var sourceRoot = RepositoryPath("src");
+        Assert.False(File.Exists(Path.Combine(sourceRoot, "Pos.Cloud", "Pos.Cloud.csproj")), "src/Pos.Cloud must stay removed: Pos ships no vendor cloud dashboard.");
+        Assert.False(File.Exists(Path.Combine(sourceRoot, "Pos.Commercial.Worker", "Pos.Commercial.Worker.csproj")), "The unused commercial placeholder worker must stay removed.");
+        Assert.False(File.Exists(Path.Combine(RepositoryPath("tests"), "Pos.E2E.Tests", "WebViewCloudSyncTests.cs")), "The cloud dashboard E2E suite must stay removed with the dashboard app.");
+
+        // The legacy client-side settings card stays opt-in/internal only.
+        Assert.Contains("POS_ENABLE_LEGACY_CLOUD_SETTINGS", settings);
+        Assert.Contains("legacy/internal", settings);
         Assert.Contains("CloudSyncCoordinator", runtime);
-        Assert.Contains("X-Pos-Signature", cloud);
-        Assert.Contains("AddAuthentication", cloud);
         Assert.DoesNotContain("cloud-password", settings, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Data_safety_warns_for_stale_backups_and_runs_after_close_shift()
+    {
+        var protectionPage = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/DataProtection.razor"));
+        var closeShift = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/CloseShift.razor"));
+
+        Assert.Contains("BackupHealthPolicy.Evaluate", protectionPage);
+        Assert.Contains("Cần kiểm tra an toàn dữ liệu", protectionPage);
+        Assert.Contains("RequiresDeviceIdentityConfirmation", protectionPage);
+        Assert.Contains("Tôi xác nhận đây là máy thay thế hoặc bản sao có chủ đích", protectionPage);
+        Assert.Contains("_restoreValidation?.IsValid != true", protectionPage);
+        Assert.Contains("BackupDestinationDiscovery.Discover", protectionPage);
+        Assert.Contains("data-backup-provider=\"onedrive\"", protectionPage);
+        Assert.Contains("data-backup-provider=\"google-drive\"", protectionPage);
+        Assert.Contains("POS chỉ xác nhận file đã tạo trên máy", protectionPage);
+        Assert.Contains("Field Invalid=\"@CloudDestinationMissing\"", protectionPage);
+        Assert.Contains("<FolderPicker Id=\"backup-directory\"", protectionPage);
+        Assert.Contains("PickAsync=\"PickBackupFolderAsync\"", protectionPage);
+        Assert.Contains("Sao lưu thủ công", protectionPage);
+        Assert.DoesNotContain("<Input id=\"backup-directory\"", protectionPage);
+        Assert.Contains("Disabled=\"@(_busy || CloudDestinationMissing)\"", protectionPage);
+        Assert.Contains("CreateCloseShiftBackupIfConfiguredAsync", closeShift);
+        Assert.Contains("_shiftClosed = true", closeShift);
+        Assert.Contains("Ca đã kết thành công nhưng backup sau kết ca thất bại", closeShift);
+    }
+
+    [Fact]
+    public void Support_diagnostics_displays_local_license_plan_support_and_limits()
+    {
+        var supportPage = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/SupportDiagnostics.razor"));
+
+        Assert.Contains("Gói bản quyền", supportPage);
+        Assert.Contains("Hỗ trợ / cập nhật đến", supportPage);
+        Assert.Contains("Giới hạn cài đặt", supportPage);
+        Assert.Contains("LicensePlans.ByCode", supportPage);
+        Assert.Contains("_localStoreIdentity = await SettingsStore.GetLocalStoreIdentityAsync();", supportPage);
+    }
+
+    [Fact]
+    public void Branch_reports_page_uses_shared_shell_library_controls_and_offline_service()
+    {
+        var page = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/BranchReports.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+
+        Assert.Contains("@page \"/branch-reports\"", page);
+        Assert.Contains("[RequirePermission(PosPermission.ReportsOrders)]", page);
+        Assert.Contains("PosPageHeader", page);
+        Assert.Contains("ui-page-shell", page);
+        Assert.Contains("ui-page-scroll", page);
+        Assert.Contains("ui-page-content", page);
+        Assert.Contains("PosDatePicker", page);
+        Assert.Contains("FileInput", page);
+        Assert.Contains("IBranchReportService", page);
+        Assert.Contains("PosPermission.DataImportManage", page);
+        Assert.Contains("posreport", page);
+        Assert.DoesNotContain("type=\"date\"", page);
+        Assert.DoesNotContain("<select", page);
+        Assert.Contains("/branch-reports", nav);
+    }
+
+    [Fact]
+    public void Literal_icons_exist_in_the_bundled_set_and_sidebar_icons_are_unique()
+    {
+        var repositoryRoot = Directory.GetParent(RepositoryPath("src"))!.FullName;
+        var iconCatalogPath = Path.GetFullPath(Path.Combine(repositoryRoot, "..", "Unpoly.Blazor.Shadcn", "src",
+            "Unpoly.Blazor.Shadcn", "LucideIcons.g.cs"));
+        var available = Regex.Matches(File.ReadAllText(iconCatalogPath), "\\[\"([^\"]+)\"\\]")
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var violations = RazorFiles()
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), "<Icon\\s+Name=\"([^\"@]+)\"")
+                .Where(match => !available.Contains(match.Groups[1].Value))
+                .Select(match => $"{Relative(path)} uses unsupported icon '{match.Groups[1].Value}', which renders an empty SVG."))
+            .ToList();
+
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var navIcons = Regex.Matches(nav, "new\\(\"[^\"]+\",\\s*\"([^\"]+)\",\\s*\"/")
+            .Select(match => match.Groups[1].Value)
+            .ToList();
+        var duplicates = navIcons.GroupBy(icon => icon, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"Sidebar icon '{group.Key}' is used {group.Count()} times.");
+
+        violations.AddRange(duplicates);
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
     [Fact]
@@ -169,8 +273,7 @@ public sealed partial class DesignSystemContractTests
     }
 
     private static IEnumerable<string> RazorFiles() =>
-        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(RepositoryPath("src/Pos.Cloud/Components"), "*.razor", SearchOption.AllDirectories));
+        Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories);
 
     private static string RepositoryPath(params string[] parts)
     {

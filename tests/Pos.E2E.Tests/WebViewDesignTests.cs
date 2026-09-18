@@ -135,6 +135,49 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         }
     }
 
+    [Test]
+    public async Task Archived_category_stays_visible_and_can_be_restored()
+    {
+        await Start();
+        await CreateProduct();
+
+        await Button("Lưu trữ danh mục Trà E2E").ClickAsync();
+        var restore = Page.Locator("button[aria-label='Khôi phục danh mục Trà E2E']");
+        await Expect(restore).ToHaveCountAsync(1);
+        await Expect(restore).ToBeVisibleAsync();
+        await restore.ClickAsync();
+
+        var archive = Page.Locator("button[aria-label='Lưu trữ danh mục Trà E2E']");
+        await Expect(archive).ToHaveCountAsync(1);
+        await Expect(archive).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Selected_product_category_is_saved_without_reselection_error()
+    {
+        await Start();
+        await CreateProduct("Trà chọn danh mục E2E", "35000");
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Sửa món Trà chọn danh mục E2E", Exact = true })).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Menu_editor_errors_are_attached_to_and_highlight_the_specific_fields()
+    {
+        await Start();
+        await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
+        var dialog = Dialog("menu-product-editor");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Thêm món", Exact = true }).ClickAsync();
+
+        foreach (var selector in new[] { "#product-name", "#product-price", "button[aria-label='Chọn danh mục món']" })
+        {
+            var control = dialog.Locator(selector);
+            await Expect(control).ToHaveAttributeAsync("aria-invalid", "true");
+            Assert.That(await control.EvaluateAsync<bool>("e => e.closest('[data-slot=field]')?.dataset.invalid === 'true'"), Is.True);
+            Assert.That(await control.EvaluateAsync<bool>("e => !!e.closest('[data-slot=field]')?.querySelector('[data-slot=field-error]')"), Is.True);
+        }
+        Assert.That(await dialog.Locator("[data-slot='field-error']").CountAsync(), Is.EqualTo(3));
+    }
+
     private static Task<string> Metrics(ILocator element) => element.EvaluateAsync<string>("e => { const s=getComputedStyle(e); return JSON.stringify([s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]); }");
 
     private async Task Audit(string state)

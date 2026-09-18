@@ -3,20 +3,20 @@
 @inject IEInvoiceOperationsService Operations
 @inject IJSRuntime JS
 
-<div class="flex h-full flex-col bg-background text-foreground">
-    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div class="ui-form-surface mx-auto flex max-w-7xl flex-col gap-5">
-            <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div><Badge Variant="outline" Class="mb-2 w-fit"><Icon Name="receipt" /> SePay eInvoice</Badge><h1 class="font-display text-2xl font-bold tracking-tight sm:text-3xl">Đối soát hóa đơn điện tử</h1><p class="mt-1 text-xs text-muted-foreground">So khớp đơn đã thanh toán, trạng thái provider và hàng chờ hóa đơn sai sót.</p></div>
-                <Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button>
-            </section>
+<div class="ui-page-shell">
+    <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái provider và hàng chờ hóa đơn sai sót.">
+        <Kicker><Badge Variant="outline"><Icon Name="receipt" /> SePay eInvoice</Badge></Kicker>
+        <Actions><Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button></Actions>
+    </PosPageHeader>
+    <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đối soát hóa đơn điện tử">
+        <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")" role="status"><AlertDescription>@_message</AlertDescription></Alert> }
 
             <Card Size="sm" Class="shadow-none"><CardContent Class="grid items-end gap-3 pt-4 sm:grid-cols-[1fr_1fr_auto]">
                 <Field><FieldLabel For="einvoice-from">Từ ngày</FieldLabel><PosDatePicker Id="einvoice-from" Value="@_from" ValueChanged="@(value => _from = value)" Max="@Today" /></Field>
                 <Field><FieldLabel For="einvoice-through">Đến ngày</FieldLabel><PosDatePicker Id="einvoice-through" Value="@_through" ValueChanged="@(value => _through = value)" Min="@_from" Max="@Today" /></Field>
-                <Button Variant="outline" OnClick="LoadAsync">Đối soát</Button>
+                <Button Variant="outline" OnClick="LoadAsync"><Icon Name="refresh-cw" />Đối soát</Button>
             </CardContent></Card>
 
             <div class="grid gap-3 sm:grid-cols-3">
@@ -42,7 +42,7 @@
                                 <TableCell><div class="max-w-64 truncate text-xs" title="@item.ProviderTrackingCode">@(string.IsNullOrWhiteSpace(item.ProviderTrackingCode) ? "—" : Mask(item.ProviderTrackingCode))</div><div class="font-semibold">@(string.IsNullOrWhiteSpace(item.InvoiceNumber) ? "—" : item.InvoiceNumber)</div></TableCell>
                                 <TableCell Class="text-right tabular-nums">@Money.Format(item.PaidTotal)</TableCell>
                                 <TableCell>@(item.OpenCorrections == 0 ? "—" : $"{item.OpenCorrections} đang chờ")</TableCell>
-                                <TableCell>@if (item.State != EInvoiceState.Issued && !item.CustomerDeclined) { <Button Variant="outline" Size="sm" OnClick="@(() => ReconcileAsync(item.OrderCode))">@(item.State is null ? "Phát hành" : "Kiểm tra")</Button> }</TableCell>
+                                <TableCell>@if (item.State != EInvoiceState.Issued && !item.CustomerDeclined) { <Button Variant="outline" Size="sm" OnClick="@(() => ReconcileAsync(item.OrderCode))"><Icon Name="refresh-cw" />@(item.State is null ? "Phát hành" : "Kiểm tra")</Button> }</TableCell>
                             </TableRow>
                         }
                     </TableBody></Table></div>
@@ -50,7 +50,7 @@
             </Card>
 
             <Card Class="overflow-hidden p-0 shadow-none">
-                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ void / hoàn tiền</CardTitle><CardDescription>Chọn điều chỉnh giảm hoặc thay thế theo nghiệp vụ đã xác nhận với kế toán/provider.</CardDescription></CardHeader>
+                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ hủy / hoàn tiền</CardTitle><CardDescription>Chọn điều chỉnh giảm hoặc thay thế theo nghiệp vụ đã xác nhận với kế toán/provider.</CardDescription></CardHeader>
                 @if (_corrections.Count == 0)
                 {
                     <Empty Class="py-10"><EmptyHeader><EmptyTitle>Không có hóa đơn sai sót chờ xử lý</EmptyTitle></EmptyHeader></Empty>
@@ -64,7 +64,7 @@
                                 <TableCell Class="font-semibold">@row.OrderCode</TableCell><TableCell><div>@row.Reason</div><div class="text-xs text-muted-foreground">@row.FinancialCorrectionId</div></TableCell><TableCell Class="text-right tabular-nums">@Money.Format(row.Amount)</TableCell>
                                 <TableCell><Badge Variant="outline">@CorrectionStateLabel(row.State)</Badge>@if (!string.IsNullOrWhiteSpace(row.SafeError)) { <div class="mt-1 max-w-64 text-xs text-destructive-text">@row.SafeError</div> }</TableCell>
                                 <TableCell>@(string.IsNullOrWhiteSpace(row.InvoiceNumber) ? "—" : row.InvoiceNumber)</TableCell>
-                                <TableCell><div class="flex gap-2">@if (row.State != EInvoiceCorrectionState.Completed) { @if (row.Kind is { } selectedKind) { <Button Variant="outline" Size="sm" OnClick="@(() => CorrectAsync(row, selectedKind))">Kiểm tra lại</Button> } else { <DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Adjustment))">Điều chỉnh</DialogTrigger><DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Replacement))">Thay thế</DialogTrigger> } }</div></TableCell>
+                                <TableCell><div class="flex gap-2">@if (row.State != EInvoiceCorrectionState.Completed) { @if (row.Kind is { } selectedKind) { <Button Variant="outline" Size="sm" OnClick="@(() => CorrectAsync(row, selectedKind))"><Icon Name="refresh-cw" />Kiểm tra lại</Button> } else { <DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Adjustment))"><Icon Name="pencil" />Điều chỉnh</DialogTrigger><DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Replacement))"><Icon Name="pencil" />Thay thế</DialogTrigger> } }</div></TableCell>
                             </TableRow>
                         }
                     </TableBody></Table></div>
@@ -83,7 +83,7 @@
             <p class="text-sm text-muted-foreground">Lý do: @_selectedCorrection.Reason</p>
         }
     </div>
-    <DialogFooter><DialogClose Variant="secondary">Hủy</DialogClose><Button OnClick="ConfirmCorrectionAsync">@(_selectedCorrectionKind == EInvoiceCorrectionKind.Adjustment ? "Gửi điều chỉnh" : "Gửi thay thế")</Button></DialogFooter>
+    <DialogFooter><DialogClose Variant="secondary"><Icon Name="x" />Hủy</DialogClose><Button OnClick="ConfirmCorrectionAsync">@(_selectedCorrectionKind == EInvoiceCorrectionKind.Adjustment ? "Gửi điều chỉnh" : "Gửi thay thế")</Button></DialogFooter>
 </Dialog>
 
 @code {

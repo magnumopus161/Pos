@@ -2,33 +2,60 @@
 
 **Capability:** US-01 — Bàn và khu vực · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
-> Trạng thái chứng cứ: hướng dẫn đã được backfill; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
+>
+> **Kết quả retest — 2026-09-11:** người dùng xác nhận US01-01 OK sau khi sửa title và chuẩn hóa footer/phân trang `/tables` theo trang **Quản lý món**.
+
+## Cách dùng checklist
+
+1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
+2. Chạy các case `US01-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
+3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
+4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
+
+| App version/commit | Database/profile | Tester | Ngày giờ |
+|---|---|---|---|
+| ____ | ____ | ____ | ____ |
 
 ## Phạm vi
 
-Kiểm thử thủ công `/settings và /` cho bàn và khu vực. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+Kiểm thử thủ công trang `/tables` cho khu vực, bàn và cấu hình quầy bar/bếp; kết hợp `/` và `/kitchen` để xác nhận vận hành bán hàng. Ngoài phạm vi: thay đổi quyền mặc định, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
 
 ## Điều kiện tiên quyết
 
 - Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
-- Hai tài khoản synthetic: một có quyền `SettingsManage / SalesAccess`, một không có quyền; mở ca nếu màn hình yêu cầu.
-- Bật/tắt module theo đúng scenario; provider/thiết bị chỉ dùng sandbox, preview, loopback hoặc model đã được phê duyệt.
+- Các tài khoản synthetic tách biệt: một có `DiningManage`, một có `KitchenManage`, một chỉ có `SalesAccess`, và một không có các quyền này; mở ca nếu màn hình yêu cầu.
+- Bật/tắt đúng module được nêu trong từng case; nếu case cần provider/thiết bị thì chỉ dùng sandbox, preview, loopback hoặc thiết bị test đã được phê duyệt.
 - Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
 
 ## Dữ liệu kiểm thử
 
-Dùng mã `UAT-US01-A`, khách `Khách thử 01`, số `0900000001`, số tiền nhỏ và ngày test. Không dùng credential/token thật. Chụp baseline số order, cash, stock, loyalty, invoice và audit trước khi chạy.
+Dùng dữ liệu synthetic tối thiểu: Khu UAT-01, bàn UAT-01A/B, station Bếp/Bar UAT-01. Không dùng credential/token thật. Trước khi chạy, ghi baseline số order, cash, stock, loyalty, invoice và audit để so sánh sau từng case.
 
 ## Kịch bản kiểm thử
 
-| Loại | Các bước | Kết quả bắt buộc |
-|---|---|---|
-| Happy path | Đăng nhập đúng quyền, mở `/settings và /`, tạo dữ liệu synthetic và hoàn tất flow chính. | UI báo thành công; lưu khu vực, bàn, trạng thái và snapshot bàn trên đơn. Sau refresh, dữ liệu và tổng liên quan khớp. |
-| Invalid/boundary | Bỏ trống field bắt buộc; thử giá trị âm, quá dài, sai format hoặc revision cũ tùy màn hình. | Validation tiếng Việt, không ghi một phần, baseline tài chính/tồn kho không đổi. |
-| Disabled/unavailable | Tắt feature hoặc ngắt sandbox/loopback có kiểm soát rồi thử lại. | Unavailable rõ ràng, fail closed, không báo thành công giả; counter offline không liên quan vẫn dùng được. |
-| Permission denial | Dùng tài khoản thiếu `SettingsManage / SalesAccess`; thử navigation và direct route/action. | Link/action bị ẩn hoặc Access denied; không I/O nhạy cảm và không mutation. |
-| Restart/offline | Lưu trạng thái hợp lệ, restart app/profile; với online flow thì ngắt mạng rồi nối lại. | Dữ liệu local phục hồi; pending/unknown không thành success; retry không nhân đôi. |
-| Failure/retry/recovery | Gây lỗi an toàn trước commit hoặc timeout, ghi thông báo rồi retry cùng dữ liệu/key. | Recovery rõ; kết quả đúng một lần, không double cash/order/stock/point/invoice. Escalate trạng thái không xác định. |
+| ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+|---|---|---|---|---|---|
+| US01-01 | Happy path | Mở `/tables, /, /kitchen`; tạo/chuẩn bị Khu UAT-01, bàn UAT-01A/B, station Bếp/Bar UAT-01; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash/kitchen. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS | Người dùng xác nhận OK ngày 2026-09-11 sau khi sửa title và chuẩn hóa phân trang `/tables`. |
+| US01-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS | Người dùng xác nhận OK ngày 2026-09-11. |
+| US01-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | PASS | Không áp dụng: hiện ứng dụng không có feature toggle Bàn/bếp. Các switch trong Cài đặt chỉ dành cho kho, công thức, NCC/nhập hàng và cảnh báo tồn kho; availability của `/tables` và `/kitchen` được kiểm soát bằng quyền. |
+| US01-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/tables, /, /kitchen`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-11: focused WebView permission/navigation run passed 9/9, gồm `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` và các case `Settings_route_and_management_routes_require_permissions`; không skipped. |
+| US01-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | PASS (AUTOMATED) | 2026-09-11: WebView E2E `Dining_table_area_create_select_and_restart_persistence` và `Dining_table_checkout_transitions_and_takeaway_flow_persist` passed; khu vực/bàn, trạng thái đang phục vụ và trạng thái sau thanh toán được phục hồi qua restart. Đây là luồng local, không có online dependency cần ngắt mạng. |
+| US01-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | PASS (AUTOMATED) | 2026-09-11: WebView E2E `Dining_area_and_table_crud_archive_restore_and_confirm_delete` passed; Hủy thao tác xóa giữ nguyên dữ liệu, mở lại và xác nhận xóa thành công đúng một lần, dialog đóng và không còn bản ghi bàn/khu vực. |
+
+## Chi tiết thực thi bắt buộc
+
+Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
+
+- **Màn hình/route cần mở:** `/tables, /, /kitchen`.
+- **Dữ liệu synthetic tối thiểu:** Khu UAT-01, bàn UAT-01A/B, station Bếp/Bar UAT-01. Ghi mã record/order/bill để đối chiếu lại sau restart.
+- **Happy path:** tạo khu vực, tạo bàn, archive/restore/xóa an toàn, mở bill tại bàn, chuyển trạng thái bàn qua paid order. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
+- **Invalid/boundary:** thử field bắt buộc trống, mã/tên/SĐT trùng, giá trị âm hoặc không đúng VND nguyên/số nguyên, ngày/giờ đảo ngược nếu có, record archived/disabled. Kỳ vọng lỗi rõ và không ghi một phần.
+- **Disabled/unavailable:** nếu feature có toggle thì tắt rồi xác nhận UI fail closed; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và kiểm route permission thay thế.
+- **Permission denial:** đăng nhập tài khoản thiếu quyền, kiểm link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không mutation.
+- **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng profile/database, ngắt mạng nếu flow không cần provider.
+- **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket trùng.
+- **Đối chiếu downstream:** khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash/kitchen. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 
@@ -42,14 +69,16 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 - Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_WEBVIEW_E2E=1`.
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
-- Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
+- Evidence 2026-09-11: `POS_RUN_WEBVIEW_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-build --filter "FullyQualifiedName~Dining_table_area_create_select_and_restart_persistence|FullyQualifiedName~Dining_area_and_table_crud_archive_restore_and_confirm_delete|FullyQualifiedName~Dining_table_checkout_transitions_and_takeaway_flow_persist"` — **3/3 passed**, không skipped.
+- Permission evidence 2026-09-11: focused `Cashier_has_no_privileged_navigation_and_direct_route_is_denied|Settings_route_and_management_routes_require_permissions` WebView run — **9/9 passed**, không skipped.
+- Lệnh/evidence tổng quát: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
 ## Bằng chứng thủ công
 
 | Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
 |---|---|---|---|---|---|---|
-| ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
+| Người dùng UAT | 2026-09-11 | current development build · schema 1 · commit pending | Windows · local UAT profile | Local POS; không có provider/feature toggle Bàn/bếp | Pass | US01-01 và US01-02 được người dùng xác nhận thủ công; US01-03 xác nhận không áp dụng vì module Bàn/bếp không có feature toggle. US01-04..06 có evidence E2E riêng. |
 
 Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 

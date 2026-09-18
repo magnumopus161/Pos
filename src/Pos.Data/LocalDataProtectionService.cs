@@ -38,7 +38,7 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
             var destination = ResolveDestination(destinationDirectory, status.Schedule.DestinationDirectory, "backups");
             Directory.CreateDirectory(destination);
             var now = DateTimeOffset.Now;
-            var finalPath = Path.Combine(destination, $"beans-bills-backup-{now:yyyyMMdd-HHmmss}.bbbackup");
+            var finalPath = UniquePackagePath(destination, $"pos-backup-{now:yyyyMMdd-HHmmss}", ".bbbackup");
             var tempPath = finalPath + ".partial";
             try
             {
@@ -55,6 +55,13 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
             }
         }
         finally { _gate.Release(); }
+    }
+
+    public async Task<string?> CreateCloseShiftBackupIfConfiguredAsync(CancellationToken cancellationToken = default)
+    {
+        var status = await ReadStatusAsync(cancellationToken);
+        if (!status.Schedule.Enabled || string.IsNullOrWhiteSpace(status.Schedule.DestinationDirectory)) return null;
+        return await CreateBackupAsync(status.Schedule.DestinationDirectory, true, cancellationToken);
     }
 
     public async Task<BackupValidation> ValidateAsync(Stream package, CancellationToken cancellationToken = default)
@@ -92,6 +99,8 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         RequireManage();
         if (!string.Equals(confirmation.Trim(), "KHÔI PHỤC", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Nhập KHÔI PHỤC để xác nhận thay toàn bộ dữ liệu hiện tại.");
+        if (HasUnresolvedPayment())
+            throw new InvalidOperationException("Không thể khôi phục khi còn phiên thanh toán đang chờ hoặc chưa xác định. Hãy xử lý giao dịch trước.");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -121,7 +130,7 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         RequireManage();
         var destination = ResolveDestination(destinationDirectory, "", "exports");
         Directory.CreateDirectory(destination);
-        var final = Path.Combine(destination, $"beans-bills-export-{DateTimeOffset.Now:yyyyMMdd-HHmmss}.zip");
+        var final = UniquePackagePath(destination, $"pos-export-{DateTimeOffset.Now:yyyyMMdd-HHmmss}", ".zip");
         var temp = final + ".partial";
         var snapshot = Path.Combine(Path.GetTempPath(), "pos-export-" + Guid.NewGuid().ToString("N") + ".db3");
         try
@@ -141,7 +150,7 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
                 AddCsv(archive, "financial-corrections.csv", ["id", "order", "type", "amount", "refund_method", "reason", "actor", "approved_by", "created_at"],
                     TableExists(db, "financial_corrections") ? db.Table<FinancialCorrectionRow>().ToList().Select(x => new[] { x.Id, x.OrderCode, x.Type.ToString(CultureInfo.InvariantCulture), Invariant(x.Amount), x.RefundMethod.ToString(CultureInfo.InvariantCulture), x.Reason, x.ActorName, x.ApprovedByName ?? "", x.CreatedAt }) : []);
                 using var readme = archive.CreateEntry("README.txt").Open();
-                readme.Write(Encoding.UTF8.GetBytes("Beans & Bills business data export\nEncoding: UTF-8\nAmounts: VND, invariant decimal format\n"));
+                readme.Write(Encoding.UTF8.GetBytes("Pos business data export\nEncoding: UTF-8\nAmounts: VND, invariant decimal format\n"));
             }
             File.Move(temp, final);
             return final;
@@ -209,8 +218,9 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
                 .Select(x => (x, "data/user-assets/" + Path.GetRelativePath(assetDir, x).Replace('\\', '/'))));
             var manifestFiles = new List<BackupFileEntry>();
             foreach (var file in files) manifestFiles.Add(new(file.Entry, new FileInfo(file.Source).Length, await Sha256FileAsync(file.Source, cancellationToken)));
+            var storeIdentity = ReadStoreIdentityFromSnapshot(tempDb);
             var manifest = new BackupManifest(CurrentFormatVersion, CurrentSchemaVersion,
-                typeof(LocalDataProtectionService).Assembly.GetName().Version?.ToString() ?? "0.0.0", now, manifestFiles);
+                typeof(LocalDataProtectionService).Assembly.GetName().Version?.ToString() ?? "0.0.0", now, manifestFiles, storeIdentity);
             using var archive = ZipFile.Open(outputPath, ZipArchiveMode.Create);
             foreach (var file in files) archive.CreateEntryFromFile(file.Source, file.Entry, CompressionLevel.Optimal);
             var entry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
@@ -228,6 +238,23 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         await CreatePackageAsync(temp, DateTimeOffset.Now, cancellationToken);
         File.Move(temp, path);
         return path;
+    }
+
+    private static LocalStoreIdentity ReadStoreIdentityFromSnapshot(string snapshot)
+    {
+        try
+        {
+            using var db = new SQLiteConnection(snapshot, SQLiteOpenFlags.ReadOnly);
+            if (!TableExists(db, "settings")) return new LocalStoreIdentity();
+            var row = db.Find<SettingRow>("local-store-identity");
+            return string.IsNullOrWhiteSpace(row?.StringValue)
+                ? new LocalStoreIdentity()
+                : (JsonSerializer.Deserialize<LocalStoreIdentity>(row.StringValue) ?? new LocalStoreIdentity()).Validate();
+        }
+        catch
+        {
+            return new LocalStoreIdentity();
+        }
     }
 
     private void CreateDatabaseSnapshot(string destination)
@@ -259,6 +286,25 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
     }
     private string ResolveDestination(string? requested, string configured, string fallback) => Path.GetFullPath(
         !string.IsNullOrWhiteSpace(requested) ? requested.Trim() : !string.IsNullOrWhiteSpace(configured) ? configured : Path.Combine(dataDirectory, fallback));
+    private static string UniquePackagePath(string directory, string name, string extension)
+    {
+        var path = Path.Combine(directory, name + extension);
+        return File.Exists(path) ? Path.Combine(directory, $"{name}-{Guid.NewGuid():N}" + extension) : path;
+    }
+    private bool HasUnresolvedPayment()
+    {
+        if (!File.Exists(databasePath)) return false;
+        using var connection = new SQLiteConnection(databasePath, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.SharedCache);
+        var tableExists = connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'payment_sessions'") > 0;
+        if (!tableExists) return false;
+        return connection.Query<PaymentSessionRow>("SELECT * FROM payment_sessions")
+            .Select(row => JsonSerializer.Deserialize<PaymentSession>(row.SessionJson))
+            .Where(session => session is not null)
+            .Any(session => session!.Status != PaymentSessionStatus.Paid &&
+                (session.Status is PaymentSessionStatus.AwaitingPayment or PaymentSessionStatus.PartiallyPaid ||
+                 session.Lines.Any(line => line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown)));
+    }
+
     private void RequireManage() { if (!auth.HasPermission(PosPermission.DataBackupManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền sao lưu/khôi phục dữ liệu."); }
     private static string PendingPath(string directory) => Path.Combine(directory, "restore.pending.json");
     private static string SafeError(Exception ex) => ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;

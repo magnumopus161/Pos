@@ -21,6 +21,7 @@ public sealed class WebViewQualityTests
             ("open-bills", "open-shift", "/bills", "h1"),
             ("reservations", "open-shift", "/reservations", "h1"),
             ("self-orders", "open-shift", "/self-orders", "h1"),
+            ("waiter-devices", "open-shift", "/waiter-devices", "h1"),
             ("online-orders", "open-shift", "/online-orders", "h1"),
             ("kitchen", "open-shift", "/kitchen", "h1"),
             ("orders", "open-shift", "/orders", "h1"),
@@ -51,9 +52,17 @@ public sealed class WebViewQualityTests
     [TestCaseSource(nameof(Surfaces)), Category("Accessibility"), Category("DesignSystem")]
     public async Task Surface_audit(string? mode, string route, string ready, int width)
     {
-        await using var app = await WebViewApp.StartAsync(mode, route);
+        var initialRoute = route == "/inventory" ? "/settings" : route;
+        await using var app = await WebViewApp.StartAsync(mode, initialRoute);
         var page = app.Page;
         await page.SetViewportSizeAsync(width, 900);
+        if (route == "/inventory")
+        {
+            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu (US-8)", Exact = true }).CheckAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Lưu tính năng", Exact = true }).ClickAsync();
+            await page.WaitForTimeoutAsync(500);
+            await page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
+        }
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(route) + "$"));
         try { await page.Locator(ready).First.WaitForAsync(); }
         catch
@@ -87,7 +96,7 @@ public sealed class WebViewQualityTests
         var styles = await page.EvaluateAsync<JsonElement>("""
             () => {
                 const visible = e => e.checkVisibility() && e.getBoundingClientRect().width > 0;
-                const elements = [...document.querySelectorAll('h1,h2,h3,label,input,button,[data-slot="card"],[data-slot="dialog-content"]')].filter(visible);
+                const elements = [...document.querySelectorAll('h1,h2,h3,label,input,button,[data-slot="card"],[data-slot="card-title"],[data-slot="card-description"],[data-slot="card-content"],[data-slot="item-title"],[data-slot="item-description"],[data-slot="dialog-content"]')].filter(visible);
                 const problems = [];
                 const firstFamily = font => font.split(',')[0].trim().replace(/["']/g, '');
                 const loadedFamilies = [...document.fonts].filter(f => f.status === 'loaded').map(f => firstFamily(f.family));
@@ -108,10 +117,39 @@ public sealed class WebViewQualityTests
                         const expected = tokenColor(e, '--card');
                         if (s.backgroundColor !== expected) problems.push(`${e.dataset.slot} background ${s.backgroundColor}, expected ${expected}`);
                     }
+                    if (['field-label','label'].includes(e.dataset.slot)) {
+                        const expected = tokenColor(e, '--foreground');
+                        if (s.fontSize !== '12px' || s.fontWeight !== '500' || s.color !== expected)
+                            problems.push(`${e.dataset.slot} typography ${s.fontSize}/${s.fontWeight}/${s.color}, expected 12px/500/${expected}`);
+                    }
+                    if (['card-title','item-title'].includes(e.dataset.slot) && !(e.dataset.slot === 'card-title' && e.getAttribute('aria-level') === '1')) {
+                        const expected = tokenColor(e, '--card-foreground');
+                        if (s.fontSize !== '14px' || s.fontWeight !== '600' || (e.dataset.slot === 'card-title' && s.color !== expected))
+                            problems.push(`${e.dataset.slot} typography ${s.fontSize}/${s.fontWeight}/${s.color}, expected 14px/600${e.dataset.slot === 'card-title' ? '/' + expected : ''}`);
+                    }
+                    if (['card-description','item-description'].includes(e.dataset.slot)) {
+                        const expected = tokenColor(e, '--muted-foreground');
+                        if (s.fontSize !== '12px' || s.fontWeight !== '400' || (e.dataset.slot === 'card-description' && s.color !== expected))
+                            problems.push(`${e.dataset.slot} typography ${s.fontSize}/${s.fontWeight}/${s.color}, expected 12px/400${e.dataset.slot === 'card-description' ? '/' + expected : ''}`);
+                    }
                 }
+                const pageHeader = document.querySelector('[data-slot="page-header"]');
+                const pageTitle = pageHeader?.querySelector('h1');
+                const pageHeaderStyle = pageHeader ? getComputedStyle(pageHeader) : null;
+                const expectedHeaderBackground = pageHeader ? tokenColor(pageHeader, '--card') : null;
                 return {
                     problems: [...new Set(problems)],
                     overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    pageHeader: pageHeader ? {
+                        background: pageHeaderStyle.backgroundColor,
+                        expectedBackground: expectedHeaderBackground,
+                        borderBottomWidth: parseFloat(pageHeaderStyle.borderBottomWidth),
+                        paddingTop: pageHeaderStyle.paddingTop,
+                        paddingBottom: pageHeaderStyle.paddingBottom,
+                        paddingLeft: pageHeaderStyle.paddingLeft,
+                        paddingRight: pageHeaderStyle.paddingRight,
+                        titleFontSize: pageTitle ? getComputedStyle(pageTitle).fontSize : null
+                    } : null,
                     fonts: [...document.fonts].map(f => ({family:f.family,status:f.status})),
                     elements: elements.map(e => {
                         const s = getComputedStyle(e);
@@ -132,6 +170,20 @@ public sealed class WebViewQualityTests
             Assert.That(styles.GetProperty("overflow").GetBoolean(), Is.False, "Page-level horizontal overflow.");
             Assert.That(await page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
             Assert.That(styles.GetProperty("elements").GetArrayLength(), Is.GreaterThan(0));
+            if (ready == "h1")
+            {
+                var header = styles.GetProperty("pageHeader");
+                Assert.That(header.ValueKind, Is.EqualTo(JsonValueKind.Object), "Operational route must use PosPageHeader.");
+                if (header.ValueKind == JsonValueKind.Object)
+                {
+                    Assert.That(header.GetProperty("background").GetString(), Is.EqualTo(header.GetProperty("expectedBackground").GetString()), "Page header must use the shared white/card surface.");
+                    Assert.That(header.GetProperty("borderBottomWidth").GetDouble(), Is.InRange(0.5d, 1d), "A one-device-pixel divider may be reported as a fractional CSS pixel at native DPI scaling.");
+                    Assert.That(header.GetProperty("paddingTop").GetString(), Is.EqualTo("20px"));
+                    Assert.That(header.GetProperty("paddingBottom").GetString(), Is.EqualTo("20px"));
+                    Assert.That(header.GetProperty("paddingLeft").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
+                    Assert.That(header.GetProperty("paddingRight").GetString(), Is.EqualTo(width < 640 ? "16px" : "24px"));
+                }
+            }
         }
     }
 

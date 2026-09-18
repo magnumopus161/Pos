@@ -24,7 +24,7 @@
     <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
         @if (Order.Reservation is { DepositBalance: > 0m } reservation)
         {
-            <Alert><div class="flex flex-wrap items-center justify-between gap-3"><AlertDescription><span>Booking @reservation.CustomerName có <strong>@Money.Format(reservation.DepositBalance)</strong> tiền cọc khả dụng.</span></AlertDescription>@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <Button Type="button" Size="sm" Variant="outline" Disabled="@(!_initialized || _savedOrder is not null || _paymentSession?.Lines.Any(x => x.Method == PaymentMethod.DepositCredit) == true)" OnClick="@ApplyDepositAsync">Áp dụng tiền cọc</Button> }</div></Alert>
+            <Alert><div class="flex flex-wrap items-center justify-between gap-3"><AlertDescription><span>Booking @reservation.CustomerName có <strong>@Money.Format(reservation.DepositBalance)</strong> tiền cọc khả dụng.</span></AlertDescription>@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <Button Type="button" Size="sm" Variant="outline" Disabled="@(!_initialized || _savedOrder is not null || _paymentSession?.Lines.Any(x => x.Method == PaymentMethod.DepositCredit) == true)" OnClick="@ApplyDepositAsync"><Icon Name="pencil" />Áp dụng tiền cọc</Button> }</div></Alert>
         }
 
         <div>
@@ -52,7 +52,7 @@
                     @foreach (var suggestion in Payment.SuggestTendered(PaymentRemaining))
                     {
                         var amount = suggestion;
-                        <Button Variant="outline" Class="rounded-full tabular-nums" Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)">@Money.Format(amount)</Button>
+                        <Button Variant="outline" Class="rounded-full tabular-nums" Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)"><Icon Name="check" />@Money.Format(amount)</Button>
                     }
                 </div>
                 <div class="grid grid-cols-3 gap-2">

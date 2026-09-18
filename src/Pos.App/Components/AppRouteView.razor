@@ -1,8 +1,9 @@
 @inject AuthSession Auth
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
+@inject ISettingsStore Settings
 
-@if (_allowed)
+@if (_allowed && RenderAuthorizedRoute)
 {
     <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
     <FocusOnNavigate RouteData="RouteData" Selector="h1" />
@@ -16,6 +17,7 @@ else
 
 @code {
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+    [Parameter] public bool RenderAuthorizedRoute { get; set; } = true;
 
     private bool _allowed;
 
@@ -101,7 +103,12 @@ else
 
         if (!Auth.HasOpenShift)
         {
-            if (isOpenShift) _allowed = true;
+            // An administrator must be able to recover when every shift template was
+            // disabled. Settings remains permission-protected; all operational routes
+            // still require an open shift.
+            if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
+                _allowed = true;
+            else if (isOpenShift) _allowed = true;
             else Navigation.NavigateTo("/open-shift");
             return;
         }
@@ -124,6 +131,42 @@ else
             return;
         }
 
+        if (!await IsFeatureEnabledAsync(page))
+        {
+            if (isDenied) _allowed = true;
+            else Navigation.NavigateTo("/access-denied");
+            return;
+        }
+
         _allowed = true;
+    }
+
+    private async Task<bool> IsFeatureEnabledAsync(Type page)
+    {
+        FeatureToggleSettings features;
+        try { features = await Settings.GetFeatureToggleSettingsAsync(); }
+        catch (UnauthorizedAccessException) { return true; }
+
+        if (page == typeof(Pages.Reservations)) return features.ReservationsEnabled;
+        if (page == typeof(Pages.SelfOrders)) return features.SelfOrderEnabled;
+        if (page == typeof(Pages.OnlineOrders)) return features.OnlineOrdersEnabled;
+        if (page == typeof(Pages.Orders) || page == typeof(Pages.TransactionHistory) || page == typeof(Pages.DailyRevenueReport)) return features.ReportsEnabled;
+        if (page == typeof(Pages.CashLedger)) return features.CashLedgerEnabled;
+        if (page == typeof(Pages.CloseShift)) return features.ShiftsEnabled;
+        if (page == typeof(Pages.Workforce)) return features.WorkforceEnabled;
+        if (page == typeof(Pages.FinancialCorrections)) return features.FinancialCorrectionsEnabled;
+        if (page == typeof(Pages.PaymentReconciliation)) return features.PaymentReconciliationEnabled;
+        if (page == typeof(Pages.EInvoiceOperations)) return features.EInvoicesEnabled;
+        if (page == typeof(Pages.BranchReports)) return features.BranchReportsEnabled && features.ReportsEnabled;
+        if (page == typeof(Pages.PromotionManagement)) return features.PromotionsEnabled;
+        if (page == typeof(Pages.CustomerManagement)) return features.CustomersEnabled;
+        if (page == typeof(Pages.PricingManagement)) return features.PricingEnabled;
+        if (page == typeof(Pages.DiningManagement)) return features.DiningEnabled;
+        if (page == typeof(Pages.InventoryManagement)) return features.InventoryEnabled;
+        if (page == typeof(Pages.HardwareSupport)) return features.HardwareSupportEnabled;
+        if (page == typeof(Pages.DataProtection)) return features.DataProtectionEnabled;
+        if (page == typeof(Pages.DataOnboarding)) return features.DataOnboardingEnabled;
+        if (page == typeof(Pages.SupportDiagnostics)) return features.SupportEnabled;
+        return true;
     }
 }

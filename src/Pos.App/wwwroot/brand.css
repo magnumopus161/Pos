@@ -103,3 +103,14 @@
     --shadow-e2: 0 0 #0000;
     --shadow-e3: 0 0 #0000;
 }
+
+/* Toastify loads before this theme. Keep transient feedback on semantic, WCAG-AA surfaces. */
+.toastify[data-type="success"] {
+    color: var(--destructive-foreground) !important;
+    background: var(--positive) !important;
+}
+
+.toastify[data-type="error"] {
+    color: var(--destructive-foreground) !important;
+    background: var(--destructive) !important;
+}

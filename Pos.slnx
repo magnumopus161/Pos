@@ -1,18 +1,24 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Pos.App/Pos.App.csproj" />
-    <Project Path="src/Pos.Cloud/Pos.Cloud.csproj" />
     <Project Path="src/Pos.Core/Pos.Core.csproj" />
     <Project Path="src/Pos.Data/Pos.Data.csproj" />
+    <Project Path="src/Pos.Portal.Web/Pos.Portal.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Pos.App.Tests/Pos.App.Tests.csproj" />
     <Project Path="tests/Pos.Core.Tests/Pos.Core.Tests.csproj" />
     <Project Path="tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj" />
+    <Project Path="tests/Pos.Portal.Web.Tests/Pos.Portal.Web.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Pos.DocumentationGate/Pos.DocumentationGate.csproj" />
     <Project Path="tools/Pos.ReleaseGate/Pos.ReleaseGate.csproj" />
     <Project Path="tools/Pos.UpgradeProbe/Pos.UpgradeProbe.csproj" />
+  </Folder>
+  <Folder Name="/vendor/" />
+  <Folder Name="/vendor/Unpoly.Blazor.Shadcn/" />
+  <Folder Name="/vendor/Unpoly.Blazor.Shadcn/src/">
+    <Project Path="vendor/Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Unpoly.Blazor.Shadcn.csproj" />
   </Folder>
 </Solution>
