@@ -186,6 +186,16 @@ public sealed partial class DesignSystemContractTests
         Assert.Contains("RequiresDeviceIdentityConfirmation", protectionPage);
         Assert.Contains("Tôi xác nhận đây là máy thay thế hoặc bản sao có chủ đích", protectionPage);
         Assert.Contains("_restoreValidation?.IsValid != true", protectionPage);
+        Assert.Contains("BackupDestinationDiscovery.Discover", protectionPage);
+        Assert.Contains("data-backup-provider=\"onedrive\"", protectionPage);
+        Assert.Contains("data-backup-provider=\"google-drive\"", protectionPage);
+        Assert.Contains("POS chỉ xác nhận file đã tạo trên máy", protectionPage);
+        Assert.Contains("Field Invalid=\"@CloudDestinationMissing\"", protectionPage);
+        Assert.Contains("<FolderPicker Id=\"backup-directory\"", protectionPage);
+        Assert.Contains("PickAsync=\"PickBackupFolderAsync\"", protectionPage);
+        Assert.Contains("Sao lưu thủ công", protectionPage);
+        Assert.DoesNotContain("<Input id=\"backup-directory\"", protectionPage);
+        Assert.Contains("Disabled=\"@(_busy || CloudDestinationMissing)\"", protectionPage);
         Assert.Contains("CreateCloseShiftBackupIfConfiguredAsync", closeShift);
         Assert.Contains("_shiftClosed = true", closeShift);
         Assert.Contains("Ca đã kết thành công nhưng backup sau kết ca thất bại", closeShift);

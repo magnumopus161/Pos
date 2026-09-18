@@ -2,6 +2,10 @@
 
 **Product identity:** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-09
 
+## Cloud-folder backup UI review — 2026-09-15
+
+The updated backup screen can detect an installed OneDrive or Google Drive Desktop folder, but the provider application remains a customer-managed prerequisite. Install/sign in to that client before configuring cloud-folder backup and verify one `.bbbackup` on the provider website. This UI-only change adds no database migration, OAuth secret, app-owned cloud endpoint, product identity, unattended option or restart requirement. Preserve the existing database and backup destination during update/rollback; rollback can still use the persisted path as a normal folder.
+
 ## QR UI update review — 2026-09-14
 
 Owner: Deployment; current development build, schema unchanged. Install/update the assembly and bundled `wwwroot` assets as one version, then restart POS. Preserve the normal backup/preflight procedure; this UI refactor introduces no migration or new permissions/data paths. No impact on product identity, unattended options or uninstall data retention. Rollback must restore the matching assembly/assets; no schema downgrade is introduced by this UI change. Clean-machine deployment rehearsal remains not run. See [US-13](../testing/features/US-13-TABLE-QR-SELF-ORDER.md).

@@ -1,11 +1,12 @@
 @page "/data-protection"
 @attribute [RequirePermission(PosPermission.DataBackupManage)]
 @inject IDataProtectionService Protection
+@inject IJSRuntime JS
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Sao lưu & khôi phục" Description="Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh." ContainerClass="max-w-6xl">
         <Kicker><Badge Variant="outline"><Icon Name="badge-check" /> An toàn dữ liệu</Badge></Kicker>
-        <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@_busy"><Icon Name="upload" />Sao lưu ngay</Button></Actions>
+        <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@(_busy || CloudDestinationMissing)"><Icon Name="upload" />Sao lưu ngay</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung sao lưu và khôi phục">
         <div class="ui-page-content max-w-6xl ui-form-surface">
@@ -34,13 +35,36 @@
                         {
                             <Alert Variant="destructive"><AlertDescription>@_status.LastError</AlertDescription></Alert>
                         }
-                        <Field><FieldLabel For="backup-directory">Thư mục lưu backup</FieldLabel><Input id="backup-directory" @bind-Value="_destination" /><FieldDescription>Nên dùng USB, ổ đĩa phụ, NAS hoặc thư mục OneDrive/Google Drive đồng bộ; không chỉ lưu cùng ổ với database.</FieldDescription></Field>
+                        <Field>
+                            <FieldLabel>Điểm đến backup</FieldLabel>
+                            <ButtonGroup Class="flex-wrap" role="group" aria-label="Chọn loại điểm đến backup">
+                                <Button Type="button" Size="sm" Variant="@(_destinationKind == BackupDestinationKind.OneDrive ? "default" : "outline")" OnClick="@(() => SelectDestination(BackupDestinationKind.OneDrive))" aria-pressed="@(_destinationKind == BackupDestinationKind.OneDrive ? "true" : "false")" data-backup-provider="onedrive"><Icon Name="folder" />OneDrive</Button>
+                                <Button Type="button" Size="sm" Variant="@(_destinationKind == BackupDestinationKind.GoogleDrive ? "default" : "outline")" OnClick="@(() => SelectDestination(BackupDestinationKind.GoogleDrive))" aria-pressed="@(_destinationKind == BackupDestinationKind.GoogleDrive ? "true" : "false")" data-backup-provider="google-drive"><Icon Name="folder" />Google Drive</Button>
+                                <Button Type="button" Size="sm" Variant="@(_destinationKind == BackupDestinationKind.Other ? "default" : "outline")" OnClick="@(() => SelectDestination(BackupDestinationKind.Other))" aria-pressed="@(_destinationKind == BackupDestinationKind.Other ? "true" : "false")" data-backup-provider="other"><Icon Name="folder" />USB / NAS / thư mục khác</Button>
+                            </ButtonGroup>
+                            <FieldDescription>POS lưu file vào thư mục đồng bộ do cửa hàng sở hữu; ứng dụng OneDrive/Google Drive trên máy sẽ tải file lên cloud.</FieldDescription>
+                        </Field>
+                        @if (_destinationKind is BackupDestinationKind.OneDrive or BackupDestinationKind.GoogleDrive)
+                        {
+                            @if (SelectedCloudDestination is not null)
+                            {
+                                <Alert><AlertTitle>Đã tìm thấy @SelectedCloudDestination.ProviderName</AlertTitle><AlertDescription>POS chỉ xác nhận file đã tạo trên máy. Sau lần backup đầu tiên, hãy kiểm tra trạng thái đồng bộ trong ứng dụng @SelectedCloudDestination.ProviderName hoặc trên website của nhà cung cấp.</AlertDescription></Alert>
+                            }
+                            else
+                            {
+                                <Alert Class="border-warning/30 bg-warning-light text-warning-text"><AlertTitle>Chưa tự tìm thấy thư mục đồng bộ</AlertTitle><AlertDescription>Hãy cài và đăng nhập ứng dụng @SelectedProviderName, sau đó dùng nút Chọn thư mục bên dưới. POS vẫn hoạt động offline và sẽ thử lại khi chạy backup.</AlertDescription></Alert>
+                            }
+                        }
+                        <Field Invalid="@CloudDestinationMissing"><FieldLabel For="backup-directory">Thư mục đồng bộ / ổ đĩa</FieldLabel><FolderPicker Id="backup-directory" @bind-Value="_destination" PickAsync="PickBackupFolderAsync" Invalid="@CloudDestinationMissing" Placeholder="Chưa chọn thư mục" BrowseLabel="Chọn thư mục" BusyLabel="Đang mở" BrowseAriaLabel="Chọn thư mục lưu backup" AriaLabel="Thư mục lưu backup đã chọn" ErrorMessage="Không thể mở trình chọn thư mục. Vui lòng thử lại." /><FieldDescription>Không chỉ lưu cùng ổ vật lý với database. Với cloud, file chỉ thực sự an toàn sau khi ứng dụng đồng bộ báo hoàn tất.</FieldDescription>@if (CloudDestinationMissing) { <FieldError role="alert">Chọn thư mục đồng bộ trước khi backup.</FieldError> }</Field>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <Field Orientation="horizontal" Class="items-center gap-2"><Switch id="backup-enabled" @bind-Checked="_scheduleEnabled" /><FieldLabel For="backup-enabled">Backup tự động</FieldLabel></Field>
                             <Field><FieldLabel For="backup-hours">Chu kỳ (giờ)</FieldLabel><Input id="backup-hours" Type="number" min="1" max="744" @bind-Value="_intervalHours" /></Field>
                         </div>
                     </CardContent>
-                    <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="outline" OnClick="SaveScheduleAsync" Disabled="@_busy"><Icon Name="check" />Lưu lịch backup</Button></CardFooter>
+                    <CardFooter Class="flex-wrap justify-end gap-2 border-t pt-3">
+                        <Button Type="button" OnClick="CreateBackupAsync" Disabled="@(_busy || CloudDestinationMissing)"><Icon Name="upload" />Sao lưu thủ công</Button>
+                        <Button Type="button" Variant="outline" OnClick="SaveScheduleAsync" Disabled="@(_busy || CloudDestinationMissing)"><Icon Name="check" />Lưu lịch backup</Button>
+                    </CardFooter>
                 </Card>
 
                 <Card Size="sm" Class="shadow-none">
@@ -99,6 +123,11 @@
     private string? _message;
     private bool _error;
     private bool _busy;
+    private IReadOnlyList<CloudBackupDestination> _cloudDestinations = [];
+    private BackupDestinationKind _destinationKind = BackupDestinationKind.Other;
+    private CloudBackupDestination? SelectedCloudDestination => _cloudDestinations.FirstOrDefault(item => item.Kind == _destinationKind);
+    private string SelectedProviderName => _destinationKind == BackupDestinationKind.OneDrive ? "OneDrive" : "Google Drive";
+    private bool CloudDestinationMissing => (_destinationKind is BackupDestinationKind.OneDrive or BackupDestinationKind.GoogleDrive) && string.IsNullOrWhiteSpace(_destination);
     private string LastSuccess => _status?.LastSuccessfulAt is { } value ? value.ToString("dd/MM/yyyy HH:mm") : "Chưa có";
     private BackupHealth BackupHealth => BackupHealthPolicy.Evaluate(_status ?? new(new()), DateTimeOffset.Now);
     private string RestoreDeviceId => _restoreValidation?.Manifest?.StoreIdentity?.DeviceId ?? "";
@@ -110,6 +139,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _cloudDestinations = BackupDestinationDiscovery.Discover();
         await Protection.RunScheduledBackupIfDueAsync();
         await LoadAsync();
     }
@@ -117,14 +147,33 @@
     {
         _status = await Protection.GetStatusAsync();
         _destination = _status.Schedule.DestinationDirectory;
+        _destinationKind = BackupDestinationDiscovery.MatchKind(_destination, _cloudDestinations);
         _scheduleEnabled = _status.Schedule.Enabled;
         _intervalHours = _status.Schedule.IntervalHours.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    private void SelectDestination(BackupDestinationKind kind)
+    {
+        _destinationKind = kind;
+        var detected = _cloudDestinations.FirstOrDefault(item => item.Kind == kind);
+        if (detected is not null) _destination = detected.SuggestedBackupDirectory;
+        else if (kind is BackupDestinationKind.OneDrive or BackupDestinationKind.GoogleDrive) _destination = "";
     }
     private async Task Run(Func<Task<string>> action, string successPrefix)
     {
         _busy = true; _message = null; _error = false;
-        try { var path = await action(); _message = $"{successPrefix}: {path}"; await LoadAsync(); }
-        catch (Exception ex) { _error = true; _message = ex.Message; }
+        try
+        {
+            var path = await action();
+            _message = $"{successPrefix}: {path}";
+            await JS.InvokeVoidAsync("toast.success", _message);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = true;
+            _message = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _message);
+        }
         finally { _busy = false; }
     }
     private Task CreateBackupAsync() => Run(() => Protection.CreateBackupAsync(_destination), "Đã tạo backup");
@@ -132,9 +181,40 @@
     private async Task SaveScheduleAsync()
     {
         _busy = true; _message = null;
-        try { await Protection.SetScheduleAsync(new(_scheduleEnabled, int.TryParse(_intervalHours, out var hours) ? hours : 0, _destination)); _message = "Đã lưu lịch backup."; await LoadAsync(); }
-        catch (Exception ex) { _error = true; _message = ex.Message; }
+        try
+        {
+            await Protection.SetScheduleAsync(new(_scheduleEnabled, int.TryParse(_intervalHours, out var hours) ? hours : 0, _destination));
+            _message = "Đã lưu lịch backup.";
+            await JS.InvokeVoidAsync("toast.success", _message);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = true;
+            _message = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _message);
+        }
         finally { _busy = false; }
+    }
+    private static async Task<string?> PickBackupFolderAsync()
+    {
+#if WINDOWS
+        var nativeWindow = Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView as Microsoft.UI.Xaml.Window;
+        if (nativeWindow is null) throw new InvalidOperationException("Không tìm thấy cửa sổ ứng dụng.");
+
+        var picker = new Windows.Storage.Pickers.FolderPicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+        };
+        picker.FileTypeFilter.Add("*");
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+        var folder = await picker.PickSingleFolderAsync();
+        return folder?.Path;
+#else
+        await Task.CompletedTask;
+        return null;
+#endif
     }
     private async Task SelectRestoreAsync(InputFileChangeEventArgs args)
     {

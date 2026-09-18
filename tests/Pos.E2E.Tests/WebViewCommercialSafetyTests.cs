@@ -56,6 +56,45 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task OneDrive_destination_is_detected_saved_and_used_after_restart()
+    {
+        var cloudRoot = Path.Combine(Path.GetTempPath(), $"pos-e2e-onedrive-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(cloudRoot);
+        var environment = new Dictionary<string, string>
+        {
+            ["OneDrive"] = cloudRoot,
+            ["OneDriveCommercial"] = cloudRoot,
+            ["OneDriveConsumer"] = cloudRoot,
+        };
+
+        await StartWithEnvironment("/data-protection", environment);
+        await Button("OneDrive").ClickAsync();
+        var expected = Path.Combine(cloudRoot, "BeansAndBills", "Backups");
+        await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync(expected);
+        await Expect(Page.Locator("#backup-directory")).ToHaveAttributeAsync("readonly", "");
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Chọn thư mục lưu backup", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã tìm thấy OneDrive", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("POS chỉ xác nhận file đã tạo trên máy.", new() { Exact = false })).ToBeVisibleAsync();
+
+        await Page.Locator("#backup-enabled").CheckAsync();
+        await Button("Lưu lịch backup").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu lịch backup.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Button("Sao lưu thủ công")).ToBeVisibleAsync();
+        await Button("Sao lưu thủ công").ClickAsync();
+        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        Assert.That(Directory.GetFiles(expected, "*.bbbackup"), Has.Length.EqualTo(1));
+        Assert.That(Directory.GetFiles(expected, "*.partial"), Is.Empty);
+
+        await App.RestartAsync();
+        await Login();
+        if (await Page.Locator("#opening-cash").IsVisibleAsync()) await OpenShift();
+        await Navigate("/data-protection");
+        await Expect(Page.Locator("button[data-backup-provider='onedrive']")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync(expected);
+        await Expect(Page.Locator("#backup-enabled")).ToBeCheckedAsync();
+    }
+
+    [Test]
     public async Task Corrupt_backup_and_wrong_confirmation_are_rejected_then_valid_restore_can_be_retried()
     {
         await Start("open-shift", "/data-protection");
