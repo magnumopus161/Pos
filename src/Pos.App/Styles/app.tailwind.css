@@ -37,8 +37,8 @@
 
 /* Bỏ preflight nên phải tự reset: body của UA còn margin 8px, và
    #app không có chiều cao -> layout h-full không bám được vào viewport. */
-html, body { margin: 0; padding: 0; height: 100%; }
-#app { height: 100%; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+#app { height: 100%; overflow: hidden; }
 
 body {
     font-family: var(--font-sans);
@@ -67,6 +67,11 @@ html { caret-color: var(--color-primary); }
 
     /* Operational pages share one shell and one full-width white header. Layout spacing
        belongs here so new routes cannot drift from the catalog-management reference. */
+    /* Non-scrolling shell ancestors use overflow: clip rather than hidden. Chromium may
+       programmatically scroll an overflow:hidden ancestor when a visually-hidden file input
+       receives focus, shifting half of the page outside the viewport after the file picker. */
+    .ui-app-inset { @apply min-h-0 min-w-0; overflow: clip; }
+    .ui-app-content-frame { overflow: clip; }
     .ui-page-shell { @apply flex h-full min-h-0 flex-col bg-background text-foreground; }
     .ui-page-scroll { @apply min-h-0 flex-1 overflow-y-auto; }
     .ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }

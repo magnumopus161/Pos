@@ -57,6 +57,126 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Selected_restore_file_does_not_scroll_the_app_shell_and_keeps_the_panel_reachable()
+    {
+        await Start("open-shift", "/data-protection");
+        await Button("Sao lưu ngay").ClickAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
+
+        await Page.SetViewportSizeAsync(1264, 711);
+        var scrollRegion = Page.Locator(".ui-page-scroll");
+        var restoreCard = Page.Locator("#restore-panel");
+        var restoreAction = Button("Kiểm tra và chuẩn bị restore");
+        await restoreCard.EvaluateAsync("element => element.scrollIntoView({ block: 'center', inline: 'nearest' })");
+        var layoutBeforeSelection = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const inset = document.querySelector('.ui-app-inset');
+                const rect = scroll.getBoundingClientRect();
+                return [scroll.clientHeight, window.innerHeight, rect.top, rect.bottom, inset.scrollTop];
+            }
+            """);
+
+        var chooser = await Page.RunAndWaitForFileChooserAsync(
+            () => Page.Locator("#restore-file").ClickAsync());
+        await chooser.SetFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var layoutAfterSelection = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const inset = document.querySelector('.ui-app-inset');
+                const rect = scroll.getBoundingClientRect();
+                return [scroll.clientHeight, window.innerHeight, rect.top, rect.bottom, inset.scrollTop];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(layoutAfterSelection[0], Is.EqualTo(layoutBeforeSelection[0]).Within(1),
+                "The restore interaction must not collapse the page scroll region vertically.");
+            Assert.That(layoutAfterSelection[1], Is.EqualTo(layoutBeforeSelection[1]).Within(1),
+                "The restore interaction must not change the WebView viewport height.");
+            Assert.That(layoutAfterSelection[2], Is.EqualTo(layoutBeforeSelection[2]).Within(1),
+                "Selecting a restore file must not scroll the non-scrolling app shell and clip its upper half.");
+            Assert.That(layoutAfterSelection[3], Is.LessThanOrEqualTo(layoutAfterSelection[1] + 1));
+            Assert.That(layoutAfterSelection[4], Is.EqualTo(0),
+                "The app inset is a clipping shell, not a second scroll container.");
+        });
+        await Expect(restoreCard).ToBeVisibleAsync();
+
+        await Page.Locator("#restore-file").FocusAsync();
+        var focusStyle = await Page.Locator("[data-slot='file-input-control']").EvaluateAsync<string[]>("""
+            element => {
+                const style = getComputedStyle(element);
+                return [style.borderTopWidth, style.boxShadow];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(double.Parse(focusStyle[0].Replace("px", ""), System.Globalization.CultureInfo.InvariantCulture),
+                Is.InRange(0.5, 1.01), "FileInput focus must use the compact one-device-pixel border contract.");
+            Assert.That(focusStyle[1], Is.EqualTo("none"), "FileInput focus must not add a thick outer halo.");
+        });
+
+        await Page.SetViewportSizeAsync(390, 720);
+        await restoreAction.ScrollIntoViewIfNeededAsync();
+        await Expect(restoreAction).ToBeVisibleAsync();
+        await Expect(Page.Locator("#restore-confirmation")).ToBeVisibleAsync();
+
+        var layout = await Page.EvaluateAsync<RestoreLayoutMetrics>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const card = document.querySelector('#restore-panel');
+                const action = [...document.querySelectorAll('[data-slot="button"]')]
+                    .find(item => item.textContent.includes('Kiểm tra và chuẩn bị restore'));
+                const scrollRect = scroll.getBoundingClientRect();
+                const cardRect = card.getBoundingClientRect();
+                const actionRect = action.getBoundingClientRect();
+                return {
+                    horizontalOverflow: scroll.scrollWidth - scroll.clientWidth,
+                    cardLeft: cardRect.left,
+                    cardRight: cardRect.right,
+                    scrollLeft: scrollRect.left,
+                    scrollRight: scrollRect.right,
+                    actionBottom: actionRect.bottom,
+                    scrollBottom: scrollRect.bottom,
+                };
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(layout.HorizontalOverflow, Is.LessThanOrEqualTo(1), "Selecting a restore file must not create horizontal clipping.");
+            Assert.That(layout.CardLeft, Is.GreaterThanOrEqualTo(layout.ScrollLeft - 1));
+            Assert.That(layout.CardRight, Is.LessThanOrEqualTo(layout.ScrollRight + 1));
+            Assert.That(layout.ActionBottom, Is.LessThanOrEqualTo(layout.ScrollBottom + 1), "The restore action must remain reachable after validation expands the panel.");
+        });
+
+        var identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
+        await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
+        await Expect(restoreAction).ToBeEnabledAsync();
+        await restoreAction.ClickAsync();
+
+        var toast = Page.Locator(".toastify[data-slot='sonner-toast'][data-type='success']");
+        await Expect(toast).ToContainTextAsync("Restore đã sẵn sàng. Đóng và mở lại ứng dụng để hoàn tất.");
+        await Expect(toast).Not.ToContainTextAsync("safety-before-restore");
+        var feedbackOverflow = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const toast = document.querySelector('.toastify[data-slot="sonner-toast"][data-type="success"]');
+                const alert = [...document.querySelectorAll('[data-slot="alert-description"]')]
+                    .find(item => item.textContent.includes('Restore đã sẵn sàng: Safety backup:'));
+                return [toast.scrollWidth - toast.clientWidth, alert.scrollWidth - alert.clientWidth];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(feedbackOverflow[0], Is.LessThanOrEqualTo(1), "The restore toast must wrap inside its notification surface.");
+            Assert.That(feedbackOverflow[1], Is.LessThanOrEqualTo(1), "The persistent safety-backup path must wrap inside its alert.");
+        });
+    }
+
+    [Test]
     public async Task OneDrive_destination_is_detected_saved_and_used_after_restart()
     {
         var cloudRoot = Path.Combine(Path.GetTempPath(), $"pos-e2e-onedrive-{Guid.NewGuid():N}");
@@ -400,6 +520,17 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+    }
+
+    private sealed class RestoreLayoutMetrics
+    {
+        public double HorizontalOverflow { get; init; }
+        public double CardLeft { get; init; }
+        public double CardRight { get; init; }
+        public double ScrollLeft { get; init; }
+        public double ScrollRight { get; init; }
+        public double ActionBottom { get; init; }
+        public double ScrollBottom { get; init; }
     }
 
     private async Task DismissToasts()

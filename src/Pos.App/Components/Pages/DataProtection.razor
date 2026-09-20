@@ -76,8 +76,9 @@
                 </Card>
             </div>
 
+            <section id="restore-panel" aria-labelledby="restore-panel-title">
             <Card Size="sm" Class="border-destructive/30 shadow-none">
-                <CardHeader><CardTitle>Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>File được kiểm tra version, checksum và SQLite integrity trước khi xếp lịch thay thế.</CardDescription></CardHeader>
+                <CardHeader><CardTitle id="restore-panel-title">Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>File được kiểm tra version, checksum và SQLite integrity trước khi xếp lịch thay thế.</CardDescription></CardHeader>
                 <CardContent Class="space-y-4">
                     <Alert Variant="destructive"><AlertDescription>Khôi phục sẽ thay toàn bộ dữ liệu hiện tại. Hệ thống luôn tạo safety backup trước, sau đó yêu cầu đóng và mở lại ứng dụng.</AlertDescription></Alert>
                     <Field>
@@ -107,6 +108,7 @@
                 </CardContent>
                 <CardFooter Class="justify-end border-t pt-3"><Button Type="button" Variant="destructive" OnClick="QueueRestoreAsync" Disabled="@CannotQueueRestore"><Icon Name="rotate-cw" />Kiểm tra và chuẩn bị restore</Button></CardFooter>
             </Card>
+            </section>
         </div>
     </div>
 </div>
@@ -143,6 +145,7 @@
         await Protection.RunScheduledBackupIfDueAsync();
         await LoadAsync();
     }
+
     private async Task LoadAsync()
     {
         _status = await Protection.GetStatusAsync();
@@ -158,14 +161,14 @@
         if (detected is not null) _destination = detected.SuggestedBackupDirectory;
         else if (kind is BackupDestinationKind.OneDrive or BackupDestinationKind.GoogleDrive) _destination = "";
     }
-    private async Task Run(Func<Task<string>> action, string successPrefix)
+    private async Task Run(Func<Task<string>> action, string successPrefix, string? successToast = null)
     {
         _busy = true; _message = null; _error = false;
         try
         {
             var path = await action();
             _message = $"{successPrefix}: {path}";
-            await JS.InvokeVoidAsync("toast.success", _message);
+            await JS.InvokeVoidAsync("toast.success", successToast ?? _message);
             await LoadAsync();
         }
         catch (Exception ex)
@@ -176,8 +179,8 @@
         }
         finally { _busy = false; }
     }
-    private Task CreateBackupAsync() => Run(() => Protection.CreateBackupAsync(_destination), "Đã tạo backup");
-    private Task ExportAsync() => Run(() => Protection.ExportBusinessDataAsync(_destination), "Đã xuất dữ liệu");
+    private Task CreateBackupAsync() => Run(() => Protection.CreateBackupAsync(_destination), "Đã tạo backup", "Đã tạo backup trên máy.");
+    private Task ExportAsync() => Run(() => Protection.ExportBusinessDataAsync(_destination), "Đã xuất dữ liệu", "Đã xuất dữ liệu trên máy.");
     private async Task SaveScheduleAsync()
     {
         _busy = true; _message = null;
@@ -237,7 +240,10 @@
         {
             _restoreValidation = new BackupValidation(false, Error: ex.Message);
         }
-        finally { if (File.Exists(tempPath)) File.Delete(tempPath); }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
     }
 
     private static string DisplayStoreIdentity(LocalStoreIdentity? identity)
@@ -278,6 +284,6 @@
                 return $"Safety backup: {safety}. Đóng và mở lại ứng dụng để hoàn tất";
             }
             finally { if (File.Exists(tempPath)) File.Delete(tempPath); }
-        }, "Restore đã sẵn sàng");
+        }, "Restore đã sẵn sàng", "Restore đã sẵn sàng. Đóng và mở lại ứng dụng để hoàn tất.");
     }
 }

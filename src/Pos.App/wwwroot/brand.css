@@ -129,6 +129,18 @@
     box-shadow: none;
     font-size: var(--control-text);
     font-weight: 500;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+}
+
+/* Paths, provider references, and generated identifiers can be one long token.
+   Keep durable page feedback inside its alert instead of widening or clipping the page. */
+[data-slot="alert-description"] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .toastify[data-slot="sonner-toast"][data-type="success"] {

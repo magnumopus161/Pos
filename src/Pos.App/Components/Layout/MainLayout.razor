@@ -5,7 +5,7 @@
 <SidebarProvider Open="true" Width="16rem" IconWidth="3.5rem" Class="h-full min-h-0 overflow-hidden">
     <NavMenu />
 
-    <SidebarInset Class="min-w-0 overflow-hidden">
+    <SidebarInset Class="ui-app-inset">
         <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
             <span class="hidden md:inline-flex"><SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" /></span>
             <SheetTrigger Target="mobile-navigation" Variant="ghost" Size="icon" Class="md:hidden" aria-label="Mở điều hướng"><Icon Name="menu" /></SheetTrigger>
@@ -13,7 +13,7 @@
             <span class="text-sm font-semibold">Beans &amp; Bills</span>
         </header>
 
-        <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <section class="ui-app-content-frame flex min-h-0 flex-1 flex-col">
             @Body
         </section>
     </SidebarInset>

@@ -116,7 +116,9 @@ html[data-density="compact"] [data-slot="input"][data-login-input="both"] {
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):hover,
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:hover,
-html[data-density="compact"] [data-slot="input-group"]:focus-within {
+html[data-density="compact"] [data-slot="input-group"]:focus-within,
+html[data-density="compact"] [data-slot="file-input-control"]:hover,
+html[data-density="compact"] [data-slot="file-input-control"]:focus-within {
     border-width: 1px !important;
     box-shadow: none !important;
     outline: none !important;
@@ -124,8 +126,32 @@ html[data-density="compact"] [data-slot="input-group"]:focus-within {
 }
 
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
-html[data-density="compact"] [data-slot="input-group"]:focus-within {
+html[data-density="compact"] [data-slot="input-group"]:focus-within,
+html[data-density="compact"] [data-slot="file-input-control"]:focus-within {
     border-color: var(--ring);
+}
+
+/* Keep the real file input inside the visible control. Chromium can otherwise scroll
+   overflow-hidden shell ancestors to reveal an sr-only file input after the native picker,
+   which makes the upper half of the application appear clipped. */
+html[data-density="compact"] [data-slot="file-input-control"] {
+    position: relative;
+}
+
+html[data-density="compact"] [data-slot="file-input-control"] > input[type="file"].sr-only {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    clip: auto;
+    clip-path: none;
+    overflow: hidden;
+    opacity: 0;
+    cursor: pointer;
+}
+
+html[data-density="compact"] [data-slot="file-input-control"] > [data-slot="file-input-trigger"] {
+    pointer-events: none;
 }
 
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"]:focus-visible {
@@ -600,7 +626,8 @@ html[data-density="compact"] [data-slot="table-cell"] {
         a[href], button, input, textarea, select,
         [role="button"], [role="checkbox"], [role="combobox"],
         [role="radio"], [role="switch"], [tabindex]:not([tabindex="-1"])
-    ):focus-visible {
+    ):focus-visible,
+    html[data-density="compact"] [data-slot="file-input-control"]:focus-within {
         outline: 2px solid Highlight !important;
         outline-offset: 2px !important;
     }
