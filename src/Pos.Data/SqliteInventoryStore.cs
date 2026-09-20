@@ -374,7 +374,7 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         decimal quantity = 0m, average = 0m;
         foreach (var movement in movements.Where(m => m.IngredientId == id).OrderBy(m => m.CreatedAt))
         {
-            if (movement.QuantityDelta > 0m && movement.UnitCost > 0m)
+            if (movement.QuantityDelta > 0m && (movement.UnitCost > 0m || movement.Type == InventoryMovementType.Receive))
             {
                 var nextQuantity = quantity + movement.QuantityDelta;
                 average = nextQuantity <= 0m ? movement.UnitCost : ((Math.Max(quantity, 0m) * average) + (movement.QuantityDelta * movement.UnitCost)) / nextQuantity;

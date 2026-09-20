@@ -23,8 +23,9 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Navigate("/data-protection");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Sao lưu & khôi phục", Exact = true })).ToBeVisibleAsync();
         await Button("Sao lưu ngay").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
 
         await Navigate("/menu-management");
         await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
@@ -44,7 +45,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeEnabledAsync();
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
 
         await App.RestartAsync();
         await Login();
@@ -81,9 +82,10 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Đã lưu lịch backup.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Button("Sao lưu thủ công")).ToBeVisibleAsync();
         await Button("Sao lưu thủ công").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         Assert.That(Directory.GetFiles(expected, "*.bbbackup"), Has.Length.EqualTo(1));
         Assert.That(Directory.GetFiles(expected, "*.partial"), Is.Empty);
+        await DismissToasts();
 
         await App.RestartAsync();
         await Login();
@@ -92,6 +94,36 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Page.Locator("button[data-backup-provider='onedrive']")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync(expected);
         await Expect(Page.Locator("#backup-enabled")).ToBeCheckedAsync();
+    }
+
+    [Test]
+    public async Task Missing_cloud_client_keeps_backup_disabled_without_blocking_local_sales()
+    {
+        var missingRoot = Path.Combine(Path.GetTempPath(), $"pos-e2e-missing-onedrive-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string>
+        {
+            ["OneDrive"] = missingRoot,
+            ["OneDriveCommercial"] = missingRoot,
+            ["OneDriveConsumer"] = missingRoot,
+        };
+
+        await StartWithEnvironment("/data-protection", environment);
+        await Expect(Page.GetByText("Backup tự động đang tắt.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("#backup-enabled")).Not.ToBeCheckedAsync();
+
+        await Button("OneDrive").ClickAsync();
+        await Expect(Page.GetByText("Chưa tự tìm thấy thư mục đồng bộ", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("POS vẫn hoạt động offline", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync("");
+        await Expect(Button("Sao lưu ngay")).ToBeDisabledAsync();
+        await Expect(Button("Sao lưu thủ công")).ToBeDisabledAsync();
+        await Expect(Button("Lưu lịch backup")).ToBeDisabledAsync();
+        Assert.That(Directory.Exists(missingRoot), Is.False,
+            "Selecting an unavailable provider must not create a folder or report a local backup success.");
+
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
     }
 
     [Test]
@@ -108,8 +140,9 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeDisabledAsync();
 
         await Button("Sao lưu ngay").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
         await Page.Locator("#restore-file").SetInputFilesAsync(backup);
         await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
         var identityConfirmation = Page.Locator("#restore-device-identity");
@@ -146,7 +179,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Chờ khởi động lại", new() { Exact = true })).ToBeVisibleAsync();
     }
 
@@ -367,6 +400,12 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+    }
+
+    private async Task DismissToasts()
+    {
+        await Page.EvaluateAsync("() => document.querySelectorAll('.toastify .toast-close').forEach(button => button.click())");
+        await Expect(Page.Locator(".toastify")).ToHaveCountAsync(0);
     }
 
     private async Task ApplyFinancialCorrection(string code, string type, string reason, string method = "Tiền mặt", bool partial = false)

@@ -17,6 +17,14 @@ public sealed class WebViewApp : IAsyncDisposable
     private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
     public IPage Page { get; private set; } = null!;
     public string DataDirectory => Path.Combine(_directory, "data");
+    public nint MainWindowHandle
+    {
+        get
+        {
+            _process?.Refresh();
+            return _process?.MainWindowHandle ?? 0;
+        }
+    }
     public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 

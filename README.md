@@ -6,8 +6,9 @@ Phần mềm bán hàng (POS) cho quán cà phê. .NET 10, MAUI Blazor Hybrid.
 
 ```
 src/Pos.Core     Logic nghiệp vụ thuần (tiền, VAT). Không phụ thuộc MAUI.
-src/Pos.App      Ứng dụng quầy thu ngân: Android + Windows, UI bằng Razor.
+src/Pos.App      Ứng dụng quầy thu ngân Windows, UI bằng Razor.
 tests/Pos.Core.Tests   Unit test cho Pos.Core.
+vendor/BlazorHybrid.TitleBarKit   Custom Windows title bar (git submodule).
 ```
 
 Kiến trúc dồn mọi thứ tính toán xuống `Pos.Core` để test được mà không cần thiết bị.
@@ -16,6 +17,12 @@ web thuần không làm được. Sau này thêm `Pos.Web` (Blazor Static SSR) c
 sẽ tái dùng chung `Pos.Core`.
 
 ## Chạy
+
+Khởi tạo dependency được pin trước khi build:
+
+```bash
+git submodule update --init --recursive
+```
 
 ```bash
 dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0

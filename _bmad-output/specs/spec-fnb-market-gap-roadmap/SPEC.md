@@ -60,7 +60,7 @@ Commercial blockers hoặc còn thiếu:
 
 ## Priority model
 
-- **P0 — Core FnB (US-1 → US-5, done):** vận hành bàn, tách/gộp/chuyển bill, bar/bếp, tem và báo cáo bán chạy.
+- **P0 — Core FnB (US-1, US-2, US-4, US-5, done):** vận hành bàn, tách/gộp/chuyển bill, tem và báo cáo bán chạy.
 - **P0-GATE — Bắt buộc trước general availability (US-15 → US-22, US-30):** backup/restore, void/refund, sổ quỹ, crash recovery, HĐĐT production theo phân khúc, installer/update/license, hardware diagnostics, release quality gate và tài liệu bàn giao.
 - **P1 — Back-office và tăng trưởng (US-6 → US-11, US-23 → US-27):** customer/loyalty, kho/cost, đặt bàn, price book/service charge, payment integration và onboarding/import.
 - **P2 — Mở rộng quy mô (US-13 → US-14, US-28 → US-29):** QR self-order, delivery, mobile waiter và nhân sự.

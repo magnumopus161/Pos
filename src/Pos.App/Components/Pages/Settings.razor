@@ -1185,8 +1185,10 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
 
         try
         {
-            await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings());
-            await SettingsStore.SetLabelPrinterSettingsAsync(CurrentLabelPrinterSettings());
+            var receiptSettings = CurrentReceiptInvoiceSettings();
+            var labelSettings = CurrentLabelPrinterSettings();
+            await SettingsStore.SetReceiptInvoiceSettingsAsync(receiptSettings);
+            await SettingsStore.SetLabelPrinterSettingsAsync(labelSettings);
             _labelError = false;
             _labelMessage = "Đã lưu cấu hình in tem ly.";
             _receiptError = false;

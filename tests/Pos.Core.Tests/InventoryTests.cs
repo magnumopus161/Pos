@@ -121,6 +121,24 @@ public sealed class InventoryTests
         Assert.Equal(18m, stock.AverageCost);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Zero_cost_receipt_dilutes_moving_average_for_in_memory_and_sqlite(bool sqlite)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-inventory-zero-cost-{Guid.NewGuid():N}.db3");
+        IInventoryStore store = sqlite ? new SqliteInventoryStore(path) : new InMemoryInventoryStore();
+        await store.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "Sữa", 0m));
+        var at = DateTimeOffset.Now;
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 10m, 20_000m, "Nhập 1", "R1", null, "admin", null, "zero-r1", at));
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 5m, 26_000m, "Nhập 2", "R2", null, "admin", null, "zero-r2", at.AddMinutes(1)));
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 1m, 0m, "Hàng tặng", "R3", null, "admin", null, "zero-r3", at.AddMinutes(2)));
+
+        var stock = Assert.Single(await store.StockAsync());
+        Assert.Equal(16m, stock.OnHand);
+        Assert.Equal(20_625m, stock.AverageCost);
+    }
+
     [Fact]
     public async Task Repeated_product_lines_deduct_independently_but_retry_is_idempotent()
     {

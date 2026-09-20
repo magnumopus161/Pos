@@ -4,7 +4,7 @@
 
 | Priority | User stories | Mục tiêu |
 |---|---|---|
-| P0 — Core FnB | US-1 → US-5 | Vận hành bàn, bill, bếp/tem và báo cáo cơ bản — đã hoàn thành |
+| P0 — Core FnB | US-1, US-2, US-4, US-5 | Vận hành bàn, bill, tem và báo cáo cơ bản — đã hoàn thành |
 | P0-GATE — Commercial blockers | US-15 → US-22, US-30 | Không mất dữ liệu/tiền, sửa sai có kiểm soát, tuân thủ, triển khai production và tài liệu bàn giao |
 | P1 — Back-office/growth | US-6 → US-11, US-23 → US-27 | Khách hàng, loyalty, kho, đặt bàn, giá bán, thanh toán tích hợp và onboarding |
 | P2 — Scale/differentiation | US-13 → US-14, US-28 → US-29 | Self-order, delivery, mobile waiter và nhân sự |
@@ -38,19 +38,6 @@
 - Discount, VAT, service data và totals được tính lại chính xác sau tách/gộp.
 - Không cho tách/gộp/chuyển order đã `Paid`, `Voided` hoặc đang payment in progress.
 - Mọi thao tác lưu audit: actor, time, source table/order, target table/order.
-
-## US-3 [P0] — Gửi phiếu bar/bếp/pha chế
-
-**Là thu ngân/phục vụ,** tôi muốn gửi món xuống bar/bếp sau khi khách gọi, **để** quầy pha chế nhận đúng món và tùy chọn.
-
-### Acceptance criteria
-
-- Line item có trạng thái chế biến: `New`, `Sent`, `InProgress`, `Ready`, `Served`, `Cancelled`.
-- Có thể cấu hình station theo nhóm món: bar, bếp, quầy bánh, hoặc mặc định.
-- Ticket snapshot chứa mã order/bàn, món, số lượng, tùy chọn món, ghi chú, thời gian và người gửi.
-- Thêm/hủy/sửa món sau khi đã gửi tạo ticket bổ sung hoặc ticket hủy, không sửa mất lịch sử ticket cũ.
-- Có thể in lại/gửi lại ticket với nhãn `IN LẠI` hoặc retry rõ ràng.
-- Lỗi in/gửi ticket không làm mất order và có trạng thái phục hồi.
 
 ## US-4 [P0/P1] — In tem nhãn dán ly
 
@@ -439,11 +426,10 @@
 |---|---|---:|---|
 | A | US-1 | Có | Không |
 | B | US-2 | Có sau khi US-1 model chốt | US-1 |
-| C | US-3 | Có | Printer/ticket snapshot contract |
-| D | US-4 | Có cùng US-3 nếu thống nhất printer abstraction | Item option snapshot |
+| D | US-4 | Có | Item option snapshot |
 | E | US-5 | Có | Existing order/payment data |
 
-**Song song an toàn:** `US-1`, `US-3`, `US-5` có thể bắt đầu cùng lúc. `US-4` nên bắt đầu sau khi US-3 chốt printer/profile. `US-2` bắt đầu sau khi US-1 chốt schema bàn/order.
+**Song song an toàn:** `US-1`, `US-4`, `US-5` có thể bắt đầu cùng lúc. `US-2` bắt đầu sau khi US-1 chốt schema bàn/order.
 
 ### Wave 2 — P1 back-office/growth
 
@@ -466,7 +452,7 @@
 
 | Track | Stories | Dependency |
 |---|---|---|
-| M | US-13 | US-1 + US-3 |
+| M | US-13 | US-1 |
 | N | US-14 | Channel/source model, menu mapping |
 | S | US-28 | Authenticated LAN API + stable open-bill concurrency |
 | T | US-29 | Stable user/work-session model |

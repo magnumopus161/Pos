@@ -200,6 +200,12 @@ public sealed class WebViewQualityTests
             await page.Locator("#confirm-password").FillAsync("E2e-secure-123!");
             await page.GetByRole(AriaRole.Button, new() { Name = "Tạo tài khoản quản trị", Exact = true }).ClickAsync();
             await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"));
+
+            // US00-01: a clean profile opens setup, while a full process restart after creating
+            // the first user must open login rather than returning to setup.
+            await app.RestartAsync();
+            page = app.Page;
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login(?:\\?|$)"));
             await page.Locator("#username").FillAsync("admin-e2e");
             await page.Locator("#password").FillAsync("E2e-secure-123!");
             await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();

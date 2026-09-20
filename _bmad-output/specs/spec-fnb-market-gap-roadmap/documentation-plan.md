@@ -20,7 +20,6 @@ docs/
   user/
     CASHIER-GUIDE.md
     SERVICE-GUIDE.md
-    KITCHEN-GUIDE.md
     MANAGER-GUIDE.md
     OWNER-GUIDE.md
     TRAINING-AND-HANDOVER.md

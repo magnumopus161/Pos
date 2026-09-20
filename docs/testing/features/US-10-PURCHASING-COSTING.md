@@ -1,6 +1,6 @@
 # US-10 — Nhà cung cấp, nhập hàng và giá vốn
 
-**Capability:** US-10 — Nhà cung cấp, nhập hàng và giá vốn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
+**Capability:** US-10 — Nhà cung cấp, nhập hàng và giá vốn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-20 — user confirmed repaired US10-06 zero-cost receipt
 
 > Đây là hướng dẫn UAT thủ công cho màn hình hiện hành. Không dùng dữ liệu nhà cung cấp thật. Automated test không thay thế xác nhận thủ công.
 
@@ -70,12 +70,12 @@ Dữ liệu chuẩn của hướng dẫn này:
 
 | ID | Nhóm | Phạm vi kiểm tra | Điều kiện đạt | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US10-01 | Happy path | Tạo và tìm NCC theo tên, SĐT, email. | NCC lưu đúng và xuất hiện trong combobox nhập hàng. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US10-01 | Happy path | Tạo và tìm NCC theo tên, SĐT, email. | NCC lưu đúng và xuất hiện trong combobox nhập hàng. | PASS | Manual 2026-09-12: user confirmed OK. Automated 2026-09-19: `Purchasing_supplier_and_moving_average_cost` passed direct searches by supplier name, updated phone and email prefix before purchase selection. |
 | US10-02 | Happy path | Sửa NCC và refresh. | Cập nhật đúng bản ghi, không tạo trùng. | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-03 | Happy path | Nhập kho lần đầu. | Tồn `10`, giá vốn `20.000`, một movement `+10`. | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-04 | Happy path | Nhập lần hai. | Tồn `15`, giá vốn bình quân `22.000`, một movement `+5`. | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-05 | Invalid/boundary | Thiếu lựa chọn; SL/đơn giá rỗng, chữ, 0 hoặc âm. | Từ chối dữ liệu sai, không thay đổi kho. | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-06 | Invalid/boundary | Nhập một đơn vị với đơn giá bằng 0. | Tồn `16`, giá vốn `20.625`. | PASS | Manual 2026-09-12: user confirmed OK. |
+| US10-06 | Invalid/boundary | Nhập một đơn vị với đơn giá bằng 0. | Tồn `16`, giá vốn `20.625`. | PASS | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK. Automated evidence remains `Purchasing_supplier_and_moving_average_cost` plus passing in-memory/SQLite costing tests. |
 | US10-07 | Failure/retry/recovery | Double-click nút Nhập. | Chỉ tạo một movement và tăng tồn một lần. | PASS | Automated 2026-09-12: focused WebView inventory idempotency passed. |
 | US10-08 | Happy path | Lưu trữ và khôi phục NCC. | Lịch sử giữ nguyên; NCC bị loại khỏi rồi trở lại combobox. | PASS | Automated 2026-09-12: focused WebView supplier archive/restore passed. |
 | US10-09 | Disabled/unavailable | Tắt module nhập hàng. | Thẻ US-10 bị ẩn; không ghi mới; dữ liệu cũ vẫn còn. | PASS | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. |
@@ -338,12 +338,12 @@ Evidence tối thiểu:
 
 | ID | Trạng thái | Evidence / Issue |
 |---|---|---|
-| US10-01 | PASS | Manual 2026-09-12: user confirmed OK. |
+| US10-01 | PASS | Manual 2026-09-12 plus automated 2026-09-19 supplier name/phone/email search in `Purchasing_supplier_and_moving_average_cost`. |
 | US10-02 | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-03 | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-04 | PASS | Manual 2026-09-12: user confirmed OK. |
 | US10-05 | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-06 | PASS | Manual 2026-09-12: user confirmed OK. |
+| US10-06 | PASS | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK; automated E2E/Core evidence also passes. |
 | US10-07 | PASS | Automated 2026-09-12: focused WebView inventory idempotency passed. |
 | US10-08 | PASS | Automated 2026-09-12: focused WebView supplier archive/restore passed. |
 | US10-09 | PASS | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. |

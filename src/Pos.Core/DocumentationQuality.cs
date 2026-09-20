@@ -11,7 +11,6 @@ public static partial class DocumentationGateEvaluator
         "docs/README.md",
         "docs/user/CASHIER-GUIDE.md",
         "docs/user/SERVICE-GUIDE.md",
-        "docs/user/KITCHEN-GUIDE.md",
         "docs/user/MANAGER-GUIDE.md",
         "docs/user/OWNER-GUIDE.md",
         "docs/user/TRAINING-AND-HANDOVER.md",
@@ -55,7 +54,7 @@ public static partial class DocumentationGateEvaluator
             ? Directory.GetFiles(featureDirectory, "US-*.md", SearchOption.TopDirectoryOnly)
             : [];
 
-        var removedFeatureGuideNumbers = new HashSet<int> { 12 };
+        var removedFeatureGuideNumbers = new HashSet<int> { 3, 12 };
         for (var number = 1; number <= 30; number++)
         {
             if (removedFeatureGuideNumbers.Contains(number)) continue;

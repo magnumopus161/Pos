@@ -42,6 +42,26 @@ public sealed class DiningTableTests
     }
 
     [Fact]
+    public async Task Sqlite_store_rejects_normalized_duplicate_area_and_table_names_without_partial_rows()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"pos-table-duplicates-{Guid.NewGuid():N}.db3");
+        IDiningTableStore store = new SqliteDiningTableStore(dbPath);
+        var area = DiningArea.Create("Sân vườn");
+        await store.SaveAreaAsync(area);
+        var areaError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SaveAreaAsync(DiningArea.Create("  SÂN   VƯỜN  ")));
+        Assert.Equal("Tên khu vực đã tồn tại.", areaError.Message);
+
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await store.SaveTableAsync(table);
+        var tableError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SaveTableAsync(DiningTable.Create(area.Id, "  BÀN   01  ")));
+        Assert.Equal("Tên bàn đã tồn tại trong khu vực.", tableError.Message);
+        Assert.Single(await store.AreasAsync(true));
+        Assert.Single(await store.TablesAsync(true));
+    }
+
+    [Fact]
     public async Task Transfer_table_moves_status_and_writes_audit_event()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-table-transfer-{Guid.NewGuid():N}.db3");

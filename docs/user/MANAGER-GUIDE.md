@@ -16,6 +16,12 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
 5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
 
+## Quản lý bàn và khu vực
+
+- Tên khu vực phải duy nhất sau khi bỏ khoảng trắng thừa và không phân biệt hoa/thường. Tên bàn phải duy nhất trong cùng khu vực theo quy tắc tương tự; cùng tên ở hai khu vực khác nhau vẫn hợp lệ.
+- Nếu dữ liệu cũ đã có tên trùng, đổi tên từng bản ghi hiện có trước khi tạo/sửa thêm. Không sửa SQLite trực tiếp; sao lưu rồi dùng màn **Bàn** hoặc liên hệ hỗ trợ nếu không thể phân biệt bản ghi.
+- Thay đổi này không thêm cấu hình, không đổi schema và không yêu cầu restart; dữ liệu bàn/bill/order snapshot hiện có được giữ nguyên.
+
 ## Quản lý menu, tùy chọn và combo
 
 - Tên danh mục, món, nhóm tùy chọn và combo phải duy nhất, kể cả so với mục **Đã lưu trữ**. Khi trùng mục đã lưu trữ, hãy khôi phục mục đó hoặc xác nhận xóa vĩnh viễn trước; không tạo tên biến thể để lách kiểm tra.

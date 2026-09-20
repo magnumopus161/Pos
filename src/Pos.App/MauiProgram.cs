@@ -1,3 +1,4 @@
+using BlazorHybrid.TitleBarKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
 using Pos.Data;
@@ -17,6 +18,7 @@ public static class MauiProgram
 		var builder = MauiApp.CreateBuilder();
 		builder
 			.UseMauiApp<App>()
+			.UseBlazorHybridTitleBar()
 			.ConfigureLifecycleEvents(events =>
 			{
 #if WINDOWS

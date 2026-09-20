@@ -1,5 +1,7 @@
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Core;
+using Pos.Data;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -198,12 +200,10 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Start();
         await CreateProduct();
         await AddOptionAndAssignToProduct("Topping bếp", "Trân châu bếp");
+        await new SqliteKitchenTicketStore(Path.Combine(App.DataDirectory, "pos.db3")).SaveStationAsync(
+            KitchenStation.Create("Bar E2E", ["Trà E2E"], isDefault: true));
         await Navigate("/tables");
         await CreateAreaAndTable("Khu bếp E2E", "Bàn bếp E2E");
-        await Page.Locator("#new-station-name").FillAsync("Bar E2E");
-        await Page.Locator("#new-station-categories").FillAsync("Trà E2E");
-        await Button("Thêm quầy").ClickAsync();
-        await Expect(Page.GetByLabel("Tên quầy").First).ToHaveValueAsync("Bar E2E");
 
         await Navigate("/");
         await ChooseCombobox("sales-service-location", "Khu bếp E2E · Bàn bếp E2E · Trống");
@@ -1094,21 +1094,28 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Start();
         await CreateProduct();
         await Navigate("/");
+        var send = Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi bar/bếp" });
+        await Expect(send).ToBeDisabledAsync();
         await AddToCart("ít đá");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi bar/bếp" }).ClickAsync();
+        await send.ClickAsync();
         await Expect(Page.GetByText("Đã gửi 1 phiếu", new() { Exact = true })).ToBeVisibleAsync();
+        await send.ClickAsync();
+        await Expect(Page.GetByText("Không có món mới", new() { Exact = true })).ToBeVisibleAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "Tăng số lượng", Exact = true }).ClickAsync();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi bar/bếp" }).ClickAsync();
+        await send.ClickAsync();
         await Navigate("/kitchen");
-        await Expect(Page.GetByText("BỔ SUNG", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("MỚI", new() { Exact = true })).ToHaveCountAsync(1);
+        await Expect(Page.GetByText("BỔ SUNG", new() { Exact = true })).ToHaveCountAsync(1);
         await Expect(Page.GetByText("1 × " + Product, new() { Exact = true })).ToHaveCountAsync(2);
         await Expect(Page.GetByText("2 × " + Product, new() { Exact = true })).ToHaveCountAsync(0);
-        await Button("Bắt đầu làm").First.ClickAsync();
+        await Button("Bắt đầu làm").First.DblClickAsync();
+        await Expect(Page.GetByText("Đang làm", new() { Exact = true })).ToHaveCountAsync(1);
         await Button("Xong món").ClickAsync();
         await Button("Đã phục vụ").ClickAsync();
         await Expect(Page.GetByText("Đã phục vụ", new() { Exact = true })).ToBeVisibleAsync();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi lại · IN LẠI" }).First.ClickAsync();
+        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Gửi lại · IN LẠI" }).First.DblClickAsync();
         await Expect(Page.GetByText("Đã gửi lại phiếu · IN LẠI.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("IN LẠI", new() { Exact = true })).ToHaveCountAsync(1);
         await Expect(Button("Bắt đầu làm")).ToHaveCountAsync(1);
         await Navigate("/");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Xóa toàn bộ giỏ hàng", Exact = true }).ClickAsync();
@@ -1133,10 +1140,45 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Page.Locator("#label-device-name").FillAsync("Quầy tem riêng");
         await Page.Locator("#label-transport").SelectOptionAsync("TsplTcp");
         await Page.Locator("#label-host").FillAsync("127.0.0.1");
-        await Page.Locator("#label-port").FillAsync("0");
+        await Page.Locator("#seller-name").FillAsync("Không được lưu một phần");
+
+        await Page.Locator("#label-copies").FillAsync("0");
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Số bản in tem phải từ 1 đến 10.")).ToBeVisibleAsync();
+        await Page.Locator("#label-copies").FillAsync("11");
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Số bản in tem phải từ 1 đến 10.")).ToBeVisibleAsync();
+        await Page.Locator("#label-copies").FillAsync("1");
+
+        await Page.Locator("#label-host").FillAsync("");
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Địa chỉ hoặc cổng máy in tem không hợp lệ.")).ToBeVisibleAsync();
+        await Page.Locator("#label-host").FillAsync("127.0.0.1");
+        await Page.Locator("#label-port").FillAsync("65536");
         await Button("Lưu máy in & HĐĐT").ClickAsync();
         await Expect(Page.GetByText("Địa chỉ hoặc cổng máy in tem không hợp lệ.")).ToBeVisibleAsync();
         await Page.Locator("#label-port").FillAsync("9100");
+
+        foreach (var (field, invalid) in new[] { ("#label-width-mm", "39"), ("#label-width-mm", "101"), ("#label-height-mm", "39"), ("#label-height-mm", "151") })
+        {
+            await Page.Locator(field).FillAsync(invalid);
+            await Button("Lưu máy in & HĐĐT").ClickAsync();
+            await Expect(Page.GetByText("Khổ tem phải rộng 40–100 mm, cao 40–150 mm.")).ToBeVisibleAsync();
+            await Page.Locator(field).FillAsync(field.Contains("width") ? "60" : "80");
+        }
+
+        var settingsStore = new SqliteSettingsStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var unchanged = await settingsStore.GetLabelPrinterSettingsAsync();
+        var unchangedReceipt = await settingsStore.GetReceiptInvoiceSettingsAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(unchanged.Enabled, Is.False);
+            Assert.That(unchanged.Transport, Is.EqualTo(LabelPrinterTransport.FilePreview));
+            Assert.That(unchanged.Copies, Is.EqualTo(1));
+            Assert.That(unchangedReceipt.Seller.DisplayName, Is.EqualTo("Beans & Bills"), "Invalid label settings must not partially save adjacent receipt settings.");
+        });
+
+        await Page.Locator("#seller-name").FillAsync("Beans & Bills");
         await Page.Locator("#label-height-mm").FillAsync("100");
         await Button("Lưu máy in & HĐĐT").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình in tem ly.")).ToBeVisibleAsync();

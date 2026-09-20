@@ -12,7 +12,7 @@
 3. Trong **QR tự gọi món**, chọn **Tạo QR cửa hàng → Phát hành QR**. Không cần chọn bàn, không đặt thời hạn.
 4. Lưu/in QR và đặt ở vị trí khách dễ quét. Khách tự chọn **Khu vực · Bàn**.
 5. Giữ màn hình **QR tự gọi món** mở: yêu cầu mới tự xuất hiện ngay sau khi khách gửi thành công, không cần bấm **Làm mới danh sách**. Kiểm tra bàn/món rồi **Xác nhận** đưa vào bill. Đây chưa phải thanh toán.
-6. Khi trạng thái thành **Đã vào bill**, bấm **Mở bill đang mở**, chọn đúng mã `QR-…`, rồi **Mở bill bán hàng** để thêm món hoặc chuyển sang thanh toán. Nếu cấu hình tự gửi bar/bếp, món đã được gửi; vẫn mở bill này khi cần thêm món hoặc thanh toán.
+6. Khi trạng thái thành **Đã vào bill**, bấm **Mở bill đang mở**, chọn đúng mã `QR-…`, rồi **Mở bill bán hàng** để thêm món hoặc chuyển sang thanh toán.
 7. Khi QR thất lạc, chọn **Thu hồi** và phát hành QR mới. QR đã thu hồi không mở thực đơn được.
 
 ## Dành cho khách

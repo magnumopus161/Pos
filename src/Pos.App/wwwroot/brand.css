@@ -29,6 +29,16 @@
     --background: var(--sand-50);
     --foreground: var(--ink);
 
+    /* Native-window chrome rendered by BlazorHybrid.TitleBarKit. */
+    --bh-titlebar-height: 2.25rem;
+    --bh-titlebar-background: var(--card);
+    --bh-titlebar-foreground: var(--foreground);
+    --bh-titlebar-border: var(--border);
+    --bh-titlebar-hover: var(--accent);
+    --bh-titlebar-active: var(--terracotta-200);
+    --bh-titlebar-close-hover: var(--destructive);
+    --bh-titlebar-close-foreground: var(--destructive-foreground);
+
     /* Card trắng thuần nổi lên khỏi nền kem — chênh lệch này là cả hệ vật liệu. */
     --card: #FFFFFF;
     --card-foreground: var(--ink);
@@ -64,6 +74,10 @@
     --warning: #A9762A;
     --warning-light: #F8EFDF;
     --warning-text: #7A5417;
+
+    --info: #4F6472;
+    --info-light: #EDF2F5;
+    --info-text: #344651;
 
     --border: var(--sand-300);
     --input: var(--sand-300);
@@ -104,13 +118,62 @@
     --shadow-e3: 0 0 #0000;
 }
 
-/* Toastify loads before this theme. Keep transient feedback on semantic, WCAG-AA surfaces. */
-.toastify[data-type="success"] {
-    color: var(--destructive-foreground) !important;
-    background: var(--positive) !important;
+/* Toastify loads before this theme. Notifications use quiet semantic surfaces, explicit icons,
+   AA text contrast, and no elevation so they stay consistent with the app's flat visual system. */
+.toastify[data-slot="sonner-toast"] {
+    width: min(24rem, calc(100vw - 2rem));
+    max-width: min(24rem, calc(100vw - 2rem));
+    min-height: 3rem;
+    padding: 0.75rem 0.875rem;
+    border-color: var(--border);
+    box-shadow: none;
+    font-size: var(--control-text);
+    font-weight: 500;
 }
 
-.toastify[data-type="error"] {
-    color: var(--destructive-foreground) !important;
-    background: var(--destructive) !important;
+.toastify[data-slot="sonner-toast"][data-type="success"] {
+    color: var(--positive-text) !important;
+    background: var(--positive-light) !important;
+    border-color: var(--positive);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="success"] svg {
+    color: var(--positive);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="error"] {
+    color: var(--destructive-text) !important;
+    background: var(--destructive-light) !important;
+    border-color: var(--destructive);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="error"] svg {
+    color: var(--destructive);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="warning"] {
+    color: var(--warning-text) !important;
+    background: var(--warning-light) !important;
+    border-color: var(--warning);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="warning"] svg {
+    color: var(--warning);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="info"] {
+    color: var(--info-text) !important;
+    background: var(--info-light) !important;
+    border-color: var(--info);
+}
+
+.toastify[data-slot="sonner-toast"][data-type="info"] svg {
+    color: var(--info);
+}
+
+.toastify[data-slot="sonner-toast"] .toast-close {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0;
+    opacity: 0.7;
 }

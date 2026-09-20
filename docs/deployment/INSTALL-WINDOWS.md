@@ -1,6 +1,6 @@
 # Windows installation
 
-**Product identity:** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-09
+**Product identity:** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-20
 
 ## Cloud-folder backup UI review — 2026-09-15
 
@@ -33,6 +33,18 @@ Production data uses `%LOCALAPPDATA%\BeansAndBills\POS`, independent of package 
 For a fresh shop, launch the app, create the administrator, configure payment/devices, run a synthetic test shift and paid order, verify receipt/report, then create and validate a backup. Complete [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md). If startup reports a blocked migration, do not retry installation repeatedly: preserve the data directory and logs, restore the latest verified backup or escalate with a redacted diagnostic bundle.
 
 Default MSIX uninstall leaves business data in the stable directory. Deleting shop data is a separate destructive action requiring a verified backup, shop-owner approval, explicit path review and post-delete confirmation. Installer/update has no automatic firewall opening; apply only reviewed private-LAN rules documented in [CONFIGURATION.md](CONFIGURATION.md). Mobile waiter is available automatically on trusted private-LAN HTTP; there is no operator-facing switch or certificate prerequisite. Restrict its port to the shop LAN and use **Thu hồi** when a paired device is no longer used.
+
+## Reset a UAT installation to first run
+
+For a test machine only, the fastest safe reset is:
+
+```powershell
+./scripts/reset-pos-local-profile.ps1
+```
+
+The script stops `Pos.App`, archives `%LOCALAPPDATA%\BeansAndBills\POS` under `%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and preserves the signed licence/trial state so reset cannot be used to restart entitlement. Relaunch Beans & Bills POS and verify that `/setup` appears. The archive includes the prior database, assets, local configuration and potentially customer data; protect it like a backup, validate the new setup, then retain or delete it only under the shop's approved data-retention process. Use `-WhatIf` to preview. Do not run this on a live shop machine without a verified backup, owner approval and an agreed rollback path.
+
+This utility does not uninstall/reinstall MSIX, change schema, remove licence state, or alter machine environment variables. Rollback is to stop the app, move the fresh profile aside and restore the archived directory unchanged.
 
 ## License provisioning
 

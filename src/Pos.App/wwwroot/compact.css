@@ -592,3 +592,16 @@ html[data-density="compact"] [data-slot="table-head"] {
 html[data-density="compact"] [data-slot="table-cell"] {
     padding: 0.375rem;
 }
+
+/* Box-shadow focus rings are suppressed by Windows forced-colors. Keep an
+   explicit system-color outline so keyboard focus remains visible. */
+@media (forced-colors: active) {
+    html[data-density="compact"] :is(
+        a[href], button, input, textarea, select,
+        [role="button"], [role="checkbox"], [role="combobox"],
+        [role="radio"], [role="switch"], [tabindex]:not([tabindex="-1"])
+    ):focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: 2px !important;
+    }
+}

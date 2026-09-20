@@ -2,7 +2,7 @@
 
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa dry-run độc lập
 
-Thư mục [`features`](features/) chứa hướng dẫn UAT cho roadmap US-01 đến US-30 và các US bổ sung cho nền tảng app đã có test coverage nhưng trước đây bị thiếu trong danh sách manual: US-00, US-31, US-32, US-33, US-34. Mỗi guide dùng dữ liệu synthetic và kiểm tra happy path, invalid/boundary, disabled/unavailable, permission denial, restart/offline, failure/retry/recovery, persisted/report effects và cleanup. Danh sách tài khoản/role mẫu để chuẩn bị database UAT nằm ở [`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md).
+Thư mục [`features`](features/) chứa hướng dẫn UAT cho các capability hiện hành trong roadmap và các US bổ sung cho nền tảng app đã có test coverage nhưng trước đây bị thiếu trong danh sách manual: US-00, US-31, US-32, US-33, US-34. Mỗi guide dùng dữ liệu synthetic và kiểm tra happy path, invalid/boundary, disabled/unavailable, permission denial, restart/offline, failure/retry/recovery, persisted/report effects và cleanup. Danh sách tài khoản/role mẫu để chuẩn bị database UAT nằm ở [`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md).
 
 ## Danh sách US theo thứ tự test từ lúc khởi động app
 
@@ -48,7 +48,7 @@ Website license Pos ngoài US-01→US-30: [License portal website](features/LICE
 
 ## Cách chạy và theo dõi tiến độ
 
-Tất cả guide **US-00 đến US-34** dùng cùng checklist thực thi:
+Tất cả feature guide hiện hành dùng cùng checklist thực thi:
 
 1. Mở guide theo đúng thứ tự trong bảng trên và điền `App version/commit`, `Database/profile`, `Tester`, `Ngày giờ`.
 2. Kiểm tra điều kiện tiên quyết và dữ liệu synthetic; không dùng dữ liệu khách hàng thật.

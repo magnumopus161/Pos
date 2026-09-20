@@ -4,6 +4,28 @@
 
 Latest complete real-app gate: `artifacts/release-gate/us22-automated-final4/test-results/webview-tests.trx` — **273 passed / 0 failed / 0 skipped** in 28m51s. Its selected keyboard/page-quality subset is **87 passed / 0 failed / 0 skipped**. This supersedes older failing full-suite counts below; explicit feature gaps and required manual release evidence remain open.
 
+### Manual-PASS gap regression — 2026-09-19
+
+A repository audit found manual-PASS scenarios without a direct current WebView assertion in **US-00, US-01, US-02, US-06, US-07, US-08, US-09, US-10, US-11, US-23, US-24, US-27, US-31 and US-32**. The focused regression classes `WebViewAuthTablesCustomersRegressionTests`, `WebViewInventoryRegressionTests`, `WebViewInventoryExtendedRegressionTests` and `WebViewLoyaltyPricingPromotionRegressionTests` now cover login/logout/open-shift recovery, dining-table persistence, empty-cart checkout lock, duplicate customer phone, role validation, loyalty policy/tier lifecycle, inventory CRUD/validation/archive/filter/paging/groups, recipe dependencies/default recipe/cancel behavior, supplier purchasing/moving-average costing, stock-alert toggles, reservation/coupon/catalog field validation and pricing editor availability.
+
+The audit also found truncated `WebViewWaiterTests` and `WebViewWorkforceTests` sources that no longer compiled; their complete helper-backed versions were restored. The final focused real-app selection of the four gap classes plus waiter/workforce passed **25/25, 0 failed, 0 skipped** in 4m02s (`TestResults/manual-gap-complete-final-20260919.trx`). An earlier 24/25 attempt and its isolated repaired rerun are diagnostic history, not the authoritative aggregate. Physical provider/device, native DPI, screen-reader and clean-machine cases remain manual-only and are not claimed as E2E gaps.
+
+US10-06 exposed a real regression: a zero-cost purchasing receipt increased quantity without diluting moving-average cost. Core and SQLite calculations now include zero-cost `Receive` movements while preserving cost-neutral adjustments. The focused Core inventory suite passed 13/13, and the user confirmed the repaired zero-cost receipt manually on 2026-09-20; US10-06 is now `PASS`.
+
+Continuation coverage on 2026-09-19 adds direct US01-02 normalized duplicate area/table rejection, US02-02 split boundaries/stale-preview protection, US07-09 five loyalty-policy numeric boundaries with persisted-policy protection, US07-10 invalid loyalty-redemption boundaries with unchanged ledger, full US08-14 11-movement search/type/ingredient/paging/reset behavior, and US10-01 supplier search by name/phone/email. The standalone US02-02 real-WebView case passed **1/1** in 9s (`TestResults/manual-gap-bill-boundary-20260919.trx`); the expanded US07-09 five-boundary case passed **1/1** in 9s (`TestResults/manual-gap-loyalty-policy-boundaries-final-20260919.trx`). The authoritative combined continuation run passed **4/4, 0 failed, 0 skipped** in 43s (`TestResults/manual-gap-continuation-final-20260919.trx`); Dining Core also passed **5/5**. An earlier development run exposed and led to repair of missing normalized dining uniqueness plus an ambiguous test locator, and is not passing evidence. The user confirmed the repaired normalized dining uniqueness behavior on 2026-09-20; US01-02 is now `PASS`.
+
+### US-00 first-run restart — 2026-09-20
+
+`WebViewQualityTests.First_run_setup_login_and_open_shift_via_real_forms` passed **1/1, 0 failed/skipped** in `TestResults/us00-01-first-run-restart-final-20260920.trx`. A real MAUI process with an isolated empty profile opens `/setup`; after first-admin creation, a full process restart with the same profile opens `/login`, then login and shift opening succeed.
+
+### US-04 cup labels — 2026-09-20
+
+`TestResults/us04-current-20260920.trx` passed **2/2, 0 failed/skipped** against the real MAUI WebView. The expanded label scenario also passed within `remaining-manual-gap-e2e-final-20260920.trx` (**3/3** cross-story aggregate), then passed its strengthened isolated rerun **1/1** in `us04-boundaries-atomic-final-20260920.trx`, adding copies `0/11`, blank host, port `65536`, width `39/101`, height `39/151` and proof that invalid saves replace neither the label profile nor adjacent receipt settings. Existing coverage includes disabled feedback, complete FilePreview content, process restart, narrow layout, and selected-line print/reprint without cart mutation. Physical TSPL output, disconnect/recovery, label permissions and rapid-click idempotency remain manual.
+
+### US-33 sales and receipt rerun — 2026-09-20
+
+`TestResults/us33-current-rerun-final-20260920.trx` passed **63/63, 0 failed/skipped** across cart, sales, payment, checkout recovery, orders/history, dynamic QR and mapped permission denial. `TestResults/us33-receipt-escpos-rerun-20260920.trx` separately passed **1/1** through the real CrossEscPos TCP emulator. `remaining-manual-gap-e2e-final-20260920.trx` adds a visible order-detail reprint that creates exactly one printed Reprint job while leaving the receipt snapshot and paid order unchanged. Physical printer/provider checks remain manual.
+
 ### US-30 documentation gate
 
 US-30 changes no route, shared UI, product behavior, persistence or E2E bootstrap, so no new WebView case applies and the prior 273-case real-app result is not rerun or re-labeled as new evidence. `DocumentationQualityTests` executes pass/fail fixtures for complete docs, missing sections, broken links, undocumented code/script environment keys and suspicious secret assignments. `scripts/test-documentation.ps1` validates the repository's 30/30 manual guides and emits `documentation-evidence.json`; `ReleaseQualityTests` proves that automated documentation evidence cannot replace the required signed non-author clean-machine dry-run. Applicable feature guides map back to the existing named real WebView groups below.
@@ -12,29 +34,29 @@ US-30 changes no route, shared UI, product behavior, persistence or E2E bootstra
 
 | Page/route | Primary executed coverage | Remaining explicit gap |
 |---|---|---|
-| Setup `/setup` | `WebViewBoundaryTests`, design audits | Concurrent setup |
-| Login/logout `/login`, `/logout` | `WebViewInteractionTests`, `WebViewBoundaryTests` | Throttling/expiry |
+| Setup `/setup` | `WebViewQualityTests.First_run_setup_login_and_open_shift_via_real_forms`, `WebViewBoundaryTests`, design audits, first-run length/Unicode normalization and full-process existing-user restart | Concurrent two-process UI submission (atomic race is covered in Core) |
+| Login/logout `/login`, `/logout` | `WebViewInteractionTests`, `WebViewBoundaryTests`, reveal/hide and five-failure lockout/expiry/recovery | Process-restart behavior during lockout |
 | Open/close shift `/open-shift`, `/close-shift` | `WebViewBoundaryTests` | Crash resume |
 | Reservations `/reservations` | `WebViewReservationTests` create/search/edit, conflict override/audit, waitlist/check-in, deposit receive/refund/forfeit/application, paid checkout and restart; `WebViewUserTests` cashier denial; responsive axe surface audits | Physical front-desk UAT |
-| Table QR self-order `/self-orders` + LAN guest API | `WebViewSelfOrderTests` issue/encode QR, guest menu/server price, submit, source/table queue and automatic kitchen routing; `SelfOrderTests` expiry/rotate/idempotency/options/audit; role denial and surface audit | Physical phone scan and trusted-LAN/firewall UAT |
-| Delivery/online orders `/online-orders` | `WebViewOnlineOrderTests` mapping failure, idempotent reprocess, kitchen dispatch, provider-paid completion and channel report; `OnlineOrderTests` mapping/payment/stock exceptions and SQLite persistence; permission denial plus responsive/axe audits | Real partner API/credential/contract certification; COD adapter workflow |
+| Table QR self-order `/self-orders` + LAN guest API | `WebViewSelfOrderTests` issue/encode QR, guest menu/server price, submit and source/table queue; `SelfOrderTests` expiry/rotate/idempotency/options/audit; role denial and surface audit | Physical phone scan and trusted-LAN/firewall UAT |
+| Delivery/online orders `/online-orders` | `WebViewOnlineOrderTests` mapping failure, idempotent reprocess, provider-paid completion and channel report; `OnlineOrderTests` mapping/payment/stock exceptions and SQLite persistence; permission denial plus responsive/axe audits | Real partner API/credential/contract certification; COD adapter workflow |
 | Sales `/` | cart, option, combo, discount, FnB and inventory groups; hard stock block and authorized override | Automatic refund transition remains outside sales page |
 | Checkout `/checkout` | `WebViewPaymentTests`, checkout-edge, local QR, and `WebViewPaymentReconciliationTests` verified SePay simulation | Live merchant/provider certification |
 | Orders `/orders` | `WebViewHistoryTests` search/reset/pagination | UI cancel/refund actions |
 | History `/history` | `WebViewHistoryTests` combined reset/date/snapshot | Refund reversal workflow |
 | Report `/reports/daily` | `WebViewReportTests` | Inventory margin drill-down |
 | Promotions `/promotions` | `WebViewPromotionTests` create/edit/cancel/validation/toggle/restart plus live promotion and coupon reserve/release/consume; loyalty earn/redeem/reversal in `WebViewFnbRoadmapTests` | Cross-device coupon-limit synchronization |
-| Menu `/menu-management` | catalog/option/combo groups; `Menu_combined_filters_clear_to_defaults_and_restore_first_page` | Restore archived entities |
+| Menu `/menu-management` | full category/product/option/combo lifecycle; filter reset; archive/restore/delete; slot/value reorder; inactive eligibility; restart persistence | No known local UI lifecycle gap; physical sales-device UAT remains outside E2E |
 | Inventory `/inventory` | optional inventory FnB test covers ingredient edit/count, supplier fields/receipt, product+option recipes, hard block and override; Core accounting matrix covers reversal/snapshots | Multi-line receipt convenience UI |
-| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations; the legacy cloud settings card is hidden unless `POS_ENABLE_LEGACY_CLOUD_SETTINGS=1` and is internal-only |
+| Settings `/settings` | `WebViewSettingsTests`, FnB roadmap including loyalty policy, adjustment and order reversal | Additional permission-denial combinations; kitchen station create/edit/archive UI is currently absent, so routing tests seed stations through the public SQLite store; the legacy cloud settings card is hidden unless `POS_ENABLE_LEGACY_CLOUD_SETTINGS=1` and is internal-only |
 | Hardware support `/hardware-support` | `WebViewHardwareSupportTests` covers bounded receipt/label/drawer/network outcomes, retry, restart logs, permission denial, diagnostic export and narrow layout; `WebViewCommercialSafetyTests` sends a paid order over TCP 9100 through CrossEscPos 1.2.0 and saves the rendered receipt | Physical receipt/label/drawer certification and native device disconnect/recovery remain manual onsite evidence |
 | Support/distribution `/support` | `WebViewDistributionTests` covers version/schema/channel visibility, signed license import, restart persistence, expired-license new-sale blocking and retained support access; `WebViewCommercialSafetyTests` covers device probes and redacted diagnostic export | Production CA-backed signing and dedicated clean-machine install/upgrade/uninstall retention remain release-runner evidence |
 | Workforce `/workforce` | `WebViewWorkforceTests` covers clock-in, break, restart recovery, clock-out, schedule persistence and reasoned correction; Core covers overnight overlap, swap, stale version, retention/export authorization | Multi-branch sync remains future work under the documented fail-closed conflict contract |
 | Payment reconciliation `/payment-reconciliation` | `WebViewPaymentReconciliationTests` covers verified settlement, matched/missing classification, reasoned resolution and restart persistence; `WebViewQualityTests` audits 320/390/1024/1440 widths | Live SePay merchant/account certification and external callback-relay deployment |
 | E-invoice reconciliation `/einvoices` | `WebViewEInvoiceTests` covers non-legal sandbox warning, paid-order issuance/reconciliation, refund correction queue, adjustment and restart; quality cases cover 320/390/1024/1440 | Live SePay tenant/tax-authority issuance, email, adjustment/replacement and legal acceptance remain onsite evidence |
-| Users `/users` | `WebViewUserTests` | In-use role deletion |
+| Users `/users` | `WebViewUserTests`: user/role validation, assignment, permission reduction, self/admin safeguards, in-use deletion block, role deactivate/reactivate, password reset and login | Concurrent/stale role update through two UI sessions |
 | Access denied `/access-denied` | navigation/permission groups | All claim permutations |
-| Not found | surface audit | Back-navigation behavior |
+| Not found | surface audit plus real unknown-route shell preservation and browser Back recovery | No known local route behavior gap |
 
 “Xóa bộ lọc” is executed for Orders, History and Menu. The combined History test verifies search/status reset, first-page behavior and preservation of the selected business date. The Menu test verifies search/status reset and restoration of populated first-page rows. These are real WebView runs, not component-only assertions.
 
@@ -50,12 +72,12 @@ Each new test owns a process, temporary SQLite directory and WebView2 profile. A
 - 13 payment cases: QR/card/wallet reference and confirmation requirements, whitespace reference rejection, persisted paid order after restart, split allocation and tender boundaries/change, method-switch reset, keypad cap/backspace/exact cash, unpaid checkout session recovery, empty checkout redirect.
 - 13 users/roles cases: credential validation, case-normalized duplicate username, self-disable guard, edit preserving password, inactive login rejection, role create/search/cancel, explicit cashier role assignment and six hidden-navigation/direct-route permission denials.
 - 5 cart cases: identical-line merge, quantity/remove at zero, distinct notes/edit-to-merge, clear, search/category/cancel, 10%/20% discounts requiring reason and VAT recomputation/reset.
-- 9 option, 8 combo and 2 local dynamic-QR cases (details in focused execution evidence below).
+- 18 option, 9 combo and 2 local dynamic-QR cases (details in focused execution evidence below). Option coverage includes group/value edit and reorder, inactive-value exclusion, required active-value guard, multi-select maximum replacement and restart. Combo coverage includes category eligibility, edit/disable, archive/restore/delete and restart.
 - 9 report cases: cash/split payment reconciliation after restart (revenue, count, average, VAT, product, employee and tender amounts), previous-day/shift/cashier filters, blank/future date rejection and recovery, immutable product/option snapshots after catalog edits, peak-hour/range/CSV coverage, and manual-discount metrics/export.
-- 12 focused FnB US-1–US-4 cases: area/table CRUD and all statuses, table/payment/takeaway lifecycle and restart persistence, transfer plus discounted split/merge totals and payment locking, station routing and immutable ticket details, incremental/cancel/reprint kitchen lifecycle, label feature/profile persistence, complete non-financial preview content, and item reprint without cart duplication.
+- Focused FnB coverage: area/table CRUD and statuses, table/payment/takeaway lifecycle and restart persistence, transfer plus discounted split/merge totals and payment locking, label feature/profile persistence, complete non-financial preview content, and item reprint without cart duplication.
 - 7 history/orders cases: code/cashier/product search, no-match reset, previous-day empty/export-disabled state, future-navigation guard, cancelled/refunded filters excluding paid sales, receipt snapshot after catalog changes/restart, nine-sale pagination without missing/duplicate orders and last-page filter reset.
 - Wrong password → error → successful retry.
-- Category/product creation → product edit → search miss/hit → archive.
+- Category/product creation → category rename with attached product → archive/in-use delete block/restore and sales visibility → product edit/search/archive; product field-local name/price/image validation, image add/remove, availability and process-restart persistence.
 - Product → cart → cash checkout, underpayment disabled → saved order in history.
 - Product dialog keyboard activation, focus containment in both directions, Escape, focus restoration.
 - 11 initial surfaces × 3 CSS viewport widths (1440, 1024, 390): readiness, screenshot, axe, horizontal page overflow, font loading and card/dialog background token checks.
@@ -92,6 +114,7 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 
 #### US-14 delivery/online orders
 - `TestResults/us14-online-orders-final3.trx`: **1 passed / 0 failed / 0 skipped** through the real Windows MAUI WebView, covering missing mapping → exception queue → reprocess → kitchen → provider-paid completion → channel/payment report.
+- `TestResults/remaining-manual-gap-e2e-final-20260920.trx`: **3/3** cross-story aggregate includes the new US-14 boundary/idempotency/restart case: quantity `0/100`, negative payment, no partial rows, exact duplicate import, conflicting duplicate rejection, cancel-reason validation and cancellation persistence after native restart.
 - `TestResults/us14-online-quality-permission-final.trx`: **6 passed / 0 failed / 0 skipped** covering the functional flow, cashier direct-route denial, and `/online-orders` axe/overflow/shared-surface audits at 320/390/1024/1440.
 - `TestResults/us14-navigation-final2.trx`: **5 passed / 0 failed / 0 skipped** for desktop/mobile navigation and supported icons.
 - `OnlineOrderTests`: **5 passed / 0 failed / 0 skipped** for authorization, idempotency/conflict detection, mapping reprocess, out-of-stock and payment mismatch hold, SQLite lifecycle and immutable delivery/payment snapshots.
@@ -106,11 +129,14 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 - Superseding `TestResults/us17-expanded-field-errors-e2e-20260915.trx`: **14 passed / 0 failed / 0 skipped** in 3m for opening cash, closing cash and reconciliation. Invalid actual cash and blank discrepancy reason now assert exact field-local errors, `aria-invalid` and disabled close behavior.
 - Earlier `us17-full-mapped-commercial-safety-e2e-20260915.trx`: **6/6**; `us17-all-cash-boundary-reconciliation-e2e-20260915.trx`: **14/14**; `us05-us17-route-permission-quality-e2e-20260915.trx`: combined toggle/permission/four-width surfaces **14/14**.
 
-#### US-34 app shell/settings/design/accessibility — 2026-09-15 comprehensive run
+#### US-34 app shell/settings/design/accessibility — refreshed 2026-09-20
+- `TestResults/us34-navigation-interaction-authoritative-20260920.trx`: **14 passed / 0 failed / 0 skipped** through the real Windows MAUI WebView. It includes native title-bar maximize/restore/minimize, cold-process reattachment without the Windows caption, keyboard-visible focus under forced-colors emulation at 390/1440, reduced motion, no settings overflow, primary target size, non-dismissable dialog Esc/backdrop behavior, modal focus trap and trigger-focus restoration. User separately confirmed desktop minimize/close.
+- `TestResults/us34-native-desktop-final2-20260920.trx`: **4 passed / 0 failed / 0 skipped**; the complete current `WebViewNavigationTests` suite then passed **15/15** in `us34-navigation-native-complete-20260920.trx`. NativeDesktop coverage physically press-hold-drags the custom title region and verifies changed window coordinates, verifies double-click maximize, opens the owner-process Windows system menu by right-click and dismisses it with Escape, and checks `HTBOTTOMRIGHT` plus successful native rectangle resize. Physical mouse-border resize, real DPI/high contrast and screen-reader remain manual.
 - App/Core focused contracts passed **35/35** and **29/29** (`us34-app-contracts-20260915.trx`, `us34-core-contracts-20260915.trx`). Functional/design/settings cases have current passing evidence for all **53/53** after corrected sidebar and restart-locator isolated reruns.
-- Four-width `Surface_audit` has current passing evidence for all **113/113** parameters after restoring `/kitchen`, explicitly enabling optional inventory in its fixture, and fixing toast contrast. Focused artifacts: `us34-kitchen-inventory-regression-fixed-20260915.trx`, `us34-inventory-mobile-fixed-20260915.trx`, `us34-inventory-toast-contrast-fixed2-20260915.trx`.
+- Four-width `Surface_audit` has current passing evidence for all **113/113** parameters after restoring the affected inventory fixture and fixing toast contrast. Focused artifacts: `us34-kitchen-inventory-regression-fixed-20260915.trx`, `us34-inventory-mobile-fixed-20260915.trx`, `us34-inventory-toast-contrast-fixed2-20260915.trx`.
 
-#### US-15 backup/restore — 2026-09-15 comprehensive run
+#### US-15 backup/restore — refreshed 2026-09-20
+- `TestResults/us15-03-unavailable-final-20260920.trx`: **1 passed / 0 failed / 0 skipped** through the real Windows MAUI WebView. It verifies backup-off health, unavailable OneDrive guidance, disabled save/backup actions, no folder creation or false-success claim, and continued local sales. The complete current `WebViewCommercialSafetyTests` suite passed **9/9** in `us15-commercial-safety-current-20260920.trx`; Core `CommercialSafetyTests` passed **8/8** in `us15-03-core-current-20260920.trx`. With user-confirmed UAT, US15-03 is PASS.
 - After shared `FolderPicker`, `TestResults/us15-onedrive-focused-current.trx` (and earlier `us15-folder-picker-final2-20260915.trx`): focused OneDrive destination **1/1 passed**, covering read-only path/picker action, detected root, save/package/no `.partial`, and restart persistence. Native OS dialog selection is manual-only.
 - `TestResults/us15-folder-picker-full-20260915.trx`: **7/8 passed**; one restore case timed out at an unrelated sales-product click and is not evidence from that run. It passed isolated **1/1** in `us15-folder-picker-corrupt-retry-20260915.trx`. Thus all eight cases have current passing evidence across grouped + isolated runs, but no clean current 8/8 aggregate.
 - Historical pre-FolderPicker `TestResults/us15-cloud-full-final-20260915.trx`: **8/8 passed** for cloud-folder detection/save/package/restart. This is local sync-folder evidence, not proof of a real provider upload.
@@ -195,13 +221,13 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 
 | Area | Still required beyond implemented cases |
 |---|---|
-| Setup/auth | Password reveal, throttle/lockout and expiration, concurrent first setup, Unicode/length boundaries |
+| Setup/auth | Concurrent two-process first-setup UI submission; process-restart behavior during login lockout. Core already covers atomic first setup and throttle timing; real WebView covers reveal/hide, five-failure lockout/expiry, length boundaries and Unicode normalization. |
 | Authorization | All permission claims; hidden navigation AND blocked direct routes/actions; role changes; admin safeguards |
 | Shifts | Overnight business-date/time boundaries, disabled/all-disabled templates, handover notes, closed-shift immutability |
-| Categories | Rename, duplicate, deactivate, archive with assigned products, ordering/filter persistence |
-| Products | Invalid price/name, availability, archive filter/restore if supported, image upload/remove/invalid file, restart persistence |
-| Options | Group/value edit/archive, multi-select maximum interaction, reorder, inactive values, insufficient active values after assignment, option-based line merging |
-| Combos | Edit/archive, slot reorder, category eligibility, product/option/surcharge flags and amounts, inactive items, option requirements within slots |
+| Categories | Covered: rename, normalized duplicate, archive with assigned product, in-use delete refusal, restore/delete and sales visibility. Multi-category ordering remains a lower-priority visual/order assertion. |
+| Products | Covered: invalid name/price/image, availability, archive filter/restore/delete, image upload/remove and restart persistence. |
+| Options | Covered: group/value edit/archive/delete, reorder, inactive values, required active-value guard, multi-select maximum replacement, assignment persistence and option-based line merging. |
+| Combos | Covered: edit/disable/archive/restore/delete, slot reorder, category and product eligibility, inactive eligible-product exclusion, quantities, product/option/surcharge flags and amounts, independent slot options and restart. |
 | Cart | Option-based merge/distinction, long names, inventory changed before checkout |
 | Discounts/VAT | Fixed/percent bounds, line/order adjustments, rounding, inclusive/exclusive VAT, audit totals |
 | Payments | Integrated provider failure/success (local adapter only returns pending/unknown), expiration/cancel UI if supported, additional disabled-method combinations |
@@ -209,8 +235,8 @@ The style inventory is evidence, not yet a full cross-page typography or visual 
 | Orders | Populated non-paid states. Cancel/void/refund transitions, reason/permission and post-cancel totals cannot currently be driven through UI: status enums/filter labels exist but no cancel/refund UI action was found. Keep these as missing features/coverage, not passing or skipped E2E cases. |
 | History/reports | Calendar month/year/leap-day boundaries, multiple cashiers and shifts/day reconciliation, non-paid populated totals, CSV escaping edge cases, shift-report drill-down |
 | Settings | All payment flags off, every flag's persistence, provider configuration/health, active shift boundaries; fix and rerun failing paper-width persistence before claiming receipt settings coverage |
-| Users/roles | Role delete/in-use protection, permission change/relogin semantics, role deactivation, admin-role protection, password reset/new-password login, custom role combinations |
-| Routes/shell | Access denied, not found, back navigation, sidebar collapse/mobile navigation, native window resize/DPI |
+| Users/roles | Concurrent/stale role update through two UI sessions and broader custom permission combinations. In-use delete protection, permission reduction, role deactivate/reactivate, final-admin safeguards and password reset/new-password login now have focused WebView/Core coverage. |
+| Routes/shell | Covered in WebView: access-denied recovery, unknown-route browser Back, shell preservation, desktop sidebar collapse, mobile navigation/focus, accessible custom-title-bar controls and native maximize/restore. Remaining: exhaustive claim permutations plus physical drag/system-menu/minimize/close and native resize/DPI/high-contrast UAT. |
 
 For every feature add happy path, invalid input, unavailable/disabled state, persistence where relevant, and permission denial. Assert user-visible results and persisted effects, not only that a click completed. Bootstrap may arrange unrelated state but must not perform the behavior under test.
 

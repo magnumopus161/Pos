@@ -4,15 +4,18 @@
 
 ## Chuẩn bị
 
-Dùng máy/profile/database synthetic; xác nhận version/schema, quyền, toggle, backup và thiết bị/provider test. Giảng viên không dùng credential hoặc PII production. Chọn đúng guide: [Thu ngân](CASHIER-GUIDE.md), [Phục vụ](SERVICE-GUIDE.md), [Bar/Bếp](KITCHEN-GUIDE.md), [Quản lý](MANAGER-GUIDE.md), [Chủ cửa hàng](OWNER-GUIDE.md).
+Dùng máy/profile/database synthetic; xác nhận version/schema, quyền, toggle, backup và thiết bị/provider test. Giảng viên không dùng credential hoặc PII production. Chọn đúng guide: [Thu ngân](CASHIER-GUIDE.md), [Phục vụ](SERVICE-GUIDE.md), [Quản lý](MANAGER-GUIDE.md), [Chủ cửa hàng](OWNER-GUIDE.md).
+
+## Điều khiển cửa sổ Windows
+
+Thanh tiêu đề của app nằm trong giao diện Beans & Bills thay cho caption mặc định. Kéo cửa sổ bằng vùng icon/tên app; double-click vùng đó để phóng to/khôi phục; dùng ba nút bên phải để thu nhỏ, phóng to/khôi phục và đóng. Right-click vùng tên app mở Windows system menu. Không đóng hoặc force-quit khi payment hay ghi dữ liệu đang xử lý. Nếu thanh tiêu đề không phản hồi, hoàn tất/dừng thao tác nghiệp vụ an toàn rồi làm theo [support runbook](../support/RUNBOOKS.md#custom-title-bar-does-not-drag-or-window-controls-fail).
 
 ## Demo script theo vai trò
 
 1. **Thu ngân:** login/mở ca → tạo đơn → khách/bàn/ưu đãi → cash và QR sandbox → receipt → Pending/Unknown → đóng ca.
-2. **Phục vụ:** mở bill bàn → option/note → gửi bếp → sửa với revision → chuyển/gộp/tách → mobile waiter revoke.
-3. **Bar/Bếp:** nhận delta/cancel → In progress/Ready/Served → phân biệt reprint → restart.
-4. **Quản lý:** menu/quyền/khuyến mãi/kho/đặt bàn → correction có lý do → report/cash/audit → backup/diagnostic.
-5. **Chủ cửa hàng:** đọc revenue/margin/channel/workforce → kiểm tra known issues và evidence → quyết định Go/No-Go.
+2. **Phục vụ:** mở bill bàn → option/note → sửa với revision → chuyển/gộp/tách → mobile waiter revoke.
+3. **Quản lý:** menu/quyền/khuyến mãi/kho/đặt bàn → correction có lý do → report/cash/audit → backup/diagnostic.
+4. **Chủ cửa hàng:** đọc revenue/margin/channel/workforce → kiểm tra known issues và evidence → quyết định Go/No-Go.
 
 Mỗi demo phải có happy path, validation, permission denial, unavailable, restart/offline và recovery; xác minh persisted/report effects, không chỉ click.
 
@@ -24,6 +27,7 @@ Mỗi học viên tự chạy bài trong guide vai trò. **Đạt** khi hoàn t�
 
 - [ ] Tài khoản/quyền tối thiểu được xác nhận; không dùng chung mật khẩu.
 - [ ] Mỗi vai trò hoàn tất bài thực hành và recovery.
+- [ ] Kéo/resize, double-click maximize/restore, minimize/maximize/close và system menu của custom title bar được diễn tập ở DPI máy thật.
 - [ ] Backup/restore, update/rollback, payment Unknown, hardware failure và support bundle được diễn tập.
 - [ ] Known limitations, support contact, stop condition và rollback decision owner được nhắc lại.
 - [ ] Tài liệu offline có version phù hợp và link tới [go-live checklist](../deployment/GO-LIVE-CHECKLIST.md).
@@ -32,7 +36,6 @@ Mỗi học viên tự chạy bài trong guide vai trò. **Đạt** khi hoàn t�
 |---|---|---|---|---|---|---|
 | Thu ngân | ____ | Pass / Retry | ____ | ____ | ____ | ____ |
 | Phục vụ | ____ | Pass / Retry | ____ | ____ | ____ | ____ |
-| Bar/Bếp | ____ | Pass / Retry | ____ | ____ | ____ | ____ |
 | Quản lý | ____ | Pass / Retry | ____ | ____ | ____ | ____ |
 | Chủ cửa hàng | ____ | Pass / Retry | ____ | ____ | ____ | ____ |
 

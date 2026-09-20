@@ -1,6 +1,6 @@
 # Support runbooks
 
-**Applies to:** current development build · **Owner:** Support · **Schema:** 1 · **Last reviewed:** 2026-09-11
+**Applies to:** current development build · **Owner:** Support · **Schema:** 1 · **Last reviewed:** 2026-09-20
 
 For every incident, record app version, Windows build, device model/firmware/driver, safe status, timestamp and correlation ID. Never request or attach a database, backup, password, token, customer contact, tax detail or private endpoint through an unsecured channel.
 
@@ -12,6 +12,10 @@ Owner: Support; applies to current development build, schema unchanged. See [ope
 - Lost response after sending: keep the same page/payload and retry; edits are locked until a result is known. Staff checks requests before asking the guest to start again.
 - After staff confirms and the request shows **Đã vào bill**, use **Mở bill đang mở**, select the matching `QR-…` code, then **Mở bill bán hàng** to add items or proceed to payment. Do not ask the guest to submit again just because the request left the pending state.
 - No impact on backup/schema/financial contracts. Real Safari and physical Wi-Fi still require UAT; desktop automated evidence is not phone certification.
+
+## Custom title bar does not drag or window controls fail
+
+The Windows caption is rendered by the vendored `BlazorHybrid.TitleBarKit`; this changes no database schema, environment variable, backup format, licence, payment or rollback contract. Confirm the app version and Windows build, then test drag on the icon/title region, double-click maximize/restore, each caption button, right-click system menu and resize border. Repeat at the customer's DPI/scale and high-contrast setting. If close is unavailable, use the Windows taskbar/system menu once; do not terminate the process during an active payment or database write. Restart once and retest. If native chrome is still unresponsive or duplicated, stop operational use, capture a redacted diagnostic plus screenshot, and escalate with Windows scale and monitor layout. Deployment must initialize/update git submodules before building; never copy a different library revision into `vendor` manually.
 
 ## Collect diagnostics
 
@@ -78,9 +82,17 @@ If the startup log reports `POS_LICENSE_PRIVATE_KEY_PEM does not match POS_LICEN
 
 Do not charge or issue again. Search the provider/device using the existing safe reference, then use the product status/recovery flow. For SePay, an authorized user should run **Đối soát thanh toán** for the business date and classify missing, amount-mismatch, duplicate or unexpected evidence before any correction. A reasoned resolution is an audit note only and must not be treated as payment confirmation. Escalate if state remains unknown; include only the masked reference, order code and reconciliation run ID, never credentials, account numbers or raw callback payloads.
 
+## Bàn/khu vực báo trùng tên
+
+Tên khu vực được so sánh sau khi bỏ khoảng trắng thừa và không phân biệt hoa/thường; tên bàn áp dụng cùng quy tắc trong phạm vi một khu vực. Xác nhận bản ghi đang dùng và cả bản ghi đã lưu trữ trước khi đổi tên. Database cũ có thể đã chứa tên trùng từ phiên bản trước; hãy backup, đổi tên qua màn **Bàn**, rồi thử lại. Không xóa hoặc sửa SQLite trực tiếp. Thay đổi kiểm tra này không đổi schema, cấu hình hay quy trình backup/rollback.
+
 ## Menu báo trùng tên hoặc tùy chọn không đúng
 
 Tên danh mục, món, nhóm tùy chọn và combo được giữ duy nhất trên cả mục đang dùng và mục **Đã lưu trữ**. Tìm mục cùng tên trong danh sách đã lưu trữ; khôi phục hoặc, khi đã có phê duyệt và backup phù hợp, xóa vĩnh viễn rồi thử lại một lần. Không sửa trực tiếp SQLite và không đổi tên bằng khoảng trắng/chữ hoa để lách kiểm tra. Nếu áp tùy chọn hàng loạt thất bại, giữ dialog, kiểm tra còn chọn ít nhất một nhóm và một món, sau đó retry một lần; kiểm tra badge trên từng món để tránh gỡ nhầm. Lưu trữ nhóm sẽ gỡ assignment hiện tại nhưng không sửa snapshot đơn đã thanh toán. Nếu UI và dữ liệu lệch nhau sau restart, dừng chỉnh menu, ghi app/schema/version và xuất diagnostic đã redaction trước khi escalation.
+
+## Reset a UAT app to first-run setup
+
+Use only on an approved test profile. First create or confirm a verified backup, then run `./scripts/reset-pos-local-profile.ps1` from the release/support checkout. It stops the app and archives the complete local profile instead of deleting it, while preserving signed licence/trial state in the new profile. Relaunch and verify `/setup`. If reset was accidental, stop the app, move the new profile aside, and restore the timestamped directory from `%LOCALAPPDATA%\BeansAndBills\ResetArchives` unchanged. Treat that archive as restricted shop data. Never use reset to repair uncertain production data, bypass licensing, or replace backup/restore rehearsal.
 
 ## Crash, power loss, database/migration/restore or disk failure
 

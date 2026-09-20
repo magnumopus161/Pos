@@ -78,6 +78,7 @@
         <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
         <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.ECharts\Unpoly.Blazor.Shadcn.ECharts.csproj" />
         <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.Maps\Unpoly.Blazor.Shadcn.Maps.csproj" />
+        <ProjectReference Include="..\..\vendor\BlazorHybrid.TitleBarKit\src\BlazorHybrid.TitleBarKit\BlazorHybrid.TitleBarKit.csproj" />
     </ItemGroup>
 
     <ItemGroup>

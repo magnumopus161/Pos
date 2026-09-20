@@ -18,7 +18,7 @@ Record pass/fail, tester, timestamp and evidence for every applicable item. A pe
 - [ ] Create and validate a backup; confirm no payment is in progress.
 - [ ] Configure seller/tax/VAT, menu/options/combos, users/permissions, shifts and payment methods.
 - [ ] Configure invoice/provider, cloud/QR/waiter and inventory toggles where applicable using only `CONFIGURATION.md`; no real secret appears in screenshots.
-- [ ] Run applicable US-01–US-30 manual guides and record Pass/Fail/Blocked; skipped applicable scenarios block Go.
+- [ ] Run every applicable current-capability manual guide and record Pass/Fail/Blocked; skipped applicable scenarios block Go.
 
 ## Device acceptance
 
@@ -33,7 +33,7 @@ Record pass/fail, tester, timestamp and evidence for every applicable item. A pe
 
 - [ ] Run UAT for login/shift, sale/payment, receipt, close shift, refund/void, backup/restore and enabled optional features.
 - [ ] Export a diagnostic bundle; inspect that no token, tax/customer contact, database content or endpoint is present.
-- [ ] Train cashier, service, bar/kitchen, manager, owner and support contacts; record competency/sign-off and known limitations.
+- [ ] Train cashier, service, manager, owner and support contacts; record competency/sign-off and known limitations.
 - [ ] Confirm support escalation contact, rollback decision owner/time, and recovery media.
 
 **Decision:** Go / No-go: ____ · Independent tester: ____ · Approver: ____ · Date/time: ____ · App/schema/commit: ____ · Clean profile/database: ____ · Documentation evidence: ____ · UAT evidence: ____

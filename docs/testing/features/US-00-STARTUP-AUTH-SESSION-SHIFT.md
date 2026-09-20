@@ -1,6 +1,6 @@
 # US-00 — Khởi động, đăng nhập, đăng xuất và mở ca
 
-**Capability:** US-00 — Startup/auth/session/shift · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11 — login/logout/mở ca/khôi phục ca/login sai/inactive/tiền đầu ca hợp lệ đã test
+**Capability:** US-00 — Startup/auth/session/shift · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-20 — first-run clean/existing-user startup E2E plus prior login/logout/shift evidence
 
 > **RETEST REQUIRED — 2026-09-11 (kết ca):** khi lịch backup đã cấu hình, kết ca thành công giờ tạo backup; nếu backup lỗi, ca vẫn đóng đúng một lần và UI giữ cảnh báo thay vì điều hướng. Các PASS login/mở ca không bị ảnh hưởng, nhưng mọi bằng chứng kết ca trước thay đổi không còn là bằng chứng hiện tại.
 
@@ -40,7 +40,7 @@ App start, first setup, login, logout, route gate, session và mở ca tại `/s
 
 | ID | Test case | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US00-01 | App start | Tắt và mở app. | Có user → hiện `/login`; database sạch → hiện `/setup`. | NOT RUN | ____ |
+| US00-01 | App start | Tắt và mở app. | Có user → hiện `/login`; database sạch → hiện `/setup`. | PASS — automated 2026-09-20 | 2026-09-20: `WebViewQualityTests.First_run_setup_login_and_open_shift_via_real_forms` passed 1/1 in `TestResults/us00-01-first-run-restart-final-20260920.trx`. A real MAUI process with an isolated empty profile opened `/setup`; after creating the first administrator, a full process restart with the same profile opened `/login?returnUrl=%2F`, then login and shift opening succeeded. |
 | US00-02 | Login đúng | Nhập `admin` / `1`, bấm **Đăng nhập**. | Login thành công; không có tùy chọn ghi nhớ username. | **PASS — 2026-09-10** | User xác nhận login OK. |
 | US00-03 | Logout | Từ sidebar bấm **Đăng xuất**, sau đó thử Back/direct protected URL. | Về `/login`; không vào lại protected route. | **PASS — 2026-09-10** | User xác nhận logout OK. |
 | US00-04 | Hiện màn hình mở ca | Bảo đảm admin không có ca đang mở; login lại. | Điều hướng đến `/open-shift`; thấy các nút ca và tiền đầu ca. | **PASS — 2026-09-10** | User xác nhận OK. |
@@ -83,12 +83,16 @@ Sau khi PASS, kiểm tra user/session/work session đúng account, route permiss
 
 Kết ca qua UI nếu test đã tạo ca có giao dịch. Khi lịch backup bật, xác nhận có package mới; nếu backup lỗi, không kết ca lần hai và kiểm tra report ca trước khi chạy backup thủ công. Chỉ reset/xóa ca trực tiếp trên database UAT khi ca hoàn toàn rỗng và đã xác nhận không có dữ liệu downstream.
 
+Để đưa **app đã cài** về first-run nhanh và an toàn trên máy UAT, chạy `./scripts/reset-pos-local-profile.ps1`. Script dừng `Pos.App`, chuyển toàn bộ `%LOCALAPPDATA%\BeansAndBills\POS` sang `ResetArchives\POS-<timestamp>`, tạo profile sạch và giữ lại trạng thái licence/trial đã ký; mở app lại sẽ vào `/setup`. Không dùng trên máy cửa hàng khi chưa có backup đã xác minh và phê duyệt của chủ dữ liệu.
+
 ## Automated test mapping
 
 - `US00-01..03,07,08`: `FirstRunSetupTests`, `LocalLoginTests`, `SessionLogoutTests`, `AuthenticationTests`, `DeactivatedLoginTests`.
 - `US00-04..06`: `ShiftOpeningGateTests`, `AuthenticationTests`.
 - `US00-09..16`: `ShiftOpeningGateTests.Open_shift_*`.
 - `US00-17..20`: `WorkShiftSchedulerTests`, `FailedLoginThrottleTests`, focused WebView auth/shift tests với `POS_RUN_WEBVIEW_E2E=1`.
+- 2026-09-20 US00-01 current-tree evidence: `us00-01-first-run-restart-final-20260920.trx` **1/1 passed, 0 failed/skipped**. It drives the real first-run form from an empty isolated profile, restarts the native process, verifies the existing-user login route, then logs in and opens a shift.
+- 2026-09-19 focused auth expansion: `us00-auth-boundaries-first-20260919.trx` **2/2 passed, 0 failed/skipped**. Real first-run setup rejects display names over 100 and usernames over 64 characters, normalizes the full-width Unicode username `ａｄｍｉｎ`, then logs in as `ADMIN`. Login preserves the value while reveal/hide toggles `password`/`text`, locks after five wrong passwords with the same generic error for a correct credential during lockout, and succeeds after the 30-second expiry. `AuthenticationTests` + `FailedLoginThrottleTests` passed **22/22**; `FirstRunSetupTests` passed **3/3** after its route fixture registered the newly required settings dependency. Concurrent first-admin atomicity remains Core/Data evidence rather than a two-process UI test.
 
 ## Bằng chứng thủ công
 

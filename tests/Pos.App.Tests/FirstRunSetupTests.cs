@@ -9,6 +9,8 @@ namespace Pos.App.Tests;
 
 public sealed class FirstRunSetupTests : BunitContext
 {
+    public FirstRunSetupTests() => Services.AddSingleton<ISettingsStore>(new SetupSettingsStore());
+
     [Fact]
     public void Fresh_database_routes_protected_pages_to_setup()
     {
@@ -98,5 +100,11 @@ public sealed class FirstRunSetupTests : BunitContext
         public string Hash(string password) => $"hash:{password}";
         public bool Verify(string password, string encodedHash) => encodedHash == Hash(password);
         public bool NeedsRehash(string encodedHash) => false;
+    }
+
+    private sealed class SetupSettingsStore : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
     }
 }
