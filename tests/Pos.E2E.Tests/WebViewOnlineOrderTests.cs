@@ -46,9 +46,15 @@ public sealed class WebViewOnlineOrderTests : WebViewFeatureFixture
         await row.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
         await Expect(row).ToHaveAttributeAsync("data-online-status", "Completed");
 
-        var orders = await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today));
-        var paid = orders.Single(x => x.ExternalOrderId == "EXT-E2E-1");
-        Assert.That(paid.Source, Is.EqualTo(OrderSource.Delivery));
+        Order? paid = null;
+        for (var attempt = 0; attempt < 30 && paid is null; attempt++)
+        {
+            var orders = await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today));
+            paid = orders.FirstOrDefault(x => x.ExternalOrderId == "EXT-E2E-1");
+            if (paid is null) await Task.Delay(100);
+        }
+        Assert.That(paid, Is.Not.Null, "Completed delivery order was not persisted before the UI reported completion.");
+        Assert.That(paid!.Source, Is.EqualTo(OrderSource.Delivery));
         Assert.That(paid.Method, Is.EqualTo(PaymentMethod.ExternalOnline));
 
         await Navigate("/reports/daily");

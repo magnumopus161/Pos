@@ -88,7 +88,9 @@ public sealed class Cart
     public void LoadBill(OpenBill bill)
     {
         var restored = bill.RestoreCart();
-        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable, restored.Reservation, restored.Source), bill.OrderCode);
+        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot,
+            restored.DiningTable, restored.Reservation, restored.Source, restored.SalesChannel, restored.BranchId,
+            restored.AppliedPrices, restored.AppliedServiceCharges), bill.OrderCode);
         TrackBill(bill);
     }
 
@@ -97,7 +99,8 @@ public sealed class Cart
         OpenBillId = bill.Id;
         OpenBillRevision = bill.Revision;
         IsPaymentLocked = bill.State != OpenBillState.Open;
-        NotifyChanged();
+        // Tracking persistence metadata must not recalculate or discard the bill's immutable pricing snapshot.
+        Changed?.Invoke();
     }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
@@ -227,9 +230,13 @@ public sealed class Cart
         CustomerSnapshot = snapshot.Customer;
         Reservation = snapshot.Reservation;
         DiningTable = snapshot.Table;
-        SalesChannel = snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn;
+        SalesChannel = snapshot.SalesChannel ?? (snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn);
+        _branchId = string.IsNullOrWhiteSpace(snapshot.BranchId) ? "*" : snapshot.BranchId;
+        _appliedPrices = snapshot.AppliedPrices ?? [];
+        _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
         Source = snapshot.Source;
-        NotifyChanged();
+        // The bill owns this evaluated pricing snapshot. Repricing is explicit when current rules are configured.
+        Changed?.Invoke();
     }
 
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
@@ -262,7 +269,8 @@ public sealed class Cart
         _appliedPrices = snapshot.AppliedPrices ?? [];
         _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
         Source = snapshot.Source;
-        if (IsPaymentLocked) Changed?.Invoke(); else NotifyChanged();
+        // Recovery restores the exact draft snapshot; callers can explicitly configure current pricing afterward.
+        Changed?.Invoke();
     }
 
     private static CartLine CloneLine(CartLine line) => new()

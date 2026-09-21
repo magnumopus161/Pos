@@ -4,6 +4,28 @@ namespace Pos.Core.Tests;
 
 public class PaymentTests
 {
+    [Fact]
+    public void Wallet_method_is_removed_without_renumbering_persisted_methods()
+    {
+        Assert.DoesNotContain("EWallet", Enum.GetNames<PaymentMethod>());
+        Assert.Equal(0, (int)PaymentMethod.Cash);
+        Assert.Equal(1, (int)PaymentMethod.Card);
+        Assert.Equal(2, (int)PaymentMethod.QrTransfer);
+        Assert.Equal(4, (int)PaymentMethod.Combined);
+        Assert.Equal(5, (int)PaymentMethod.DepositCredit);
+        Assert.Equal(6, (int)PaymentMethod.ExternalOnline);
+    }
+
+    [Fact]
+    public void Legacy_wallet_numeric_value_is_read_as_qr_transfer()
+    {
+        const string json = """{"Id":"legacy","Method":3,"Amount":10000,"Tendered":0,"Change":0,"Status":1,"ConfirmationSource":1,"ConfirmedAt":"2026-09-20T00:00:00+07:00","ConfirmedBy":"cashier"}""";
+        var line = System.Text.Json.JsonSerializer.Deserialize<PaymentLine>(json);
+
+        Assert.NotNull(line);
+        Assert.Equal(PaymentMethod.QrTransfer, line.Method);
+    }
+
     [Theory]
     [InlineData(200_000, 118_800, 81_200)]  // đưa dư
     [InlineData(118_800, 118_800, 0)]       // đưa đúng
@@ -60,16 +82,20 @@ public class PaymentTests
     public void Split_cash_and_qr_only_completes_at_the_exact_total()
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
-        var partial = PaymentSession.Create("ORD-2", 145_000m, "cashier", "Thu ngân", "shift", at)
-            .AddSucceededCash(45_000m, 50_000m, at);
-        Assert.Equal(PaymentSessionStatus.PartiallyPaid, partial.Status);
-        Assert.Equal(100_000m, partial.Remaining);
+        var pending = PaymentSession.Create("ORD-2", 145_000m, "cashier", "Thu ngân", "shift", at)
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "stable-key", at);
+        var attempt = pending.Lines.Single().Attempts.Single();
+        var qrPaid = pending.ApplyProviderResult(attempt.Id,
+            new(PaymentAttemptStatus.Succeeded, "QR-REF", "PAYOS-TX", Amount: 100_000m,
+                Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(1));
+        Assert.Equal(PaymentSessionStatus.PartiallyPaid, qrPaid.Status);
+        Assert.Equal(45_000m, qrPaid.Remaining);
 
-        var paid = partial.AddSucceededManual(PaymentMethod.QrTransfer, 100_000m, "BANK-123", at);
+        var paid = qrPaid.AddSucceededCash(45_000m, 50_000m, at.AddSeconds(2));
         Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
         Assert.Equal(145_000m, paid.PaidAmount);
         Assert.Equal(5_000m, paid.Lines.Single(line => line.IsCash).Change);
-        Assert.Equal(PaymentConfirmationSource.Manual, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).ConfirmationSource);
+        Assert.Equal(PaymentConfirmationSource.Provider, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).ConfirmationSource);
     }
 
     [Fact]
@@ -85,7 +111,7 @@ public class PaymentTests
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var pending = PaymentSession.Create("ORD-QR", 100_000m, "cashier", "Thu ngân", "shift", at)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "stable-key", at, at.AddMinutes(5));
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "stable-key", at, at.AddMinutes(5));
         var attempt = Assert.Single(Assert.Single(pending.Lines).Attempts);
         Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
 
@@ -100,39 +126,30 @@ public class PaymentTests
             new PaymentProviderResult(PaymentAttemptStatus.Pending, "QR-REF", "BANK-TXN-1"), at.AddSeconds(30)));
     }
 
-    [Fact]
-    public async Task Vietqr_provider_creates_dynamic_payload_without_auto_success()
+    [Theory]
+    [InlineData("Thủ công")]
+    [InlineData("VietQR")]
+    [InlineData("SePay")]
+    public void Unsupported_qr_provider_is_rejected(string provider)
     {
-        var settings = new PaymentSettings(QrProvider: "VietQR", QrMerchantAccount: "9704000012345678");
-        var provider = new VietQrPaymentProvider(settings, () => DateTimeOffset.Parse("2026-09-05T10:00:00+07:00"));
-
-        var result = await provider.CreateAsync(new PaymentProviderRequest("ORD-QR", 100_000m, "VND", "stable-idempotency-key"));
-        var status = await provider.GetStatusAsync(result.ProviderReference);
-        var cancellation = await provider.CancelAsync(result.ProviderReference);
-
-        Assert.Equal(PaymentAttemptStatus.Pending, result.Status);
-        Assert.Contains("AMT=100000", result.QrPayload);
-        Assert.Contains("REF=", result.QrPayload);
-        Assert.Equal(PaymentAttemptStatus.Unknown, status.Status);
-        Assert.Contains("chưa có kênh đối soát", status.FailureMessage);
-        Assert.Equal(PaymentAttemptStatus.Unknown, cancellation.Status);
-        Assert.Equal("CANCEL_NOT_SUPPORTED", cancellation.FailureCode);
+        var settings = new PaymentSettings(QrEnabled: true, SplitCashQrEnabled: false, QrProvider: provider);
+        var error = Assert.Throws<InvalidOperationException>(settings.Validate);
+        Assert.Contains("chỉ hỗ trợ QR PayOS", error.Message);
     }
 
     [Fact]
-    public void Pending_provider_attempt_can_be_confirmed_manually_after_external_check()
+    public void Payos_attempt_cannot_be_confirmed_manually()
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var pending = PaymentSession.Create("ORD-QR", 100_000m, "cashier", "Thu ngân", "shift", at)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "stable-key", at, at.AddMinutes(5), "QR-PAYLOAD");
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "stable-key", at, at.AddMinutes(5));
         var attempt = pending.Lines[0].Attempts[0];
 
-        var paid = pending.ConfirmAttemptManually(attempt.Id, "BANK-TXN-1", at.AddSeconds(30));
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            pending.ConfirmAttemptManually(attempt.Id, "BANK-TXN-1", at.AddSeconds(30)));
 
-        Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
-        Assert.Equal(PaymentConfirmationSource.Manual, paid.Lines[0].ConfirmationSource);
-        Assert.Equal("BANK-TXN-1", paid.Lines[0].Reference);
-        Assert.Equal("QR-PAYLOAD", paid.Lines[0].Attempts[0].SafeMetadata["qrPayload"]);
+        Assert.Contains("chỉ được xác nhận", error.Message);
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, pending.Status);
     }
 
     [Fact]
@@ -140,18 +157,19 @@ public class PaymentTests
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var pending = PaymentSession.Create("ORD-SPLIT", 145_000m, "cashier", "Thu ngân", "shift", at)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "qr-key", at, at.AddMinutes(5), "QR-PAYLOAD");
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "qr-key", at, at.AddMinutes(5));
         var attempt = pending.Lines.Single().Attempts.Single();
+        var qrPaid = pending.ApplyProviderResult(attempt.Id,
+            new(PaymentAttemptStatus.Succeeded, "QR-REF", "PAYOS-TX", Amount: 100_000m,
+                Verification: PaymentVerificationLevel.ProviderApi), at.AddSeconds(10));
 
-        var paid = pending
-            .AddSucceededCash(45_000m, 50_000m, at.AddSeconds(10))
-            .ConfirmAttemptManually(attempt.Id, "BANK-TXN-1", at.AddSeconds(30));
+        var paid = qrPaid.AddSucceededCash(45_000m, 50_000m, at.AddSeconds(30));
 
         Assert.Equal(PaymentSessionStatus.Paid, paid.Status);
         Assert.Equal(145_000m, paid.PaidAmount);
         Assert.Equal(2, paid.Lines.Count);
         Assert.Equal(100_000m, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).Amount);
-        Assert.Equal(PaymentConfirmationSource.Manual, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).ConfirmationSource);
+        Assert.Equal(PaymentConfirmationSource.Provider, paid.Lines.Single(line => line.Method == PaymentMethod.QrTransfer).ConfirmationSource);
     }
 
     [Fact]
@@ -159,7 +177,7 @@ public class PaymentTests
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var pending = PaymentSession.Create("ORD-SPLIT", 145_000m, "cashier", "Thu ngân", "shift", at)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "qr-key", at);
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "qr-key", at);
         var attempt = pending.Lines.Single().Attempts.Single();
 
         var withCash = pending.AddSucceededCash(50_000m, 50_000m, at.AddSeconds(10));
@@ -202,7 +220,7 @@ public class PaymentTests
     {
         var at = DateTimeOffset.Parse("2026-09-05T10:00:00+07:00");
         var pending = PaymentSession.Create("ORD-MISMATCH", 100_000m, "cashier", "Thu ngân", "shift", at)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "VietQR", "QR-REF", "key", at);
+            .AddPendingProvider(PaymentMethod.QrTransfer, 100_000m, "PayOS", "QR-REF", "key", at);
         var attemptId = pending.Lines[0].Attempts[0].Id;
 
         Assert.Throws<InvalidOperationException>(() => pending.ApplyProviderResult(attemptId,

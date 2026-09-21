@@ -171,6 +171,29 @@ public sealed class SqlitePaymentReconciliationStore : IPaymentReconciliationSto
         return (await ReadRunAsync(runId))!;
     }
 
+    public async Task<IReadOnlyList<string>> ExpectedProviderReferencesAsync(
+        DateOnly businessDate,
+        string provider,
+        CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        var key = provider.Trim();
+        var sessions = (await _db.Table<PaymentSessionRow>().ToListAsync())
+            .Select(row => JsonSerializer.Deserialize<PaymentSession>(row.SessionJson))
+            .Where(session => session is not null)
+            .Cast<PaymentSession>();
+        return sessions
+            .SelectMany(session => session.Lines.SelectMany(line => line.Attempts
+                .Where(attempt => string.Equals(attempt.Provider, key, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(attempt.ProviderReference)
+                    && DateOnly.FromDateTime((attempt.CreatedAt ?? session.CreatedAt).LocalDateTime) == businessDate)
+                .Select(attempt => attempt.ProviderReference)))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
     public async Task<PaymentReconciliationSummary?> LatestAsync(DateOnly businessDate, string provider, CancellationToken cancellationToken = default)
     {
         await ReadyAsync();

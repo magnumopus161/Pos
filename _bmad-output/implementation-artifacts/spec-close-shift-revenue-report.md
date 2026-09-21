@@ -19,7 +19,7 @@ Implement the close-shift flow and shift revenue reporting from the canonical cl
 
 - [x] Current open shift screen shows cashier, business date, shift, opened time, and opening cash.
 - [x] Shift revenue is calculated only from paid orders belonging to the current `WorkSessionId`.
-- [x] Revenue totals are grouped by cash, QR/transfer, card, e-wallet, and other.
+- [x] Revenue totals are grouped by cash, QR/transfer, card, and other.
 - [x] System cash equals opening cash plus succeeded cash payment amount, without adding change.
 - [x] Actual cash entry is required, non-negative, and bounded.
 - [x] Cash difference is shown as matched, shortage, or overage.

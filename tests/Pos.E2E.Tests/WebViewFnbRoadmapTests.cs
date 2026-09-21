@@ -309,7 +309,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Disabled_customer_module_hides_navigation_sales_lookup_and_direct_route_across_restart()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật module khách hàng (US-6)").ClickAsync();
+        await Page.GetByText("Bật khách hàng").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Khách hàng", Exact = true })).ToHaveCountAsync(0);
@@ -331,7 +331,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Disabled_inventory_module_hides_navigation_and_direct_route_across_restart()
     {
         await Start(route: "/settings");
-        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu (US-8)" }).Locator("input[role='switch']");
+        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu" }).Locator("input[role='switch']");
         if (await inventorySwitch.IsCheckedAsync()) await inventorySwitch.ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
@@ -353,7 +353,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Ingredient_group_entity_is_selectable_unique_and_persists_across_restart()
     {
         await Start(route: "/settings");
-        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu (US-8)" }).Locator("input[role='switch']");
+        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu" }).Locator("input[role='switch']");
         if (!await inventorySwitch.IsCheckedAsync()) await inventorySwitch.ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
@@ -385,7 +385,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Inventory_movement_double_submit_is_idempotent_and_retry_does_not_duplicate_stock()
     {
         await Start(route: "/settings");
-        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu (US-8)" }).Locator("input[role='switch']");
+        var inventorySwitch = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu" }).Locator("input[role='switch']");
         if (!await inventorySwitch.IsCheckedAsync()) await inventorySwitch.ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
@@ -427,18 +427,18 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Inventory_optional_cards_follow_feature_toggles_and_dependencies()
     {
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await DisableFeature("Bật NCC & nhập hàng (US-10)");
-        await DisableFeature("Bật công thức trừ kho (US-9)");
-        await DisableFeature("Bật cảnh báo hết món (US-11)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await DisableFeature("Bật NCC & nhập hàng");
+        await DisableFeature("Bật công thức trừ kho");
+        await DisableFeature("Bật cảnh báo hết món");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
 
         await Navigate("/inventory");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Kho nguyên liệu", Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Nhà cung cấp & nhập hàng (US-10)", new() { Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page.GetByText("Công thức món (US-9)", new() { Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page.GetByText("Cảnh báo & giá vốn (US-11)", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Nhà cung cấp & nhập hàng", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Công thức món", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Cảnh báo & giá vốn", new() { Exact = true })).ToHaveCountAsync(0);
 
     }
 
@@ -446,8 +446,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Inventory_supplier_filters_paging_restore_and_pending_search_reset_are_consistent()
     {
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật NCC & nhập hàng (US-10)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật NCC & nhập hàng");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
@@ -463,7 +463,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
             await Expect(Page.Locator("#supplier-name")).ToHaveValueAsync("");
         }
 
-        var card = Page.Locator("[data-slot='card']").Filter(new() { HasText = "Nhà cung cấp & nhập hàng (US-10)" });
+        var card = Page.Locator("[data-slot='card']").Filter(new() { HasText = "Nhà cung cấp & nhập hàng" });
         await Expect(card.GetByText("Hiển thị 10 trên tổng số 11 nhà cung cấp", new() { Exact = true })).ToBeVisibleAsync();
         await card.GetByRole(AriaRole.Button, new() { Name = "Sau", Exact = true }).ClickAsync();
         await Expect(card.GetByRole(AriaRole.Button, new() { Name = "2 / 2", Exact = true })).ToBeVisibleAsync();
@@ -498,8 +498,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Inventory_recipe_grouped_editor_duplicate_filters_and_pending_search_reset_are_consistent()
     {
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật công thức trừ kho (US-9)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/menu-management");
@@ -520,7 +520,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
             await Expect(Page.Locator("#ingredient-name")).ToHaveValueAsync("");
         }
 
-        var card = Page.Locator("[data-slot='card']").Filter(new() { HasText = "Công thức món (US-9)" });
+        var card = Page.Locator("[data-slot='card']").Filter(new() { HasText = "Công thức món" });
         await ChooseCombobox("recipe-product", Product);
         await ChooseCombobox("recipe-ingredient", ingredientNames[0]);
         await Page.Locator("#recipe-qty").FillAsync("10");
@@ -722,10 +722,10 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Optional_inventory_recipe_purchasing_and_stock_alerts_can_be_enabled_and_drive_out_of_stock_badge()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu (US-8)").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho (US-9)").ClickAsync();
-        await Page.GetByText("Bật NCC & nhập hàng (US-10)").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món (US-11)").ClickAsync();
+        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
+        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
+        await Page.GetByText("Bật NCC & nhập hàng").ClickAsync();
+        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
         await Page.GetByText("Chặn nhân viên bán món hết hàng").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
@@ -797,9 +797,9 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         const string cashier = "cashier-us11-e2e";
 
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu (US-8)").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho (US-9)").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món (US-11)").ClickAsync();
+        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
+        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
+        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
         await Page.GetByText("Chặn nhân viên bán món hết hàng").ClickAsync();
         await Page.GetByText("Cho quản lý duyệt bán vượt tồn").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
@@ -897,8 +897,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Product_variant_recipe_replaces_default_recipe_and_deducts_stock_after_paid_order()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu (US-8)").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho (US-9)").ClickAsync();
+        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
+        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -956,8 +956,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Recipe_sale_deducts_stock_and_next_insufficient_add_is_blocked_before_checkout()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu (US-8)").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho (US-9)").ClickAsync();
+        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
+        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -1009,10 +1009,10 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Recipe_sale_offline_restart_retry_history_and_gross_margin_snapshot_remain_consistent()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu (US-8)").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho (US-9)").ClickAsync();
-        await Page.GetByText("Bật NCC & nhập hàng (US-10)").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món (US-11)").ClickAsync();
+        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
+        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
+        await Page.GetByText("Bật NCC & nhập hàng").ClickAsync();
+        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 

@@ -123,9 +123,9 @@
                                 }
                             </CardContent>
                             <CardFooter Class="justify-between gap-3 border-t pt-3">
-                                <p class="text-[11px] text-muted-foreground">Commit chạy trong một SQLite transaction.</p>
+                                <p class="text-[11px] text-muted-foreground">Chỉ ghi dữ liệu khi toàn bộ nội dung hợp lệ.</p>
                                 <Button Type="button" OnClick="CommitAsync" Disabled="@(_busy || _preview?.CanCommit != true)">
-                                    <Icon Name="check" />Ghi toàn bộ batch
+                                    <Icon Name="check" />Nhập toàn bộ
                                 </Button>
                             </CardFooter>
                         </Card>

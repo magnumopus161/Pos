@@ -33,7 +33,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Page.GetByTestId("einvoice-client-secret").FillAsync("e2e-secret-value");
         await Page.GetByTestId("einvoice-credential-save").ClickAsync();
         await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
-        await Expect(Page.GetByText("Đã lưu credential SePay bằng Windows DPAPI. Hãy kiểm tra lại HĐĐT.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu thông tin kết nối SePay. Hãy kiểm tra lại HĐĐT.")).ToBeVisibleAsync();
 
         await App.RestartAsync();
         await Login();
@@ -133,7 +133,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Start("open-shift", "/settings");
         await Page.Locator("#seller-name").FillAsync("   ");
         await Button("Lưu máy in & HĐĐT").ClickAsync();
-        await Expect(Page.GetByText("Tên cửa hàng là bắt buộc để snapshot hóa đơn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Tên cửa hàng là bắt buộc trên hóa đơn.")).ToBeVisibleAsync();
         await Page.Locator("#seller-name").FillAsync("Cửa hàng E2E");
         await Page.Locator("#seller-address").FillAsync("12 Nguyễn Huệ, Đà Nẵng");
         await Page.Locator("#seller-tax").FillAsync("0123456789");
@@ -170,6 +170,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await CreateProduct();
         await Navigate("/settings");
         await Page.Locator("#edc-mode").SelectOptionAsync("Integrated");
+        await Page.Locator("#payment-admin-password").FillAsync(Password);
         await Button("Lưu thanh toán").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
         await Navigate("/");
@@ -177,6 +178,7 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Button("Hoàn tất").ClickAsync();
 
         await Expect(Button("Thẻ")).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Thanh toán thẻ đang ở chế độ EDC tích hợp nhưng chưa có kết nối thiết bị.", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Button("Tiền mặt")).ToBeVisibleAsync();
     }
 
@@ -186,16 +188,16 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Start();
         await CreateProduct();
         await Navigate("/settings");
-        var cash = Page.Locator("[data-slot='field']").Filter(new() { Has = Page.Locator("label[for='payment-Cash']") }).GetByRole(AriaRole.Switch);
-        await cash.UncheckAsync();
-        await Page.Locator("#qr-provider").SelectOptionAsync("Thủ công");
+        var card = Page.Locator("[data-slot='field']").Filter(new() { Has = Page.Locator("label[for='payment-Card']") }).GetByRole(AriaRole.Switch);
+        await card.UncheckAsync();
+        await Page.Locator("#payment-admin-password").FillAsync(Password);
         await Button("Lưu thanh toán").ClickAsync();
         await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
         await Navigate("/");
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
-        await Expect(Button("QR")).ToBeVisibleAsync();
-        await Expect(Button("Tiền mặt")).ToHaveCountAsync(0);
+        await Expect(Button("Tiền mặt")).ToBeVisibleAsync();
+        await Expect(Button("Thẻ")).ToHaveCountAsync(0);
     }
 
     [Test]
@@ -207,9 +209,9 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
 
         // Repeated submission of the same complete settings state must remain an idempotent overwrite.
         await Button("Lưu tính năng").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.").Last).ToBeVisibleAsync();
         await Button("Lưu tính năng").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.").Last).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
 
         await App.RestartAsync();

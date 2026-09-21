@@ -175,7 +175,7 @@ public sealed class SqliteDataOnboardingService(
         checks.Add(new("seller-vat", "Thông tin người bán & VAT", sellerReady ? OnboardingCheckState.Ready : OnboardingCheckState.NeedsAttention,
             sellerReady ? $"{receipt.Seller.DisplayName}; VAT {vatRate:P0}." : "Thiếu tên người bán, VAT không hợp lệ hoặc thiếu mã số thuế khi bật hóa đơn điện tử.", "/settings"));
 
-        var paymentReady = payment.CashEnabled || payment.QrEnabled || payment.CardEnabled || payment.EWalletEnabled;
+        var paymentReady = payment.CashEnabled || payment.QrEnabled || payment.CardEnabled;
         checks.Add(new("payment", "Phương thức thanh toán", paymentReady ? OnboardingCheckState.Ready : OnboardingCheckState.NeedsAttention,
             paymentReady ? "Có ít nhất một phương thức thanh toán đang bật." : "Cần bật ít nhất một phương thức thanh toán.", "/settings"));
 

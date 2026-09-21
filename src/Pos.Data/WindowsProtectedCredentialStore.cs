@@ -6,8 +6,8 @@ using Pos.Core;
 namespace Pos.Data;
 
 /// <summary>
-/// Stores deployment credentials outside SQLite using Windows DPAPI CurrentUser protection.
-/// The stable reference may still resolve from an environment variable for backward compatibility.
+/// Stores local credentials outside SQLite using Windows DPAPI CurrentUser protection.
+/// Legacy environment fallback remains available except for fixed PayOS desktop-payment references.
 /// </summary>
 public sealed class WindowsProtectedCredentialStore(string dataDirectory) : IPaymentSecretResolver, IProtectedCredentialStore
 {
@@ -19,7 +19,8 @@ public sealed class WindowsProtectedCredentialStore(string dataDirectory) : IPay
     public bool IsConfigured(string reference)
     {
         var key = ValidateReference(reference);
-        return File.Exists(PathFor(key)) || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key));
+        return File.Exists(PathFor(key)) ||
+            (!IsProtectedOnlyReference(key) && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key)));
     }
 
     public string Resolve(string reference)
@@ -28,7 +29,7 @@ public sealed class WindowsProtectedCredentialStore(string dataDirectory) : IPay
         var path = PathFor(key);
         if (!File.Exists(path))
         {
-            var environmentValue = Environment.GetEnvironmentVariable(key);
+            var environmentValue = IsProtectedOnlyReference(key) ? null : Environment.GetEnvironmentVariable(key);
             if (string.IsNullOrWhiteSpace(environmentValue))
                 throw new InvalidOperationException("Credential bảo mật chưa được cấu hình trên máy POS này.");
             return environmentValue.Trim();
@@ -96,6 +97,10 @@ public sealed class WindowsProtectedCredentialStore(string dataDirectory) : IPay
         var name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reference)));
         return Path.Combine(_directory, name + ".bin");
     }
+
+    private static bool IsProtectedOnlyReference(string reference) =>
+        string.Equals(reference, PayOsCredentialReferences.ApiKey, StringComparison.Ordinal) ||
+        string.Equals(reference, PayOsCredentialReferences.ChecksumKey, StringComparison.Ordinal);
 
     private static string ValidateReference(string reference)
     {

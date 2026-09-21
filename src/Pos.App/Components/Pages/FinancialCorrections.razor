@@ -87,5 +87,5 @@
     }
     private string TypeVariant(FinancialCorrectionType value) => _type == value ? "default" : "outline"; private string MethodVariant(PaymentMethod value) => _method == value ? "default" : "outline";
     private static string TypeLabel(FinancialCorrectionType type) => type switch { FinancialCorrectionType.Void => "Hủy giao dịch", FinancialCorrectionType.FullRefund => "Hoàn toàn bộ", _ => "Hoàn một phần" };
-    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Hoàn tiền mặt", PaymentMethod.QrTransfer => "Hoàn QR/chuyển khoản", PaymentMethod.Card => "Hoàn thẻ", PaymentMethod.EWallet => "Hoàn ví", _ => "Hoàn phương thức khác" };
+    private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Hoàn tiền mặt", PaymentMethod.QrTransfer => "Hoàn QR/chuyển khoản", PaymentMethod.Card => "Hoàn thẻ", _ => "Hoàn phương thức khác" };
 }

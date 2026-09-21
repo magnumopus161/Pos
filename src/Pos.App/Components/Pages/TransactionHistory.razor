@@ -192,7 +192,7 @@
                                         <Metric Label="Tiền mặt" Value="@Money.Format(report.PaymentTotals.Cash)" Icon="banknote" />
                                         <Metric Label="QR" Value="@Money.Format(report.PaymentTotals.QrTransfer)" Icon="qr-code" />
                                         <Metric Label="Thẻ" Value="@Money.Format(report.PaymentTotals.Card)" Icon="credit-card" />
-                                        <Metric Label="Ví/khác" Value="@Money.Format(report.PaymentTotals.EWallet + report.PaymentTotals.Other)" Icon="wallet" />
+                                        <Metric Label="Khác" Value="@Money.Format(report.PaymentTotals.Other)" Icon="circle-dollar-sign" />
                                     </div>
                                     @if (!string.IsNullOrWhiteSpace(report.Note))
                                     {

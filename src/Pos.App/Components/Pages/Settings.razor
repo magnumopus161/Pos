@@ -6,6 +6,7 @@
 @inject IReceiptPrinter Printer
 @inject IEInvoiceProvider EInvoiceProvider
 @inject IProtectedCredentialStore CredentialStore
+@inject PaymentConfigurationService PaymentConfiguration
 @inject Cart Order
 @inject IServiceProvider Services
 @inject IJSRuntime JS
@@ -67,14 +68,14 @@
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
                     <CardTitle>Tính năng tùy chọn</CardTitle>
-                    <CardDescription>Bật/tắt các module P1 theo nhu cầu từng quán. Khi tắt, màn bán hàng không cảnh báo hoặc trừ kho.</CardDescription>
+                    <CardDescription>Chọn những tính năng quán cần sử dụng. Khi tắt, tính năng liên quan sẽ được ẩn.</CardDescription>
                 </CardHeader>
                 <CardContent Class="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật module khách hàng (US-6)</span><Switch Size="sm" @bind-Checked="_featureCustomers" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kho nguyên liệu (US-8)</span><Switch Size="sm" @bind-Checked="FeatureInventory" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho (US-9)</span><Switch Size="sm" @bind-Checked="FeatureRecipe" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng (US-10)</span><Switch Size="sm" @bind-Checked="FeaturePurchasing" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món (US-11)</span><Switch Size="sm" @bind-Checked="FeatureStockAlerts" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật khách hàng</span><Switch Size="sm" @bind-Checked="_featureCustomers" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kho nguyên liệu</span><Switch Size="sm" @bind-Checked="FeatureInventory" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật công thức trừ kho</span><Switch Size="sm" @bind-Checked="FeatureRecipe" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật NCC &amp; nhập hàng</span><Switch Size="sm" @bind-Checked="FeaturePurchasing" /></Label></Field>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật cảnh báo hết món</span><Switch Size="sm" @bind-Checked="FeatureStockAlerts" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Chặn nhân viên bán món hết hàng</span><Switch Size="sm" @bind-Checked="FeatureHardBlock" Disabled="@(!_featureStockAlerts)" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Cho quản lý duyệt bán vượt tồn</span><Switch Size="sm" @bind-Checked="FeatureAllowNegative" /></Label></Field>
                     <Separator Class="sm:col-span-2 lg:col-span-3" />
@@ -95,8 +96,8 @@
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật kiểm tra thiết bị</span><Switch Size="sm" @bind-Checked="_featureHardwareSupport" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật sao lưu dữ liệu</span><Switch Size="sm" @bind-Checked="_featureDataProtection" /></Label></Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật nhập dữ liệu</span><Switch Size="sm" @bind-Checked="_featureDataOnboarding" /></Label></Field>
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hỗ trợ / diagnostic</span><Switch Size="sm" @bind-Checked="_featureSupport" /></Label></Field>
-                    <FieldDescription Class="sm:col-span-2 lg:col-span-3">Quản lý món, bán hàng, bill đang mở và thanh toán là chức năng lõi nên không có công tắc tắt. License/package quyết định trần module được phép dùng; công tắc tại đây chỉ ẩn/tắt module đã được cấp để UI gọn theo nhu cầu từng quán. US-9, US-10 và US-11 phụ thuộc US-8. Nếu bật NCC/nhập hàng khi Kho đang tắt, hệ thống tự bật Kho; nếu tắt Kho, các module kho phụ thuộc cũng tắt theo và bị ẩn khỏi màn Kho.</FieldDescription>
+                    <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2"><Label Class="w-full justify-between"><span>Bật hỗ trợ kỹ thuật</span><Switch Size="sm" @bind-Checked="_featureSupport" /></Label></Field>
+                    <FieldDescription Class="sm:col-span-2 lg:col-span-3">Quản lý món, bán hàng, bill đang mở và thanh toán luôn được bật. Gói bản quyền quyết định các tính năng có thể sử dụng; công tắc tại đây giúp ẩn những phần quán không cần. Công thức, nhập hàng và cảnh báo hết món cần bật Kho nguyên liệu.</FieldDescription>
                 </CardContent>
                 <CardFooter Class="mt-3 justify-end gap-2 border-t border-border">
                     <Button Href="/inventory" Variant="outline"><Icon Name="folder" />Mở kho</Button>
@@ -173,10 +174,10 @@
                 <CardHeader Class="border-b border-border">
                     <div>
                         <CardTitle>Máy in &amp; hóa đơn</CardTitle>
-                        <CardDescription>Cấu hình seller snapshot, máy in và HĐĐT SePay production hoặc sandbox kiểm thử.</CardDescription>
+                        <CardDescription>Cấu hình thông tin cửa hàng, máy in và hóa đơn điện tử.</CardDescription>
                     </div>
                     <CardAction>
-                        <Badge Variant="outline">File preview: dev/test</Badge>
+                        <Badge Variant="outline">Có xem trước bản in</Badge>
                     </CardAction>
                 </CardHeader>
                 <CardContent Class="grid gap-5 sm:grid-cols-2">
@@ -228,7 +229,7 @@
                     @if (_invoiceMode != nameof(EInvoiceMode.Disabled))
                     {
                         <Field>
-                            <FieldLabel For="einvoice-provider">Provider HĐĐT</FieldLabel>
+                            <FieldLabel For="einvoice-provider">Dịch vụ HĐĐT</FieldLabel>
                             <Select id="einvoice-provider" @bind-Value="_invoiceProvider">
                                 <SelectItem Value="SePay">SePay eInvoice</SelectItem>
                                 <SelectItem Value="Sandbox">Sandbox · không hợp pháp</SelectItem>
@@ -239,31 +240,30 @@
                             <Field>
                                 <FieldLabel For="einvoice-api">Môi trường API</FieldLabel>
                                 <Select id="einvoice-api" @bind-Value="_invoiceApiBaseUrl">
-                                    <SelectItem Value="https://einvoice-api-sandbox.sepay.vn">SePay sandbox</SelectItem>
-                                    <SelectItem Value="https://einvoice-api.sepay.vn">SePay production</SelectItem>
+                                    <SelectItem Value="https://einvoice-api-sandbox.sepay.vn">SePay thử nghiệm</SelectItem>
+                                    <SelectItem Value="https://einvoice-api.sepay.vn">SePay chính thức</SelectItem>
                                 </Select>
                             </Field>
                             <Field><FieldLabel For="einvoice-account">Provider account ID</FieldLabel><Input id="einvoice-account" @bind-Value="_invoiceProviderAccountId" /></Field>
                             <Field><FieldLabel For="einvoice-template">Mẫu số</FieldLabel><Input id="einvoice-template" @bind-Value="_invoiceTemplateCode" /></Field>
                             <Field><FieldLabel For="einvoice-series">Ký hiệu</FieldLabel><Input id="einvoice-series" @bind-Value="_invoiceSerial" /></Field>
                             <Field Class="sm:col-span-2">
-                                <FieldLabel>Credential SePay trên máy này</FieldLabel>
+                                <FieldLabel>Thông tin kết nối SePay</FieldLabel>
                                 <div data-testid="einvoice-credential-status" class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary/60 px-3 py-2" role="status" aria-live="polite">
                                     <Badge Class="@(_invoiceCredentialsConfigured ? "bg-positive-light text-positive-text border-positive/20" : "bg-warning-light text-warning-text border-warning/20")">
                                         @(_invoiceCredentialsConfigured ? "Đã lưu bảo mật" : "Chưa cấu hình")
                                     </Badge>
-                                    <span class="text-xs text-muted-foreground">Credential không được hiển thị lại sau khi lưu.</span>
+                                    <span class="text-xs text-muted-foreground">Thông tin bảo mật không được hiển thị lại sau khi lưu.</span>
                                 </div>
                             </Field>
                             <div class="sm:col-span-2 flex flex-wrap gap-2">
-                                <DialogTrigger Target="einvoice-credential-dialog" Variant="outline" data-testid="einvoice-credential-open" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="badge-check" />@(_invoiceCredentialsConfigured ? "Cập nhật credential" : "Cấu hình credential")</DialogTrigger>
-                                <Button data-testid="einvoice-credential-delete" Type="button" Variant="ghost" Class="text-destructive" OnClick="DeleteEInvoiceCredentialsAsync" Disabled="@(!_invoiceCredentialsConfigured || _savingInvoiceCredentials)"><Icon Name="trash-2" />Xóa credential</Button>
+                                <DialogTrigger Target="einvoice-credential-dialog" Variant="outline" data-testid="einvoice-credential-open" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="badge-check" />@(_invoiceCredentialsConfigured ? "Cập nhật kết nối" : "Cấu hình kết nối")</DialogTrigger>
+                                <Button data-testid="einvoice-credential-delete" Type="button" Variant="ghost" Class="text-destructive" OnClick="DeleteEInvoiceCredentialsAsync" Disabled="@(!_invoiceCredentialsConfigured || _savingInvoiceCredentials)"><Icon Name="trash-2" />Xóa thông tin kết nối</Button>
                             </div>
-                            <Alert Class="sm:col-span-2"><AlertDescription>Client ID và secret được Windows DPAPI mã hóa theo tài khoản Windows hiện tại, nằm ngoài SQLite, backup và diagnostic bundle.</AlertDescription></Alert>
                         }
                         else
                         {
-                            <Alert Class="sm:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Sandbox chỉ tạo record kiểm thử và không phải hóa đơn hợp pháp.</AlertDescription></Alert>
+                            <Alert Class="sm:col-span-2 bg-warning-light text-warning-text"><AlertDescription>Chế độ thử nghiệm không phát hành hóa đơn hợp pháp.</AlertDescription></Alert>
                         }
                     }
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2">
@@ -292,9 +292,6 @@
                     <Field><FieldLabel For="label-height-mm">Cao tem (mm)</FieldLabel><Input id="label-height-mm" Type="number" @bind-Value="_labelHeightMm" /></Field>
                     <Alert><AlertDescription>Chỉ dùng máy TSPL 203 dpi có font UTF-8 hỗ trợ tiếng Việt. Gửi TCP không xác nhận giấy đã in; kiểm tra tem thực tế trước khi dùng tại quầy.</AlertDescription></Alert>
                 }
-                <Alert Class="sm:col-span-2 bg-warning-light text-warning-text">
-                        <AlertDescription>File preview chỉ dùng development/test. Chưa có health check production cho máy in thật hoặc provider thật.</AlertDescription>
-                    </Alert>
                 </CardContent>
                 <CardFooter Class="border-t border-border justify-between">
                     @if (_receiptMessage is not null)
@@ -404,21 +401,34 @@
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border">
                     <CardTitle>Phương thức thanh toán</CardTitle>
-                    <CardDescription>Chỉ phương thức đang bật mới xuất hiện tại checkout. QR và EDC hiện dùng chế độ thiết bị độc lập, xác nhận thủ công có audit.</CardDescription>
+                    <CardDescription>Chỉ những phương thức đang bật mới xuất hiện khi thanh toán.</CardDescription>
                 </CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     @foreach (var row in PaymentRows)
                     {
                         var item = row;
+                        var method = item.Method;
+                        var switchId = $"payment-{method}";
                         <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
                             <div class="flex min-w-0 items-center gap-3">
                                 <Icon Name="@item.Icon" />
                                 <div>
-                                    <FieldLabel For="@($"payment-{item.Method}")">@item.Name</FieldLabel>
+                                    <FieldLabel For="@switchId">@item.Name</FieldLabel>
                                     <FieldDescription>@item.Hint</FieldDescription>
                                 </div>
                             </div>
-                            <Label><Switch Size="sm" Checked="@PaymentEnabled(item.Method)" CheckedChanged="@(value => SetPaymentEnabled(item.Method, value))" />Bật</Label>
+                            @if (method == PaymentMethod.Cash)
+                            {
+                                <Label><Switch id="@switchId" Size="sm" Checked="@_cashEnabled" CheckedChanged="OnCashEnabledChanged" />Bật</Label>
+                            }
+                            else if (method == PaymentMethod.QrTransfer)
+                            {
+                                <Label><Switch id="@switchId" Size="sm" Checked="@_qrEnabled" CheckedChanged="OnQrEnabledChanged" />Bật</Label>
+                            }
+                            else
+                            {
+                                <Label><Switch id="@switchId" Size="sm" @bind-Checked="_cardEnabled" />Bật</Label>
+                            }
                         </Field>
                     }
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
@@ -426,42 +436,33 @@
                             <FieldLabel For="split-enabled">Tiền mặt + QR</FieldLabel>
                             <FieldDescription>Cho phép chia một đơn thành tối đa hai khoản.</FieldDescription>
                         </div>
-                        <Label><Switch Size="sm" @bind-Checked="_splitEnabled" />Bật</Label>
+                        <Label><Switch id="split-enabled" Size="sm" @bind-Checked="_splitEnabled" Disabled="@(!_cashEnabled || !_qrEnabled)" />Bật</Label>
                     </Field>
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
                         <div>
                             <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
-                            <FieldDescription>Chỉ gọi adapter sau khi order và payment đã lưu thành công.</FieldDescription>
+                            <FieldDescription>Két mở sau khi thanh toán tiền mặt hoàn tất.</FieldDescription>
                         </div>
-                        <Label><Switch Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
+                        <Label><Switch id="drawer-auto-open" Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
                     </Field>
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <Field><FieldLabel For="qr-provider">Provider QR</FieldLabel><Select id="qr-provider" @bind-Value="_qrProvider"><SelectItem Value="Thủ công">Thủ công</SelectItem><SelectItem Value="VietQR">VietQR cục bộ — xác nhận thủ công</SelectItem><SelectItem Value="SePay">SePay — xác minh tự động</SelectItem></Select><FieldDescription>SePay chỉ xác nhận khi API trả đúng tài khoản, tham chiếu, chiều tiền vào và số tiền.</FieldDescription></Field>
-                        @if (_qrProvider == "VietQR")
-                        {
-                            <Field><FieldLabel For="qr-account">Tài khoản nhận tiền VietQR cục bộ</FieldLabel><Input id="qr-account" @bind-Value="_qrAccount" /><FieldDescription>Luồng cũ lưu tài khoản cục bộ và luôn yêu cầu xác nhận thủ công.</FieldDescription></Field>
-                        }
-                        <Field><FieldLabel For="edc-mode">Chế độ máy EDC</FieldLabel><Select id="edc-mode" @bind-Value="_edcMode"><SelectItem Value="Independent">Độc lập — xác nhận thủ công</SelectItem><SelectItem Value="Integrated">Tích hợp — yêu cầu adapter</SelectItem></Select><FieldDescription>Chế độ tích hợp không xuất hiện tại checkout nếu deployment chưa cung cấp adapter.</FieldDescription></Field>
+                        <Field><FieldLabel>Dịch vụ QR</FieldLabel><div class="flex min-h-9 items-center justify-between rounded-md border border-border bg-secondary/40 px-3"><span class="text-sm font-medium">PayOS</span><Badge Variant="outline">Xác minh tự động</Badge></div><FieldDescription>Đơn chỉ hoàn tất sau khi PayOS xác nhận đúng mã và số tiền.</FieldDescription></Field>
+                        <Field><FieldLabel For="edc-mode">Chế độ máy EDC</FieldLabel><Select id="edc-mode" @bind-Value="_edcMode"><SelectItem Value="Independent" Selected="@(_edcMode == nameof(EdcMode.Independent))">Độc lập — xác nhận tại quầy</SelectItem><SelectItem Value="Integrated" Selected="@(_edcMode == nameof(EdcMode.Integrated))">Tích hợp tự động</SelectItem></Select></Field>
                     </div>
-                    @if (_qrProvider == "SePay")
-                    {
-                        <div class="grid gap-3 rounded-md border border-border bg-secondary/40 p-3 sm:grid-cols-2">
-                            <Field><FieldLabel For="sepay-api-base">SePay API base URL</FieldLabel><Input id="sepay-api-base" @bind-Value="_providerApiBaseUrl" /></Field>
-                            <Field><FieldLabel For="sepay-bank-account-id">Bank account UUID</FieldLabel><Input id="sepay-bank-account-id" @bind-Value="_providerBankAccountId" /></Field>
-                            <Field><FieldLabel For="sepay-bank-code">Mã ngân hàng VietQR</FieldLabel><Input id="sepay-bank-code" @bind-Value="_providerBankCode" Placeholder="Ví dụ: VCB" /></Field>
-                            <Field><FieldLabel For="sepay-token-ref">Biến môi trường API token</FieldLabel><Input id="sepay-token-ref" @bind-Value="_providerApiTokenReference" Placeholder="POS_SEPAY_API_TOKEN" /></Field>
-                            <Field><FieldLabel For="sepay-account-ref">Biến môi trường số tài khoản</FieldLabel><Input id="sepay-account-ref" @bind-Value="_providerMerchantAccountReference" Placeholder="POS_SEPAY_ACCOUNT_NUMBER" /></Field>
-                            <Field><FieldLabel For="sepay-webhook-ref">Biến môi trường webhook secret</FieldLabel><Input id="sepay-webhook-ref" @bind-Value="_providerWebhookSecretReference" Placeholder="POS_SEPAY_WEBHOOK_SECRET" /></Field>
-                            <FieldDescription Class="sm:col-span-2">Chỉ lưu tên biến môi trường. Giá trị token, số tài khoản và webhook secret không được lưu trong cơ sở dữ liệu hoặc log.</FieldDescription>
-                        </div>
-                    }
-                    <Alert><AlertDescription>@(_edcMode == nameof(EdcMode.Integrated) ? "Chưa có adapter EDC tích hợp trong deployment này; phương thức thẻ sẽ không được trình bày như luồng tự động." : "EDC độc lập không nhận lệnh từ POS; thu ngân phải kiểm tra terminal và nhập mã tham chiếu.")</AlertDescription></Alert>
+                    <div class="grid gap-3 rounded-md border border-border bg-secondary/40 p-3 sm:grid-cols-2">
+                        <Field><FieldLabel For="payos-api-base">PayOS API base URL</FieldLabel><Input id="payos-api-base" @bind-Value="_providerApiBaseUrl" Placeholder="https://api-merchant.payos.vn" /></Field>
+                        <Field><FieldLabel For="payos-client-id">PayOS Client ID</FieldLabel><Input id="payos-client-id" @bind-Value="_providerBankAccountId" /></Field>
+                        <Field Invalid="@(_payOsApiKeyError is not null)"><FieldLabel For="payos-api-key">PayOS API Key</FieldLabel><Input id="payos-api-key" Type="password" autocomplete="new-password" @bind-Value="_payOsApiKey" Placeholder="@PayOsSecretPlaceholder" aria-invalid="@(_payOsApiKeyError is not null ? "true" : null)" />@if (_payOsApiKeyError is not null) { <FieldError role="alert">@_payOsApiKeyError</FieldError> }</Field>
+                        <Field Invalid="@(_payOsChecksumKeyError is not null)"><FieldLabel For="payos-checksum-key">PayOS Checksum Key</FieldLabel><Input id="payos-checksum-key" Type="password" autocomplete="new-password" @bind-Value="_payOsChecksumKey" Placeholder="@PayOsSecretPlaceholder" aria-invalid="@(_payOsChecksumKeyError is not null ? "true" : null)" />@if (_payOsChecksumKeyError is not null) { <FieldError role="alert">@_payOsChecksumKeyError</FieldError> }</Field>
+                        <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><Badge Variant="outline">@(_payOsCredentialsConfigured ? "Đã cấu hình PayOS" : "Chưa cấu hình PayOS")</Badge>@if (_payOsCredentialsConfigured) { <Button Type="button" Size="sm" Variant="destructive" OnClick="DeletePayOsCredentialsAsync" Disabled="@_savingPayments"><Icon Name="trash-2" />Xóa thông tin kết nối</Button> }</div>
+                    </div>
+                    <Field Invalid="@(_paymentAdministratorPasswordError is not null)"><FieldLabel For="payment-admin-password">Xác nhận mật khẩu quản trị viên</FieldLabel><Input id="payment-admin-password" Type="password" autocomplete="current-password" @bind-Value="_paymentAdministratorPassword" aria-invalid="@(_paymentAdministratorPasswordError is not null ? "true" : null)" /><FieldDescription>Nhập mật khẩu hiện tại để lưu thay đổi.</FieldDescription>@if (_paymentAdministratorPasswordError is not null) { <FieldError role="alert">@_paymentAdministratorPasswordError</FieldError> }</Field>
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
                     <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
                         <Icon Name="refresh-cw" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
                     </Button>
-                    <Button OnClick="SavePayments"><Icon Name="check" />Lưu thanh toán</Button>
+                    <Button OnClick="SavePayments" Disabled="@_savingPayments"><Icon Name="check" />@(_savingPayments ? "Đang lưu..." : "Lưu thanh toán")</Button>
                 </CardFooter>
             </Card>
         </div>
@@ -470,17 +471,16 @@
 
 <Dialog Id="einvoice-credential-dialog" Dismissable="false" ShowCloseButton="false" Class="w-[min(94vw,520px)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none" CloseLabel="Đóng cửa sổ credential" data-density="compact" data-purpose="editor-dialog">
     <DialogHeader Class="border-b border-border px-5 py-4">
-        <DialogTitle>Cấu hình credential SePay</DialogTitle>
-        <DialogDescription>Nhập cả hai giá trị để lưu mới hoặc thay thế. POS không hiển thị lại credential đã lưu.</DialogDescription>
+        <DialogTitle>Cấu hình kết nối SePay</DialogTitle>
+        <DialogDescription>Nhập cả hai giá trị để lưu mới hoặc thay thế. Thông tin bảo mật sẽ không được hiển thị lại.</DialogDescription>
     </DialogHeader>
     <div class="grid gap-4 px-5 py-4">
         <Field><FieldLabel For="einvoice-client-id">Client ID</FieldLabel><Input id="einvoice-client-id" data-testid="einvoice-client-id" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientId" /></Field>
         <Field><FieldLabel For="einvoice-client-secret">Client secret</FieldLabel><Input id="einvoice-client-secret" data-testid="einvoice-client-secret" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientSecret" /></Field>
-        <Alert><AlertDescription>Các giá trị được mã hóa bằng Windows DPAPI cho tài khoản Windows hiện tại và không nằm trong SQLite, backup hoặc diagnostic bundle.</AlertDescription></Alert>
     </div>
     <DialogFooter Class="border-t border-border px-5 py-3">
         <DialogClose Variant="secondary" Size="sm" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="x" />Hủy</DialogClose>
-        <Button data-testid="einvoice-credential-save" Type="button" Size="sm" OnClick="SaveEInvoiceCredentialsAsync" Disabled="@_savingInvoiceCredentials"><Icon Name="check" />@(_savingInvoiceCredentials ? "Đang lưu..." : "Lưu credential")</Button>
+        <Button data-testid="einvoice-credential-save" Type="button" Size="sm" OnClick="SaveEInvoiceCredentialsAsync" Disabled="@_savingInvoiceCredentials"><Icon Name="check" />@(_savingInvoiceCredentials ? "Đang lưu..." : "Lưu kết nối")</Button>
     </DialogFooter>
 </Dialog>
 
@@ -511,30 +511,31 @@
 
     private static readonly PayRow[] PaymentRows =
     [
-        new(PaymentMethod.Cash, "Tiền mặt", "Thu trực tiếp tại quầy", "banknote"),
-        new(PaymentMethod.QrTransfer, "Chuyển khoản QR", "Thiết bị độc lập, yêu cầu mã tham chiếu", "qr-code"),
-        new(PaymentMethod.Card, "Thẻ", "Máy EDC độc lập, xác nhận thủ công", "credit-card"),
-        new(PaymentMethod.EWallet, "Ví điện tử", "Ứng dụng ví độc lập, xác nhận thủ công", "wallet"),
+        new(PaymentMethod.Cash, "Tiền mặt", "Nhập số tiền khách đưa và tính tiền thối", "banknote"),
+        new(PaymentMethod.QrTransfer, "QR PayOS", "Tạo QR theo đơn và xác minh tự động", "qr-code"),
+        new(PaymentMethod.Card, "Thẻ", "Xác nhận giao dịch từ máy EDC", "credit-card"),
     ];
 
     private bool _cashEnabled = true;
     private bool _qrEnabled = true;
     private bool _cardEnabled = true;
-    private bool _walletEnabled = true;
     private bool _splitEnabled = true;
     private bool _autoOpenCashDrawer;
-    private string _qrProvider = "Thủ công";
-    private string _qrAccount = "";
-    private string _providerApiBaseUrl = "https://userapi.sepay.vn";
-    private string _providerApiTokenReference = "";
+    private const string QrProvider = "PayOS";
+    private string _providerApiBaseUrl = "https://api-merchant.payos.vn";
     private string _providerBankAccountId = "";
-    private string _providerMerchantAccountReference = "";
     private string _providerBankCode = "";
     private string _providerWebhookSecretReference = "";
+    private string _payOsApiKey = "";
+    private string _payOsChecksumKey = "";
+    private string _paymentAdministratorPassword = "";
+    private string? _payOsApiKeyError, _payOsChecksumKeyError, _paymentAdministratorPasswordError;
+    private bool _payOsCredentialsConfigured, _savingPayments;
     private string _edcMode = nameof(EdcMode.Independent);
     private string? _paymentMessage;
     private bool _paymentError;
     private bool _testingDrawer;
+    private string PayOsSecretPlaceholder => _payOsCredentialsConfigured ? "Để trống để giữ khóa hiện tại" : "Nhập khóa do PayOS cấp";
 
     private string _vatPercent = "8";
     private string? _vatMessage;
@@ -731,17 +732,14 @@
         _cashEnabled = payments.CashEnabled;
         _qrEnabled = payments.QrEnabled;
         _cardEnabled = payments.CardEnabled;
-        _walletEnabled = payments.EWalletEnabled;
         _splitEnabled = payments.SplitCashQrEnabled;
         _autoOpenCashDrawer = payments.AutoOpenCashDrawer;
-        _qrProvider = payments.QrProvider;
-        _qrAccount = payments.QrMerchantAccount;
         _providerApiBaseUrl = payments.ProviderApiBaseUrl;
-        _providerApiTokenReference = payments.ProviderApiTokenReference;
         _providerBankAccountId = payments.ProviderBankAccountId;
-        _providerMerchantAccountReference = payments.ProviderMerchantAccountReference;
         _providerBankCode = payments.ProviderBankCode;
         _providerWebhookSecretReference = payments.ProviderWebhookSecretReference;
+        try { _payOsCredentialsConfigured = PaymentConfiguration.PayOsCredentialsConfigured; }
+        catch { _payOsCredentialsConfigured = false; }
         _edcMode = payments.CardMode.ToString();
 
         var settings = await SettingsStore.GetReceiptInvoiceSettingsAsync();
@@ -1104,50 +1102,106 @@
 
 private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destructive-text" : "text-positive-text")}";
 
-    private bool PaymentEnabled(PaymentMethod method) => method switch
+    private void OnCashEnabledChanged(bool enabled)
     {
-        PaymentMethod.Cash => _cashEnabled,
-        PaymentMethod.QrTransfer => _qrEnabled,
-        PaymentMethod.Card => _cardEnabled,
-        _ => _walletEnabled
-    };
+        _cashEnabled = enabled;
+        if (!enabled) _splitEnabled = false;
+    }
 
-    private void SetPaymentEnabled(PaymentMethod method, bool enabled)
+    private void OnQrEnabledChanged(bool enabled)
     {
-        switch (method)
-        {
-            case PaymentMethod.Cash: _cashEnabled = enabled; break;
-            case PaymentMethod.QrTransfer: _qrEnabled = enabled; break;
-            case PaymentMethod.Card: _cardEnabled = enabled; break;
-            default: _walletEnabled = enabled; break;
-        }
+        _qrEnabled = enabled;
+        if (!enabled) _splitEnabled = false;
     }
 
     private async Task SavePayments()
     {
-        _paymentMessage = null;
+        if (_savingPayments) return;
+        _paymentMessage = _payOsApiKeyError = _payOsChecksumKeyError = _paymentAdministratorPasswordError = null;
+        var entersAnySecret = !string.IsNullOrWhiteSpace(_payOsApiKey) || !string.IsNullOrWhiteSpace(_payOsChecksumKey);
+        if (_qrEnabled && !_payOsCredentialsConfigured && string.IsNullOrWhiteSpace(_payOsApiKey))
+            _payOsApiKeyError = "Nhập API Key PayOS.";
+        if (_qrEnabled && !_payOsCredentialsConfigured && string.IsNullOrWhiteSpace(_payOsChecksumKey))
+            _payOsChecksumKeyError = "Nhập Checksum Key PayOS.";
+        if (entersAnySecret && string.IsNullOrWhiteSpace(_payOsApiKey)) _payOsApiKeyError = "Nhập API Key PayOS.";
+        if (entersAnySecret && string.IsNullOrWhiteSpace(_payOsChecksumKey)) _payOsChecksumKeyError = "Nhập Checksum Key PayOS.";
+        if (string.IsNullOrWhiteSpace(_paymentAdministratorPassword))
+            _paymentAdministratorPasswordError = "Nhập mật khẩu quản trị viên để xác nhận.";
+        if (_payOsApiKeyError is not null || _payOsChecksumKeyError is not null || _paymentAdministratorPasswordError is not null)
+        {
+            _paymentError = true;
+            return;
+        }
+
+        _savingPayments = true;
         try
         {
             if (!Enum.TryParse<EdcMode>(_edcMode, out var edcMode)) throw new InvalidOperationException("Chế độ EDC không hợp lệ.");
-            if (_qrProvider == "SePay" && (string.IsNullOrWhiteSpace(_providerApiTokenReference) || string.IsNullOrWhiteSpace(_providerBankAccountId)
-                || string.IsNullOrWhiteSpace(_providerMerchantAccountReference) || string.IsNullOrWhiteSpace(_providerBankCode)))
-                throw new InvalidOperationException("Cấu hình SePay chưa đầy đủ.");
-            await SettingsStore.SetPaymentSettingsAsync(new PaymentSettings(
-                CashEnabled: _cashEnabled, QrEnabled: _qrEnabled, CardEnabled: _cardEnabled, EWalletEnabled: _walletEnabled,
-                SplitCashQrEnabled: _splitEnabled, CardMode: edcMode, QrProvider: _qrProvider.Trim(), QrMerchantAccount: _qrAccount.Trim(),
+            await PaymentConfiguration.SaveAsync(new PaymentSettings(
+                CashEnabled: _cashEnabled, QrEnabled: _qrEnabled, CardEnabled: _cardEnabled,
+                SplitCashQrEnabled: _splitEnabled, CardMode: edcMode, QrProvider: QrProvider,
                 AutoOpenCashDrawer: _autoOpenCashDrawer, ProviderApiBaseUrl: _providerApiBaseUrl.Trim(),
-                ProviderApiTokenReference: _providerApiTokenReference.Trim(), ProviderBankAccountId: _providerBankAccountId.Trim(),
-                ProviderMerchantAccountReference: _providerMerchantAccountReference.Trim(), ProviderBankCode: _providerBankCode.Trim(),
-                ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()));
+                ProviderBankAccountId: _providerBankAccountId.Trim(), ProviderBankCode: _providerBankCode.Trim(),
+                ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()),
+                _payOsApiKey, _payOsChecksumKey, _paymentAdministratorPassword);
+            _payOsCredentialsConfigured = PaymentConfiguration.PayOsCredentialsConfigured;
             _paymentError = false;
             _paymentMessage = "Đã lưu cấu hình thanh toán.";
             await JS.InvokeVoidAsync("toast.success", _paymentMessage);
+        }
+        catch (UnauthorizedAccessException ex) when (ex.Message.Contains("Mật khẩu", StringComparison.OrdinalIgnoreCase))
+        {
+            _paymentError = true;
+            _paymentAdministratorPasswordError = ex.Message;
         }
         catch (Exception ex)
         {
             _paymentError = true;
             _paymentMessage = ex.Message;
             await JS.InvokeVoidAsync("toast.error", _paymentMessage);
+        }
+        finally
+        {
+            _payOsApiKey = _payOsChecksumKey = _paymentAdministratorPassword = "";
+            _savingPayments = false;
+        }
+    }
+
+    private async Task DeletePayOsCredentialsAsync()
+    {
+        if (_savingPayments) return;
+        _paymentMessage = _paymentAdministratorPasswordError = null;
+        if (string.IsNullOrWhiteSpace(_paymentAdministratorPassword))
+        {
+            _paymentAdministratorPasswordError = "Nhập mật khẩu quản trị viên trước khi xóa credential.";
+            return;
+        }
+        _savingPayments = true;
+        try
+        {
+            await PaymentConfiguration.DeletePayOsCredentialsAsync(_paymentAdministratorPassword);
+            _payOsCredentialsConfigured = false;
+            _qrEnabled = false;
+            _splitEnabled = false;
+            _paymentError = false;
+            _paymentMessage = "Đã xóa thông tin kết nối PayOS khỏi máy này.";
+            await JS.InvokeVoidAsync("toast.success", _paymentMessage);
+        }
+        catch (UnauthorizedAccessException ex) when (ex.Message.Contains("Mật khẩu", StringComparison.OrdinalIgnoreCase))
+        {
+            _paymentError = true;
+            _paymentAdministratorPasswordError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _paymentError = true;
+            _paymentMessage = ex.Message;
+            await JS.InvokeVoidAsync("toast.error", _paymentMessage);
+        }
+        finally
+        {
+            _paymentAdministratorPassword = "";
+            _savingPayments = false;
         }
     }
 
@@ -1179,7 +1233,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
         if (string.IsNullOrWhiteSpace(_sellerName))
         {
             _receiptError = true;
-            _receiptMessage = "Tên cửa hàng là bắt buộc để snapshot hóa đơn.";
+            _receiptMessage = "Tên cửa hàng là bắt buộc trên hóa đơn.";
             return;
         }
 
@@ -1213,7 +1267,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
         if (string.IsNullOrWhiteSpace(_invoiceClientId) || string.IsNullOrWhiteSpace(_invoiceClientSecret))
         {
             _receiptError = true;
-            _receiptMessage = "Nhập đầy đủ Client ID và Client secret để lưu credential.";
+            _receiptMessage = "Nhập đầy đủ Client ID và Client secret để lưu kết nối.";
             return;
         }
 
@@ -1231,7 +1285,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             _invoiceVerifiedFingerprint = "";
             await TryPersistCredentialHealthAsync();
             _receiptError = false;
-            _receiptMessage = "Đã lưu credential SePay bằng Windows DPAPI. Hãy kiểm tra lại HĐĐT.";
+            _receiptMessage = "Đã lưu thông tin kết nối SePay. Hãy kiểm tra lại HĐĐT.";
             await JS.InvokeVoidAsync("pos.closeDialog", "einvoice-credential-dialog");
         }
         catch (Exception ex)

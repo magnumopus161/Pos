@@ -1016,8 +1016,19 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private async Task ClearOrderAsync()
     {
-        if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         if (_sendingKitchen) return;
+        if (Order.OpenBillId is not null)
+        {
+            // The persisted bill remains available under “Bill đang mở”; clear only the active workspace
+            // so the cashier can start a genuinely new bill without being bounced back to the bill list.
+            await ReleaseLoyaltyReservationAsync();
+            Order.Clear();
+            _couponStatus = null;
+            _couponError = null;
+            _promotionNotes = [];
+            _transferTargetTableId = "";
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Order.OrderCode) && KitchenTickets is not null)
         {
             try

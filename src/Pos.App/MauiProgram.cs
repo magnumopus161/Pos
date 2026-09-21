@@ -215,25 +215,27 @@ public static class MauiProgram
 		builder.Services.AddSingleton(_ => new WindowsProtectedCredentialStore(dataDir));
 		builder.Services.AddSingleton<IPaymentSecretResolver>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
 		builder.Services.AddSingleton<IProtectedCredentialStore>(sp => sp.GetRequiredService<WindowsProtectedCredentialStore>());
+		builder.Services.AddSingleton<IPaymentConfigurationAuditStore>(_ => new SqlitePaymentConfigurationAuditStore(databasePath));
+		builder.Services.AddSingleton<PaymentConfigurationService>();
 		builder.Services.AddSingleton<IPaymentReconciliationStore>(_ => new SqlitePaymentReconciliationStore(databasePath));
 		builder.Services.AddSingleton<ICupLabelPrinter>(
 			_ => new ProfileCupLabelPrinter(Path.Combine(dataDir, "labels")));
 #if DEBUG
 		builder.Services.AddSingleton<IPaymentProviderRegistry>(sp => new LocalPaymentProviderRegistry(
-			settings => string.Equals(settings.QrProvider, "SePay", StringComparison.OrdinalIgnoreCase)
-				? string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POS_E2E_SEPAY"))
-					? new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>())
-					: new E2eSePayPaymentProvider(dataDir, Environment.GetEnvironmentVariable("POS_E2E_SEPAY")!) : null,
-			settings => string.Equals(settings.QrProvider, "SePay", StringComparison.OrdinalIgnoreCase)
-				? string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POS_E2E_SEPAY"))
-					? new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>())
-					: new E2eSePayPaymentProvider(dataDir, Environment.GetEnvironmentVariable("POS_E2E_SEPAY")!) : null));
+			settings => string.Equals(settings.QrProvider, "PayOS", StringComparison.OrdinalIgnoreCase)
+				? string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POS_E2E_PAYOS"))
+					? new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>())
+					: new E2ePayOsPaymentProvider(dataDir, Environment.GetEnvironmentVariable("POS_E2E_PAYOS")!) : null,
+			settings => string.Equals(settings.QrProvider, "PayOS", StringComparison.OrdinalIgnoreCase)
+				? string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POS_E2E_PAYOS"))
+					? new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>())
+					: new E2ePayOsPaymentProvider(dataDir, Environment.GetEnvironmentVariable("POS_E2E_PAYOS")!) : null));
 #else
 		builder.Services.AddSingleton<IPaymentProviderRegistry>(sp => new LocalPaymentProviderRegistry(
-			settings => string.Equals(settings.QrProvider, "SePay", StringComparison.OrdinalIgnoreCase)
-				? new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>()) : null,
-			settings => string.Equals(settings.QrProvider, "SePay", StringComparison.OrdinalIgnoreCase)
-				? new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>()) : null));
+			settings => string.Equals(settings.QrProvider, "PayOS", StringComparison.OrdinalIgnoreCase)
+				? new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>()) : null,
+			settings => string.Equals(settings.QrProvider, "PayOS", StringComparison.OrdinalIgnoreCase)
+				? new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IPaymentSecretResolver>()) : null));
 #endif
 		builder.Services.AddSingleton<IPaymentReconciliationService, PaymentReconciliationService>();
 		builder.Services.AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>();

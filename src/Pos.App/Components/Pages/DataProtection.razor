@@ -78,7 +78,7 @@
 
             <section id="restore-panel" aria-labelledby="restore-panel-title">
             <Card Size="sm" Class="border-destructive/30 shadow-none">
-                <CardHeader><CardTitle id="restore-panel-title">Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>File được kiểm tra version, checksum và SQLite integrity trước khi xếp lịch thay thế.</CardDescription></CardHeader>
+                <CardHeader><CardTitle id="restore-panel-title">Khôi phục toàn bộ dữ liệu</CardTitle><CardDescription>Hệ thống kiểm tra file trước khi chuẩn bị khôi phục.</CardDescription></CardHeader>
                 <CardContent Class="space-y-4">
                     <Alert Variant="destructive"><AlertDescription>Khôi phục sẽ thay toàn bộ dữ liệu hiện tại. Hệ thống luôn tạo safety backup trước, sau đó yêu cầu đóng và mở lại ứng dụng.</AlertDescription></Alert>
                     <Field>
@@ -136,7 +136,7 @@
     private bool RequiresDeviceIdentityConfirmation => !string.IsNullOrWhiteSpace(RestoreDeviceId);
     private bool CannotQueueRestore => _busy || _restoreFile is null || _restoreValidation?.IsValid != true || (RequiresDeviceIdentityConfirmation && !_deviceIdentityConfirmed);
     private string RestorePreviewText => _restoreValidation?.Manifest is { } manifest
-        ? $"Tạo lúc {manifest.CreatedAt:dd/MM/yyyy HH:mm}; app {manifest.ApplicationVersion}; schema {manifest.SchemaVersion}; chi nhánh {DisplayStoreIdentity(manifest.StoreIdentity)}."
+        ? $"Tạo lúc {manifest.CreatedAt:dd/MM/yyyy HH:mm}; phiên bản {manifest.ApplicationVersion}; chi nhánh {DisplayStoreIdentity(manifest.StoreIdentity)}."
         : _restoreValidation?.Error ?? "Chưa kiểm tra file backup.";
 
     protected override async Task OnInitializedAsync()

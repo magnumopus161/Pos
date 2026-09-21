@@ -16,9 +16,9 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
     {
         // US11-01..05,09,10: tồn thấp -> badge Sắp hết/Hết món; tắt cảnh báo -> ẩn badge.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật công thức trừ kho (US-9)");
-        await EnableFeature("Bật cảnh báo hết món (US-11)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
+        await EnableFeature("Bật cảnh báo hết món");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
@@ -50,11 +50,11 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
 
         // US11-09: tắt cảnh báo -> card Cảnh báo & giá vốn ẩn, tồn/ledger không đổi.
         await Navigate("/settings");
-        await DisableFeature("Bật cảnh báo hết món (US-11)");
+        await DisableFeature("Bật cảnh báo hết món");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
-        await Expect(Page.GetByText("Cảnh báo & giá vốn (US-11)", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Cảnh báo & giá vốn", new() { Exact = true })).ToHaveCountAsync(0);
         await Expect(Page.GetByText(ingredientName, new() { Exact = true }).First).ToBeVisibleAsync();
 
         // Fixture dùng database riêng và tự dọn, nên trạng thái disabled không ảnh hưởng lượt khác.
@@ -65,21 +65,21 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
     {
         // US09-01,03,04,11: US-9 phụ thuộc US-8; tạo dữ liệu nền + công thức mặc định; hủy giỏ không trừ kho.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật công thức trừ kho (US-9)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
 
         // US09-01: tắt US-8 thì /inventory fail-closed (không render UI kho).
         await Navigate("/settings");
-        await DisableFeature("Bật kho nguyên liệu (US-8)");
+        await DisableFeature("Bật kho nguyên liệu");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Kho nguyên liệu", Exact = true })).ToHaveCountAsync(0);
         await Navigate("/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật công thức trừ kho (US-9)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
 
@@ -143,8 +143,8 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
     {
         // US10-01..06: NCC + nhập 10 @20k -> tồn 10, vốn 20k; nhập 5 @26k -> tồn 15, vốn BQ 22k; đơn giá 0 -> tồn 16, vốn 20.625k.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await EnableFeature("Bật NCC & nhập hàng (US-10)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật NCC & nhập hàng");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");

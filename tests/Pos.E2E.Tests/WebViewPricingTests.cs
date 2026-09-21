@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using NUnit.Framework;
 using static Microsoft.Playwright.Assertions;
@@ -61,6 +62,34 @@ public sealed class WebViewPricingTests : WebViewFeatureFixture
         await Navigate("/pricing");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Giá mang đi E2E" })).ToContainTextAsync("Đã phát hành");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Phí phục vụ E2E" })).ToContainTextAsync("Đã phát hành");
+    }
+
+    [Test]
+    public async Task Contextually_priced_new_bill_opens_checkout_and_cart_clear_starts_another_bill()
+    {
+        await Start();
+        var product = "Trà bill snapshot E2E";
+        await CreateProduct(product, price: "50000");
+        await Navigate("/pricing");
+        await PublishPriceBook("BILL-SNAPSHOT-E2E", "Giá bill snapshot E2E", "40000", "Kiểm thử snapshot bill", product);
+
+        await Navigate("/");
+        await AddToCart(product: product);
+        await Expect(Page.Locator("aside")).ToContainTextAsync("40.000 ₫");
+        await Button("Hoàn tất").ClickAsync();
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Không mở được thanh toán", new() { Exact = false })).ToHaveCountAsync(0);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Quay lại bán hàng", Exact = true }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Xóa toàn bộ giỏ hàng", Exact = true })).ToBeVisibleAsync();
+
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Xóa toàn bộ giỏ hàng", Exact = true }).ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new Regex("/$"));
+        await Expect(Page.GetByText("Chạm vào một món bên trái để bắt đầu đơn hàng.", new() { Exact = true })).ToBeVisibleAsync();
+
+        await Navigate("/bills");
+        await Expect(Page.GetByTestId("open-bill")).ToHaveCountAsync(1);
+        await Expect(Page.GetByTestId("open-bill")).ToContainTextAsync("1 món");
     }
 
     [Test]

@@ -170,7 +170,6 @@ public sealed record ReceiptSnapshot(
     {
         PaymentMethod.Card => "Thẻ",
         PaymentMethod.QrTransfer => "Chuyển khoản",
-        PaymentMethod.EWallet => "Ví điện tử",
         PaymentMethod.Combined => "Kết hợp",
         _ => "Tiền mặt"
     };

@@ -65,8 +65,8 @@ public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
         await Import(DataImportModule.Customer, "customers.csv", "#beans-and-bills-import,1,customer\nkey,phone,name,tier,email,birthday,note,active\nc-import,0901234567,Khách import E2E,Thành viên,uat@example.test,1990-01-02,Ghi chú,true\n");
 
         await Navigate("/settings");
-        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu (US-8)", Exact = true }).CheckAsync();
-        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật NCC & nhập hàng (US-10)", Exact = true }).CheckAsync();
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu", Exact = true }).CheckAsync();
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật NCC & nhập hàng", Exact = true }).CheckAsync();
         await Button("Lưu tính năng").ClickAsync();
         await Navigate("/data-onboarding");
         await Import(DataImportModule.Ingredient, "ingredients.csv", "#beans-and-bills-import,1,ingredient\nkey,name,unit,group,minimum_stock,active\nbean-import,Hạt import E2E,g,Nguyên liệu,100,true\n");

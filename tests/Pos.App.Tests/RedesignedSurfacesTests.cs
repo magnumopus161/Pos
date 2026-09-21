@@ -1030,7 +1030,7 @@ public sealed class OrderDetailDialogTests : BunitContext
     [InlineData(OrderStatus.Paid, PaymentMethod.Cash, "Đã thanh toán", "Tiền mặt")]
     [InlineData(OrderStatus.Cancelled, PaymentMethod.Card, "Đã hủy", "Thẻ")]
     [InlineData(OrderStatus.Refunded, PaymentMethod.QrTransfer, "Đã hoàn tiền", "Chuyển khoản")]
-    [InlineData(OrderStatus.Paid, PaymentMethod.EWallet, "Đã thanh toán", "Ví điện tử")]
+    [InlineData(OrderStatus.Paid, PaymentMethod.ExternalOnline, "Đã thanh toán", "Thanh toán online")]
     public void Renders_persisted_snapshot_for_every_status_and_payment_type(
         OrderStatus status, PaymentMethod method, string statusLabel, string paymentLabel)
     {

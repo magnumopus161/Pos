@@ -6,13 +6,13 @@ using Pos.Core;
 
 namespace Pos.App;
 
-internal sealed record E2eSePayRecord(string Reference, decimal Amount, DateTimeOffset CreatedAt);
+internal sealed record E2ePayOsRecord(string Reference, decimal Amount, DateTimeOffset CreatedAt);
 
-internal sealed class E2eSePayPaymentProvider(string dataDirectory, string scenario) : IPaymentProvider, IPaymentProviderTransactionSource
+internal sealed class E2ePayOsPaymentProvider(string dataDirectory, string scenario) : IPaymentProvider, IPaymentProviderTransactionSource
 {
-    private readonly string _path = Path.Combine(dataDirectory, "e2e-sepay.json");
+    private readonly string _path = Path.Combine(dataDirectory, "e2e-payos.json");
     private readonly SemaphoreSlim _gate = new(1, 1);
-    public string Key => "SePay";
+    public string Key => "PayOS";
 
     public async Task<PaymentProviderResult> CreateAsync(PaymentProviderRequest request, CancellationToken cancellationToken = default)
     {
@@ -32,20 +32,20 @@ internal sealed class E2eSePayPaymentProvider(string dataDirectory, string scena
         finally { _gate.Release(); }
         return new(PaymentAttemptStatus.Pending, reference, QrPayload: $"E2E-QR|REF={reference}|AMT={request.Amount:0}",
             ExpiresAt: DateTimeOffset.Now.AddMinutes(5), Amount: request.Amount,
-            SafeMetadata: new Dictionary<string, string> { ["mode"] = "e2e-sepay" });
+            SafeMetadata: new Dictionary<string, string> { ["mode"] = "e2e-payos" });
     }
 
     public async Task<PaymentProviderResult> GetStatusAsync(string providerReference, CancellationToken cancellationToken = default)
     {
         var row = (await ReadAsync(cancellationToken)).SingleOrDefault(x => x.Reference == providerReference);
         if (row is null || scenario.Equals("missing", StringComparison.OrdinalIgnoreCase))
-            return new(PaymentAttemptStatus.Pending, providerReference, FailureCode: "NOT_RECEIVED", FailureMessage: "SePay E2E chưa ghi nhận giao dịch.");
+            return new(PaymentAttemptStatus.Pending, providerReference, FailureCode: "NOT_RECEIVED", FailureMessage: "PayOS E2E chưa ghi nhận giao dịch.");
         if (scenario.Equals("unavailable", StringComparison.OrdinalIgnoreCase))
-            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_UNAVAILABLE", FailureMessage: "SePay E2E tạm thời không khả dụng.");
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_UNAVAILABLE", FailureMessage: "PayOS E2E tạm thời không khả dụng.");
         var amount = scenario.Equals("mismatch", StringComparison.OrdinalIgnoreCase) ? row.Amount + 1_000m : row.Amount;
         return new(PaymentAttemptStatus.Succeeded, providerReference, TransactionId(providerReference), Amount: amount,
             Verification: PaymentVerificationLevel.ProviderApi,
-            SafeMetadata: new Dictionary<string, string> { ["verification"] = "ProviderApi", ["mode"] = "e2e-sepay" });
+            SafeMetadata: new Dictionary<string, string> { ["verification"] = "ProviderApi", ["mode"] = "e2e-payos" });
     }
 
     public Task<PaymentProviderResult> CancelAsync(string providerReference, CancellationToken cancellationToken = default) =>
@@ -67,13 +67,13 @@ internal sealed class E2eSePayPaymentProvider(string dataDirectory, string scena
 
     public ProviderTransactionEvidence VerifyAndParseCallback(PaymentWebhookEnvelope envelope) => throw new NotSupportedException("E2E adapter does not expose callbacks.");
 
-    private ProviderTransactionEvidence Evidence(E2eSePayRecord row, decimal amount, string id) =>
-        new(Key, id, row.CreatedAt, amount, "VND", "in", row.Reference, "e2e-account", new Dictionary<string, string> { ["mode"] = "e2e-sepay" });
+    private ProviderTransactionEvidence Evidence(E2ePayOsRecord row, decimal amount, string id) =>
+        new(Key, id, row.CreatedAt, amount, "VND", "in", row.Reference, "e2e-client", new Dictionary<string, string> { ["mode"] = "e2e-payos" });
     private static string TransactionId(string reference) => "E2E-TX-" + reference[^8..];
-    private async Task<List<E2eSePayRecord>> ReadAsync(CancellationToken cancellationToken)
+    private async Task<List<E2ePayOsRecord>> ReadAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(_path)) return [];
-        return JsonSerializer.Deserialize<List<E2eSePayRecord>>(await File.ReadAllTextAsync(_path, cancellationToken)) ?? [];
+        return JsonSerializer.Deserialize<List<E2ePayOsRecord>>(await File.ReadAllTextAsync(_path, cancellationToken)) ?? [];
     }
 }
 #endif

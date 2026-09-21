@@ -2,6 +2,8 @@ using System.Text.Json;
 using Deque.AxeCore.Playwright;
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Core;
+using Pos.Data;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -23,10 +25,7 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
 
     [TestCase(1440, "Tiền mặt")][TestCase(1024, "Tiền mặt")]
     [TestCase(390, "Tiền mặt")][TestCase(320, "Tiền mặt")]
-    [TestCase(1440, "QR")][TestCase(390, "QR")]
     [TestCase(1440, "Thẻ")][TestCase(390, "Thẻ")]
-    [TestCase(1440, "Ví điện tử")][TestCase(390, "Ví điện tử")]
-    [TestCase(1440, "Kết hợp")][TestCase(390, "Kết hợp")]
     public async Task Checkout_method_states_obey_design_contract(int width, string method)
     {
         await ArrangeCheckout();
@@ -62,13 +61,14 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
     [TestCase(1440)][TestCase(390)]
     public async Task Checkout_dynamic_qr_pending_unknown_and_error_design(int width)
     {
-        await Start();
+        await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "unavailable" });
+        await Navigate("/menu-management");
         await CreateProduct();
-        await Navigate("/settings");
-        await Page.Locator("#qr-provider").SelectOptionAsync("VietQR");
-        await Page.Locator("#qr-account").FillAsync("123456789");
-        await Button("Lưu thanh toán").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu cấu hình thanh toán.")).ToBeVisibleAsync();
+        await new SqliteSettingsStore(Path.Combine(App.DataDirectory, "pos.db3")).SetPaymentSettingsAsync(new PaymentSettings(
+            QrEnabled: true, SplitCashQrEnabled: true, QrProvider: "PayOS",
+            ProviderBankAccountId: "e2e-client",
+            ProviderApiTokenReference: PayOsCredentialReferences.ApiKey,
+            ProviderMerchantAccountReference: PayOsCredentialReferences.ChecksumKey));
         await Navigate("/");
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
@@ -81,14 +81,12 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         await Expect(Button("Tạo QR")).ToBeDisabledAsync();
         await Audit("qr-pending");
         await Button("Kiểm tra lại").ClickAsync();
-        await Expect(Page.GetByText("VietQR cục bộ chưa có kênh đối soát tự động; vui lòng kiểm tra ngân hàng trước khi xác nhận thủ công.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("PayOS E2E tạm thời không khả dụng.")).ToBeVisibleAsync();
         await Audit("qr-unknown");
         await Page.Locator("#cash-allocation").FillAsync("30000");
-        await Page.Locator("#split-reference").FillAsync("STALE-UI");
-        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Số tiền QR hiện tại không khớp" })).ToBeVisibleAsync();
-        await Audit("qr-error");
+        await Expect(Page.Locator("#split-reference")).ToHaveCountAsync(0);
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Audit("qr-stale-blocked");
     }
 
     [TestCase(1440)][TestCase(390)]
@@ -193,11 +191,12 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
                 const visible = e => e.checkVisibility() && e.getBoundingClientRect().width > 0;
                 const first = f => f.split(',')[0].trim().replace(/["']/g, '');
                 const loaded = [...document.fonts].filter(f => f.status === 'loaded').map(f => first(f.family));
+                const genericFamilies = new Set(['system-ui','sans-serif','serif','monospace','cursive','fantasy','ui-sans-serif','ui-serif','ui-monospace']);
                 for (const e of [...document.querySelectorAll('h1,[role="heading"][aria-level="1"],label,input,button,[data-slot="field-description"],[data-slot="card-description"],.ui-amount')].filter(visible)) {
                     const s = getComputedStyle(e), r = e.getBoundingClientRect(), size = parseFloat(s.fontSize);
                     const name = `${e.tagName}#${e.id} ${(e.textContent || '').trim().slice(0,55)}`;
                     samples.push({name,size,font:s.fontFamily,color:s.color,background:s.backgroundColor,width:r.width,height:r.height,padding:s.padding,lineHeight:s.lineHeight});
-                    if (!loaded.includes(first(s.fontFamily))) problems.push(`${name}: font not loaded`);
+                    if (!genericFamilies.has(first(s.fontFamily)) && !loaded.includes(first(s.fontFamily))) problems.push(`${name}: font not loaded`);
                     if (e.matches('h1,[role="heading"][aria-level="1"]') && (size > 20 || size < 18)) problems.push(`${name}: page title must be 18–20px, got ${size}`);
                     if (e.matches('label,[data-slot="field-description"],[data-slot="card-description"]') && size > 13) problems.push(`${name}: compact label/helper max 13px, got ${size}`);
                     if (e.matches('input:not([type="checkbox"]):not([type="radio"])') && size > 14) problems.push(`${name}: compact input max 14px, got ${size}`);

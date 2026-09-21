@@ -68,6 +68,17 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void App_ui_does_not_expose_internal_story_identifiers()
+    {
+        var violations = RazorFiles()
+            .SelectMany(path => StoryIdentifierRegex().Matches(File.ReadAllText(path))
+                .Select(match => $"{Relative(path)} exposes internal identifier '{match.Value}'. Use operator-facing product language."))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
     public void App_pages_use_shared_date_picker_instead_of_native_date_controls_or_direct_calendars()
     {
         var violations = RazorFiles()
@@ -263,11 +274,11 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
+    public void Runtime_composition_registers_production_PayOS_and_webhook_processing()
     {
         var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
 
-        Assert.Contains("new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
+        Assert.Contains("new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
         Assert.Contains("AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>()", source);
         Assert.Contains("AddSingleton<IPaymentReconciliationStore>", source);
     }
@@ -295,6 +306,9 @@ public sealed partial class DesignSystemContractTests
 
     [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b")]
     private static partial Regex HexColorRegex();
+
+    [GeneratedRegex(@"\bUS-?\d+\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoryIdentifierRegex();
 
     [GeneratedRegex(@"<h1[^>]*class=""([^""]*)""", RegexOptions.Singleline)]
     private static partial Regex H1ClassRegex();

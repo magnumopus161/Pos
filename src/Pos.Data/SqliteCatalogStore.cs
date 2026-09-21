@@ -118,9 +118,22 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     {
         await _db.CreateTableAsync<SettingRow>();
         var row = await _db.FindAsync<SettingRow>(PaymentKey);
-        return string.IsNullOrWhiteSpace(row?.TextValue)
+        var settings = string.IsNullOrWhiteSpace(row?.TextValue)
             ? new PaymentSettings()
             : JsonSerializer.Deserialize<PaymentSettings>(row.TextValue) ?? new PaymentSettings();
+        return string.Equals(settings.QrProvider, "PayOS", StringComparison.OrdinalIgnoreCase)
+            ? settings
+            : settings with
+            {
+                QrEnabled = false,
+                SplitCashQrEnabled = false,
+                QrProvider = "PayOS",
+                QrMerchantAccount = "",
+                ProviderApiTokenReference = "",
+                ProviderMerchantAccountReference = "",
+                ProviderBankCode = "",
+                ProviderWebhookSecretReference = ""
+            };
     }
 
     public async Task SetPaymentSettingsAsync(PaymentSettings settings)

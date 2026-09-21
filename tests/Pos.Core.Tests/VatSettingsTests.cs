@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Pos.Core;
 using Pos.Data;
+using SQLite;
 
 namespace Pos.Core.Tests;
 
@@ -53,13 +55,48 @@ public sealed class VatSettingsTests : IDisposable
     public async Task Payment_settings_survive_a_new_store_instance()
     {
         var path = Path.Combine(_dir, "payments.db3");
-        var expected = new PaymentSettings(true, true, false, false, true, EdcMode.Independent,
-            "VietQR thủ công", "9704-123", true);
+        var expected = new PaymentSettings(CashEnabled: true, QrEnabled: true, CardEnabled: false,
+            SplitCashQrEnabled: true, CardMode: EdcMode.Independent, QrProvider: "PayOS",
+            AutoOpenCashDrawer: true, ProviderBankAccountId: "client-id",
+            ProviderApiTokenReference: PayOsCredentialReferences.ApiKey,
+            ProviderMerchantAccountReference: PayOsCredentialReferences.ChecksumKey);
         await new SqliteSettingsStore(path).SetPaymentSettingsAsync(expected);
 
         var actual = await new SqliteSettingsStore(path).GetPaymentSettingsAsync();
 
         Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("Thủ công")]
+    [InlineData("VietQR")]
+    [InlineData("SePay")]
+    public async Task Legacy_qr_settings_load_fail_closed_as_disabled_payos(string legacyProvider)
+    {
+        var path = Path.Combine(_dir, $"legacy-{legacyProvider}.db3");
+        var database = new SQLiteAsyncConnection(path);
+        await database.ExecuteAsync("CREATE TABLE settings (Key TEXT PRIMARY KEY NOT NULL, DecimalValue DECIMAL NOT NULL, TextValue TEXT, StringValue TEXT)");
+        var legacy = new PaymentSettings(QrEnabled: true, SplitCashQrEnabled: true, QrProvider: legacyProvider,
+            QrMerchantAccount: "legacy-account", ProviderApiTokenReference: "legacy-token",
+            ProviderMerchantAccountReference: "legacy-merchant", ProviderBankCode: "legacy-bank",
+            ProviderWebhookSecretReference: "legacy-webhook");
+        await database.ExecuteAsync(
+            "INSERT INTO settings (Key, DecimalValue, TextValue, StringValue) VALUES (?, ?, ?, ?)",
+            "payment-settings", 0m, JsonSerializer.Serialize(legacy), "");
+        await database.CloseAsync();
+
+        var migrated = await new SqliteSettingsStore(path).GetPaymentSettingsAsync();
+
+        Assert.Equal("PayOS", migrated.QrProvider);
+        Assert.False(migrated.QrEnabled);
+        Assert.False(migrated.SplitCashQrEnabled);
+        Assert.Equal("", migrated.QrMerchantAccount);
+        Assert.Equal("", migrated.ProviderApiTokenReference);
+        Assert.Equal("", migrated.ProviderMerchantAccountReference);
+        Assert.Equal("", migrated.ProviderBankCode);
+        Assert.Equal("", migrated.ProviderWebhookSecretReference);
+        Assert.True(migrated.CashEnabled);
+        Assert.True(migrated.CardEnabled);
     }
 
     [Fact]

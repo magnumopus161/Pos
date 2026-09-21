@@ -6,7 +6,6 @@
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Thiết bị phục vụ LAN" Description="Ghép nối, theo dõi và thu hồi thiết bị nhân viên độc lập với QR tự gọi món của khách.">
-        <Kicker><Badge Variant="outline"><Icon Name="send" /> US-28</Badge></Kicker>
         <Actions>
             <Button Variant="outline" OnClick="RefreshAsync"><Icon Name="refresh-cw" />Làm mới danh sách</Button>
             <DialogTrigger Target="waiter-pairing" Disabled="@(!LanHost.IsRunning)" @onclick="BeginWaiterPairing"><Icon Name="send" />Ghép thiết bị</DialogTrigger>

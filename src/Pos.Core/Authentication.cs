@@ -512,6 +512,11 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public bool HasPermission(PosPermission permission) => User?.IsActive == true && User.RoleIsActive &&
         Principal.HasClaim("permission", PermissionClaimCatalog.Key(permission));
 
+    public bool VerifyCurrentPassword(string password) => User?.IsActive == true
+        && User.RoleIsActive
+        && !string.IsNullOrWhiteSpace(password)
+        && passwords.Verify(password, User.PasswordHash);
+
     public void RememberRequestedPath(string path) { if (path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal)) RequestedPath = path; }
     public string TakeDestination() { var result = RequestedPath; RequestedPath = null; return string.IsNullOrWhiteSpace(result) ? HomePath : result; }
     public string HomePath => HasPermission(PosPermission.SalesAccess) ? "/" : HasPermission(PosPermission.ReportsOrders) ? "/orders" :

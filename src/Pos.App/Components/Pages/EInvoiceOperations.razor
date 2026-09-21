@@ -4,7 +4,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái provider và hàng chờ hóa đơn sai sót.">
+    <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái phát hành và hàng chờ hóa đơn sai sót.">
         <Kicker><Badge Variant="outline"><Icon Name="receipt" /> SePay eInvoice</Badge></Kicker>
         <Actions><Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button></Actions>
     </PosPageHeader>
@@ -50,7 +50,7 @@
             </Card>
 
             <Card Class="overflow-hidden p-0 shadow-none">
-                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ hủy / hoàn tiền</CardTitle><CardDescription>Chọn điều chỉnh giảm hoặc thay thế theo nghiệp vụ đã xác nhận với kế toán/provider.</CardDescription></CardHeader>
+                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ hủy / hoàn tiền</CardTitle><CardDescription>Chọn điều chỉnh giảm hoặc thay thế theo nghiệp vụ đã xác nhận với kế toán và dịch vụ hóa đơn.</CardDescription></CardHeader>
                 @if (_corrections.Count == 0)
                 {
                     <Empty Class="py-10"><EmptyHeader><EmptyTitle>Không có hóa đơn sai sót chờ xử lý</EmptyTitle></EmptyHeader></Empty>

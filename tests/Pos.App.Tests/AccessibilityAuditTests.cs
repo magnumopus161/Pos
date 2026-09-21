@@ -130,6 +130,8 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
         Services.AddSingleton<IProtectedCredentialStore>(new AccessibilityCredentialStore());
+        Services.AddSingleton<IPaymentConfigurationAuditStore>(new AccessibilityPaymentConfigurationAuditStore());
+        Services.AddSingleton<PaymentConfigurationService>();
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
@@ -363,6 +365,13 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task DeleteAsync(string reference, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    private sealed class AccessibilityPaymentConfigurationAuditStore : IPaymentConfigurationAuditStore
+    {
+        public Task AppendAsync(PaymentConfigurationAudit entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<PaymentConfigurationAudit>> LatestAsync(int limit = 20, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PaymentConfigurationAudit>>([]);
+    }
+
     private sealed class AccessibilityCashDrawer : ICashDrawer
     {
         public Task<CashDrawerResult> OpenAsync(string orderCode, string actorId, string workSessionId, CashDrawerReason reason, CancellationToken cancellationToken = default) =>
@@ -385,7 +394,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task<CloseShiftDraft> DraftCurrentAsync(CancellationToken cancellationToken = default)
         {
             var session = auth.WorkSession!;
-            return Task.FromResult(new CloseShiftDraft(session, session.OpeningCash, 0, 0, 0, 0m, 0m, new ShiftPaymentTotals(0, 0, 0, 0, 0), [], DateTimeOffset.Now));
+            return Task.FromResult(new CloseShiftDraft(session, session.OpeningCash, 0, 0, 0, 0m, 0m, new ShiftPaymentTotals(0, 0, 0, 0), [], DateTimeOffset.Now));
         }
         public Task<CloseShiftResult> CloseCurrentAsync(long actualCash, string note, DateTimeOffset draftCalculatedAt, CancellationToken cancellationToken = default) =>
             Task.FromResult(CloseShiftResult.Fail("Không đóng ca trong kiểm thử accessibility."));

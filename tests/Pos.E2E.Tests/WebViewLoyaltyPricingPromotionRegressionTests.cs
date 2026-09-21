@@ -19,7 +19,7 @@ public sealed class WebViewLoyaltyPricingPromotionRegressionTests : WebViewFeatu
     {
         // US07-01 + US07-09: lưu cấu hình hợp lệ rồi thử ngưỡng 0.
         await Start(route: "/settings");
-        await EnableFeature("Bật module khách hàng (US-6)");
+        await EnableFeature("Bật khách hàng");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
 
@@ -104,7 +104,7 @@ public sealed class WebViewLoyaltyPricingPromotionRegressionTests : WebViewFeatu
     {
         // US07-14: catalog hạng là nguồn combobox; rename migrate khách; hạng đang dùng không được xóa.
         await Start(route: "/settings");
-        await EnableFeature("Bật module khách hàng (US-6)");
+        await EnableFeature("Bật khách hàng");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/customers");

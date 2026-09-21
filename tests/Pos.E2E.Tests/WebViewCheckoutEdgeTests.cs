@@ -80,7 +80,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Expect(Page.Locator("tbody tr").Filter(new() { HasText = code })).ToContainTextAsync("54.000 ₫");
     }
 
-    [TestCase("QR")][TestCase("Thẻ")][TestCase("Ví điện tử")]
+    [TestCase("QR")][TestCase("Thẻ")]
     public async Task Changing_method_preserves_customer_note_but_clears_payment_authorization(string method)
     {
         await ArrangeCheckout();

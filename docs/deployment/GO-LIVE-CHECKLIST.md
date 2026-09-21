@@ -17,6 +17,7 @@ Record pass/fail, tester, timestamp and evidence for every applicable item. A pe
 - [ ] Confirm data/log/backup paths, write permissions, free disk space and approved firewall rules.
 - [ ] Create and validate a backup; confirm no payment is in progress.
 - [ ] Configure seller/tax/VAT, menu/options/combos, users/permissions, shifts and payment methods.
+- [ ] If PayOS is enabled, remove obsolete SePay payment variables, sign in as the built-in POS administrator, enter Client ID plus API/checksum keys in **Cài đặt → Thanh toán**, confirm with the current administrator password, verify the protected-credential badge, and pass an approved low-value QR payment, portal/bank match, Pending/Unknown retry and reference-based reconciliation. Desktop environment variables are not accepted and no restart is required. Do not confuse this with the separate licence-portal PayOS variables or SePay eInvoice provider.
 - [ ] Configure invoice/provider, cloud/QR/waiter and inventory toggles where applicable using only `CONFIGURATION.md`; no real secret appears in screenshots.
 - [ ] Run every applicable current-capability manual guide and record Pass/Fail/Blocked; skipped applicable scenarios block Go.
 

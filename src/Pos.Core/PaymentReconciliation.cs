@@ -75,6 +75,14 @@ public interface IPaymentProviderTransactionSource
     ProviderTransactionEvidence VerifyAndParseCallback(PaymentWebhookEnvelope envelope);
 }
 
+public interface IPaymentProviderReferenceTransactionSource
+{
+    Task<IReadOnlyList<ProviderTransactionEvidence>> TransactionsForReferencesAsync(
+        DateOnly businessDate,
+        IReadOnlyList<string> providerReferences,
+        CancellationToken cancellationToken = default);
+}
+
 public interface IPaymentReconciliationStore
 {
     Task<PaymentSession?> ApplyVerifiedProviderResultAsync(ProviderTransactionEvidence evidence,
@@ -83,6 +91,10 @@ public interface IPaymentReconciliationStore
         DateOnly businessDate,
         string provider,
         IReadOnlyList<ProviderTransactionEvidence> transactions,
+        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> ExpectedProviderReferencesAsync(
+        DateOnly businessDate,
+        string provider,
         CancellationToken cancellationToken = default);
     Task<PaymentReconciliationSummary?> LatestAsync(DateOnly businessDate, string provider, CancellationToken cancellationToken = default);
     Task<PaymentReconciliationEntry> ResolveAsync(
@@ -136,8 +148,13 @@ public sealed class PaymentReconciliationService(
         var paymentSettings = await settings.GetPaymentSettingsAsync();
         var source = providers.ResolveReconciliation(paymentSettings)
             ?? throw new InvalidOperationException("Provider đối soát chưa được cấu hình hoặc credential reference không khả dụng.");
-        var transactions = await source.TransactionsAsync(businessDate, cancellationToken);
-        if (string.Equals(source.Key, "SePay", StringComparison.OrdinalIgnoreCase)
+        var transactions = source is IPaymentProviderReferenceTransactionSource referenceSource
+            ? await referenceSource.TransactionsForReferencesAsync(
+                businessDate,
+                await store.ExpectedProviderReferencesAsync(businessDate, source.Key, cancellationToken),
+                cancellationToken)
+            : await source.TransactionsAsync(businessDate, cancellationToken);
+        if (string.Equals(source.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
             && transactions.Any(transaction => !string.Equals(transaction.AccountId, paymentSettings.ProviderBankAccountId.Trim(), StringComparison.Ordinal)))
             throw new InvalidOperationException("Provider trả bằng chứng từ tài khoản không khớp cấu hình.");
         return await store.ReconcileAsync(businessDate, source.Key, transactions, cancellationToken);

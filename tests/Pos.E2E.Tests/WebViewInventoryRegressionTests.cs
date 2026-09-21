@@ -16,7 +16,7 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
     {
         // US08-01..05: 0 -> +1000 (Điều chỉnh) -> -250 (Xuất) = 750 -> kiểm kê 800 (delta +50).
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
+        await EnableFeature("Bật kho nguyên liệu");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
@@ -93,7 +93,7 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
     {
         // US08-06 + US08-07: dữ liệu sai bị chặn, tồn/ledger không đổi.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
+        await EnableFeature("Bật kho nguyên liệu");
         await DisableFeature("Cho quản lý duyệt bán vượt tồn");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
@@ -142,7 +142,7 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
     {
         // US08-12/13/14: lưu trữ/khôi phục + tìm/lọc/phân trang nguyên liệu và ledger.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
+        await EnableFeature("Bật kho nguyên liệu");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
@@ -233,10 +233,10 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
     {
         // US08-17 + US08-18: tên nhóm chuẩn hóa duy nhất, lưu trữ/khôi phục, bố cục một cột.
         await Start(route: "/settings");
-        await EnableFeature("Bật kho nguyên liệu (US-8)");
-        await DisableFeature("Bật NCC & nhập hàng (US-10)");
-        await DisableFeature("Bật công thức trừ kho (US-9)");
-        await DisableFeature("Bật cảnh báo hết món (US-11)");
+        await EnableFeature("Bật kho nguyên liệu");
+        await DisableFeature("Bật NCC & nhập hàng");
+        await DisableFeature("Bật công thức trừ kho");
+        await DisableFeature("Bật cảnh báo hết món");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
@@ -256,8 +256,8 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
         await DismissToasts();
 
         // US08-18: module phụ tắt thì card ẩn, không tràn ngang.
-        await Expect(Page.GetByText("Nhà cung cấp & nhập hàng (US-10)", new() { Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page.GetByText("Công thức món (US-9)", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Nhà cung cấp & nhập hàng", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Công thức món", new() { Exact = true })).ToHaveCountAsync(0);
         var overflow = await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1");
         Assert.That(overflow, Is.True, "Trang /inventory không được tràn ngang ở bố cục một cột.");
     }

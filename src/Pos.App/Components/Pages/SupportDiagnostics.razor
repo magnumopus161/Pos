@@ -32,7 +32,7 @@
                     {
                         <Field>
                             <FieldLabel For="support-network-endpoint">Endpoint</FieldLabel>
-                            <Input id="support-network-endpoint" @bind-Value="_endpoint" Placeholder="192.168.1.20:9100 hoặc https://provider.vn" />
+                            <Input id="support-network-endpoint" @bind-Value="_endpoint" Placeholder="192.168.1.20:9100 hoặc https://dich-vu.example" />
                         </Field>
                     }
                     @if (_results.TryGetValue(test.Kind, out var result))
@@ -131,7 +131,7 @@
     <Card>
         <CardHeader>
             <CardTitle Class="text-base">Gói chẩn đoán đã che dữ liệu</CardTitle>
-            <CardDescription>Gồm phiên bản, hệ điều hành, trạng thái schema/integrity, cấu hình thiết bị đã loại secret và log hỗ trợ đã che email, số điện thoại, token.</CardDescription>
+            <CardDescription>Gồm thông tin phiên bản, hệ điều hành, thiết bị và nhật ký cần thiết để hỗ trợ; dữ liệu nhạy cảm được che trước khi xuất.</CardDescription>
         </CardHeader>
         <CardContent>
             @if (_bundle is not null)
@@ -147,7 +147,7 @@
             }
         </CardContent>
         <CardFooter Class="border-t border-border">
-            <Button id="support-export-bundle" OnClick="ExportAsync" Disabled="@(_running is not null)"><Icon Name="file" />Xuất diagnostic bundle</Button>
+            <Button id="support-export-bundle" OnClick="ExportAsync" Disabled="@(_running is not null)"><Icon Name="file" />Xuất gói hỗ trợ</Button>
         </CardFooter>
     </Card>
 </div>

@@ -18,7 +18,7 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
         await Expect(row).ToContainTextAsync("54.000 ₫");
     }
 
-    [TestCase("QR")][TestCase("Thẻ")][TestCase("Ví điện tử")]
+    [TestCase("Thẻ")]
     public async Task Manual_payment_requires_reference_and_confirmation_and_saves_once(string method)
     {
         await ArrangeCheckout();
@@ -43,39 +43,23 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
         await AssertPaid(code);
     }
 
-    [TestCase("0", "50000")][TestCase("-1", "50000")]
-    [TestCase("54000", "54000")][TestCase("54001", "55000")]
-    [TestCase("20000", "19999")][TestCase("", "50000")]
-    public async Task Split_payment_rejects_invalid_allocation_or_underpayment(string cash, string tendered)
+    [Test]
+    public async Task Removed_wallet_method_is_absent_from_checkout_and_settings()
     {
         await ArrangeCheckout();
-        await Button("Kết hợp").ClickAsync();
-        await Page.Locator("#cash-allocation").FillAsync(cash);
-        await Page.Locator("#split-tendered").FillAsync(tendered);
-        await Page.Locator("#split-reference").FillAsync("SPLIT-E2E");
-        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
-        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Ví điện tử", Exact = true })).ToHaveCountAsync(0);
+        await Navigate("/settings");
+        await Expect(Page.GetByText("Ví điện tử", new() { Exact = true })).ToHaveCountAsync(0);
     }
 
     [Test]
-    public async Task Split_payment_completes_and_method_switch_resets_manual_confirmation()
+    public async Task Qr_and_split_are_absent_until_payos_is_configured()
     {
         await ArrangeCheckout();
-        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
-        await Button("QR").ClickAsync();
-        await Page.Locator("#payment-reference").FillAsync("OLD-REF");
-        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
-        await Button("Kết hợp").ClickAsync();
-        await Expect(Page.Locator("#split-reference")).ToHaveValueAsync("");
-        await Expect(Page.GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
-        await Page.Locator("#cash-allocation").FillAsync("20000");
-        await Page.Locator("#split-tendered").FillAsync("50000");
-        await Page.Locator("#split-reference").FillAsync("SPLIT-E2E");
-        await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
-        await Expect(Page.GetByText("34.000 ₫", new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("30.000 ₫", new() { Exact = true })).ToBeVisibleAsync();
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await AssertPaid(code);
+        await Expect(Button("QR")).ToHaveCountAsync(0);
+        await Expect(Button("Kết hợp")).ToHaveCountAsync(0);
+        await Expect(Button("Tiền mặt")).ToBeVisibleAsync();
+        await Expect(Button("Thẻ")).ToBeVisibleAsync();
     }
 
     [Test]

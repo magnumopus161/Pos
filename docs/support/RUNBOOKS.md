@@ -78,9 +78,17 @@ Never mark an order paid without evidence from the provider or bank. After fixin
 
 If the startup log reports `POS_LICENSE_PRIVATE_KEY_PEM does not match POS_LICENSE_PUBLIC_KEY_PEM`, the key was replaced without updating the app's verifier: licences issued now would not import. Restore the correct key pair, or deploy the new public key (`/admin` shows it) to every installation before issuing again. If the private key is lost, the previously issued licences keep working — the desktop verifies signatures offline — but new licences require a new key pair and an app-side verifier update. Follow the key custody steps in [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md) and never paste key material into a ticket.
 
+## PayOS desktop credential missing or rejected
+
+Do not add or change Windows environment variables for the desktop POS. Confirm the operator is signed in with the built-in **Quản trị viên hệ thống** account, open **Cài đặt → Thanh toán**, and check the protected-credential badge. Re-enter both provider keys together and confirm with the current administrator password; values are cleared after every attempt and are never redisplayed. A wrong password or non-administrator attempt must create no setting, credential or audit mutation. If DPAPI decryption fails after a Windows-account/profile move, delete/re-enter both credentials under the Windows account that runs POS, then perform an approved low-value test. Credential files are intentionally absent from POS backups; restoring a database never restores the keys. Never copy encrypted credential files between Windows users, edit fixed references in SQLite, or include secret values in diagnostics/tickets.
+
+## PayOS QR unavailable after an update
+
+Manual QR and local VietQR are not fallback methods in the desktop POS. Confirm **Cài đặt → Thanh toán** shows PayOS configured and QR enabled. If an older non-PayOS configuration was present, the update intentionally disables QR and cash+QR; the built-in administrator must save both PayOS keys and complete the approved low-value validation. Cash and independent-EDC card remain available according to shop policy. Never restore an old build or mark QR paid to bypass PayOS verification. Resolve any existing Pending/Unknown reference before creating another payment.
+
 ## Payment or invoice Pending/Unknown
 
-Do not charge or issue again. Search the provider/device using the existing safe reference, then use the product status/recovery flow. For SePay, an authorized user should run **Đối soát thanh toán** for the business date and classify missing, amount-mismatch, duplicate or unexpected evidence before any correction. A reasoned resolution is an audit note only and must not be treated as payment confirmation. Escalate if state remains unknown; include only the masked reference, order code and reconciliation run ID, never credentials, account numbers or raw callback payloads.
+Do not charge or issue again. Keep or reopen the original checkout: PayOS status checking resumes automatically for the same safe reference, and **Kiểm tra lại** is available only as a manual recovery action. If it remains pending/unknown, search the provider using that reference. An authorized user should run **Đối soát thanh toán** for the business date and classify missing, amount-mismatch, duplicate or unexpected evidence before any correction. A reasoned resolution is an audit note only and must not be treated as payment confirmation. Escalate if state remains unknown; include only the masked reference, order code and reconciliation run ID, never credentials, account numbers or raw callback payloads.
 
 ## Bàn/khu vực báo trùng tên
 

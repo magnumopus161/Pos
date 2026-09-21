@@ -83,6 +83,7 @@ public sealed record Order(
     string OnlineChannelCode = "",
     string ExternalOrderId = "")
 {
+    public PaymentMethod Method { get; init; } = PaymentMethods.Normalize(Method);
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
     public IReadOnlyList<PriceAdjustment> Adjustments { get; init; } = Adjustments ?? [];
     public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];

@@ -243,7 +243,7 @@ public sealed class WebViewAuthTablesCustomersRegressionTests : WebViewFeatureFi
     {
         // US06-02: trùng SĐT báo "Số điện thoại thành viên đã tồn tại.", không nhân đôi.
         await Start(route: "/settings");
-        await EnableFeature("Bật module khách hàng (US-6)");
+        await EnableFeature("Bật khách hàng");
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/customers");

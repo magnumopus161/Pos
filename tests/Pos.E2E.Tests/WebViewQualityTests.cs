@@ -58,7 +58,7 @@ public sealed class WebViewQualityTests
         await page.SetViewportSizeAsync(width, 900);
         if (route == "/inventory")
         {
-            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu (US-8)", Exact = true }).CheckAsync();
+            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu", Exact = true }).CheckAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Lưu tính năng", Exact = true }).ClickAsync();
             await page.WaitForTimeoutAsync(500);
             await page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
