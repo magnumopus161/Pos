@@ -722,11 +722,11 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Optional_inventory_recipe_purchasing_and_stock_alerts_can_be_enabled_and_drive_out_of_stock_badge()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
-        await Page.GetByText("Bật NCC & nhập hàng").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
-        await Page.GetByText("Chặn nhân viên bán món hết hàng").ClickAsync();
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
+        await EnableFeature("Bật NCC & nhập hàng");
+        await EnableFeature("Bật cảnh báo hết món");
+        await EnableFeature("Chặn nhân viên bán món hết hàng");
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -790,6 +790,105 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Stock_threshold_paid_sale_and_disabled_warning_preserve_ledger_and_hard_block()
+    {
+        const string product = "Bánh ngưỡng US11 E2E";
+        const string ingredient = "Bột ngưỡng US11 E2E";
+        await Start(route: "/settings");
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
+        await EnableFeature("Bật cảnh báo hết món");
+        await EnableFeature("Chặn nhân viên bán món hết hàng");
+        await Button("Lưu tính năng").ClickAsync();
+        await Navigate("/menu-management");
+        await CreateProduct(product, "10000");
+        await Navigate("/inventory");
+        await Page.Locator("#ingredient-group-name").FillAsync("Nhóm ngưỡng US11 E2E");
+        await Button("Tạo nhóm").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Strong).Filter(new() { HasText = "Nhóm ngưỡng US11 E2E" })).ToBeVisibleAsync();
+        await Page.Locator("#ingredient-name").FillAsync(ingredient);
+        await Page.Locator("#ingredient-unit").FillAsync("g");
+        await ChooseCombobox("ingredient-group", "Nhóm ngưỡng US11 E2E");
+        await Page.Locator("#ingredient-min").FillAsync("10");
+        await Button("Thêm").ClickAsync();
+        await ChooseCombobox("movement-ingredient", ingredient);
+        await Page.Locator("#movement-type").SelectOptionAsync("Count");
+        await Page.Locator("#movement-qty").FillAsync("20");
+        await Page.Locator("#movement-reason").FillAsync("UAT-US11 mức 20");
+        await Button("Lưu phiếu").ClickAsync();
+        await ChooseCombobox("recipe-product", product);
+        await ChooseCombobox("recipe-ingredient", ingredient);
+        await Page.Locator("#recipe-qty").FillAsync("2");
+        await Button("Thêm nguyên liệu").ClickAsync();
+        await Button("Lưu công thức").ClickAsync();
+        await Navigate("/");
+        var tile = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = product });
+        await Expect(tile).Not.ToContainTextAsync("Hết món");
+        await tile.ClickAsync();
+        await Button(Dialog("product-configurator"), "Thêm vào giỏ").ClickAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        var paidCode = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await PayCash();
+        var database = Path.Combine(App.DataDirectory, "pos.db3");
+        var paidOrder = (await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today)))
+            .Single(item => item.Code == paidCode);
+        Assert.That(paidOrder.Status, Is.EqualTo(OrderStatus.Paid));
+        Assert.That(paidOrder.Method, Is.EqualTo(PaymentMethod.Cash));
+        await Navigate("/inventory");
+        await Expect(Page.GetByText("18 g", new() { Exact = true })).ToBeVisibleAsync();
+        var store = new SqliteInventoryStore(database);
+        var movements = (await store.MovementsAsync()).Where(m => m.Type == InventoryMovementType.Sale && m.ReferenceId == paidCode).ToArray();
+        Assert.That(movements, Has.Length.EqualTo(1));
+        Assert.That(movements[0].QuantityDelta, Is.EqualTo(-2m));
+        Assert.That(movements[0].ActorId, Is.EqualTo(paidOrder.CashierId));
+        await Navigate("/settings");
+        await Navigate("/inventory");
+        await ChooseCombobox("movement-ingredient", ingredient);
+        await Page.Locator("#movement-type").SelectOptionAsync("Count");
+        await Page.Locator("#movement-qty").FillAsync("10");
+        await Page.Locator("#movement-reason").FillAsync("UAT-US11 mức 10");
+        await Button("Lưu phiếu").ClickAsync();
+        await Navigate("/");
+        await Expect(tile).ToContainTextAsync("Sắp hết");
+        await Navigate("/inventory");
+        await ChooseCombobox("movement-ingredient", ingredient);
+        await Page.Locator("#movement-type").SelectOptionAsync("Count");
+        await Page.Locator("#movement-qty").FillAsync("1");
+        await Page.Locator("#movement-reason").FillAsync("UAT-US11 mức 1");
+        await Button("Lưu phiếu").ClickAsync();
+        await Navigate("/");
+        await Expect(tile).ToContainTextAsync("Hết món");
+        await Expect(tile).ToBeDisabledAsync();
+        await Navigate("/settings");
+        var hardBlock = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Chặn nhân viên bán món hết hàng" }).Locator("input[role='switch']");
+        await hardBlock.ClickAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Navigate("/");
+        await Expect(tile).ToBeEnabledAsync();
+        await tile.ClickAsync();
+        var configurator = Dialog("product-configurator");
+        await Button(configurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(configurator.GetByText("Không đủ tồn kho để thêm vào giỏ", new() { Exact = false })).ToBeVisibleAsync();
+        Assert.That((await store.MovementsAsync()).Count(m => m.Type == InventoryMovementType.Sale), Is.EqualTo(1));
+        await Navigate("/settings");
+        var warning = Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật cảnh báo hết món" }).Locator("input[role='switch']");
+        await warning.ClickAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Navigate("/");
+        await Expect(tile).Not.ToContainTextAsync("Hết món");
+        await Navigate("/inventory");
+        await Expect(Page.GetByText("1 g", new() { Exact = true })).ToBeVisibleAsync();
+        Assert.That((await store.MovementsAsync()).Count(m => m.Type == InventoryMovementType.Sale), Is.EqualTo(1));
+        await Navigate("/settings");
+        await warning.ClickAsync();
+        await Button("Lưu tính năng").ClickAsync();
+        await Navigate("/");
+        await Expect(tile).ToContainTextAsync("Hết món");
+        await Expect(tile).ToBeEnabledAsync(); // The separately disabled hard-block toggle stays disabled.
+    }
+
+    [Test]
     public async Task Stock_override_requires_permission_is_idempotent_and_persists_offline_restart()
     {
         const string product = "Bánh US11 E2E";
@@ -797,11 +896,11 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         const string cashier = "cashier-us11-e2e";
 
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
-        await Page.GetByText("Chặn nhân viên bán món hết hàng").ClickAsync();
-        await Page.GetByText("Cho quản lý duyệt bán vượt tồn").ClickAsync();
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
+        await EnableFeature("Bật cảnh báo hết món");
+        await EnableFeature("Chặn nhân viên bán món hết hàng");
+        await EnableFeature("Cho quản lý duyệt bán vượt tồn");
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -849,20 +948,26 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Login(cashier);
         await OpenShift();
         await Navigate("/");
-        var blocked = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = product });
-        await Expect(blocked).ToContainTextAsync("Hết món");
-        await Expect(blocked).ToBeDisabledAsync();
-        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" })).Not.ToContainTextAsync(product);
-
-        await Navigate("/logout");
-        await Login();
-        await OpenShift();
-        await Navigate("/");
         var overrideProduct = Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = product });
+        await Expect(overrideProduct).ToContainTextAsync("Hết món");
         await Expect(overrideProduct).ToBeEnabledAsync();
         await overrideProduct.ClickAsync();
-        await Button(Dialog("product-configurator"), "Thêm vào giỏ").ClickAsync();
-        await Expect(Page.GetByText("Đã dùng quyền bán vượt tồn", new() { Exact = false })).ToBeVisibleAsync();
+        var configurator = Dialog("product-configurator");
+        await Button(configurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(Page.Locator("#stock-product-reason")).ToBeVisibleAsync();
+        await Expect(configurator.GetByText("Nhập lý do bán vượt tồn.", new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#stock-product-reason").FillAsync("Khách đã xác nhận chờ nhập bù");
+        await Button(configurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(configurator.GetByText("Nhập tài khoản và mật khẩu quản lý để duyệt bán vượt tồn.", new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#stock-product-manager").FillAsync("admin-e2e");
+        await Page.Locator("#stock-product-password").FillAsync("sai-mat-khau");
+        await Button(configurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(configurator.GetByText(Pos.Core.ManagerApprovalService.GenericApprovalFailure, new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#stock-product-password").FillAsync(Password);
+        await Button(configurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(configurator).ToBeHiddenAsync();
+        await Expect(Page.GetByText("Đã duyệt vượt tồn", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Cần duyệt lại để tăng số lượng vượt tồn" })).ToBeDisabledAsync();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         var orderCode = (await Page.Locator("header p").InnerTextAsync()).Trim();
@@ -870,6 +975,9 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button("Xác nhận thanh toán").DblClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
 
+        await Navigate("/logout");
+        await Login();
+        await OpenShift();
         await Navigate("/inventory");
         await Expect(Page.GetByText("-1 g", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Bán " + product, new() { Exact = false })).ToHaveCountAsync(1);
@@ -878,9 +986,24 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         Assert.That(sales, Has.Length.EqualTo(1));
         var sale = sales[0];
         Assert.That(sale.QuantityDelta, Is.EqualTo(-2m));
-        var administrator = await new Pos.Data.SqliteUserStore(Path.Combine(App.DataDirectory, "pos.db3")).FindByUsernameAsync("ADMIN-E2E");
+        var users = new Pos.Data.SqliteUserStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var administrator = await users.FindByUsernameAsync("ADMIN-E2E");
+        var cashierAccount = await users.FindByUsernameAsync(cashier.ToUpperInvariant());
         Assert.That(administrator, Is.Not.Null);
-        Assert.That(sale.ActorId, Is.EqualTo(administrator!.Id));
+        Assert.That(cashierAccount, Is.Not.Null);
+        Assert.That(sale.ActorId, Is.EqualTo(cashierAccount!.Id));
+        Assert.That(sale.Reason, Does.Contain(administrator!.DisplayName));
+        var approvalAudit = (await new Pos.Data.SqlitePricingStore(Path.Combine(App.DataDirectory, "pos.db3")).AuditAsync())
+            .Single(item => item.Action == "InventoryOverride" && item.SafeSummary.Contains(orderCode, StringComparison.Ordinal));
+        Assert.That(approvalAudit.ActorId, Is.EqualTo(cashierAccount.Id));
+        Assert.That(approvalAudit.SafeSummary, Does.Contain(administrator.Id));
+        Assert.That(approvalAudit.SafeSummary, Does.Not.Contain(Password));
+        var approvedOrder = (await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3"))
+            .ByDateAsync(DateOnly.FromDateTime(DateTime.Today))).Single(item => item.Code == orderCode);
+        Assert.That(approvedOrder.Items.Single().InventoryOverride, Is.Not.Null);
+        Assert.That(approvedOrder.Items.Single().InventoryOverride!.RequesterId, Is.EqualTo(cashierAccount.Id));
+        Assert.That(approvedOrder.Items.Single().InventoryOverride!.ApproverId, Is.EqualTo(administrator.Id));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(approvedOrder), Does.Not.Contain(Password));
 
         await App.RestartAsync();
         await Page.Context.SetOfflineAsync(true);
@@ -891,14 +1014,46 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Bán " + product, new() { Exact = false })).ToHaveCountAsync(1);
         await Navigate("/");
         await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = product })).ToContainTextAsync("Hết món");
+
+        // Direct manager approval is a separate path from cashier-initiated delegated approval.
+        await Navigate("/inventory");
+        await ChooseCombobox("movement-ingredient", ingredient);
+        await Page.Locator("#movement-type").SelectOptionAsync("Count");
+        await Page.Locator("#movement-qty").FillAsync("1");
+        await Page.Locator("#movement-reason").FillAsync("UAT-US11 manager direct");
+        await Button("Lưu phiếu").ClickAsync();
+        await Navigate("/");
+        await Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = product }).ClickAsync();
+        var managerConfigurator = Dialog("product-configurator");
+        await Button(managerConfigurator, "Thêm vào giỏ").ClickAsync();
+        await Page.Locator("#stock-product-reason").FillAsync("Quản lý duyệt trực tiếp");
+        await Expect(Page.Locator("#stock-product-manager")).ToHaveCountAsync(0);
+        await Button(managerConfigurator, "Thêm vào giỏ").ClickAsync();
+        await Expect(managerConfigurator).ToBeHiddenAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Cần duyệt lại để tăng số lượng vượt tồn" })).ToBeDisabledAsync();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        var managerOrderCode = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button("100.000 ₫").ClickAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/inventory");
+        await Expect(Page.GetByText("-1 g", new() { Exact = true })).ToBeVisibleAsync();
+        var managerSale = (await new SqliteInventoryStore(Path.Combine(App.DataDirectory, "pos.db3")).MovementsAsync())
+            .Single(item => item.Type == InventoryMovementType.Sale && item.ReferenceId == managerOrderCode);
+        Assert.That(managerSale.ActorId, Is.EqualTo(administrator.Id));
+        var managerAudit = (await new SqlitePricingStore(Path.Combine(App.DataDirectory, "pos.db3")).AuditAsync())
+            .Single(item => item.Action == "InventoryOverride" && item.SafeSummary.Contains(managerOrderCode, StringComparison.Ordinal));
+        Assert.That(managerAudit.ActorId, Is.EqualTo(administrator.Id));
+        Assert.That(managerAudit.SafeSummary, Does.Contain(administrator.Id));
     }
 
     [Test]
     public async Task Product_variant_recipe_replaces_default_recipe_and_deducts_stock_after_paid_order()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -956,8 +1111,8 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Recipe_sale_deducts_stock_and_next_insufficient_add_is_blocked_before_checkout()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 
@@ -1009,10 +1164,10 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     public async Task Recipe_sale_offline_restart_retry_history_and_gross_margin_snapshot_remain_consistent()
     {
         await Start(route: "/settings");
-        await Page.GetByText("Bật kho nguyên liệu").ClickAsync();
-        await Page.GetByText("Bật công thức trừ kho").ClickAsync();
-        await Page.GetByText("Bật NCC & nhập hàng").ClickAsync();
-        await Page.GetByText("Bật cảnh báo hết món").ClickAsync();
+        await EnableFeature("Bật kho nguyên liệu");
+        await EnableFeature("Bật công thức trừ kho");
+        await EnableFeature("Bật NCC & nhập hàng");
+        await EnableFeature("Bật cảnh báo hết món");
         await Button("Lưu tính năng").ClickAsync();
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.")).ToBeVisibleAsync();
 

@@ -66,6 +66,8 @@ Never ask the customer for passwords, OTP codes, card numbers, bank passwords or
 
 ## Payment webhook is not arriving
 
+This section applies **only to the licence portal** (`src/Pos.Portal.Web`). Desktop US25 has no inbound webhook endpoint; it verifies payment-link status by outbound signed HTTPS requests to PayOS. Do not configure the portal callback URL as a desktop POS relay. The new supervised US25 live E2E is opt-in; its default skipped status is not certification. Failed/timed-out tests require human verification and cancellation of any pending PayOS link in the approved test merchant account.
+
 Confirm the provider's webhook URL is exactly the one printed on `/admin` (`https://<host>/api/payments/payos/webhook`) and that it is reachable over HTTPS from the provider. Check the host log:
 
 - `Rejected payment notification` — the notification failed signature verification: `POS_PAYOS_CHECKSUM_KEY` does not match the merchant dashboard value.
@@ -98,6 +100,12 @@ Tên khu vực được so sánh sau khi bỏ khoảng trắng thừa và không
 
 Tên danh mục, món, nhóm tùy chọn và combo được giữ duy nhất trên cả mục đang dùng và mục **Đã lưu trữ**. Tìm mục cùng tên trong danh sách đã lưu trữ; khôi phục hoặc, khi đã có phê duyệt và backup phù hợp, xóa vĩnh viễn rồi thử lại một lần. Không sửa trực tiếp SQLite và không đổi tên bằng khoảng trắng/chữ hoa để lách kiểm tra. Nếu áp tùy chọn hàng loạt thất bại, giữ dialog, kiểm tra còn chọn ít nhất một nhóm và một món, sau đó retry một lần; kiểm tra badge trên từng món để tránh gỡ nhầm. Lưu trữ nhóm sẽ gỡ assignment hiện tại nhưng không sửa snapshot đơn đã thanh toán. Nếu UI và dữ liệu lệch nhau sau restart, dừng chỉnh menu, ghi app/schema/version và xuất diagnostic đã redaction trước khi escalation.
 
+## Recipe sale blocked or gross margin reports missing cost
+
+Do not bypass a blocked sale by editing SQLite or deleting stock movements. Check every product/variant or combo-component recipe for an inactive ingredient, insufficient quantity and a consistent canonical unit. This release does not convert `kg↔g` or `l↔ml`; correct the recipe/import through the UI, then retry the original order once. A failed preflight should create no sale movement; if any partial movement exists, stop sales and escalate with the order code and redacted diagnostics.
+
+A zero unit cost is reliable only when the ingredient has a valid receipt movement (including an approved zero-cost/free-goods receipt). Stock created by count/adjustment without receipt cost remains **missing cost**. Preserve the original movement and obtain the approved purchase cost rather than inserting a fake receipt. Refund/void must add immutable reversal movements linked to the original order; retrying the same correction must not add another reversal.
+
 ## Reset a UAT app to first-run setup
 
 Use only on an approved test profile. First create or confirm a verified backup, then run `./scripts/reset-pos-local-profile.ps1` from the release/support checkout. It stops the app and archives the complete local profile instead of deleting it, while preserving signed licence/trial state in the new profile. Relaunch and verify `/setup`. If reset was accidental, stop the app, move the new profile aside, and restore the timestamped directory from `%LOCALAPPDATA%\BeansAndBills\ResetArchives` unchanged. Treat that archive as restricted shop data. Never use reset to repair uncertain production data, bypass licensing, or replace backup/restore rehearsal.
@@ -106,9 +114,21 @@ Use only on an approved test profile. First create or confirm a verified backup,
 
 Stop new sales if state is uncertain. Preserve the data directory, confirm free disk, and follow the backup/restore guide. Do not delete SQLite journals, downgrade the schema blindly or replace the live database with an unvalidated copy. A rejected/corrupt restore must leave the live database unchanged and no pending restore artifact; restart once and verify that state before retrying with a checksum-verified package. Escalate with app/schema version and redacted diagnostics. After recovery, verify login, shift, latest paid order, reports, user assets and a new backup.
 
-## Data-onboarding import or rollback failure
+## Store-setup wizard, data-onboarding import or rollback failure
 
-Stop importing if preview/commit counts differ or any row reports an error. Keep the source CSV and redacted validation output; do not edit SQLite. Confirm the template version and explicit duplicate policy (`Reject`, `Skip`, or `Update`). A failed commit must create no partial batch/entities. Roll back the newest dependent batch first; if rollback is dependency-blocked, preserve all batches and escalate rather than forcing deletion. After retry/restart, verify batch history and the affected catalogue/inventory records, then restore the feature toggle baseline.
+The eight-step `/store-setup` wizard is guidance, not a sales lock. If a step or linked module is unavailable, use **Vào bán hàng**, preserve the local profile and return later through **Nhập dữ liệu → Hướng dẫn thiết lập**; progress should resume after restart. If it repeatedly resets, capture a redacted diagnostic bundle and escalate—do not edit the `onboarding_progress` SQLite table.
+
+Stop importing if preview/commit counts differ or any row reports an error. Keep the source CSV and redacted validation output; do not edit SQLite. Confirm CSV template version 1 and explicit duplicate policy (`Reject`, `Skip`, or `Update`); XLSX is not accepted in this release. A failed commit must create no partial batch/entities. Roll back the newest dependent batch first; if rollback is dependency-blocked, preserve all batches and escalate rather than forcing deletion. After retry/restart, verify wizard progress, batch history and affected catalogue/inventory records, then restore the feature-toggle baseline.
+
+## Manager approval fails or an override audit is disputed
+
+Do not ask for or record the manager password in screenshots, tickets or logs. Confirm the manager account is active, its role is active, and it has the exact `Pricing.Override` or `Inventory.Override` permission; the UI intentionally returns one generic error for wrong credentials and missing permission. Retry by reopening the dialog and entering a reason plus current credentials. Approval is one-time and quantity/context-bound: a stock-approved line cannot be increased without another approval. For disputes, preserve the order code and inspect the immutable PriceOverride/InventoryOverride audit for requester, approver, reason and before/after price or approved quantity. Do not edit the order, movement or SQLite rows manually.
+
+## Offline branch report rejected or totals look duplicated
+
+2026-09-23: malformed, empty and >8 MB files now appear by their original names in the error alert while other valid files continue to aggregate; a nonexistent file cannot be selected in the browser picker and is rejected at the service/import boundary. If a period crosses a month, select the date in the Calendar and verify the date shown on the trigger **before** export; do not edit a report file to correct dates. The earlier combined import → restore/native restart exits `-1073741189` were traced to an external SQLite handle held by the E2E test process; Windows could not replace the live database. The test now configures identity via the app UI and the combined scenario passes (`br09-complete-e2e-final.trx` 6/6). For a real restore, close all external SQLite readers/processes first, preserve source files and verified backup, then follow the approved restore procedure. Independent two-branch clean-profile dry-run is still required before release; do not rehearse on production data. No config, schema, secret-store, installer, restart requirement, or data-path impact from the change itself; preexisting release rehearsal requirements still apply.
+
+Keep all original `.posreport` files unchanged. Confirm every file belongs to the same organization and that each branch period is disjoint; a second export for the same branch and exact period is treated as a duplicate, while partially overlapping periods are rejected. Each aggregation is stateless, so select the complete intended pack again after restart rather than assuming prior imports were remembered. A checksum error means the content changed after export; re-export at the branch and transfer through the approved internal channel. SHA-256 is tamper-evidence, not sender authentication. Never recalculate the hash by hand or edit totals. Preserve rejected filenames, app/schema/commit and redacted screenshots for escalation.
 
 ## End-of-shift discrepancy
 

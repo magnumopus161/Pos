@@ -2,6 +2,22 @@
 
 **Product identity:** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-20
 
+## BR date/import and shared Calendar callback update — 2026-09-23
+
+Owner: Deployment; current development build, schema unchanged. Deploy matching POS app and updated Unpoly component library assemblies together, then restart the app; do not mix old/new Calendar component builds on rollback. File import now continues after an oversized file and displays original filenames. No new environment variable, installer property, secret-store field, data path, permission, migration, backup format, unattended option or uninstall-data behavior. Keep a verified backup/preflight, verify a cross-month branch export and one date picker on another route after update/rollback; independent two-branch clean-profile rehearsal and OS DPI/NVDA sign-off remain NOT RUN.
+
+## Manager override M4 update review — 2026-09-22
+
+Owner: Deployment; current development build, schema unchanged. Price and negative-stock exceptions now require the relevant manager role claim (or one-time manager credentials for a cashier request). No new environment variable, installer property, secret-store field, data path, migration, or unattended option; changing a role requires re-login, while installing the updated app requires the usual restart. Match the app assemblies when updating or rolling back, verify a synthetic cashier/manager approval against order and audit after deployment, and retain a verified backup. **Rollback to a pre-M4 build restores its older direct-permission flow**; do not permit trading under that build until its override policy has been assessed. Uninstall data retention and product identity are unchanged; independent clean-machine deployment and approval remain NOT RUN.
+
+## Offline branch pack M6 update review — 2026-09-22
+
+Owner: Deployment; current development build, schema unchanged. Branch export now writes a temporary file and moves it into place only after a complete write; aggregation requires organization identity and rejects cross-organization or overlapping same-branch periods. No environment variable, installer property, secret, permission, data path, migration or restart requirement was added. Preserve `.posreport` files during update/rollback; SHA-256 detects changed content but is not a digital signature. Run the independent two-profile file-transfer rehearsal before production use.
+
+## Recipe/costing M3 update review — 2026-09-22
+
+Owner: Deployment; current development build, schema unchanged. The recipe/costing hardening changes sale validation and gross-margin interpretation only; it adds no environment variable, installer property, secret, permission, data path, migration or restart requirement. Update/rollback uses the normal verified-backup procedure and must deploy matching app assemblies. Before reopening sales, verify one synthetic recipe sale and one correction against the retained inventory ledger. Rollback preserves existing movements/snapshots but must not be used to bypass an inactive-ingredient or missing-cost warning.
+
 ## Cloud-folder backup UI review — 2026-09-15
 
 The updated backup screen can detect an installed OneDrive or Google Drive Desktop folder, but the provider application remains a customer-managed prerequisite. Install/sign in to that client before configuring cloud-folder backup and verify one `.bbbackup` on the provider website. This UI-only change adds no database migration, OAuth secret, app-owned cloud endpoint, product identity, unattended option or restart requirement. Preserve the existing database and backup destination during update/rollback; rollback can still use the persisted path as a normal folder.
@@ -42,7 +58,7 @@ For a test machine only, the fastest safe reset is:
 ./scripts/reset-pos-local-profile.ps1
 ```
 
-The script stops `Pos.App`, archives `%LOCALAPPDATA%\BeansAndBills\POS` under `%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and preserves the signed licence/trial state so reset cannot be used to restart entitlement. Relaunch Beans & Bills POS and verify that `/setup` appears. The archive includes the prior database, assets, local configuration and potentially customer data; protect it like a backup, validate the new setup, then retain or delete it only under the shop's approved data-retention process. Use `-WhatIf` to preview. Do not run this on a live shop machine without a verified backup, owner approval and an agreed rollback path.
+The script stops `Pos.App`, archives `%LOCALAPPDATA%\BeansAndBills\POS` under `%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and preserves the signed licence/trial state so reset cannot be used to restart entitlement. Relaunch Beans & Bills POS and verify that `/setup` appears. After creating the first administrator, login and opening a shift lead to the resumable `/store-setup` wizard; **Vào bán hàng** must remain available, and reopening the wizard after restart must retain its step. No environment variable or installer property was added for this local SQLite state. The archive includes the prior database, assets, local configuration and potentially customer data; protect it like a backup, validate the new setup, then retain or delete it only under the shop's approved data-retention process. Use `-WhatIf` to preview. Do not run this on a live shop machine without a verified backup, owner approval and an agreed rollback path.
 
 This utility does not uninstall/reinstall MSIX, change schema, remove licence state, or alter machine environment variables. Rollback is to stop the app, move the fresh profile aside and restore the archived directory unchanged.
 

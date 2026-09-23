@@ -44,6 +44,54 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Pending_qr_stays_unpaid_during_blocked_https_and_recovers_once_after_restart()
+    {
+        await ArrangePayOs("unavailable", enableSplit: false);
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button("QR").ClickAsync();
+        await CreateQrButton.ClickAsync();
+        var qrPayload = (await Page.Locator("[data-payment-qr]").GetAttributeAsync("data-value"))!;
+        var reference = Regex.Match(qrPayload, @"REF=([^|]+)").Groups[1].Value;
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+
+        // Configure only test credentials through the administrator UI. The next process uses
+        // the actual HTTPS adapter, with outbound HTTPS forced to a dead loopback proxy;
+        // WebView CDP/local SQLite remain reachable without disconnecting the host NIC.
+        await Navigate("/settings");
+        await Page.Locator("#payos-client-id").FillAsync("offline-e2e-client");
+        await Page.Locator("#payos-api-key").FillAsync("offline-e2e-api");
+        await Page.Locator("#payos-checksum-key").FillAsync("offline-e2e-checksum");
+        await Page.Locator("#payment-admin-password").FillAsync(Password);
+        await Button("Lưu thanh toán").ClickAsync();
+        await Expect(Page.GetByText("Đã cấu hình PayOS", new() { Exact = true })).ToBeVisibleAsync();
+        await App.RestartAsync(new Dictionary<string, string>
+        {
+            ["POS_E2E_PAYOS"] = "", ["HTTPS_PROXY"] = "http://127.0.0.1:1", ["NO_PROXY"] = ""
+        });
+        await Login();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Button("Kiểm tra lại").ClickAsync();
+        await Expect(Page.GetByText("Không thể xác minh với PayOS; giữ nguyên yêu cầu để kiểm tra lại.")).ToBeVisibleAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        await Expect(Page.GetByText(reference, new() { Exact = true })).ToBeVisibleAsync();
+        await Navigate("/orders");
+        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+
+        // Recover the same persisted reference using deterministic signed-provider simulation;
+        // this proves local restart/retry, not a real PayOS/bank settlement.
+        await App.RestartAsync(new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "matched" });
+        await Login();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText(reference, new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync(new() { Timeout = 20_000 });
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/history");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+    }
+
+    [Test]
     public async Task Cash_and_payos_split_requires_exact_verified_qr_and_persists_both_payment_lines()
     {
         await ArrangePayOs("matched", enableSplit: true);

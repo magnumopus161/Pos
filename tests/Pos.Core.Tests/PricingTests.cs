@@ -140,6 +140,22 @@ public sealed class PricingTests
     }
 
     [Fact]
+    public void Cashier_price_override_accepts_one_time_manager_approval_and_snapshots_both_actors()
+    {
+        var cart = new Cart();
+        cart.Add(new Product("p1", "Cà phê", 100_000m, "Đồ uống"));
+        var cashier = User([]) with { Id = "cashier", DisplayName = "Thu ngân" };
+        var manager = User([PosPermission.PriceOverride]) with { Id = "manager", DisplayName = "Quản lý ca" };
+
+        cart.OverridePrice(Assert.Single(cart.Lines), 70_000m, "Giá xử lý khiếu nại", cashier, manager);
+
+        var snapshot = Assert.Single(Order.From(cart, "ORD-APPROVED", Now, PaymentMethod.Cash, cart.Total).Items).PriceOverride!;
+        Assert.Equal("cashier", snapshot.ActorId);
+        Assert.Equal("manager", snapshot.ApprovedById);
+        Assert.Equal("Quản lý ca", snapshot.ApprovedByName);
+    }
+
+    [Fact]
     public void Percentage_service_charge_uses_final_override_price_without_readding_options()
     {
         var cart = new Cart();
@@ -175,6 +191,37 @@ public sealed class PricingTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => store.SavePriceBookAsync(saved with { Name = "Bị sửa" }, User([PosPermission.PricingManage]), "Sửa trực tiếp"));
             await store.SavePriceBookAsync(saved with { Name = "Phiên bản mới", Version = 2 }, User([PosPermission.PricingManage]), "Tạo phiên bản 2");
             Assert.Equal(2, Assert.Single(await store.PriceBooksAsync()).Version);
+        }
+        finally { DeleteDb(path); }
+    }
+
+    [Fact]
+    public async Task Paid_order_persists_price_and_inventory_override_requester_approver_audits()
+    {
+        var path = TempDb();
+        try
+        {
+            var cashier = User([]) with { Id = "cashier", DisplayName = "Thu ngân" };
+            var manager = User([PosPermission.PriceOverride, PosPermission.InventoryOverride]) with { Id = "manager", DisplayName = "Quản lý ca" };
+            var inventoryApproval = new InventoryOverrideSnapshot("stock-approval", "p1", 1, "Hết sữa nhưng đã kiểm đếm",
+                cashier.Id, cashier.DisplayName, manager.Id, manager.DisplayName, Now);
+            var cart = new Cart();
+            cart.AddConfigured(new Product("p1", "Cà phê", 100_000m, "Đồ uống"), [], quantity: 1, inventoryOverride: inventoryApproval);
+            cart.OverridePrice(Assert.Single(cart.Lines), 75_000m, "Giá xử lý khiếu nại", cashier, manager);
+            var order = Order.From(cart, "ORD-MANAGER-AUDIT", Now, PaymentMethod.Cash, cart.Total, cashier: cashier);
+            var payment = PaymentSession.Create(order.Code, order.Total, cashier.Id, cashier.DisplayName, "shift", Now)
+                .AddSucceededCash(order.Total, order.Total, Now);
+
+            await new SqliteOrderStore(path).SavePaidAsync(order, payment);
+
+            var audits = await new SqlitePricingStore(path).AuditAsync();
+            var price = Assert.Single(audits, audit => audit.Action == "PriceOverride");
+            var stock = Assert.Single(audits, audit => audit.Action == "InventoryOverride");
+            Assert.Equal(cashier.Id, price.ActorId);
+            Assert.Contains(manager.Id, price.SafeSummary);
+            Assert.Equal(cashier.Id, stock.ActorId);
+            Assert.Contains(manager.Id, stock.SafeSummary);
+            Assert.Equal(inventoryApproval.Reason, stock.Reason);
         }
         finally { DeleteDb(path); }
     }

@@ -70,9 +70,10 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
-## Automated evidence — 2026-09-13 requested WebView run
+## Automated evidence — refreshed 2026-09-22
 
-- `POS_RUN_WEBVIEW_E2E=1` focused `WebViewEInvoiceTests` run passed. Evidence covers sandbox non-legal invoice labeling and persistence of issued reconciliation records.
+- `TestResults/signoff-preflight-us19-us20-us21-current-20260922.trx`: the current real Windows MAUI WebView selection for `WebViewEInvoiceTests|WebViewDistributionTests|WebViewHardwareSupportTests` passed **6/6**, 0 failed/skipped. The e-invoice case covers explicit non-legal sandbox labeling, issue/reconciliation persistence, partial-refund correction and native process restart.
+- A stale e-invoice locator was updated to the current Vietnamese warning/action labels; no product behavior was weakened.
 - This is sandbox/automated evidence only; production e-invoice provider issuance/correction/retry still requires provider UAT.
 
 ## Bằng chứng thủ công

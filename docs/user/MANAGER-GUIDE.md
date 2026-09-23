@@ -39,18 +39,36 @@ Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt ov
 - Sau restore và restart, kiểm tra order/ca/report cùng tài sản người dùng (ví dụ ảnh món), rồi tạo backup mới trước khi mở bán.
 - File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
 
-## Nhập dữ liệu ban đầu
+## Thiết lập cửa hàng và nhập dữ liệu ban đầu
 
-- Mở **Nhập dữ liệu** và dùng đúng template CSV được app cung cấp cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. Preview toàn bộ lỗi trước khi commit.
+- Sau khi tạo quản trị viên đầu tiên, đăng nhập và mở ca, app mở `/store-setup`. Wizard tám bước lưu tiến độ trên máy; có thể bấm **Vào bán hàng** và quay lại **Nhập dữ liệu → Hướng dẫn thiết lập** để tiếp tục, không cần hoàn tất mọi tích hợp trước khi dùng local sales.
+- Mở **Nhập dữ liệu** và dùng đúng template CSV được app cung cấp cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. CSV v1 là format canonical; XLSX chưa được hỗ trợ. Preview toàn bộ lỗi trước khi commit.
 - Chọn rõ policy duplicate: **Từ chối** để dừng an toàn, **Bỏ qua** để giữ bản ghi cũ, hoặc **Cập nhật** để thay dữ liệu có cùng stable key. Không đổi policy giữa preview và commit.
 - Import theo thứ tự phụ thuộc; rollback batch mới nhất trước. Nếu app báo có batch phụ thuộc mới hơn, không sửa/xóa SQLite: rollback dependency trước hoặc giữ nguyên và escalation.
+
+## Công thức, trừ kho và giá vốn
+
+- Khai báo một đơn vị canonical cho từng nguyên liệu và dùng đúng đơn vị đó trong tồn đầu kỳ, nhập hàng và công thức. Phiên bản này chưa tự quy đổi `kg↔g` hoặc `l↔ml`; cần chuẩn hóa dữ liệu trước khi import.
+- Công thức biến thể thay thế công thức mặc định của món. Với combo, mỗi component dùng công thức product/variant của chính component; kiểm tra tồn thử trước khi mở bán.
+- Không lưu trữ nguyên liệu đang được dùng bởi món còn bán. Nguyên liệu inactive sẽ chặn movement bán để tránh trừ kho thiếu một phần; cập nhật công thức hoặc kích hoạt lại nguyên liệu trước khi retry.
+- Giá vốn `0` chỉ được coi là đã biết khi có phiếu nhận hàng giá `0` hợp lệ (ví dụ hàng tặng). Tồn tạo bằng kiểm kê nhưng chưa có giá phải tiếp tục hiện cảnh báo thiếu giá vốn; không nhập receipt giả để làm báo cáo “đủ”.
+- Hoàn một phần/toàn bộ hoặc hủy giao dịch tạo movement đảo tương ứng và giữ movement gốc. Không điều chỉnh/xóa ledger bằng SQLite; đối chiếu order code, actor, ca và lý do trong lịch sử.
+
+## Duyệt một lần cho đổi giá và bán vượt tồn
+
+- Thu ngân có thể mở yêu cầu nhưng không thể tự duyệt. Quản lý nhập tài khoản/mật khẩu trực tiếp trong dialog; mật khẩu bị xóa ngay sau lần thử và không được lưu vào đơn hoặc audit.
+- **Đổi giá:** kiểm tra món, giá trước/sau và lý do trước khi duyệt. Audit của đơn lưu riêng người yêu cầu và người duyệt.
+- **Bán vượt tồn:** chỉ duyệt sau khi kiểm tra số thiếu và lý do nhập bù. Phê duyệt chỉ áp dụng cho món/combo và số lượng đang hiển thị; muốn tăng số lượng phải tạo lần duyệt mới.
+- Không đọc mật khẩu cho thu ngân, không dùng chung tài khoản và không duyệt khi lý do mơ hồ. Sau thanh toán, đối chiếu movement kho, mã order và audit requester/approver.
 
 ## Báo cáo chi nhánh (chuỗi nhỏ, không cloud)
 
 - Mỗi chi nhánh chạy database riêng. Cuối kỳ, mở **Báo cáo chi nhánh**, chọn đúng kỳ và lưu file `.posreport` vào thư mục gửi cho quản lý chuỗi.
-- File có checksum SHA-256 nên nếu bị sửa sẽ bị từ chối khi tổng hợp. Không chỉnh sửa file bằng tay.
-- Tại quản lý chuỗi, cần quyền `Data.ImportManage` để chọn nhiều file và xem tổng hợp. File trùng export ID sẽ bị bỏ qua, không cộng trùng doanh thu.
-- Không có đồng bộ realtime: phải tự đối chiếu đủ số chi nhánh và đọc cảnh báo file lỗi trước khi dùng số liệu.
+- File có checksum SHA-256 nên thay đổi ngoài ý muốn sẽ bị từ chối khi tổng hợp. Đây không phải chữ ký số; chỉ nhận file qua kênh nội bộ đã duyệt và không chỉnh sửa file bằng tay.
+- Ở bộ chọn ngày, bấm ngày trong Calendar và nhìn lại ngày hiển thị trên nút trước khi xuất (nhất là kỳ qua tháng). File JSON sai/thiếu, rỗng hoặc quá 8 MB sẽ hiện tên file và lý do; các file hợp lệ còn lại vẫn được tổng hợp. Người chỉ có quyền `Reports.Orders` có thể xuất nhưng không được nhập/tổng hợp. Nếu không thấy file vừa chuyển, kiểm tra thư mục/đường dẫn rồi chọn lại file, không chỉnh sửa file gốc.
+- Tại quản lý chuỗi, cần quyền `Data.ImportManage` để chọn nhiều file và xem tổng hợp. Export ID trùng hoặc bản xuất lại cùng chi nhánh/kỳ bị bỏ qua; kỳ chồng lấn cùng chi nhánh và file thuộc tổ chức khác bị từ chối.
+- Không có đồng bộ realtime hoặc lịch sử import: mỗi lần tổng hợp phải chọn trọn bộ file của kỳ, tự đối chiếu đủ chi nhánh và đọc toàn bộ cảnh báo trước khi dùng số liệu.
+- Sau khi xuất/nhập, đối chiếu doanh thu hôm nay, đơn trong lịch sử và sổ quỹ ở **từng chi nhánh**; nhập báo cáo không được tạo đơn/bút toán. Trước khi restore từ `.bbbackup`, đóng mọi công cụ ngoài POS đang mở database SQLite, làm theo quy trình backup/restore và kiểm lại ba màn hình sau khi khởi động lại. Không restore trên dữ liệu thật chỉ để thử báo cáo.
 
 ## Không được làm
 

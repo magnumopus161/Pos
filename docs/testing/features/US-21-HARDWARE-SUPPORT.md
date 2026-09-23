@@ -70,6 +70,11 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
+## Automated evidence — refreshed 2026-09-22
+
+- `TestResults/signoff-preflight-us19-us20-us21-current-20260922.trx`: the current real Windows MAUI WebView selection passed **6/6**, 0 failed/skipped. Hardware coverage verifies bounded/retryable receipt/label/drawer/network diagnostics with correlation IDs and restart persistence, permission denial, narrow layout, truthful `Not certified` guidance and redacted diagnostic export.
+- This is loopback/preview software evidence only. Exact physical receipt/label/drawer models, disconnect/recovery and compatibility-matrix certification remain manual and US21-01/02/03/05/06 stay `NOT RUN`.
+
 ## Bằng chứng thủ công
 
 | Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |

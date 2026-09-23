@@ -209,6 +209,56 @@ public sealed class WebViewPricingTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Khách hợp đồng E2E", new() { Exact = false })).ToBeVisibleAsync();
     }
 
+    [Test]
+    public async Task Cashier_price_override_requires_one_time_manager_credentials_and_audits_both_actors()
+    {
+        const string cashier = "cashier-price-e2e";
+        await Start();
+        await CreateProduct(price: "50000");
+        await Navigate("/users");
+        await Button("Thêm tài khoản").ClickAsync();
+        var userEditor = Dialog("user-editor-dialog");
+        var inputs = userEditor.Locator("input:not([type='hidden'])");
+        await inputs.Nth(0).FillAsync("Thu ngân duyệt giá E2E");
+        await inputs.Nth(1).FillAsync(cashier);
+        await inputs.Nth(2).FillAsync(Password);
+        await inputs.Nth(3).FillAsync(Password);
+        await userEditor.Locator("[data-slot='combobox-trigger']").ClickAsync();
+        await Page.Locator("#user-role-list [data-slot='combobox-item']").Filter(new() { HasText = "Thu ngân" }).ClickAsync();
+        await Button(userEditor, "Lưu tài khoản").ClickAsync();
+        await Expect(userEditor).ToBeHiddenAsync();
+
+        await Navigate("/logout");
+        await Login(cashier);
+        await OpenShift();
+        await Navigate("/");
+        await AddToCart();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Đổi giá " + Product, Exact = true }).ClickAsync();
+        var editor = Dialog("price-override-editor");
+        await Page.Locator("#override-unit-price").FillAsync("30000");
+        await Page.Locator("#override-reason").FillAsync("Xử lý khiếu nại E2E");
+        await Button(editor, "Xác nhận đổi giá").ClickAsync();
+        await Expect(Page.GetByText("Nhập tài khoản và mật khẩu quản lý để duyệt đổi giá.", new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#override-approval-username").FillAsync("admin-e2e");
+        await Page.Locator("#override-approval-password").FillAsync("sai-mat-khau");
+        await Button(editor, "Xác nhận đổi giá").ClickAsync();
+        await Expect(Page.GetByText(Pos.Core.ManagerApprovalService.GenericApprovalFailure, new() { Exact = true })).ToBeVisibleAsync();
+        await Page.Locator("#override-approval-password").FillAsync(Password);
+        await Button(editor, "Xác nhận đổi giá").ClickAsync();
+        await Expect(editor).ToBeHiddenAsync();
+        await Expect(Page.Locator("aside")).ToContainTextAsync("30.000 ₫");
+
+        await Button("Hoàn tất").ClickAsync();
+        var code = await PayCash();
+        var database = Path.Combine(App.DataDirectory, "pos.db3");
+        var audits = await new Pos.Data.SqlitePricingStore(database).AuditAsync();
+        var audit = audits.Single(item => item.Action == "PriceOverride" && item.SafeSummary.Contains(code, StringComparison.Ordinal));
+        var manager = await new Pos.Data.SqliteUserStore(database).FindByUsernameAsync("ADMIN-E2E");
+        Assert.That(audit.ActorName, Is.EqualTo("Thu ngân duyệt giá E2E"));
+        Assert.That(audit.SafeSummary, Does.Contain(manager!.Id));
+        Assert.That(audit.Reason, Is.EqualTo("Xử lý khiếu nại E2E"));
+    }
+
     private async Task PublishPriceBook(string code, string name, string price, string reason, string product = Product)
     {
         await Button("Bảng giá").ClickAsync();

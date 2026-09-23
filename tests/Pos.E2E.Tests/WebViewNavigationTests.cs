@@ -59,8 +59,8 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         var nativeStyle = NativeWindow.GetWindowLongPtr(App.MainWindowHandle, NativeWindow.GwlStyle).ToInt64();
         Assert.Multiple(() =>
         {
-            Assert.That(nativeStyle & NativeWindow.WsCaption, Is.Not.EqualTo(NativeWindow.WsCaption),
-                "The default Windows title bar must be removed.");
+            Assert.That(nativeStyle & NativeWindow.WsCaption, Is.EqualTo(NativeWindow.WsCaption),
+                "TitleBarKit keeps the native caption style for Windows non-client gestures while MAUI's visible title row is hidden.");
             Assert.That(nativeStyle & NativeWindow.WsThickFrame, Is.EqualTo(NativeWindow.WsThickFrame),
                 "The native resize frame must remain available.");
         });
@@ -142,7 +142,13 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         var titleBar = Page.GetByRole(AriaRole.Banner, new() { Name = "Application title bar", Exact = true });
         await titleBar.GetByRole(AriaRole.Button, new() { Name = "Restore window", Exact = true }).ClickAsync();
         Assert.That(await NativeWindow.WaitForAsync(() => !NativeWindow.IsZoomed(App.MainWindowHandle)), Is.True);
-        await titleBar.Locator(".bh-titlebar__brand").DblClickAsync();
+        var brandBox = await titleBar.Locator(".bh-titlebar__brand").BoundingBoxAsync();
+        Assert.That(brandBox, Is.Not.Null);
+        var start = NativeWindow.ToScreenPoint(App.MainWindowHandle,
+            brandBox!.X + brandBox.Width / 2, brandBox.Y + brandBox.Height / 2);
+        NativeWindow.Activate(App.MainWindowHandle);
+        Assert.That(NativeWindow.RootWindowAt(start), Is.EqualTo(App.MainWindowHandle));
+        NativeWindow.DoubleClickPointer(start);
 
         Assert.That(await NativeWindow.WaitForAsync(() => NativeWindow.IsZoomed(App.MainWindowHandle)), Is.True,
             "A native double-click on the custom title bar must maximize the window.");
@@ -172,6 +178,30 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
             rect => rect.Right - rect.Left >= width + 100 && rect.Bottom - rect.Top >= height + 20), Is.True,
             "The native resize frame must accept an enlarged window rectangle.");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Đơn hàng", Exact = true })).ToBeVisibleAsync();
+    }
+
+    [Test, Category("NativeDesktop")]
+    public async Task Native_pointer_border_resize_changes_the_real_window_and_keeps_settings_usable()
+    {
+        await Start("open-shift", "/settings");
+        var titleBar = Page.GetByRole(AriaRole.Banner, new() { Name = "Application title bar", Exact = true });
+        await titleBar.GetByRole(AriaRole.Button, new() { Name = "Restore window", Exact = true }).ClickAsync();
+        Assert.That(await NativeWindow.WaitForAsync(() => !NativeWindow.IsZoomed(App.MainWindowHandle)), Is.True);
+        Assert.That(NativeWindow.SetWindowPos(App.MainWindowHandle, 0, 20, 20, 960, 680,
+            NativeWindow.SwpNoZOrder), Is.True);
+        await Task.Delay(250);
+        Assert.That(NativeWindow.GetWindowRect(App.MainWindowHandle, out var before), Is.True);
+        NativeWindow.Activate(App.MainWindowHandle);
+        Assert.That(NativeWindow.TryFindBottomRightResizePoint(App.MainWindowHandle, before, out var corner), Is.True);
+        Assert.That(NativeWindow.RootWindowAt(corner), Is.EqualTo(App.MainWindowHandle));
+        NativeWindow.DragPointer(corner, new NativePoint(corner.X + 100, corner.Y + 55));
+        NativeWindow.GetWindowRect(App.MainWindowHandle, out var afterDrag);
+        TestContext.Progress.WriteLine($"Native border drag: before={before.Left},{before.Top},{before.Right},{before.Bottom}; corner={corner.X},{corner.Y}; after={afterDrag.Left},{afterDrag.Top},{afterDrag.Right},{afterDrag.Bottom}");
+        Assert.That(await NativeWindow.WaitForRectAsync(App.MainWindowHandle,
+            rect => rect.Right - rect.Left >= before.Right - before.Left + 60), Is.True,
+            "Dragging the actual Windows resize border must enlarge the native width (not just SetWindowPos).");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Cài đặt", Exact = true })).ToBeVisibleAsync();
+        Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth + 1"), Is.True);
     }
 
     [Test, Category("NativeDesktop")]
@@ -224,8 +254,8 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         await Expect(titleBar.GetByRole(AriaRole.Button, new() { Name = "Minimize window", Exact = true })).ToBeEnabledAsync();
         await Expect(titleBar.GetByRole(AriaRole.Button, new() { Name = "Close window", Exact = true })).ToBeEnabledAsync();
         var nativeStyle = NativeWindow.GetWindowLongPtr(App.MainWindowHandle, NativeWindow.GwlStyle).ToInt64();
-        Assert.That(nativeStyle & NativeWindow.WsCaption, Is.Not.EqualTo(NativeWindow.WsCaption),
-            "A cold restart must not restore the default Windows caption.");
+        Assert.That(nativeStyle & NativeWindow.WsCaption, Is.EqualTo(NativeWindow.WsCaption),
+            "A cold restart must retain the native caption style used for Windows non-client gestures.");
     }
 
     [TestCase(1440)]
@@ -407,6 +437,18 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
             {
                 mouse_event(MouseLeftUp, 0, 0, 0, 0);
             }
+            Thread.Sleep(120);
+        }
+
+        internal static void DoubleClickPointer(NativePoint point)
+        {
+            Assert.That(SetCursorPos(point.X, point.Y), Is.True);
+            Thread.Sleep(80);
+            mouse_event(MouseLeftDown, 0, 0, 0, 0);
+            mouse_event(MouseLeftUp, 0, 0, 0, 0);
+            Thread.Sleep(80);
+            mouse_event(MouseLeftDown, 0, 0, 0, 0);
+            mouse_event(MouseLeftUp, 0, 0, 0, 0);
             Thread.Sleep(120);
         }
 

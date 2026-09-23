@@ -33,7 +33,8 @@ public sealed record OrderItem(
     IReadOnlyList<OrderItemOption>? Options = null,
     IReadOnlyList<OrderItemComboComponent>? ComboComponents = null,
     AppliedPriceRuleSnapshot? AppliedPrice = null,
-    PriceOverrideSnapshot? PriceOverride = null)
+    PriceOverrideSnapshot? PriceOverride = null,
+    InventoryOverrideSnapshot? InventoryOverride = null)
 {
     public IReadOnlyList<OrderItemOption> Options { get; init; } = Options ?? [];
     public IReadOnlyList<OrderItemComboComponent> ComboComponents { get; init; } = ComboComponents ?? [];
@@ -118,7 +119,8 @@ public sealed record Order(
                     component.SlotIndex,
                     component.PriceAdjustment)).ToList(),
                 cart.AppliedPrices.FirstOrDefault(x => x.ProductId == l.Product.Id),
-                l.PriceOverride))
+                l.PriceOverride,
+                l.InventoryOverride))
             .ToList();
 
         var change = Payment.ChangeDue(tendered, cart.Total);

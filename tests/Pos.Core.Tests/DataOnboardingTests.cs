@@ -174,6 +174,35 @@ public sealed class DataOnboardingTests
     }
 
     [Fact]
+    public async Task First_run_prompt_and_wizard_progress_are_validated_and_survive_service_recreation()
+    {
+        var context = await ContextAsync();
+        try
+        {
+            Assert.False(await context.Service.FirstRunPendingAsync());
+            await context.Service.BeginFirstRunAsync();
+            Assert.True(await context.Service.FirstRunPendingAsync());
+
+            var initial = await context.Service.ProgressAsync();
+            Assert.Equal("seller-vat", initial.CurrentStepCode);
+            Assert.Null(initial.StartedAt);
+
+            var saved = await context.Service.SetCurrentStepAsync("backup");
+            Assert.False(await context.Service.FirstRunPendingAsync());
+            Assert.Equal("backup", saved.CurrentStepCode);
+            Assert.NotNull(saved.StartedAt);
+            Assert.Equal("Quản trị", saved.UpdatedBy);
+
+            var recreated = new SqliteDataOnboardingService(context.Database, context.Root, context.Auth, context.Settings);
+            var resumed = await recreated.ProgressAsync();
+            Assert.Equal("backup", resumed.CurrentStepCode);
+            Assert.Equal(saved.StartedAt, resumed.StartedAt);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => recreated.SetCurrentStepAsync("unknown"));
+        }
+        finally { context.Dispose(); }
+    }
+
+    [Fact]
     public async Task Go_live_confirmation_is_blocked_until_required_checks_are_ready()
     {
         var context = await ContextAsync();

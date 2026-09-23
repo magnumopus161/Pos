@@ -2,6 +2,7 @@
 @layout CheckoutLayout
 @implements IDisposable
 @inject AuthSession Auth
+@inject IDataOnboardingService Onboarding
 @inject NavigationManager Navigation
 
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
@@ -172,7 +173,8 @@
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
 
     private readonly LoginModel _model = new();
-    private readonly System.Threading.Timer _clock;
+    private System.Threading.Timer? _clock;
+    private bool _disposed;
     private DateTime _now = DateTime.Now;
     private bool _showPassword;
     private bool _busy;
@@ -180,14 +182,19 @@
     private string? _passwordError;
     private string? _formError;
 
-    public Login()
+    protected override void OnAfterRender(bool firstRender)
     {
+        if (!firstRender) return;
         _clock = new System.Threading.Timer(_ =>
+        {
+            if (_disposed) return;
             _ = InvokeAsync(() =>
             {
+                if (_disposed) return;
                 _now = DateTime.Now;
                 StateHasChanged();
-            }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            });
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     private void TogglePassword() => _showPassword = !_showPassword;
@@ -217,10 +224,27 @@
             return;
         }
 
+        if ((string.IsNullOrWhiteSpace(ReturnUrl) || ReturnUrl == "/")
+            && Auth.HasPermission(PosPermission.DataImportManage))
+        {
+            try
+            {
+                if (await Onboarding.FirstRunPendingAsync()) Auth.RememberRequestedPath("/store-setup");
+            }
+            catch
+            {
+                // First-run guidance must never block local authentication or opening a shift.
+            }
+        }
+
         Navigation.NavigateTo("/open-shift", true);
     }
 
-    public void Dispose() => _clock.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _clock?.Dispose();
+    }
 
     private sealed class LoginModel
     {

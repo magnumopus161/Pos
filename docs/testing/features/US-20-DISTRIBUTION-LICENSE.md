@@ -74,6 +74,12 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
+## Automated evidence — refreshed 2026-09-22
+
+- `TestResults/signoff-preflight-us19-us20-us21-current-20260922.trx`: the current real Windows MAUI WebView selection passed **6/6**, 0 failed/skipped, including valid signed-license import/restart persistence and expired-license sale blocking while support remains available.
+- During preflight, TitleBarKit teardown exposed a disposed JS-module exception on native process restart. The vendored library fix at `3ea4e1b` now tolerates renderer-disposal `JSException`/`ObjectDisposedException`; focused restart cases passed **4/4** before the complete 6/6 rerun.
+- This does not replace production certificate verification or independent clean-machine install/upgrade/rollback/uninstall rehearsal. US20-01/02/03/05/06 remain non-PASS until those steps are signed.
+
 ## Bằng chứng thủ công
 
 | Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |

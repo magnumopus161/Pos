@@ -1,6 +1,6 @@
 # US-29 — Chấm công, lịch làm và báo cáo nhân sự
 
-**Capability:** US-29 — Chấm công, lịch làm và báo cáo nhân sự · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — PASS (AUTOMATED), manual release UAT pending
+**Capability:** US-29 — Chấm công, lịch làm và báo cáo nhân sự · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-22 — PASS (AUTOMATED), manual release UAT pending
 
 > Trạng thái chứng cứ: US29-01 và US29-02 đã được kiểm tra lại tự động sau các sửa chữa validation **Xếp lịch/Sửa chấm công**. Chấm vào/nghỉ/restart/kết thúc nghỉ/chấm ra, guard thao tác trùng, lịch/correction/report/audit và version cũ đều đạt trên profile E2E tách biệt. Xác nhận trực quan native DPI, mở CSV bằng ứng dụng thật, backup/restore và downstream baseline vẫn là manual release UAT, không được suy ra từ automated PASS.
 
@@ -69,6 +69,13 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+
+## Automated evidence — 2026-09-22 next-wave M5 refresh
+
+- `TestResults/next-wave-m5-workforce-core-20260922.trx`: **12/12 passed**, 0 failed/skipped for `WorkforceTests` and `WorkShiftSchedulerTests`.
+- `TestResults/next-wave-m5-workforce-webview-20260922.trx`: **1/1 passed**, 0 failed/skipped against the real Windows MAUI WebView for clock-in/break/restart/out, overnight schedules, overlap override, swap, stale correction, report/CSV, retention and audit.
+- `TestResults/next-wave-m5-workforce-access-final-20260922.trx`: **6/6 passed**, 0 failed/skipped for workforce-named access, disabled-module and surface mappings. A preceding broad 25-case access run had one unrelated `/inventory` startup failure and is diagnostic only.
+- This refresh is automated evidence, not independent clean-machine/manual workforce policy approval; payroll calculation remains intentionally out of scope.
 
 ## Automated evidence — 2026-09-15 focused rerun
 

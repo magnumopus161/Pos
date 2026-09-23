@@ -62,6 +62,10 @@ public sealed class WebViewApp : IAsyncDisposable
         // Only this child process exposes a loopback debug endpoint, never the production app.
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
         start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        // Live-UAT secrets belong to the test runner only; enter them through the protected
+        // settings UI, never inherit them as desktop process configuration.
+        foreach (var name in new[] { "POS_E2E_LIVE_PAYOS_API_KEY", "POS_E2E_LIVE_PAYOS_CHECKSUM_KEY", "POS_E2E_LIVE_PAYOS_CLIENT_ID" })
+            start.Environment.Remove(name);
         // Most UI tests do not exercise the LAN host and may run beside the real app.
         // Focused self-order/waiter tests opt in with an isolated port below.
         start.Environment["POS_SELF_ORDER_ENABLED"] = "0";
@@ -118,9 +122,10 @@ public sealed class WebViewApp : IAsyncDisposable
     }
 
     /// <summary>Restart the process with its existing database, without re-running bootstrap.</summary>
-    public async Task RestartAsync()
+    public async Task RestartAsync(IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         await StopAsync();
+        if (childEnvironment is not null) _childEnvironment = childEnvironment;
         // Windows App SDK/WebView2 can keep process activation state briefly after the root
         // process exits. Starting immediately is intermittently terminated with 0xc000027b.
         await Task.Delay(750);

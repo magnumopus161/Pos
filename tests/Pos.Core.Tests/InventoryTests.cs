@@ -103,6 +103,41 @@ public sealed class InventoryTests
         Assert.Equal(4, sales.Length);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Negative_stock_at_payment_requires_approval_on_each_consuming_line_even_when_toggle_is_on(bool sqlite)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-inventory-approval-{Guid.NewGuid():N}.db3");
+        IInventoryStore store = sqlite ? new SqliteInventoryStore(path) : new InMemoryInventoryStore();
+        await store.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "Sữa", 0m));
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 10m, 5m, "Nhập", "R", null, "admin", null, "r-approval", DateTimeOffset.Now));
+        await store.SaveRecipeAsync(new RecipeItem("", RecipeTargetType.Product, "latte", "milk", 10m));
+        var cashier = new UserAccount("cashier", "cashier", "cashier", "Thu ngân", UserRole.Cashier, "hash",
+            new HashSet<PosPermission> { PosPermission.SalesCheckout }, true, DateTimeOffset.Now, DateTimeOffset.Now);
+        var approval = new InventoryOverrideSnapshot("approval-1", "latte", 1, "Đã xác minh kho",
+            cashier.Id, cashier.DisplayName, "manager", "Quản lý", DateTimeOffset.Now);
+        var cart = new Cart();
+        var product = new Product("latte", "Latte", 30_000m, "Cafe");
+        cart.AddConfigured(product, [], "có duyệt", 1, approval);
+        cart.AddConfigured(product, [], "chưa duyệt", 1);
+        var features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true, AllowNegativeStock: true);
+        var denied = Order.From(cart, "ORD-APPROVAL-DENIED", DateTimeOffset.Now, PaymentMethod.Cash, cart.Total, cashier: cashier);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RecordSaleAsync(denied, features));
+        Assert.DoesNotContain(await store.MovementsAsync(), m => m.Type == InventoryMovementType.Sale);
+        Assert.Equal(10m, Assert.Single(await store.StockAsync()).OnHand);
+
+        var approvedCart = new Cart();
+        approvedCart.AddConfigured(product, [], "có duyệt", 1, approval);
+        approvedCart.AddConfigured(product, [], "duyệt lại", 1, approval with { Id = "approval-2" });
+        var approved = Order.From(approvedCart, "ORD-APPROVAL-VALID", DateTimeOffset.Now, PaymentMethod.Cash, approvedCart.Total, cashier: cashier);
+        await store.RecordSaleAsync(approved, features);
+        await store.RecordSaleAsync(approved, features);
+        Assert.Equal(-10m, Assert.Single(await store.StockAsync()).OnHand);
+        Assert.Equal(2, (await store.MovementsAsync()).Count(m => m.Type == InventoryMovementType.Sale));
+    }
+
     [Fact]
     public async Task Stock_uses_all_movements_and_perpetual_moving_average()
     {
@@ -181,6 +216,72 @@ public sealed class InventoryTests
         Assert.Single(movements, movement => movement.Type == InventoryMovementType.Reversal);
         var margin = await store.GrossMarginAsync([order]);
         Assert.Equal(0m, margin.CostOfGoods);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Combo_components_use_product_and_variant_recipes_and_inactive_ingredients_block_new_sales(bool sqlite)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-inventory-combo-{Guid.NewGuid():N}.db3");
+        IInventoryStore store = sqlite ? new SqliteInventoryStore(path) : new InMemoryInventoryStore();
+        await store.SaveIngredientAsync(new Ingredient("milk", "Sữa", "ml", "Sữa", 0m));
+        await store.SaveIngredientAsync(new Ingredient("tea", "Trà", "g", "Trà", 0m));
+        await store.AddMovementAsync(new InventoryMovement("", "milk", InventoryMovementType.Receive, 200m, 10m, "Nhập", "R1", null, "admin", null, "combo-r1", DateTimeOffset.Now));
+        await store.AddMovementAsync(new InventoryMovement("", "tea", InventoryMovementType.Receive, 200m, 20m, "Nhập", "R2", null, "admin", null, "combo-r2", DateTimeOffset.Now));
+        await store.SaveRecipeAsync(new RecipeItem("coffee-milk", RecipeTargetType.Product, "coffee", "milk", 30m));
+        await store.SaveRecipeAsync(new RecipeItem("tea-base", RecipeTargetType.Product, "tea-product", "tea", 15m));
+        await store.SaveRecipeAsync(new RecipeItem("tea-large", RecipeTargetType.ProductVariant, RecipeCalculator.ProductVariantTargetId("tea-product", "large"), "tea", 25m));
+        var combo = new OrderItem("Combo sáng", 80_000m, 2, ProductId: "combo", ComboComponents:
+        [
+            new("drink-1", "Món 1", "coffee", "Cà phê", 30_000m),
+            new("drink-2", "Món 2", "tea-product", "Trà", 30_000m,
+                [new OrderItemOption("size", "Size", "large", "Lớn", 5_000m)])
+        ]);
+        var order = new Order("ORD-COMBO", DateTimeOffset.Now, [combo], 160_000m, 0m, 0m, 160_000m,
+            PaymentMethod.Cash, 160_000m, 0m);
+
+        await store.RecordSaleAsync(order, new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+
+        var stock = await store.StockAsync();
+        Assert.Equal(140m, Assert.Single(stock, item => item.Ingredient.Id == "milk").OnHand);
+        Assert.Equal(150m, Assert.Single(stock, item => item.Ingredient.Id == "tea").OnHand);
+        Assert.Equal(2, (await store.MovementsAsync()).Count(movement => movement.Type == InventoryMovementType.Sale));
+
+        await store.ArchiveIngredientAsync("milk");
+        var next = order with { Code = "ORD-COMBO-INACTIVE" };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.RecordSaleAsync(next, new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true)));
+        Assert.Contains("không còn hoạt động", error.Message);
+        Assert.DoesNotContain(await store.MovementsAsync(), movement => movement.ReferenceId == next.Code);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Gross_margin_distinguishes_known_zero_cost_from_missing_cost(bool sqlite)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-inventory-known-zero-{Guid.NewGuid():N}.db3");
+        IInventoryStore store = sqlite ? new SqliteInventoryStore(path) : new InMemoryInventoryStore();
+        await store.SaveIngredientAsync(new Ingredient("gift", "Hàng tặng", "g", "Khác", 0m));
+        await store.SaveIngredientAsync(new Ingredient("unknown", "Chưa có giá", "g", "Khác", 0m));
+        var at = DateTimeOffset.Now;
+        await store.AddMovementAsync(new InventoryMovement("", "gift", InventoryMovementType.Receive, 10m, 0m, "Hàng tặng", "R0", null, "admin", null, "known-zero", at));
+        await store.AddMovementAsync(new InventoryMovement("", "unknown", InventoryMovementType.Count, 10m, 0m, "Tồn chưa có giá", "C0", null, "admin", null, "missing-cost", at));
+        await store.SaveRecipeAsync(new RecipeItem("gift-recipe", RecipeTargetType.Product, "gift-product", "gift", 1m));
+        await store.SaveRecipeAsync(new RecipeItem("unknown-recipe", RecipeTargetType.Product, "unknown-product", "unknown", 1m));
+        var features = new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true);
+        var giftOrder = new Order("ORD-ZERO", at.AddMinutes(1), [new OrderItem("Món tặng", 10_000m, 1, ProductId: "gift-product")], 10_000m, 0m, 0m, 10_000m, PaymentMethod.Cash, 10_000m, 0m);
+        var unknownOrder = new Order("ORD-MISSING", at.AddMinutes(2), [new OrderItem("Món thiếu giá", 10_000m, 1, ProductId: "unknown-product")], 10_000m, 0m, 0m, 10_000m, PaymentMethod.Cash, 10_000m, 0m);
+        await store.RecordSaleAsync(giftOrder, features);
+        await store.RecordSaleAsync(unknownOrder, features);
+
+        var zero = await store.GrossMarginAsync([giftOrder]);
+        Assert.True(zero.IsReliable);
+        Assert.Equal(0m, zero.CostOfGoods);
+        var missing = await store.GrossMarginAsync([unknownOrder]);
+        Assert.False(missing.IsReliable);
+        Assert.Contains("Thiếu", missing.ReliabilityMessage);
     }
 
     [Fact]

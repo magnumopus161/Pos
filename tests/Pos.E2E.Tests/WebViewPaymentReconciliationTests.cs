@@ -55,6 +55,18 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         await Page.Locator("#edc-mode").SelectOptionAsync("Integrated");
         await Expect(Page.GetByText("Chưa cấu hình PayOS", new() { Exact = true })).ToBeVisibleAsync();
         await ObserveAsync("Biến môi trường giả bị bỏ qua; ứng dụng báo chưa có credential được bảo vệ trên máy.");
+        await Button("Lưu thanh toán").ClickAsync();
+        foreach (var (id, message) in new[]
+        {
+            ("#payos-api-key", "Nhập API Key PayOS."),
+            ("#payos-checksum-key", "Nhập Checksum Key PayOS."),
+            ("#payment-admin-password", "Nhập mật khẩu quản trị viên để xác nhận.")
+        })
+        {
+            await Expect(Page.Locator(id)).ToHaveAttributeAsync("aria-invalid", "true");
+            await Expect(Page.GetByText(message, new() { Exact = true })).ToBeVisibleAsync();
+        }
+        await Expect(Page.GetByText("Chưa cấu hình PayOS", new() { Exact = true })).ToBeVisibleAsync();
         await Page.Locator("#payos-api-base").FillAsync("https://api-merchant.payos.vn");
         await Page.Locator("#payos-client-id").FillAsync("e2e-client");
         await Page.Locator("#payos-api-key").FillAsync("e2e-api-key");
@@ -114,6 +126,28 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Two_immediate_confirm_clicks_on_verified_payos_create_only_one_paid_order()
+    {
+        await ArrangePayOs("matched");
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button("QR").ClickAsync();
+        await Button("Tạo QR").ClickAsync();
+        await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
+        // Dispatch both click events in the same browser task, before the UI can rerender.
+        await Button("Xác nhận thanh toán").EvaluateAsync("button => { button.click(); button.click(); }");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/history");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+        await Navigate("/payment-reconciliation");
+        await Button("Lấy dữ liệu PayOS").ClickAsync();
+        var row = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code });
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(row).ToContainTextAsync("Khớp");
+        await Expect(row).ToContainTextAsync("54.000 ₫");
+    }
+
+    [Test]
     public async Task Duplicate_provider_evidence_is_flagged_without_duplicate_order()
     {
         await ArrangePayOs("duplicate");
@@ -152,15 +186,29 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         var dialog = Dialog("reconciliation-resolution");
         await Expect(dialog).ToBeVisibleAsync();
         await Page.Locator("#reconciliation-resolution-kind").SelectOptionAsync("Investigated");
+        await Button(dialog, "Lưu kết quả").ClickAsync();
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(dialog.Locator("[data-slot='field-error']")).ToContainTextAsync("Lý do xử lý đối soát phải có ít nhất 5 ký tự.");
         await Page.Locator("#reconciliation-reason").FillAsync("Đã kiểm tra sao kê ca và chưa nhận tiền");
         await Button(dialog, "Lưu kết quả").ClickAsync();
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(row).ToContainTextAsync("Đã điều tra");
         await ObserveAsync("Đã lưu kết quả điều tra cùng lý do audit, không tự chuyển đơn thành đã thanh toán.");
+        // Refreshing the same provider snapshot twice must not duplicate rows or lose the audit resolution.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await Button("Lấy dữ liệu PayOS").ClickAsync();
+            await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+            await Expect(row).ToContainTextAsync("Đã điều tra");
+            await Expect(row).ToContainTextAsync("Đã kiểm tra sao kê ca và chưa nhận tiền");
+        }
 
         await App.RestartAsync();
         await Login();
+        // Pending checkout restoration may navigate after login; wait for it before opening reconciliation.
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Navigate("/payment-reconciliation");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Đối soát thanh toán" })).ToBeVisibleAsync();
         row = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code });
         await Expect(row).ToContainTextAsync("Đã điều tra");
         await Expect(row).ToContainTextAsync("Đã kiểm tra sao kê ca và chưa nhận tiền");

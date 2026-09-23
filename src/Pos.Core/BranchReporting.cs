@@ -22,6 +22,8 @@ public sealed record BranchReportIdentity(
 
     public BranchReportIdentity Validate()
     {
+        if (string.IsNullOrWhiteSpace(OrganizationId) && string.IsNullOrWhiteSpace(OrganizationName))
+            throw new InvalidOperationException("Báo cáo chi nhánh cần ID hoặc tên tổ chức.");
         if (string.IsNullOrWhiteSpace(StoreId) && string.IsNullOrWhiteSpace(StoreCode) && string.IsNullOrWhiteSpace(StoreName))
             throw new InvalidOperationException("Báo cáo chi nhánh cần Store ID, mã chi nhánh hoặc tên chi nhánh.");
         return this with
@@ -175,6 +177,7 @@ public static class BranchReportSerializer
                 return new(false, Error: "File báo cáo chi nhánh thiếu nội dung.");
 
             var snapshot = ReadSnapshot(snapshotElement);
+            snapshot.Identity.Validate();
             if (snapshot.SchemaVersion != BranchReportSnapshot.CurrentSchemaVersion)
                 return new(false, Error: $"Schema báo cáo chi nhánh {snapshot.SchemaVersion} không được hỗ trợ.");
             if (snapshot.PeriodEnd < snapshot.PeriodStart)
@@ -407,8 +410,8 @@ public sealed record BranchReportAggregate(
 }
 
 /// <summary>
-/// Aggregates validated branch report packages for head-office review. Duplicate files are ignored by export id
-/// so the same branch file can be imported twice without double counting revenue.
+/// Aggregates validated branch report packages for head-office review. Duplicate export IDs and same-store/same-period
+/// re-exports are ignored; overlapping periods for one store and cross-organization files are rejected.
 /// </summary>
 public static class BranchReportAggregator
 {
@@ -420,6 +423,7 @@ public static class BranchReportAggregator
         var duplicates = new List<string>();
         var rejected = new List<string>();
         var seenExportIds = new HashSet<string>(StringComparer.Ordinal);
+        string? organizationKey = null;
 
         foreach (var validation in validations)
         {
@@ -436,6 +440,27 @@ public static class BranchReportAggregator
                 continue;
             }
 
+            var currentOrganizationKey = OrganizationKey(snapshot.Identity);
+            if (organizationKey is not null && !string.Equals(organizationKey, currentOrganizationKey, StringComparison.OrdinalIgnoreCase))
+            {
+                rejected.Add($"Báo cáo {snapshot.ExportId} thuộc tổ chức khác; không được cộng chung.");
+                continue;
+            }
+
+            var sameStore = accepted.Where(existing =>
+                string.Equals(existing.Identity.StoreKey, snapshot.Identity.StoreKey, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (sameStore.Any(existing => existing.PeriodStart == snapshot.PeriodStart && existing.PeriodEnd == snapshot.PeriodEnd))
+            {
+                duplicates.Add(snapshot.ExportId);
+                continue;
+            }
+            if (sameStore.Any(existing => existing.PeriodStart <= snapshot.PeriodEnd && snapshot.PeriodStart <= existing.PeriodEnd))
+            {
+                rejected.Add($"Báo cáo {snapshot.ExportId} có kỳ chồng lấn cho chi nhánh {snapshot.Identity.StoreKey}.");
+                continue;
+            }
+
+            organizationKey ??= currentOrganizationKey;
             accepted.Add(snapshot);
         }
 
@@ -502,4 +527,9 @@ public static class BranchReportAggregator
             duplicates,
             rejected);
     }
+
+    private static string OrganizationKey(BranchReportIdentity identity) =>
+        !string.IsNullOrWhiteSpace(identity.OrganizationId)
+            ? identity.OrganizationId.Trim()
+            : identity.OrganizationName.Trim();
 }

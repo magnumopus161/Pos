@@ -222,7 +222,7 @@ public sealed class SqliteOrderStore : IOrderStore
                 connection.Insert(ToRow(order));
                 SaveSession(connection, session, committingOrder: true);
                 FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
-                RecordPriceOverrides(connection, order, now);
+                RecordManagerOverrides(connection, order, now);
                 SqliteReservationStore.ApplyDeposits(connection, order, session, now);
                 SqliteCashLedgerStore.RecordPayment(connection, order);
                 SqliteInventoryStore.RecordSale(connection, order, featureToggles);
@@ -394,19 +394,36 @@ public sealed class SqliteOrderStore : IOrderStore
             DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
     }
 
-    private static void RecordPriceOverrides(SQLiteConnection connection, Order order, DateTimeOffset now)
+    private static void RecordManagerOverrides(SQLiteConnection connection, Order order, DateTimeOffset now)
     {
         foreach (var item in order.Items.Where(x => x.PriceOverride is not null))
         {
             var priceOverride = item.PriceOverride!;
             var id = $"price-override:{priceOverride.Id}:{order.Code}";
             if (connection.Find<PricingAuditRow>(id) is not null) continue;
+            var approval = string.IsNullOrWhiteSpace(priceOverride.ApprovedById)
+                ? "quyền trực tiếp"
+                : $"duyệt {priceOverride.ApprovedByName} ({priceOverride.ApprovedById})";
             connection.Insert(new PricingAuditRow
             {
                 Id = id, Action = "PriceOverride", RuleType = "OrderLine", RuleId = item.ProductId,
                 RuleVersion = 1, ActorId = priceOverride.ActorId, ActorName = priceOverride.ActorName,
                 Timestamp = now.ToString("O"), Reason = priceOverride.Reason,
-                SafeSummary = $"{order.Code} · {priceOverride.BeforeUnitPrice:0} -> {priceOverride.AfterUnitPrice:0} VND"
+                SafeSummary = $"{order.Code} · {priceOverride.BeforeUnitPrice:0} -> {priceOverride.AfterUnitPrice:0} VND · {approval}"
+            });
+        }
+
+        foreach (var item in order.Items.Where(x => x.InventoryOverride is not null))
+        {
+            var inventoryOverride = item.InventoryOverride!;
+            var id = $"inventory-override:{inventoryOverride.Id}:{order.Code}";
+            if (connection.Find<PricingAuditRow>(id) is not null) continue;
+            connection.Insert(new PricingAuditRow
+            {
+                Id = id, Action = "InventoryOverride", RuleType = "OrderLine", RuleId = item.ProductId,
+                RuleVersion = 1, ActorId = inventoryOverride.RequesterId, ActorName = inventoryOverride.RequesterName,
+                Timestamp = now.ToString("O"), Reason = inventoryOverride.Reason,
+                SafeSummary = $"{order.Code} · SL {item.Quantity}/{inventoryOverride.Quantity} · duyệt {inventoryOverride.ApproverName} ({inventoryOverride.ApproverId})"
             });
         }
     }

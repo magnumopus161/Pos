@@ -32,13 +32,26 @@ public sealed class BranchReportService(
         Directory.CreateDirectory(directory);
         var fileName = $"pos-branch-{Slug(snapshot.Identity.StoreKey)}-{from:yyyyMMdd}-{through:yyyyMMdd}-{snapshot.ExportId[..8]}{BranchReportSerializer.FileExtension}";
         var path = Path.Combine(directory, fileName);
-        await File.WriteAllTextAsync(path, json, new UTF8Encoding(false), cancellationToken);
-        return path;
+        var partialPath = path + ".partial-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await File.WriteAllTextAsync(partialPath, json, new UTF8Encoding(false), cancellationToken);
+            File.Move(partialPath, path, false);
+            return path;
+        }
+        finally
+        {
+            if (File.Exists(partialPath)) File.Delete(partialPath);
+        }
     }
 
     public async Task<BranchReportAggregate> ImportAsync(IReadOnlyList<string> filePaths, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
+        var localIdentity = await settings.GetLocalStoreIdentityAsync();
+        var expectedOrganization = OrganizationKey(localIdentity.OrganizationId, localIdentity.OrganizationName);
+        if (expectedOrganization.Length == 0)
+            throw new InvalidOperationException("Hãy cấu hình ID hoặc tên tổ chức local trước khi tổng hợp báo cáo chi nhánh.");
         var validations = new List<BranchReportValidation>(filePaths.Count);
         foreach (var path in filePaths)
         {
@@ -58,6 +71,11 @@ public sealed class BranchReportService(
             {
                 var json = await File.ReadAllTextAsync(path, cancellationToken);
                 var validation = BranchReportSerializer.Parse(json);
+                if (validation is { IsValid: true, Package: not null }
+                    && !string.Equals(expectedOrganization,
+                        OrganizationKey(validation.Package.Snapshot.Identity.OrganizationId, validation.Package.Snapshot.Identity.OrganizationName),
+                        StringComparison.OrdinalIgnoreCase))
+                    validation = new(false, Error: "File thuộc tổ chức khác; không được cộng chung.");
                 validations.Add(validation.IsValid ? validation : validation with { Error = $"{Path.GetFileName(path)}: {validation.Error}" });
             }
             catch (IOException ex)
@@ -92,6 +110,9 @@ public sealed class BranchReportService(
         if (!string.IsNullOrWhiteSpace(defaultDirectory)) return defaultDirectory;
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeansAndBills", "POS", "branch-reports");
     }
+
+    private static string OrganizationKey(string id, string name) =>
+        !string.IsNullOrWhiteSpace(id) ? id.Trim() : name.Trim();
 
     private static string Slug(string value)
     {

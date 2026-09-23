@@ -199,7 +199,7 @@ public sealed class WebViewQualityTests
             await page.Locator("#password").FillAsync("E2e-secure-123!");
             await page.Locator("#confirm-password").FillAsync("E2e-secure-123!");
             await page.GetByRole(AriaRole.Button, new() { Name = "Tạo tài khoản quản trị", Exact = true }).ClickAsync();
-            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"));
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login\\?returnUrl=%2Fstore-setup$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
             // US00-01: a clean profile opens setup, while a full process restart after creating
             // the first user must open login rather than returning to setup.
@@ -213,6 +213,9 @@ public sealed class WebViewQualityTests
             await page.GetByRole(AriaRole.Radio, new() { Name = "Ca sáng" }).ClickAsync();
             await page.Locator("#opening-cash").FillAsync("1000000");
             await page.GetByRole(AriaRole.Button, new() { Name = "Bắt đầu ca", Exact = true }).ClickAsync();
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/store-setup$"));
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Thiết lập cửa hàng từng bước" })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Vào bán hàng", Exact = true }).ClickAsync();
             await Expect(page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
             await Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
         }

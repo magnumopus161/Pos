@@ -10,6 +10,31 @@ namespace Pos.E2E.Tests;
 public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
 {
     [Test]
+    public async Task Store_setup_wizard_resumes_after_restart_without_blocking_sales()
+    {
+        await Start(route: "/store-setup");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thiết lập cửa hàng từng bước" })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Bước 1/8", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Thông tin cửa hàng và thuế", new() { Exact = true })).ToBeVisibleAsync();
+
+        for (var step = 0; step < 4; step++) await Button("Tiếp tục").ClickAsync();
+        await Expect(Page.GetByText("Bước 5/8", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToBeVisibleAsync();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/store-setup");
+        await Expect(Page.GetByText("Bước 5/8", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToBeVisibleAsync();
+        for (var step = 0; step < 3; step++) await Button("Tiếp tục").ClickAsync();
+        await Expect(Page.GetByText("Bước 8/8", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Một số mục bắt buộc chưa đạt.", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Vào bán hàng").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Csv_preview_commit_restart_and_batch_rollback_are_atomic()
     {
         const string csv = "#beans-and-bills-import,1,category\nkey,name,active\ne2e-drink,Danh mục import E2E,true\n";
@@ -18,7 +43,7 @@ public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Chưa có dữ liệu nào được ghi");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "e2e-drink" })).ToContainTextAsync("Tạo");
-        await Button("Ghi toàn bộ batch").ClickAsync();
+        await Button("Nhập toàn bộ").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Đã commit batch");
 
         await App.RestartAsync();
@@ -47,7 +72,7 @@ public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("toàn bộ commit đang bị chặn");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "e2e-invalid" })).ToContainTextAsync("Thiếu tên danh mục");
-        await Expect(Button("Ghi toàn bộ batch")).ToBeDisabledAsync();
+        await Expect(Button("Nhập toàn bộ")).ToBeDisabledAsync();
 
         await Page.GetByRole(AriaRole.Tab, new() { Name = "Checklist go-live", Exact = true }).ClickAsync();
         await Expect(Page.GetByText("Máy in hóa đơn", new() { Exact = true })).ToBeVisibleAsync();
@@ -95,19 +120,19 @@ public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("toàn bộ commit đang bị chặn");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "drink-duplicate" })).ToContainTextAsync("Lỗi");
-        await Expect(Button("Ghi toàn bộ batch")).ToBeDisabledAsync();
+        await Expect(Button("Nhập toàn bộ")).ToBeDisabledAsync();
 
         await Page.Locator("#duplicate-policy").SelectOptionAsync("Skip");
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "drink-duplicate" })).ToContainTextAsync("Bỏ qua");
-        await Button("Ghi toàn bộ batch").ClickAsync();
+        await Button("Nhập toàn bộ").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("bỏ qua 1");
 
         await Page.Locator("#duplicate-policy").SelectOptionAsync("Update");
         await Upload("category-update.csv", changed);
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "drink-duplicate" })).ToContainTextAsync("Cập nhật");
-        await Button("Ghi toàn bộ batch").ClickAsync();
+        await Button("Nhập toàn bộ").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("cập nhật 1");
 
         await Page.Locator("#duplicate-policy").SelectOptionAsync("Reject");
@@ -136,7 +161,7 @@ public sealed class WebViewDataOnboardingTests : WebViewFeatureFixture
         await Upload(name, csv);
         await Button("Preview / dry-run").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Chưa có dữ liệu nào được ghi");
-        await Button("Ghi toàn bộ batch").ClickAsync();
+        await Button("Nhập toàn bộ").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Đã commit batch");
     }
 

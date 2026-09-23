@@ -137,12 +137,28 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
         Services.AddSingleton<ICloseShiftService>(new AccessibilityCloseShiftService(auth));
         Services.AddSingleton<IDataProtectionService>(new AccessibilityDataProtectionService());
+        Services.AddSingleton<IDataOnboardingService>(new AccessibilityDataOnboardingService());
         Services.AddSingleton<IBranchReportService>(new AccessibilityBranchReportService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
         Services.AddSingleton(new UserAdministration(userStore, roleStore, hasher, auth));
         Services.AddSingleton(new RoleAdministration(roleStore, auth));
+    }
+
+    private sealed class AccessibilityDataOnboardingService : IDataOnboardingService
+    {
+        public string Template(DataImportModule module) => DataImportCsv.Template(module);
+        public Task<DataImportPreview> PreviewAsync(DataImportModule module, ImportDuplicatePolicy duplicatePolicy, string csv, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DataImportBatch> CommitAsync(DataImportModule module, ImportDuplicatePolicy duplicatePolicy, string fileName, string csv, string expectedFingerprint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DataImportBatch>> BatchesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<DataImportBatch>>([]);
+        public Task<ImportRollbackResult> RollbackAsync(string batchId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OnboardingChecklist> ChecklistAsync(CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingChecklist([]));
+        public Task<OnboardingChecklist> ConfirmGoLiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task BeginFirstRunAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> FirstRunPendingAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<OnboardingProgress> ProgressAsync(CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingProgress("seller-vat", DateTimeOffset.Now));
+        public Task<OnboardingProgress> SetCurrentStepAsync(string stepCode, CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingProgress(stepCode, DateTimeOffset.Now));
     }
 
     private static UserAccount Administrator()

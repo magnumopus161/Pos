@@ -18,7 +18,7 @@ public static class MauiProgram
 		var builder = MauiApp.CreateBuilder();
 		builder
 			.UseMauiApp<App>()
-			.UseBlazorHybridTitleBar()
+			.UseBlazorHybridTitleBar(options => options.UseNativeWindowControls = false)
 			.ConfigureLifecycleEvents(events =>
 			{
 #if WINDOWS
