@@ -43,6 +43,7 @@ public sealed class CartLine
     public decimal? OverrideUnitPrice { get; init; }
     [JsonInclude] public decimal? ScheduledUnitPrice { get; internal set; }
     [JsonInclude] public PriceOverrideSnapshot? PriceOverride { get; internal set; }
+    [JsonInclude] public InventoryOverrideSnapshot? InventoryOverride { get; internal set; }
     public bool IsCombo => ComboComponents.Count > 0;
     public decimal UnitPrice => PriceOverride?.AfterUnitPrice
         ?? (ScheduledUnitPrice ?? OverrideUnitPrice ?? Product.Price)
@@ -88,7 +89,9 @@ public sealed class Cart
     public void LoadBill(OpenBill bill)
     {
         var restored = bill.RestoreCart();
-        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot, restored.DiningTable, restored.Reservation, restored.Source), bill.OrderCode);
+        RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot,
+            restored.DiningTable, restored.Reservation, restored.Source, restored.SalesChannel, restored.BranchId,
+            restored.AppliedPrices, restored.AppliedServiceCharges), bill.OrderCode);
         TrackBill(bill);
     }
 
@@ -97,7 +100,8 @@ public sealed class Cart
         OpenBillId = bill.Id;
         OpenBillRevision = bill.Revision;
         IsPaymentLocked = bill.State != OpenBillState.Open;
-        NotifyChanged();
+        // Tracking persistence metadata must not recalculate or discard the bill's immutable pricing snapshot.
+        Changed?.Invoke();
     }
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
@@ -129,15 +133,16 @@ public sealed class Cart
         NotifyChanged();
     }
 
-    public void OverridePrice(CartLine line, decimal unitPrice, string reason, UserAccount actor)
+    public void OverridePrice(CartLine line, decimal unitPrice, string reason, UserAccount actor, UserAccount? approver = null)
     {
-        if (!actor.Permissions.Contains(PosPermission.PriceOverride))
-            throw new UnauthorizedAccessException("Tài khoản không có quyền đổi giá bán.");
+        if (!actor.Permissions.Contains(PosPermission.PriceOverride)
+            && approver?.Permissions.Contains(PosPermission.PriceOverride) != true)
+            throw new UnauthorizedAccessException("Tài khoản không có quyền đổi giá bán và chưa có quản lý phê duyệt.");
         if (!_lines.Contains(line)) throw new InvalidOperationException("Dòng hàng không còn trong giỏ.");
         if (unitPrice < 0m || decimal.Truncate(unitPrice) != unitPrice) throw new InvalidOperationException("Giá override phải là VND nguyên không âm.");
         if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Lý do đổi giá là bắt buộc.");
         line.PriceOverride = new(Guid.NewGuid().ToString("N"), line.Product.Id, line.UnitPrice, unitPrice,
-            reason.Trim(), actor.Id, actor.DisplayName, _pricingClock.GetUtcNow());
+            reason.Trim(), actor.Id, actor.DisplayName, _pricingClock.GetUtcNow(), approver?.Id, approver?.DisplayName);
         NotifyChanged();
     }
 
@@ -227,9 +232,13 @@ public sealed class Cart
         CustomerSnapshot = snapshot.Customer;
         Reservation = snapshot.Reservation;
         DiningTable = snapshot.Table;
-        SalesChannel = snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn;
+        SalesChannel = snapshot.SalesChannel ?? (snapshot.Table is null ? SalesChannel.Takeaway : SalesChannel.DineIn);
+        _branchId = string.IsNullOrWhiteSpace(snapshot.BranchId) ? "*" : snapshot.BranchId;
+        _appliedPrices = snapshot.AppliedPrices ?? [];
+        _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
         Source = snapshot.Source;
-        NotifyChanged();
+        // The bill owns this evaluated pricing snapshot. Repricing is explicit when current rules are configured.
+        Changed?.Invoke();
     }
 
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
@@ -262,7 +271,8 @@ public sealed class Cart
         _appliedPrices = snapshot.AppliedPrices ?? [];
         _appliedServiceCharges = snapshot.AppliedServiceCharges ?? [];
         Source = snapshot.Source;
-        if (IsPaymentLocked) Changed?.Invoke(); else NotifyChanged();
+        // Recovery restores the exact draft snapshot; callers can explicitly configure current pricing afterward.
+        Changed?.Invoke();
     }
 
     private static CartLine CloneLine(CartLine line) => new()
@@ -275,7 +285,8 @@ public sealed class Cart
         PreparationStatus = line.PreparationStatus,
         OverrideUnitPrice = line.OverrideUnitPrice,
         ScheduledUnitPrice = line.ScheduledUnitPrice,
-        PriceOverride = line.PriceOverride
+        PriceOverride = line.PriceOverride,
+        InventoryOverride = line.InventoryOverride
     };
 
     public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
@@ -332,7 +343,8 @@ public sealed class Cart
 
     public void Add(Product product) => AddConfigured(product, [], quantity: 1);
 
-    public void AddCombo(ComboProduct combo, IReadOnlyList<CartComboComponent> components, string note = "", int quantity = 1)
+    public void AddCombo(ComboProduct combo, IReadOnlyList<CartComboComponent> components, string note = "", int quantity = 1,
+        InventoryOverrideSnapshot? inventoryOverride = null)
     {
         if (quantity <= 0) return;
         ClearAdjustments();
@@ -343,9 +355,10 @@ public sealed class Cart
             .ThenBy(component => component.ProductId, StringComparer.Ordinal)
             .Select(component => component with { Note = NormalizeNote(component.Note), SelectedOptions = NormalizeOptions(component.SelectedOptions) })
             .ToList();
-        var line = _lines.FirstOrDefault(l => l.Product.Id == combo.Id
+        var line = inventoryOverride is null ? _lines.FirstOrDefault(l => l.InventoryOverride is null
+            && l.Product.Id == combo.Id
             && string.Equals(l.Note, normalizedNote, StringComparison.Ordinal)
-            && SameComponents(l.ComboComponents, normalizedComponents));
+            && SameComponents(l.ComboComponents, normalizedComponents)) : null;
         if (line is null)
         {
             _lines.Add(new CartLine
@@ -355,6 +368,7 @@ public sealed class Cart
                 OverrideUnitPrice = combo.Price,
                 ComboComponents = normalizedComponents,
                 Note = normalizedNote,
+                InventoryOverride = inventoryOverride,
             });
         }
         else
@@ -365,16 +379,18 @@ public sealed class Cart
         NotifyChanged();
     }
 
-    public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1)
+    public void AddConfigured(Product product, IReadOnlyList<CartSelectedOption> selectedOptions, string note = "", int quantity = 1,
+        InventoryOverrideSnapshot? inventoryOverride = null)
     {
         if (quantity <= 0) return;
         ClearAdjustments();
         var normalizedNote = NormalizeNote(note);
         var normalizedOptions = NormalizeOptions(selectedOptions);
-        var line = _lines.FirstOrDefault(l => l.Product.Id == product.Id
+        var line = inventoryOverride is null ? _lines.FirstOrDefault(l => l.InventoryOverride is null
+            && l.Product.Id == product.Id
             && string.Equals(l.Note, normalizedNote, StringComparison.Ordinal)
-            && SameOptions(l.SelectedOptions, normalizedOptions));
-        if (line is null) _lines.Add(new CartLine { Product = product, Quantity = quantity, SelectedOptions = normalizedOptions, Note = normalizedNote });
+            && SameOptions(l.SelectedOptions, normalizedOptions)) : null;
+        if (line is null) _lines.Add(new CartLine { Product = product, Quantity = quantity, SelectedOptions = normalizedOptions, Note = normalizedNote, InventoryOverride = inventoryOverride });
         else
         {
             line.Quantity += quantity;
@@ -389,6 +405,7 @@ public sealed class Cart
         ClearAdjustments();
         var normalizedNote = NormalizeNote(note);
         var mergeTarget = _lines.FirstOrDefault(candidate => !ReferenceEquals(candidate, line)
+            && candidate.InventoryOverride is null && line.InventoryOverride is null
             && candidate.Product.Id == line.Product.Id
             && string.Equals(candidate.Note, normalizedNote, StringComparison.Ordinal)
             && (line.IsCombo
@@ -411,6 +428,8 @@ public sealed class Cart
     /// <summary>Đổi số lượng. Về 0 hoặc âm thì bỏ dòng khỏi giỏ.</summary>
     public void Change(CartLine line, int delta)
     {
+        if (delta > 0 && line.InventoryOverride is not null)
+            throw new InvalidOperationException("Dòng bán vượt tồn chỉ được tăng qua thao tác phê duyệt mới.");
         ClearAdjustments();
         line.Quantity += delta;
         line.PreparationStatus = PreparationLineStatus.New;

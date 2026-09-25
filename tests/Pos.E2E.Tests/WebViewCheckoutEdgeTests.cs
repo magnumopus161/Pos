@@ -1,5 +1,6 @@
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Data;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -80,8 +81,8 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Expect(Page.Locator("tbody tr").Filter(new() { HasText = code })).ToContainTextAsync("54.000 ₫");
     }
 
-    [TestCase("QR")][TestCase("Thẻ")][TestCase("Ví điện tử")]
-    public async Task Changing_method_preserves_customer_note_but_clears_payment_authorization(string method)
+    [Test]
+    public async Task Changing_method_preserves_customer_note_but_clears_payment_authorization()
     {
         await ArrangeCheckout();
         await Button("Quay lại bán hàng").ClickAsync();
@@ -95,19 +96,39 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Button).Filter(new() { HasText = customerName })).ToBeVisibleAsync();
         await Button("Hoàn tất").ClickAsync();
-        await Expect(Page.Locator("#customer")).ToHaveValueAsync(customerName);
-        await Page.Locator("#note").FillAsync("Giao tầng 2 <không đá>");
-        await Button(method).ClickAsync();
+        await Expect(Page.Locator("#customer")).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Gắn hoặc đổi khách tại màn hình bán hàng")).ToHaveCountAsync(0);
+        await Button("Ghi chú").ClickAsync();
+        var noteDialog = Dialog("checkout-order-note");
+        await Page.Locator("#checkout-note").FillAsync("Bỏ qua");
+        await Button(noteDialog, "Hủy").ClickAsync();
+        await Expect(Page.Locator("aside")).Not.ToContainTextAsync("Bỏ qua");
+        await Button("Ghi chú").ClickAsync();
+        await Page.Locator("#checkout-note").FillAsync("Giao tầng 2 <không đá>");
+        await Button(noteDialog, "Lưu ghi chú").ClickAsync();
+        await Expect(Page.Locator("aside")).ToContainTextAsync("Giao tầng 2 <không đá>");
+        await Button("Thẻ").ClickAsync();
         await Page.Locator("#payment-reference").FillAsync("REF-PRIVATE");
         await Expect(Page.Locator("#payment-reference")).ToHaveValueAsync("REF-PRIVATE");
         await Page.Locator("#payment-reference-confirmed").CheckAsync(new() { Force = true });
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
         await Button("Tiền mặt").ClickAsync();
-        await Button(method).ClickAsync();
-        await Expect(Page.Locator("#customer")).ToHaveValueAsync(customerName);
-        await Expect(Page.Locator("#note")).ToHaveValueAsync("Giao tầng 2 <không đá>");
+        await Button("Thẻ").ClickAsync();
+        await Button("Sửa ghi chú").ClickAsync();
+        await Expect(Page.Locator("#checkout-note")).ToHaveValueAsync("Giao tầng 2 <không đá>");
+        await Button(noteDialog, "Hủy").ClickAsync();
         await Expect(Page.Locator("#payment-reference")).ToHaveValueAsync("");
         await Expect(Page.GetByRole(AriaRole.Checkbox)).Not.ToBeCheckedAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        await Button("Tiền mặt").ClickAsync();
+        await Button("54.000 ₫").ClickAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        var orders = await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3"))
+            .ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
+        var paid = orders.Single(order => order.Code == code);
+        Assert.That(paid.Note, Is.EqualTo("Giao tầng 2 <không đá>"));
+        Assert.That(paid.CustomerSnapshot?.DisplayName, Is.EqualTo(customerName));
     }
 }

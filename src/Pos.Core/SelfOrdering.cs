@@ -381,7 +381,8 @@ public sealed class SelfOrderService(
         if (distribution is null) return;
         try
         {
-            if ((await distribution.GetStatusAsync(cancellationToken)).License.CanStartSale) return;
+            var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
+            if (licence.CanStartSale && SubscriptionAccess.AllowsExistingOrSubscription(licence, SubscriptionModules.SelfOrder)) return;
         }
         catch (OperationCanceledException) { throw; }
         catch { }

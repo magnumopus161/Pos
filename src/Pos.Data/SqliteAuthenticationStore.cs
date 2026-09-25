@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pos.Core;
 using SQLite;
 
@@ -648,9 +649,33 @@ public sealed class SqliteWorkSessionStore(string databasePath) : IWorkSessionSt
         row.CashierId, row.CashierName, row.RoleId, row.RoleName, DateTimeOffset.Parse(row.OpenedAt), DateTimeOffset.Parse(row.ClosedAt),
         row.ClosedByUserId, row.ClosedByName, row.OpeningCash, row.SystemCash, row.ActualCash, row.CashDifference,
         row.PaidOrderCount, row.CancelledOrderCount, row.RefundedOrderCount, row.GrossRevenue, row.NetRevenue,
-        JsonSerializer.Deserialize<ShiftPaymentTotals>(row.PaymentTotalsJson) ?? new ShiftPaymentTotals(0, 0, 0, 0, 0),
-        JsonSerializer.Deserialize<List<CloseShiftOrderLine>>(row.LinesJson) ?? [], row.Note, DateTimeOffset.Parse(row.CreatedAt), row.CalculationVersion,
+        ReadPaymentTotals(row.PaymentTotalsJson),
+        ReadCloseShiftLines(row.LinesJson), row.Note, DateTimeOffset.Parse(row.CreatedAt), row.CalculationVersion,
         row.ShiftTemplateId, row.ShiftCode, row.ShiftName, ParseTime(row.ShiftStartsAt), ParseTime(row.ShiftEndsAt));
+
+    private static ShiftPaymentTotals ReadPaymentTotals(string json)
+    {
+        var totals = JsonSerializer.Deserialize<ShiftPaymentTotals>(json) ?? new ShiftPaymentTotals(0, 0, 0, 0);
+        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+        if (document.RootElement.TryGetProperty("EWallet", out var removedWallet) && removedWallet.TryGetDecimal(out var amount))
+            totals = totals with { QrTransfer = totals.QrTransfer + amount };
+        return totals;
+    }
+
+    private static IReadOnlyList<CloseShiftOrderLine> ReadCloseShiftLines(string json)
+    {
+        var root = JsonNode.Parse(string.IsNullOrWhiteSpace(json) ? "[]" : json)?.AsArray() ?? [];
+        foreach (var line in root.OfType<JsonObject>())
+        {
+            if (line["Method"]?.GetValue<int>() == 3) line["Method"] = (int)PaymentMethod.QrTransfer;
+            if (line["Payments"] is not JsonObject payments) continue;
+            var removedAmount = payments["EWallet"]?.GetValue<decimal>() ?? 0m;
+            if (removedAmount != 0m)
+                payments["QrTransfer"] = (payments["QrTransfer"]?.GetValue<decimal>() ?? 0m) + removedAmount;
+            payments.Remove("EWallet");
+        }
+        return root.Deserialize<List<CloseShiftOrderLine>>() ?? [];
+    }
 
     private static string FormatTime(TimeOnly? value) => value?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
     private static TimeOnly? ParseTime(string value) => TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,

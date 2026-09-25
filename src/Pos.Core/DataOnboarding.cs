@@ -50,6 +50,20 @@ public sealed record OnboardingChecklist(IReadOnlyList<OnboardingCheck> Checks, 
     public bool CanGoLive => Checks.Where(check => check.Required).All(check => check.State == OnboardingCheckState.Ready);
 }
 
+public sealed record OnboardingProgress(
+    string CurrentStepCode,
+    DateTimeOffset? StartedAt = null,
+    DateTimeOffset? UpdatedAt = null,
+    string? UpdatedBy = null);
+
+public static class OnboardingWizardSteps
+{
+    public static readonly IReadOnlyList<string> All =
+        ["seller-vat", "users", "payment", "printer", "backup", "catalog", "inventory", "summary"];
+
+    public static bool Contains(string code) => All.Contains(code, StringComparer.Ordinal);
+}
+
 public interface IDataImportFaultInjector
 {
     void BeforeApply(DataImportModule module, int rowNumber);
@@ -64,6 +78,10 @@ public interface IDataOnboardingService
     Task<ImportRollbackResult> RollbackAsync(string batchId, CancellationToken cancellationToken = default);
     Task<OnboardingChecklist> ChecklistAsync(CancellationToken cancellationToken = default);
     Task<OnboardingChecklist> ConfirmGoLiveAsync(CancellationToken cancellationToken = default);
+    Task BeginFirstRunAsync(CancellationToken cancellationToken = default);
+    Task<bool> FirstRunPendingAsync(CancellationToken cancellationToken = default);
+    Task<OnboardingProgress> ProgressAsync(CancellationToken cancellationToken = default);
+    Task<OnboardingProgress> SetCurrentStepAsync(string stepCode, CancellationToken cancellationToken = default);
 }
 
 public static class DataImportCsv

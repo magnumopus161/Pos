@@ -20,6 +20,8 @@ Status: **Done**
 
 Không giả lập hoặc tuyên bố tích hợp Grab, ShopeeFood hay đối tác cụ thể khi chưa có API chính thức, credential, hợp đồng và certification. `OnlineOrderSubmission` là contract trung lập cho middleware/adapter đã được phê duyệt sau này. Adapter phải cung cấp stable external order ID, payment reference và mapping key; POS vẫn là nguồn đúng cho catalog, tồn kho, giá và thuế.
 
+Nút **Nhận đơn** hiện tại là biểu mẫu mô phỏng contract/trợ giúp nhập thủ công khi kiểm thử, không phải quy trình production mong muốn. Trong production, connector được chứng nhận phải tự nhận đơn bằng API/polling/webhook phù hợp của đối tác rồi gọi cùng contract; nhân viên chỉ xử lý ngoại lệ `NeedsAttention`, chế biến, hoàn tất hoặc hủy. Nếu chưa có connector được chứng nhận, cửa hàng vẫn phải vận hành đơn trên ứng dụng/thiết bị của provider hoặc nhập thủ công như một fallback và không được quảng bá là tích hợp tự động.
+
 ## Bằng chứng kiểm thử
 
 - Core toàn bộ: **323/323 passed**; riêng `OnlineOrderTests`: **5/5 passed** và nhóm US-14/QR/report/auth liên quan đã qua đầy đủ.

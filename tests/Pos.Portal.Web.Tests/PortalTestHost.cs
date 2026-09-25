@@ -3,6 +3,10 @@ using Pos.Portal.Web;
 
 namespace Pos.Portal.Web.Tests;
 
+/// <summary>Test-only shape used to seed historical order records; no guest checkout exists.</summary>
+public sealed record PortalPurchaseRequest(string? PlanCode, string? BuyerName, string? BuyerPhone,
+    string? BuyerEmail, string? OrganizationName);
+
 /// <summary>
 /// Builds a real checkout stack (temp SQLite orders database, generated P-256 signing key, real
 /// gateways) so the tests exercise the same code the website runs, not a stand-in.
@@ -30,10 +34,12 @@ public sealed class PortalTestHost : IDisposable
         };
 
         Store = new PortalOrderStore(Options);
+        Accounts = new PortalAccountStore(Options);
         Signer = new PortalLicenseSigner(Options);
-        PayOs = new PayOsPaymentGateway(new HttpClient(), Options);
+        // No external traffic from unit tests: PayOS link creation deliberately fails locally.
+        PayOs = new PayOsPaymentGateway(new HttpClient(new OfflinePaymentHandler()), Options);
         Manual = new ManualTransferPaymentGateway(Options);
-        Checkout = new PortalCheckoutService(Options, Store, Signer, [Manual, PayOs]);
+        Checkout = new PortalCheckoutService(Options, Store, Accounts, Signer, [Manual, PayOs]);
         PayOsChecksumKey = checksumKey;
     }
 
@@ -41,6 +47,7 @@ public sealed class PortalTestHost : IDisposable
     public string DataDirectory { get; }
     public PortalOptions Options { get; }
     public PortalOrderStore Store { get; }
+    public PortalAccountStore Accounts { get; }
     public PortalLicenseSigner Signer { get; }
     public PortalCheckoutService Checkout { get; }
     public PayOsPaymentGateway PayOs { get; }
@@ -49,13 +56,23 @@ public sealed class PortalTestHost : IDisposable
 
     public string PublicKeyPem => ECDsaKey.ExportSubjectPublicKeyInfoPem();
 
-    /// <summary>A complete, valid purchase as the browser would post it.</summary>
+    /// <summary>Seeds a historical one-time order directly; this is never a public sale route.</summary>
+    public async Task<PortalPurchaseResult> SeedLegacyOrderAsync(PortalPurchaseRequest request)
+    {
+        var plan = PortalPlanCatalog.Find(request.PlanCode)!;
+        var order = await Store.CreateAsync(plan, request.BuyerName?.Trim() ?? "",
+            PortalOrderStore.NormalizePhone(request.BuyerPhone), request.BuyerEmail?.Trim() ?? "",
+            request.OrganizationName?.Trim() ?? "", Options.Provider, null);
+        return new PortalPurchaseResult(order, null, new Dictionary<string, string>(), null);
+    }
+
+    /// <summary>A complete historical purchase input for seeding compatibility fixtures.</summary>
     public PortalPurchaseRequest ValidRequest(string planCode = "standard", string phone = "0905123456") =>
         new(planCode, "Nguyễn Văn A", phone, "a@example.com", "Cafe Sáng Tạo");
 
     public async Task<PortalOrder> CreatePaidOrderAsync(string planCode = "standard")
     {
-        var result = await Checkout.PurchaseAsync(ValidRequest(planCode));
+        var result = await SeedLegacyOrderAsync(ValidRequest(planCode));
         Assert.NotNull(result.Order);
         var paid = await Checkout.ConfirmPaymentAsync(result.Order!.Reference, null);
         Assert.NotNull(paid);
@@ -74,6 +91,12 @@ public sealed class PortalTestHost : IDisposable
         using var document = System.Text.Json.JsonDocument.Parse(data);
         var signature = PayOsSignature.SignData(PayOsSignature.BuildDataString(document.RootElement), PayOsChecksumKey);
         return $$"""{"code":"00","desc":"success","success":true,"signature":"{{signature}}","data":{{data}}}""";
+    }
+
+    sealed class OfflinePaymentHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
     }
 
     public void Dispose()

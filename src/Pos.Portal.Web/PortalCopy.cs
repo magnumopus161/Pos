@@ -19,14 +19,23 @@ public static class PortalCopy
         "multi-branch-reports",
     ];
 
+    // The three everyday workflows are one signed 'sales' entitlement, not separate licence switches.
+    public static IReadOnlyList<(string Module, string Label)> ComparisonRows { get; } =
+    [
+        ("sales", "Quản lý món và thực đơn"),
+        ("sales", "Bán hàng và thanh toán"),
+        ("sales", "Đơn hàng và bill đang mở"),
+        .. Modules.Where(module => module != "sales").Select(module => (module, ModuleLabel(module))),
+    ];
+
     public static string FormatVnd(int value) =>
         string.Create(CultureInfo.GetCultureInfo("vi-VN"), $"{value:N0} đ");
 
     public static string PlanDescription(string code) => code switch
     {
-        "mini" => "Quán nhỏ bán tại quầy, mua một lần, chạy local/offline.",
-        "lite" => "Quán nhỏ cần bàn/khu vực cơ bản và backup an toàn.",
-        "standard" => "Cafe/nhà hàng vừa cần bếp/bar, khuyến mãi và báo cáo vận hành.",
+        "mini" => "Quán bán tại quầy, không quản lý bàn; mua một lần, chạy local/offline.",
+        "lite" => "Đủ quản lý món, bán hàng, đơn hàng, bàn/khu vực và backup local.",
+        "standard" => "Gồm toàn bộ Lite; thêm bếp/bar và khuyến mãi khi quán cần.",
         "pro-fnb" => "Quán vừa hoặc chuỗi nhỏ local-first cần kho, loyalty và tổng hợp báo cáo file.",
         _ => "Gói license local/offline của Pos.",
     };

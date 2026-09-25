@@ -44,7 +44,6 @@
                     <Metric Label="Tiền mặt hệ thống" Value="@Money.Format(draft.SystemCash)" Icon="calculator" />
                     <Metric Label="Chuyển khoản / QR" Value="@Money.Format(draft.PaymentTotals.QrTransfer)" Icon="qr-code" />
                     <Metric Label="Thẻ" Value="@Money.Format(draft.PaymentTotals.Card)" Icon="credit-card" />
-                    <Metric Label="Ví điện tử" Value="@Money.Format(draft.PaymentTotals.EWallet)" Icon="wallet" />
                     <Metric Label="Khác" Value="@Money.Format(draft.PaymentTotals.Other)" Icon="circle-dollar-sign" />
                 </div>
 
@@ -240,7 +239,6 @@
         PaymentMethod.Cash => "Tiền mặt",
         PaymentMethod.Card => "Thẻ",
         PaymentMethod.QrTransfer => "Chuyển khoản/QR",
-        PaymentMethod.EWallet => "Ví điện tử",
         PaymentMethod.DepositCredit => "Tiền cọc booking",
         PaymentMethod.ExternalOnline => "Thanh toán online",
         PaymentMethod.Combined => "Kết hợp",

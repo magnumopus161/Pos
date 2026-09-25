@@ -9,6 +9,12 @@ namespace Pos.App.Tests;
 
 public sealed class FirstRunSetupTests : BunitContext
 {
+    public FirstRunSetupTests()
+    {
+        Services.AddSingleton<ISettingsStore>(new SetupSettingsStore());
+        Services.AddSingleton<IDataOnboardingService>(new SetupDataOnboardingService());
+    }
+
     [Fact]
     public void Fresh_database_routes_protected_pages_to_setup()
     {
@@ -67,6 +73,21 @@ public sealed class FirstRunSetupTests : BunitContext
             "hash", AccessPolicy.Defaults(UserRole.Administrator), true, now, now);
     }
 
+    private sealed class SetupDataOnboardingService : IDataOnboardingService
+    {
+        public string Template(DataImportModule module) => DataImportCsv.Template(module);
+        public Task<DataImportPreview> PreviewAsync(DataImportModule module, ImportDuplicatePolicy duplicatePolicy, string csv, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DataImportBatch> CommitAsync(DataImportModule module, ImportDuplicatePolicy duplicatePolicy, string fileName, string csv, string expectedFingerprint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DataImportBatch>> BatchesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<DataImportBatch>>([]);
+        public Task<ImportRollbackResult> RollbackAsync(string batchId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OnboardingChecklist> ChecklistAsync(CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingChecklist([]));
+        public Task<OnboardingChecklist> ConfirmGoLiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task BeginFirstRunAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> FirstRunPendingAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<OnboardingProgress> ProgressAsync(CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingProgress("seller-vat"));
+        public Task<OnboardingProgress> SetCurrentStepAsync(string stepCode, CancellationToken cancellationToken = default) => Task.FromResult(new OnboardingProgress(stepCode));
+    }
+
     private sealed class SetupUserStore(params UserAccount[] users) : IUserStore
     {
         private readonly List<UserAccount> _values = [.. users];
@@ -98,5 +119,11 @@ public sealed class FirstRunSetupTests : BunitContext
         public string Hash(string password) => $"hash:{password}";
         public bool Verify(string password, string encodedHash) => encodedHash == Hash(password);
         public bool NeedsRehash(string encodedHash) => false;
+    }
+
+    private sealed class SetupSettingsStore : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
     }
 }

@@ -53,6 +53,35 @@ public enum InventoryMovementType { Receive, Issue, Adjust, Count, Sale, Reversa
 public enum RecipeTargetType { Product, OptionValue, ProductVariant }
 public enum ProductStockState { NotTracked, Available, LowStock, OutOfStock }
 
+public sealed record InventoryOverrideSnapshot(
+    string Id, string ProductId, int Quantity, string Reason,
+    string RequesterId, string RequesterName, string ApproverId, string ApproverName,
+    DateTimeOffset CreatedAt);
+
+public static class InventorySaleApproval
+{
+    public static void RequireForShortage(Order order, IReadOnlyList<InventoryMovement> pending,
+        Func<string, decimal> onHand)
+    {
+        foreach (var group in pending.GroupBy(movement => movement.IngredientId))
+        {
+            if (onHand(group.Key) + group.Sum(movement => movement.QuantityDelta) >= 0m) continue;
+            for (var index = 0; index < order.Items.Count; index++)
+            {
+                var prefix = $"stock-sale:{order.Code}:line:{index}:";
+                if (!group.Any(movement => movement.IdempotencyKey.StartsWith(prefix, StringComparison.Ordinal))) continue;
+                var line = order.Items[index];
+                var approval = line.InventoryOverride;
+                if (approval is null || approval.ProductId != line.ProductId || approval.Quantity < line.Quantity
+                    || string.IsNullOrWhiteSpace(approval.Reason) || string.IsNullOrWhiteSpace(approval.ApproverId)
+                    || string.IsNullOrWhiteSpace(approval.RequesterId)
+                    || !string.Equals(approval.RequesterId, order.CashierId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Tồn kho đã thay đổi; cần quản lý duyệt lại bán vượt tồn trước khi thanh toán.");
+            }
+        }
+    }
+}
+
 public sealed record IngredientGroup(string Id, string Name, int SortOrder = 0, bool IsArchived = false, DateTimeOffset CreatedAt = default, DateTimeOffset UpdatedAt = default);
 
 public sealed record Ingredient(
@@ -125,6 +154,9 @@ public static class RecipeCalculator
     public static IReadOnlyList<RecipeItem> ForOrderLine(IReadOnlyList<RecipeItem> recipes, OrderItem line) =>
         ForSelection(recipes, line.ProductId, line.Options.Select(option => option.ValueId));
 
+    public static IReadOnlyList<RecipeItem> ForComboComponent(IReadOnlyList<RecipeItem> recipes, OrderItemComboComponent component) =>
+        ForSelection(recipes, component.ProductId, component.Options.Select(option => option.ValueId));
+
     public static IReadOnlyList<RecipeItem> ForCartSelection(IReadOnlyList<RecipeItem> recipes, string productId, IReadOnlyList<CartSelectedOption> options) =>
         ForSelection(recipes, productId, options.Select(option => option.ValueId));
 
@@ -181,6 +213,7 @@ public sealed class InMemoryInventoryStore : IInventoryStore
     private readonly List<Supplier> _suppliers = [];
     private readonly List<RecipeItem> _recipes = [];
     private readonly List<InventoryMovement> _movements = [];
+    private readonly Dictionary<string, IReadOnlyList<InventoryMovement>> _saleSnapshots = new(StringComparer.Ordinal);
 
     public Task<IReadOnlyList<IngredientGroup>> IngredientGroupsAsync(bool includeArchived = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<IngredientGroup>>([.. _ingredientGroups.Where(g => includeArchived || !g.IsArchived).OrderBy(g => g.SortOrder).ThenBy(g => g.Name)]);
     public Task SaveIngredientGroupAsync(IngredientGroup group, CancellationToken cancellationToken = default)
@@ -258,12 +291,50 @@ public sealed class InMemoryInventoryStore : IInventoryStore
     public async Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default)
     {
         if (!settings.InventoryEnabled || !settings.RecipeEnabled || order.Status != OrderStatus.Paid) return;
-        for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
+        if (!_saleSnapshots.TryGetValue(order.Code, out var pending))
         {
-            var line = order.Items[lineIndex];
-            foreach (var recipe in RecipeCalculator.ForOrderLine(_recipes, line))
-                await AddMovementAsync(new InventoryMovement("", recipe.IngredientId, InventoryMovementType.Sale, -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), $"Bán {line.Name}", order.Code, null, order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}:{recipe.IngredientId}", DateTimeOffset.Now), settings.AllowNegativeStock, cancellationToken);
+            var built = new List<InventoryMovement>();
+            for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
+            {
+                var line = order.Items[lineIndex];
+                if (line.IsCombo)
+                {
+                    for (var componentIndex = 0; componentIndex < line.ComboComponents.Count; componentIndex++)
+                    {
+                        var component = line.ComboComponents[componentIndex];
+                        foreach (var recipe in RecipeCalculator.ForComboComponent(_recipes, component))
+                            AddPending(recipe, line, $"Bán {line.Name} · {component.ProductName}",
+                                $"line:{lineIndex}:combo:{componentIndex}:{component.ProductId}:{recipe.TargetType}:{recipe.TargetId}");
+                    }
+                    continue;
+                }
+
+                foreach (var recipe in RecipeCalculator.ForOrderLine(_recipes, line))
+                    AddPending(recipe, line, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}");
+            }
+
+            if (settings.AllowNegativeStock) InventorySaleApproval.RequireForShortage(order, built, OnHand);
+            else if (built.GroupBy(movement => movement.IngredientId)
+                .Any(group => OnHand(group.Key) + group.Sum(movement => movement.QuantityDelta) < 0m))
+                throw new InvalidOperationException("Tồn kho không đủ.");
+            pending = built;
+            _saleSnapshots[order.Code] = pending;
+
+            void AddPending(RecipeItem recipe, OrderItem line, string reason, string keyPart)
+            {
+                var ingredient = _ingredients.FirstOrDefault(item => item.Id == recipe.IngredientId);
+                if (ingredient?.Status != IngredientStatus.Active) throw new InvalidOperationException("Công thức có nguyên liệu không còn hoạt động.");
+                var auditedReason = line.InventoryOverride is null
+                    ? reason
+                    : $"{reason} · Bán vượt tồn {line.InventoryOverride.Id} · duyệt bởi {line.InventoryOverride.ApproverName}";
+                built.Add(new InventoryMovement(Guid.NewGuid().ToString("N"), recipe.IngredientId, InventoryMovementType.Sale,
+                    -recipe.Quantity * line.Quantity, AverageCost(recipe.IngredientId), auditedReason, order.Code, null,
+                    order.CashierId ?? "system", order.WorkSessionId, $"stock-sale:{order.Code}:{keyPart}:{recipe.IngredientId}", DateTimeOffset.Now));
+            }
         }
+
+        foreach (var movement in pending)
+            await AddMovementAsync(movement, settings.AllowNegativeStock, cancellationToken);
     }
     public async Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default)
     {
@@ -280,9 +351,14 @@ public sealed class InMemoryInventoryStore : IInventoryStore
         var cost = _movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type is InventoryMovementType.Sale or InventoryMovementType.Reversal).Sum(m => -m.QuantityDelta * m.UnitCost);
         var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
         var revenue = paid.Sum(o => o.NetSalesSubtotal);
-        var reliable = paid.All(order => _movements.Any(movement => movement.ReferenceId == order.Code && movement.Type == InventoryMovementType.Sale))
-            && _movements.Where(movement => refs.Contains(movement.ReferenceId ?? "") && movement.Type == InventoryMovementType.Sale).All(movement => movement.UnitCost > 0m);
+        var sales = _movements.Where(movement => refs.Contains(movement.ReferenceId ?? "") && movement.Type == InventoryMovementType.Sale).ToList();
+        var reliable = paid.All(order => sales.Any(movement => movement.ReferenceId == order.Code))
+            && sales.All(CostIsKnown);
         return Task.FromResult(new GrossMarginSummary(revenue, cost, revenue - cost, reliable, reliable ? "" : "Thiếu snapshot công thức hoặc đơn giá nguyên liệu."));
+
+        bool CostIsKnown(InventoryMovement sale) => sale.UnitCost > 0m || _movements.Any(movement =>
+            movement.IngredientId == sale.IngredientId && movement.Type == InventoryMovementType.Receive
+            && movement.CreatedAt <= sale.CreatedAt);
     }
     private decimal OnHand(string id) => _movements.Where(m => m.IngredientId == id).Sum(m => m.QuantityDelta);
     private IReadOnlyList<IngredientStock> BuildStock() => [.. _ingredients.Select(i => new IngredientStock(i, OnHand(i.Id), AverageCost(i.Id), OnHand(i.Id) <= i.MinimumStock))];
@@ -304,7 +380,7 @@ public sealed class InMemoryInventoryStore : IInventoryStore
         decimal quantity = 0m, average = 0m;
         foreach (var movement in _movements.Where(m => m.IngredientId == id).OrderBy(m => m.CreatedAt))
         {
-            if (movement.QuantityDelta > 0m && movement.UnitCost > 0m)
+            if (movement.QuantityDelta > 0m && (movement.UnitCost > 0m || movement.Type == InventoryMovementType.Receive))
             {
                 var nextQuantity = quantity + movement.QuantityDelta;
                 average = nextQuantity <= 0m ? movement.UnitCost : ((Math.Max(quantity, 0m) * average) + (movement.QuantityDelta * movement.UnitCost)) / nextQuantity;

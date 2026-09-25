@@ -131,7 +131,7 @@ else
             return;
         }
 
-        if (!await IsFeatureEnabledAsync(page))
+        if (!await IsSubscriptionRouteAllowedAsync() || !await IsFeatureEnabledAsync(page))
         {
             if (isDenied) _allowed = true;
             else Navigation.NavigateTo("/access-denied");
@@ -139,6 +139,22 @@ else
         }
 
         _allowed = true;
+    }
+
+    private async Task<bool> IsSubscriptionRouteAllowedAsync()
+    {
+        // Keep settings/support/backup accessible for renewal and data recovery.
+        // Use the same mapping as the sidebar; stores/services still enforce writes.
+        var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        var module = SubscriptionAccess.RequiredModuleForPath(path);
+        if (module is null) return true;
+        try
+        {
+            var status = (await Services.GetRequiredService<Pos.Data.LocalDistributionService>().GetStatusAsync()).License;
+            return SubscriptionAccess.AllowsExistingOrSubscription(status, module);
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidDataException) { return false; }
     }
 
     private async Task<bool> IsFeatureEnabledAsync(Type page)

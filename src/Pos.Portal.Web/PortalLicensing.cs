@@ -24,7 +24,8 @@ public sealed record PortalLicenseEntitlement(
     int StoreLimit = 1,
     int DeviceLimit = 1,
     DateTimeOffset? SupportUntil = null,
-    bool Perpetual = false)
+    bool Perpetual = false,
+    string LastPaidOrderReference = "")
 {
     public IReadOnlyList<string> Modules { get; init; } = Modules ?? [];
 }
@@ -84,6 +85,9 @@ public sealed class PortalLicenseSigner
     /// </summary>
     public PortalLicenseEntitlement BuildEntitlement(PortalOrder order, PortalPlan plan, DateTimeOffset issuedAt)
     {
+        if (!string.IsNullOrWhiteSpace(order.SubscriptionId) || !string.IsNullOrWhiteSpace(order.BillingPeriod)
+            || !string.IsNullOrWhiteSpace(order.AccountId))
+            throw new InvalidOperationException("Đơn thuê bao không thể phát hành licence mua vĩnh viễn.");
         var supportUntil = issuedAt.AddYears(1);
         return new PortalLicenseEntitlement(
             LicenseId: "lic-" + order.Reference,
@@ -100,6 +104,77 @@ public sealed class PortalLicenseSigner
             DeviceLimit: plan.IncludedDevices,
             SupportUntil: supportUntil,
             Perpetual: true);
+    }
+
+    /// <summary>
+    /// Issues one paid subscription period. This is not called by the legacy order-download
+    /// route: caller must first establish account ownership and load the last signed period
+    /// for the same subscription. The previous period's signature is verified inside this
+    /// method. The provider-verified paid order fixes the plan and price.
+    /// </summary>
+    public PortalLicenseEntitlement BuildPaidSubscriptionPeriod(
+        PortalOrder order, PortalSignedEnvelope? previousSigned = null)
+    {
+        PortalLicenseEntitlement? previous = null;
+        if (previousSigned is not null)
+        {
+            if (previousSigned.Algorithm != "ECDSA-P256-SHA256")
+                throw new InvalidDataException("Thuật toán licence trước không hợp lệ.");
+            byte[] payload;
+            byte[] signature;
+            try
+            {
+                payload = Convert.FromBase64String(previousSigned.Payload);
+                signature = Convert.FromBase64String(previousSigned.Signature);
+            }
+            catch (FormatException) { throw new InvalidDataException("Licence trước không hợp lệ."); }
+            if (!LoadKey().VerifyData(payload, signature, HashAlgorithmName.SHA256))
+                throw new InvalidDataException("Chữ ký licence trước không hợp lệ.");
+            previous = JsonSerializer.Deserialize<PortalLicenseEntitlement>(payload)
+                ?? throw new InvalidDataException("Nội dung licence trước không hợp lệ.");
+        }
+        if (!order.IsPaid || order.PaidAtUtc is null || string.IsNullOrWhiteSpace(order.AccountId)
+            || string.IsNullOrWhiteSpace(order.SubscriptionId) || string.IsNullOrWhiteSpace(order.Reference))
+            throw new InvalidOperationException("Chưa có đơn thuê bao đã thanh toán và liên kết tài khoản.");
+
+        var plan = PortalPlanCatalog.Find(order.PlanCode)
+            ?? throw new InvalidOperationException("Gói thuê bao không hợp lệ.");
+        // Order amount is a snapshot of the offer accepted at checkout. Provider notification
+        // compares against that snapshot; a later configuration change must not strand paid orders.
+        var monthly = string.Equals(order.BillingPeriod, "monthly", StringComparison.Ordinal);
+        var yearly = string.Equals(order.BillingPeriod, "yearly", StringComparison.Ordinal);
+        if ((!monthly && !yearly) || order.AmountVnd < 1_000 || order.AmountVnd > 600_000_000)
+            throw new InvalidOperationException("Số tiền hoặc kỳ thanh toán không hợp lệ.");
+        var paidAt = order.PaidAtUtc.Value;
+        if (order.CreatedAtUtc == DateTimeOffset.MinValue || paidAt < order.CreatedAtUtc
+            || paidAt > DateTimeOffset.UtcNow.AddMinutes(5))
+            throw new InvalidOperationException("Thời gian thanh toán thuê bao không hợp lệ.");
+        if (previous is not null && (previous.Perpetual
+            || previous.LicenseId != "sub-" + order.SubscriptionId
+            || previous.CustomerId != "cus-" + order.AccountId
+            || previous.Edition != plan.Code
+            || previous.LastPaidOrderReference == order.Reference
+            || order.CreatedAtUtc <= previous.IssuedAt
+            || previous.IssuedAt > paidAt))
+            throw new InvalidOperationException("Không thể gia hạn bằng licence khác chủ, khác gói hoặc vĩnh viễn.");
+
+        var startsAt = previous is not null && previous.ExpiresAt > paidAt ? previous.ExpiresAt : paidAt;
+        var expiresAt = monthly ? startsAt.AddMonths(1) : startsAt.AddYears(1);
+        return new PortalLicenseEntitlement(
+            LicenseId: "sub-" + order.SubscriptionId,
+            Edition: plan.Code,
+            IssuedAt: paidAt,
+            ExpiresAt: expiresAt,
+            OfflineGraceDays: 7,
+            CustomerId: "cus-" + order.AccountId,
+            OrganizationId: previous?.OrganizationId ?? "",
+            OrganizationName: order.OrganizationName,
+            Modules: SubscriptionPlanModules.ForCode(plan.Code),
+            StoreLimit: plan.IncludedStores,
+            DeviceLimit: plan.IncludedDevices,
+            SupportUntil: expiresAt,
+            Perpetual: false,
+            LastPaidOrderReference: order.Reference);
     }
 
     /// <summary>Signs for an order and returns the file content the buyer downloads.</summary>

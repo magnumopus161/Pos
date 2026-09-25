@@ -192,7 +192,7 @@
                                         <Metric Label="Tiền mặt" Value="@Money.Format(report.PaymentTotals.Cash)" Icon="banknote" />
                                         <Metric Label="QR" Value="@Money.Format(report.PaymentTotals.QrTransfer)" Icon="qr-code" />
                                         <Metric Label="Thẻ" Value="@Money.Format(report.PaymentTotals.Card)" Icon="credit-card" />
-                                        <Metric Label="Ví/khác" Value="@Money.Format(report.PaymentTotals.EWallet + report.PaymentTotals.Other)" Icon="wallet" />
+                                        <Metric Label="Khác" Value="@Money.Format(report.PaymentTotals.Other)" Icon="circle-dollar-sign" />
                                     </div>
                                     @if (!string.IsNullOrWhiteSpace(report.Note))
                                     {
@@ -277,7 +277,7 @@
                 <footer class="flex flex-col items-center justify-between gap-3 pb-2 text-xs text-muted-foreground md:flex-row">
                     <p>Hiển thị <span class="font-bold text-foreground">@PagedOrders.Count</span> trên tổng số <span class="font-bold text-foreground">@Visible.Count</span> giao dịch</p>
                     <ButtonGroup>
-       <Icon Name="chevron-left" />                 <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
+                        <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                         <Button Type="button" Size="sm" disabled="true">@_page / @TotalPages</Button>
                         <Button Type="button" Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                     </ButtonGroup>

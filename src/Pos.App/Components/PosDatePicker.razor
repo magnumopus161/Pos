@@ -29,7 +29,7 @@
         </Button>
     </div>
     <Calendar @key="RenderKey" Name="@(Name ?? Id)" Month="@_month" Selected="@Selected" Today="@Today"
-              Disabled="IsDateDisabled" Class="pos-date-calendar" @oninput="DateInputAsync" />
+              Disabled="IsDateDisabled" Class="pos-date-calendar" DateSelected="SelectDateAsync" />
     @if (AllowClear && Selected is not null)
     {
         <div class="mt-2 border-t border-border pt-2 text-right">
@@ -58,6 +58,8 @@
     private DateOnly? Minimum => Parse(Min);
     private DateOnly? Maximum => Parse(Max);
     private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private string? _lastValue;
+    private bool _initialized;
     private string PanelId => $"{Id}-panel";
     private string RenderKey => $"{_month:yyyy-MM}-{Value}";
     private string DisplayValue => Selected?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? Placeholder;
@@ -85,8 +87,10 @@
 
     protected override void OnParametersSet()
     {
-        if (Selected is { } selected && (selected.Year != _month.Year || selected.Month != _month.Month))
-            _month = FirstOfMonth(selected);
+        if (_initialized && string.Equals(Value, _lastValue, StringComparison.Ordinal)) return;
+        _initialized = true;
+        _lastValue = Value;
+        if (Selected is { } selected) _month = FirstOfMonth(selected);
     }
 
     private void MoveMonth(int amount)
@@ -105,12 +109,11 @@
         || Minimum is { } min && date < min
         || Maximum is { } max && date > max;
 
-    private async Task DateInputAsync(ChangeEventArgs args)
+    private async Task SelectDateAsync(DateOnly selected)
     {
-        var selected = Parse(args.Value?.ToString());
-        if (selected is null || IsDateDisabled(selected.Value)) return;
-        _month = FirstOfMonth(selected.Value);
-        await ValueChanged.InvokeAsync(selected.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        if (IsDateDisabled(selected)) return;
+        _month = FirstOfMonth(selected);
+        await ValueChanged.InvokeAsync(selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     private Task ClearAsync() => Disabled ? Task.CompletedTask : ValueChanged.InvokeAsync(string.Empty);

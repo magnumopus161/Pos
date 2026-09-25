@@ -288,12 +288,16 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         var stock = existing.Select(ToMovement).GroupBy(m => m.IngredientId).ToDictionary(
             group => group.Key,
             group => new { OnHand = group.Sum(m => m.QuantityDelta), AverageCost = AverageCost(group.Key, group.ToList()) });
+        var activeIngredients = connection.Table<IngredientRow>().ToList()
+            .ToDictionary(row => row.Id, row => row.Status == (int)IngredientStatus.Active, StringComparer.Ordinal);
         var snapshot = connection.Find<InventorySaleSnapshotRow>(order.Code);
         var pending = snapshot is null ? BuildSnapshot() : JsonSerializer.Deserialize<List<InventoryMovement>>(snapshot.MovementsJson) ?? [];
 
         if (snapshot is null)
         {
-            if (!settings.AllowNegativeStock)
+            if (settings.AllowNegativeStock)
+                InventorySaleApproval.RequireForShortage(order, pending, ingredientId => stock.GetValueOrDefault(ingredientId)?.OnHand ?? 0m);
+            else
             {
                 foreach (var deduction in pending.GroupBy(m => m.IngredientId))
                 {
@@ -312,18 +316,36 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
             for (var lineIndex = 0; lineIndex < order.Items.Count; lineIndex++)
             {
                 var line = order.Items[lineIndex];
+                if (line.IsCombo)
+                {
+                    for (var componentIndex = 0; componentIndex < line.ComboComponents.Count; componentIndex++)
+                    {
+                        var component = line.ComboComponents[componentIndex];
+                        foreach (var recipe in RecipeCalculator.ForComboComponent(recipes, component))
+                            AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name} · {component.ProductName}",
+                                $"line:{lineIndex}:combo:{componentIndex}:{component.ProductId}:{recipe.TargetType}:{recipe.TargetId}", line.InventoryOverride, result);
+                    }
+                    continue;
+                }
+
                 foreach (var recipe in RecipeCalculator.ForOrderLine(recipes, line))
-                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}", result);
+                    AddPending(recipe, -recipe.Quantity * line.Quantity, $"Bán {line.Name}", $"line:{lineIndex}:{line.ProductId}:{recipe.TargetType}:{recipe.TargetId}", line.InventoryOverride, result);
             }
             return result;
         }
 
-        void AddPending(RecipeItem recipe, decimal quantity, string reason, string keyPart, List<InventoryMovement> target)
+        void AddPending(RecipeItem recipe, decimal quantity, string reason, string keyPart,
+            InventoryOverrideSnapshot? inventoryOverride, List<InventoryMovement> target)
         {
+            if (!activeIngredients.GetValueOrDefault(recipe.IngredientId))
+                throw new InvalidOperationException("Công thức có nguyên liệu không còn hoạt động.");
             var key = $"stock-sale:{order.Code}:{keyPart}:{recipe.IngredientId}";
             var unitCost = stock.GetValueOrDefault(recipe.IngredientId)?.AverageCost ?? 0m;
+            var auditedReason = inventoryOverride is null
+                ? reason
+                : $"{reason} · Bán vượt tồn {inventoryOverride.Id} · duyệt bởi {inventoryOverride.ApproverName}";
             target.Add(new InventoryMovement(Guid.NewGuid().ToString("N"), recipe.IngredientId, InventoryMovementType.Sale,
-                quantity, unitCost, reason, order.Code, null, order.CashierId ?? "system", order.WorkSessionId, key, DateTimeOffset.Now));
+                quantity, unitCost, auditedReason, order.Code, null, order.CashierId ?? "system", order.WorkSessionId, key, DateTimeOffset.Now));
         }
     }
 
@@ -355,9 +377,12 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
         var revenue = paid.Sum(o => o.NetSalesSubtotal);
         var snapshots = (await _db.Table<InventorySaleSnapshotRow>().ToListAsync()).Where(row => refs.Contains(row.OrderCode)).ToDictionary(row => row.OrderCode);
-        var saleMovements = movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type == InventoryMovementType.Sale).ToList();
+        var movementList = movements.ToList();
+        var saleMovements = movementList.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type == InventoryMovementType.Sale).ToList();
         var reliable = paid.All(order => snapshots.TryGetValue(order.Code, out var snapshot) && snapshot.MovementsJson != "[]")
-            && saleMovements.All(movement => movement.UnitCost > 0m);
+            && saleMovements.All(sale => sale.UnitCost > 0m || movementList.Any(movement =>
+                movement.IngredientId == sale.IngredientId && movement.Type == InventoryMovementType.Receive
+                && movement.CreatedAt <= sale.CreatedAt));
         return new(revenue, cost, revenue - cost, reliable, reliable ? "" : "Thiếu snapshot công thức hoặc đơn giá nguyên liệu.");
     }
 
@@ -374,7 +399,7 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         decimal quantity = 0m, average = 0m;
         foreach (var movement in movements.Where(m => m.IngredientId == id).OrderBy(m => m.CreatedAt))
         {
-            if (movement.QuantityDelta > 0m && movement.UnitCost > 0m)
+            if (movement.QuantityDelta > 0m && (movement.UnitCost > 0m || movement.Type == InventoryMovementType.Receive))
             {
                 var nextQuantity = quantity + movement.QuantityDelta;
                 average = nextQuantity <= 0m ? movement.UnitCost : ((Math.Max(quantity, 0m) * average) + (movement.QuantityDelta * movement.UnitCost)) / nextQuantity;

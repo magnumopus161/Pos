@@ -158,7 +158,8 @@
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
                                 <Input id="opening-cash" Type="text" inputmode="numeric" maxlength="17"
-                                       Value="@FormattedOpeningCash" ValueChanged="OpeningCashChanged" Immediate="true"
+                                       Value="@FormattedOpeningCash" ValueChanged="OpeningCashChanged"
+                                       @oninput="@(e => OpeningCashChanged(e.Value?.ToString()))"
                                        data-digits-only="true" data-max-digits="13"
                                        aria-invalid="@(_openingCashError is not null ? "true" : null)"
                                        aria-describedby="@(_openingCashError is not null ? "opening-cash-error" : null)"
@@ -225,13 +226,6 @@
         </Card>
     </main>
 
-    <footer class="flex shrink-0 flex-col items-center justify-between gap-1 border-t border-border/70 bg-card/80 px-5 py-2 text-[11px] text-muted-foreground sm:flex-row">
-        <span class="flex items-center gap-2">
-            <span class="size-1.5 rounded-full bg-positive"></span>
-            Hỗ trợ kỹ thuật nội bộ: <strong class="text-foreground">1900 8822 (Phím 1)</strong>
-        </span>
-        <span>© @DateTime.Now.Year Beans &amp; Bills F&amp;B Solutions</span>
-    </footer>
 </div>
 
 @code {

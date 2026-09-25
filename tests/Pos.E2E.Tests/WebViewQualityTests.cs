@@ -58,7 +58,7 @@ public sealed class WebViewQualityTests
         await page.SetViewportSizeAsync(width, 900);
         if (route == "/inventory")
         {
-            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu (US-8)", Exact = true }).CheckAsync();
+            await page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu", Exact = true }).CheckAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Lưu tính năng", Exact = true }).ClickAsync();
             await page.WaitForTimeoutAsync(500);
             await page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
@@ -199,7 +199,13 @@ public sealed class WebViewQualityTests
             await page.Locator("#password").FillAsync("E2e-secure-123!");
             await page.Locator("#confirm-password").FillAsync("E2e-secure-123!");
             await page.GetByRole(AriaRole.Button, new() { Name = "Tạo tài khoản quản trị", Exact = true }).ClickAsync();
-            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"));
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login\\?returnUrl=%2Fstore-setup$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+            // US00-01: a clean profile opens setup, while a full process restart after creating
+            // the first user must open login rather than returning to setup.
+            await app.RestartAsync();
+            page = app.Page;
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login(?:\\?|$)"));
             await page.Locator("#username").FillAsync("admin-e2e");
             await page.Locator("#password").FillAsync("E2e-secure-123!");
             await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
@@ -207,6 +213,9 @@ public sealed class WebViewQualityTests
             await page.GetByRole(AriaRole.Radio, new() { Name = "Ca sáng" }).ClickAsync();
             await page.Locator("#opening-cash").FillAsync("1000000");
             await page.GetByRole(AriaRole.Button, new() { Name = "Bắt đầu ca", Exact = true }).ClickAsync();
+            await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/store-setup$"));
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Thiết lập cửa hàng từng bước" })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Vào bán hàng", Exact = true }).ClickAsync();
             await Expect(page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
             await Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
         }

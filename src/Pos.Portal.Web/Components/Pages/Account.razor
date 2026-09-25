@@ -1,0 +1,139 @@
+@page "/account"
+@using System.Security.Claims
+@inject PortalAccountStore Accounts
+@inject PortalOrderStore Orders
+@inject PortalOptions Options
+@inject PortalSubscriptionPriceSchedule Prices
+
+<PageTitle>Tài khoản và thuê bao · ORKOI</PageTitle>
+<div class="grid gap-6">
+    <div class="grid gap-3">
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Tài khoản ORKOI.</h1>
+        <p class="text-muted-foreground">Đăng nhập bằng link email dùng một lần để xem licence và gia hạn. Khi mở bán, chọn gói rồi thanh toán qua PayOS.</p>
+        @if (SelectedPlan is not null)
+        {
+            <p role="status">Gói đã chọn: <strong>@PortalSubscriptionBrand.PlanName(SelectedPlan.Code)</strong> · @PortalCopy.FormatVnd(Prices.ForPlan(SelectedPlan.Code).Monthly)/tháng. Lựa chọn được giữ sau khi đăng nhập hoặc xác minh email.</p>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Status))
+    {
+        <Alert role="status"><AlertDescription>@StatusMessage</AlertDescription></Alert>
+    }
+    @if (_account is null)
+    {
+        <Card Size="sm" Class="shadow-none max-w-xl">
+            <CardHeader><CardTitle>Tiếp tục bằng email</CardTitle><CardDescription>Link đăng nhập dùng một lần, có hiệu lực 15 phút. Nếu đã có tài khoản, bạn sẽ vào lại đơn và licence của mình.</CardDescription></CardHeader>
+            <CardContent class="grid gap-4">
+                @if (!Options.SubscriptionPilotEnabled)
+                {
+                    <Alert role="status"><AlertDescription>Chưa thể thu tiền: đăng ký thuê bao đang tạm đóng. Chủ tài khoản đã có licence có thể dùng email để đăng nhập và tải lại; chưa tạo đơn hoặc yêu cầu chuyển khoản mới.</AlertDescription></Alert>
+                }
+                @if (!Options.CanEmail)
+                {
+                    <Alert role="status"><AlertDescription>Chưa cấu hình gửi email bảo mật. Không thể gửi link; vui lòng liên hệ hỗ trợ.</AlertDescription></Alert>
+                }
+                else
+                {
+                    <form method="post" action="/account/email-link" up-submit="false" class="grid gap-4">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="plan" value="@SelectedPlan?.Code" />
+                        <Field><FieldLabel For="account-email">Email của bạn</FieldLabel><Input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required /></Field>
+                        <Button type="submit">Gửi link đăng nhập</Button>
+                    </form>
+                }
+            </CardContent>
+        </Card>
+    }
+    else
+    {
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader><CardTitle>@_account.Email</CardTitle><CardDescription>Đơn và licence chỉ hiển thị trong tài khoản này.</CardDescription></CardHeader>
+            <CardContent class="grid gap-4">
+                @if (!Options.SubscriptionPilotEnabled)
+                {
+                    <Alert role="status"><AlertDescription>Chưa thể tạo đơn hoặc chuyển khoản cho gói thuê bao. Chúng tôi đang hoàn tất kiểm tra quyền gói và thanh toán.</AlertDescription></Alert>
+                }
+                else
+                {
+                <form method="post" action="/account/subscribe" up-submit="false" class="grid gap-4">
+                    <AntiforgeryToken />
+                    <Field><FieldLabel For="organization">Tên quán</FieldLabel><Input id="organization" name="organization" required minlength="2" maxlength="120" /></Field>
+                    <Field><FieldLabel For="plan">Gói</FieldLabel>
+                        <Select id="plan" name="plan">
+                            @foreach (var plan in PortalPlanCatalog.All)
+                            {
+                                <SelectItem Value="@plan.Code" Selected="@(SelectedPlan?.Code == plan.Code)">@PortalSubscriptionBrand.PlanName(plan.Code) · @PortalCopy.FormatVnd(Prices.ForPlan(plan.Code).Monthly)/tháng</SelectItem>
+                            }
+                        </Select>
+                    </Field>
+                    <Field><FieldLabel For="period">Kỳ thanh toán</FieldLabel>
+                        <Select id="period" name="period"><SelectItem Value="monthly">Hàng tháng</SelectItem><SelectItem Value="yearly">Hàng năm</SelectItem></Select>
+                    </Field>
+                    <p class="text-sm text-muted-foreground">Kỳ năm được tính theo giá năm trong <a href="/pricing">bảng giá</a>. Số tiền cuối cùng của đơn được lưu trước khi chuyển sang PayOS.</p>
+                    <Button type="submit">Tạo link thanh toán PayOS</Button>
+                </form>
+                }
+                @if (_orders.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">Chưa có đơn trong tài khoản này. Khi thanh toán được xác nhận, licence sẽ xuất hiện tại đây.</p>
+                }
+                <form method="post" action="/account/logout" up-submit="false"><AntiforgeryToken /><Button type="submit" Variant="outline">Đăng xuất</Button></form>
+            </CardContent>
+        </Card>
+        @foreach (var order in _orders)
+        {
+            <Card Size="sm" Class="shadow-none">
+                <CardHeader><CardTitle>Đơn @order.Reference</CardTitle><CardDescription>@PortalSubscriptionBrand.PlanName(order.PlanCode) · @PortalCopy.FormatVnd(order.AmountVnd) · @(order.IsPaid ? "Đã thanh toán" : "Chờ thanh toán")</CardDescription></CardHeader>
+                <CardContent class="flex flex-wrap gap-3">
+                    @if (order.IsPaid)
+                    {
+                        <Button Href="@($"/account/license/{order.Reference}")" up-follow="false">Tải licence kỳ</Button>
+                        @if (Options.SubscriptionPilotEnabled)
+                        {
+                        <form method="post" action="/account/subscribe" up-submit="false">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="subscription" value="@order.SubscriptionId" />
+                            <input type="hidden" name="plan" value="@order.PlanCode" />
+                            <input type="hidden" name="period" value="@order.BillingPeriod" />
+                            <input type="hidden" name="organization" value="@order.OrganizationName" />
+                            <Button type="submit" Variant="outline">Gia hạn</Button>
+                        </form>
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(order.ProviderCheckoutUrl))
+                    {
+                        <Button Href="@order.ProviderCheckoutUrl" up-follow="false">Tiếp tục thanh toán</Button>
+                    }
+                    else { <span>Liên hệ hỗ trợ kèm mã đơn nếu chưa nhận được link thanh toán.</span> }
+                </CardContent>
+            </Card>
+        }
+    }
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? Context { get; set; }
+    [SupplyParameterFromQuery] public string? Status { get; set; }
+    [SupplyParameterFromQuery(Name = "plan")] public string? PlanCode { get; set; }
+    PortalPlan? SelectedPlan => PortalPlanCatalog.Find(PlanCode);
+    PortalAccount? _account;
+    IReadOnlyList<PortalOrder> _orders = [];
+    string StatusMessage => Status switch
+    {
+        "check-email" => "Nếu địa chỉ hợp lệ và được phép đăng nhập, hãy kiểm tra email (cả thư rác). Link có hiệu lực 15 phút; nếu chưa nhận, thử lại sau một phút hoặc liên hệ hỗ trợ.",
+        "invalid-link" => "Link không hợp lệ, đã dùng hoặc hết hạn. Hãy yêu cầu link mới.",
+        "order-created" => "Đơn đã tạo. Xem link thanh toán bên dưới.",
+        "payment-returned" => "Đã trở lại từ PayOS. Chỉ khi cổng xác nhận thanh toán, licence kỳ mới xuất hiện bên dưới.",
+        "payment-cancelled" => "Bạn đã hủy trang thanh toán; đơn chưa được xác nhận.",
+        "payment-unavailable" => "Đơn đã lưu nhưng chưa tạo được link. Liên hệ hỗ trợ kèm mã đơn; không tạo lại đơn.",
+        "invalid-order" => "Không thể tạo đơn. Kiểm tra gói, kỳ và quyền sở hữu hoặc liên hệ hỗ trợ.",
+        "unavailable" => "Chưa cấu hình gửi email xác minh.",
+        _ => "Trạng thái tài khoản đã cập nhật.",
+    };
+    protected override async Task OnInitializedAsync()
+    {
+        if (Context?.User.Identity?.IsAuthenticated != true) return;
+        _account = await Accounts.FindVerifiedAsync(Context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "");
+        if (_account is not null) _orders = await Orders.ListAccountOrdersAsync(_account.Id);
+    }
+}

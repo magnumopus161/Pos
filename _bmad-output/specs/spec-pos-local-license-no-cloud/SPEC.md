@@ -111,7 +111,7 @@ Excluded: tables, kitchen, inventory, QR self-order, loyalty, cloud.
 Includes Mini plus:
 
 - Role/permission basics.
-- Cash, manual QR transfer, card/wallet manual payment records.
+- Cash, provider-verified PayOS QR, and independent-EDC card payment records.
 - Basic customer management.
 - Basic promotions.
 - Automated backup and restore to a new machine.

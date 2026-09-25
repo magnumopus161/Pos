@@ -8,7 +8,7 @@ namespace Pos.E2E.Tests;
 public sealed class WebViewInteractionTests
 {
     [Test, Category("Accessibility")]
-    public async Task Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape()
+    public async Task Product_dialog_traps_keyboard_focus_ignores_implicit_dismissal_and_restores_trigger()
     {
         await using var app = await WebViewApp.StartAsync("open-shift", "/menu-management");
         var page = app.Page;
@@ -19,7 +19,16 @@ public sealed class WebViewInteractionTests
             await page.Keyboard.PressAsync("Enter");
             var dialog = page.Locator("dialog#menu-product-editor");
             await Expect(dialog).ToBeVisibleAsync();
+            await Expect(dialog).ToHaveAttributeAsync("data-dismissable", "false");
             Assert.That(await dialog.EvaluateAsync<bool>("e => e.matches(':modal') || e.getAttribute('aria-modal') === 'true'"), Is.True);
+
+            await page.Keyboard.PressAsync("Escape");
+            await Expect(dialog).ToBeVisibleAsync();
+            var contentBox = await dialog.Locator("[data-slot='dialog-content']").BoundingBoxAsync();
+            Assert.That(contentBox, Is.Not.Null);
+            await page.Mouse.ClickAsync(Math.Max(2, contentBox!.X - 12), contentBox.Y + contentBox.Height / 2);
+            await Expect(dialog).ToBeVisibleAsync();
+
             for (var i = 0; i < 30; i++)
             {
                 await page.Keyboard.PressAsync(i < 15 ? "Tab" : "Shift+Tab");

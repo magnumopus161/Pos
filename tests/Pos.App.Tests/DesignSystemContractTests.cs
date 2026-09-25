@@ -35,6 +35,57 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Secondary_actions_remain_distinct_from_disabled_actions_across_all_screens()
+    {
+        var brand = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/brand.css"));
+        var density = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css"));
+        Assert.Contains("[data-slot=\"button\"][data-variant=\"secondary\"]:not(:disabled)", brand);
+        Assert.Contains("background-color: var(--terracotta-200);", brand);
+        Assert.Contains("html[data-density=\"compact\"] [data-slot=\"button\"]:disabled", density);
+        Assert.Contains("background-color: var(--muted);", density);
+        Assert.DoesNotContain(".ui-form-surface [data-slot=\"button\"]:disabled", density);
+    }
+
+    [Fact]
+    public void Menu_pagination_has_no_orphan_chevron_outside_navigation_buttons()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/MenuManagement.razor"));
+        Assert.Contains("OnClick=\"PreviousPage\"><Icon Name=\"chevron-left\" />Trước</Button>", source);
+        Assert.Contains("OnClick=\"NextPage\"><Icon Name=\"chevron-right\" />Sau</Button>", source);
+        var footer = source[source.IndexOf("<footer class=", StringComparison.Ordinal)..];
+        var pagination = Regex.Match(footer, "<ButtonGroup>(.*?)</ButtonGroup>", RegexOptions.Singleline);
+        Assert.True(pagination.Success);
+        Assert.Single(Regex.Matches(pagination.Value, "<Icon Name=\"chevron-left\" />").Cast<Match>());
+        Assert.Single(Regex.Matches(pagination.Value, "<Icon Name=\"chevron-right\" />").Cast<Match>());
+    }
+
+    [Fact]
+    public void Page_button_groups_do_not_render_orphan_icons()
+    {
+        var violations = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), @"<ButtonGroup\b[^>]*>\s*<Icon\b|<Icon\b[^>]*?/>\s*<Button\b", RegexOptions.Singleline)
+                .Select(match => $"{Relative(path)} has an icon outside its action: {match.Value}"))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void All_paginated_pages_keep_one_chevron_inside_each_navigation_button()
+    {
+        foreach (var page in new[] { "MenuManagement", "CustomerManagement", "DiningManagement", "Orders", "TransactionHistory" })
+        {
+            var source = File.ReadAllText(RepositoryPath($"src/Pos.App/Components/Pages/{page}.razor"));
+            var group = Regex.Matches(source, @"<ButtonGroup\b[^>]*>.*?</ButtonGroup>", RegexOptions.Singleline)
+                .Cast<Match>().Single(match => match.Value.Contains("OnClick=\"Previous", StringComparison.Ordinal));
+            Assert.Single(Regex.Matches(group.Value, "<Icon Name=\"chevron-left\" />").Cast<Match>());
+            Assert.Single(Regex.Matches(group.Value, "<Icon Name=\"chevron-right\" />").Cast<Match>());
+            Assert.Matches("OnClick=\"Previous[^\"]*\"[^>]*><Icon Name=\"chevron-left\" />Trước</Button>", group.Value);
+            Assert.Matches("OnClick=\"Next[^\"]*\"[^>]*><Icon Name=\"chevron-right\" />Sau</Button>", group.Value);
+        }
+    }
+
+    [Fact]
     public void Operational_routes_use_the_shared_page_header_and_shell()
     {
         var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -65,6 +116,17 @@ public sealed partial class DesignSystemContractTests
         Assert.Contains("ui-page-title", header);
         Assert.Contains(".ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }", theme);
         Assert.Contains(".ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }", theme);
+    }
+
+    [Fact]
+    public void App_ui_does_not_expose_internal_story_identifiers()
+    {
+        var violations = RazorFiles()
+            .SelectMany(path => StoryIdentifierRegex().Matches(File.ReadAllText(path))
+                .Select(match => $"{Relative(path)} exposes internal identifier '{match.Value}'. Use operator-facing product language."))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
     [Fact]
@@ -263,11 +325,11 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
-    public void Runtime_composition_registers_production_Sepay_and_webhook_processing()
+    public void Runtime_composition_registers_production_PayOS_and_webhook_processing()
     {
         var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
 
-        Assert.Contains("new SePayPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
+        Assert.Contains("new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
         Assert.Contains("AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>()", source);
         Assert.Contains("AddSingleton<IPaymentReconciliationStore>", source);
     }
@@ -295,6 +357,9 @@ public sealed partial class DesignSystemContractTests
 
     [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b")]
     private static partial Regex HexColorRegex();
+
+    [GeneratedRegex(@"\bUS-?\d+\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoryIdentifierRegex();
 
     [GeneratedRegex(@"<h1[^>]*class=""([^""]*)""", RegexOptions.Singleline)]
     private static partial Regex H1ClassRegex();

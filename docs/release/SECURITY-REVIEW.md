@@ -2,7 +2,7 @@
 
 ## Required review
 
-- **Secrets:** payment and SePay e-invoice credentials are environment/secret-store references, never plain settings, logs, backups, or bundles. Verify the production runner and deployed machine ACLs; software tests are not production credential evidence.
+- **Secrets:** PayOS payment API/checksum keys and SePay eInvoice credentials are environment/secret-store references, never plain settings, logs, backups, or bundles. Verify PayOS uses only the pinned HTTPS API origin and valid HMAC response/webhook data; verify the production runner and deployed machine ACLs. Software tests are not production credential evidence.
 - **Logging:** verify password/token/authorization/API-key patterns, email and Vietnamese phone numbers are redacted before persistence and export; inspect a generated bundle manually.
 - **PII/data portability:** backup, restore, export and diagnostics require dedicated least-privilege permissions. Diagnostic bundles must not include `pos.db3`, backups or raw customer exports.
 - **Authorization:** exercise hidden navigation and blocked direct route/action for backup, correction, cash ledger and support permissions. Administrator claim migration must add newly introduced known claims without broadening custom roles.

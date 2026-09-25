@@ -2,9 +2,9 @@ namespace Pos.Core;
 
 public enum WorkSessionStatus { Open, Closed }
 
-public sealed record ShiftPaymentTotals(decimal Cash, decimal QrTransfer, decimal Card, decimal EWallet, decimal Other)
+public sealed record ShiftPaymentTotals(decimal Cash, decimal QrTransfer, decimal Card, decimal Other)
 {
-    public decimal NonCash => QrTransfer + Card + EWallet + Other;
+    public decimal NonCash => QrTransfer + Card + Other;
 }
 
 public sealed record CloseShiftOrderLine(
@@ -159,7 +159,7 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
         var all = await orders.ByDateAsync(session.BusinessDate);
         var sessionOrders = all.Where(order => order.WorkSessionId == session.Id).ToList();
         var paid = sessionOrders.Where(order => order.Status == OrderStatus.Paid).ToList();
-        var totals = paid.SelectMany(SucceededPayments).Aggregate(new ShiftPaymentTotals(0, 0, 0, 0, 0), Add);
+        var totals = paid.SelectMany(SucceededPayments).Aggregate(new ShiftPaymentTotals(0, 0, 0, 0), Add);
         var cashMovements = cashLedger is null ? [] : await cashLedger.BySessionAsync(session.Id, cancellationToken);
         var ledgerSummary = CashLedgerCalculator.Summarize(cashMovements);
         var hasCompleteLedger = cashMovements.Any(x => x.Type is CashMovementType.CashSale or CashMovementType.Change)
@@ -195,7 +195,7 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
             : order.Payments.Where(line => line.Status == PaymentLineStatus.Succeeded);
 
     private static CloseShiftOrderLine ToLine(Order order) => new(order.Code, order.PlacedAt, order.Total, order.Method,
-        SucceededPayments(order).Aggregate(new ShiftPaymentTotals(0, 0, 0, 0, 0), Add),
+        SucceededPayments(order).Aggregate(new ShiftPaymentTotals(0, 0, 0, 0), Add),
         string.Join(" · ", SucceededPayments(order).Select(line => line.Reference).Where(reference => !string.IsNullOrWhiteSpace(reference))));
 
     private static ShiftPaymentTotals Add(ShiftPaymentTotals totals, PaymentLine line) => line.Method switch
@@ -203,7 +203,6 @@ public sealed class CloseShiftService(IOrderStore orders, ICloseShiftStore close
         PaymentMethod.Cash => totals with { Cash = totals.Cash + line.Amount },
         PaymentMethod.QrTransfer => totals with { QrTransfer = totals.QrTransfer + line.Amount },
         PaymentMethod.Card => totals with { Card = totals.Card + line.Amount },
-        PaymentMethod.EWallet => totals with { EWallet = totals.EWallet + line.Amount },
         _ => totals with { Other = totals.Other + line.Amount }
     };
 }

@@ -14,7 +14,7 @@ public sealed partial class PortalOrderTests
     {
         using var host = new PortalTestHost();
 
-        var result = await host.Checkout.PurchaseAsync(new PortalPurchaseRequest(
+        var result = await host.SeedLegacyOrderAsync(new PortalPurchaseRequest(
             "standard", "  Nguyễn Văn A  ", "0905 123 456", " A@Example.com ", " Cafe Sáng Tạo "));
 
         var order = Assert.IsType<PortalOrder>(result.Order);
@@ -37,54 +37,24 @@ public sealed partial class PortalOrderTests
         // The form binder assigns null to any control the browser did not post.
         using var host = new PortalTestHost();
 
-        var result = await host.Checkout.PurchaseAsync(new PortalPurchaseRequest("mini", "Nguyễn Văn A", "0905123456", null, "Cafe"));
+        var result = await host.SeedLegacyOrderAsync(new PortalPurchaseRequest("mini", "Nguyễn Văn A", "0905123456", null, "Cafe"));
 
         Assert.NotNull(result.Order);
         Assert.Empty(result.Errors);
         Assert.Equal("", result.Order!.BuyerEmail);
     }
 
-    [Theory]
-    [InlineData("standard", "", "0905123456", "Cafe", "name")]
-    [InlineData("standard", "A", "0905123456", "Cafe", "name")]
-    [InlineData("standard", "Nguyễn Văn A", "09051", "Cafe", "phone")]
-    [InlineData("standard", "Nguyễn Văn A", "090512345678", "Cafe", "phone")]
-    [InlineData("standard", "Nguyễn Văn A", "0905123456", "", "organization")]
-    [InlineData("unknown-plan", "Nguyễn Văn A", "0905123456", "Cafe", "plan")]
-    public async Task Purchase_reports_each_invalid_field_locally(
-        string plan, string name, string phone, string organization, string expectedError)
-    {
-        using var host = new PortalTestHost();
-
-        var result = await host.Checkout.PurchaseAsync(new PortalPurchaseRequest(plan, name, phone, null, organization));
-
-        Assert.Null(result.Order);
-        Assert.Contains(expectedError, result.Errors.Keys);
-    }
-
     [Fact]
-    public async Task Purchase_requires_a_signing_key_and_a_matching_verifier_key()
+    public void Guest_one_time_checkout_is_not_exposed_by_production_service()
     {
-        using var host = new PortalTestHost();
-        using var other = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
-
-        var noKey = new PortalCheckoutService(host.Options with { LicensePrivateKeyPem = "" }, host.Store, new PortalLicenseSigner(host.Options with { LicensePrivateKeyPem = "" }), [host.Manual]);
-        var blocked = await noKey.PurchaseAsync(host.ValidRequest());
-        Assert.Null(blocked.Order);
-        Assert.Contains("form", blocked.Errors.Keys);
-
-        var mismatchedOptions = host.Options with { LicensePublicKeyPem = other.ExportSubjectPublicKeyInfoPem() };
-        var mismatched = new PortalCheckoutService(mismatchedOptions, host.Store, new PortalLicenseSigner(mismatchedOptions), [host.Manual]);
-        var mismatchResult = await mismatched.PurchaseAsync(host.ValidRequest());
-        Assert.Null(mismatchResult.Order);
-        Assert.Contains("không khớp", mismatchResult.Errors["form"]);
+        Assert.Null(typeof(PortalCheckoutService).GetMethod("PurchaseAsync"));
     }
 
     [Fact]
     public async Task Confirmed_payment_issues_one_licence_and_duplicate_notifications_change_nothing()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider);
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest("lite"))).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest("lite"))).Order);
 
         var first = await host.Checkout.HandleNotificationAsync(host.PayOsWebhookBody(order));
         Assert.Equal(PortalPaymentOutcome.LicenseIssued, first.Outcome);
@@ -106,7 +76,7 @@ public sealed partial class PortalOrderTests
     public async Task Notification_with_a_different_amount_is_flagged_and_issues_nothing()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider);
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest("mini"))).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest("mini"))).Order);
 
         var outcome = await host.Checkout.HandleNotificationAsync(host.PayOsWebhookBody(order, amount: order.AmountVnd - 100_000));
 
@@ -121,7 +91,7 @@ public sealed partial class PortalOrderTests
     public async Task Notification_for_an_unknown_or_failed_payment_is_ignored()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider);
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
 
         var unknown = new PortalOrder
         {
@@ -144,7 +114,7 @@ public sealed partial class PortalOrderTests
     public async Task Notification_with_a_forged_signature_throws_before_touching_the_order()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider);
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
         var tampered = host.PayOsWebhookBody(order).Replace("\"amount\":1490000", "\"amount\":1", StringComparison.Ordinal);
 
         // The gateway turns a bad signature into an InvalidDataException, which the webhook answers with 401.
@@ -159,7 +129,7 @@ public sealed partial class PortalOrderTests
     public async Task Download_requires_a_paid_order_and_the_order_token()
     {
         using var host = new PortalTestHost();
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
 
         var unpaid = await host.Checkout.GetLicenseAsync(order.Reference, order.DownloadToken);
         Assert.Null(unpaid.License);
@@ -186,7 +156,7 @@ public sealed partial class PortalOrderTests
     public async Task Operator_confirmation_is_idempotent_and_records_the_note()
     {
         using var host = new PortalTestHost();
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
 
         var first = await host.Checkout.ConfirmPaymentAsync(order.Reference, "đã nhận chuyển khoản");
         var second = await host.Checkout.ConfirmPaymentAsync(order.Reference, "đã nhận chuyển khoản");
@@ -202,7 +172,7 @@ public sealed partial class PortalOrderTests
     public async Task Lookup_needs_the_reference_and_the_phone_used_at_purchase()
     {
         using var host = new PortalTestHost();
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
 
         Assert.NotNull(await host.Checkout.FindForLookupAsync(order.Reference.ToLowerInvariant(), "0905 123 456"));
         Assert.Null(await host.Checkout.FindForLookupAsync(order.Reference, "0905111111"));
@@ -218,7 +188,7 @@ public sealed partial class PortalOrderTests
 
         // A new store and signer over the same data directory, as after a service restart.
         var restarted = new PortalCheckoutService(host.Options, new PortalOrderStore(host.Options),
-            new PortalLicenseSigner(host.Options), [new ManualTransferPaymentGateway(host.Options)]);
+            new PortalAccountStore(host.Options), new PortalLicenseSigner(host.Options), [new ManualTransferPaymentGateway(host.Options)]);
         var reloaded = await restarted.FindByReferenceAsync(order.Reference);
         Assert.NotNull(reloaded);
         Assert.True(reloaded!.IsPaid);
@@ -233,7 +203,7 @@ public sealed partial class PortalOrderTests
     {
         using var host = new PortalTestHost();
         for (var index = 0; index < 5; index++)
-            await host.Checkout.PurchaseAsync(host.ValidRequest());
+            await host.SeedLegacyOrderAsync(host.ValidRequest());
 
         var orders = await host.Checkout.ListRecentAsync(3);
         Assert.Equal(3, orders.Count);

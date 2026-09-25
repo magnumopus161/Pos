@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\TestSignedEnvelopeSigner.cs" Link="TestSignedEnvelopeSigner.cs" />
     <ProjectReference Include="..\..\src\Pos.Core\Pos.Core.csproj" />
     <ProjectReference Include="..\..\src\Pos.Data\Pos.Data.csproj" />
   </ItemGroup>

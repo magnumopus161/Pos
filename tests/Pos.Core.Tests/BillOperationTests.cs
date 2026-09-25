@@ -76,6 +76,44 @@ public sealed class BillOperationTests
     }
 
     [Fact]
+    public async Task Open_bill_preserves_contextual_pricing_snapshot_when_checkout_locks_payment()
+    {
+        var path = PathForTest();
+        var now = DateTimeOffset.Now;
+        var cart = Cart("ORD-PRICED", 1);
+        var book = new PriceBook("book", "BOOK", "Giá tại quầy", [SalesChannel.Takeaway],
+            [new ProductPrice("tea", 22_000m)], now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Local.Id,
+            Enum.GetValues<DayOfWeek>(), new(0, 0), new(23, 59), 10, Status: PricingRuleStatus.Published);
+        var charge = new ServiceChargeRule("charge", "SERVICE", "Phụ thu", [SalesChannel.Takeaway],
+            ServiceChargeKind.FixedAmount, 1_000m, ServiceChargeVatTreatment.Taxable,
+            now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Local.Id, Enum.GetValues<DayOfWeek>(),
+            new(0, 0), new(23, 59), Status: PricingRuleStatus.Published);
+        cart.ConfigurePricing([book], [charge], branchId: "BRANCH-1");
+
+        var bills = new SqliteOpenBillStore(path);
+        var saved = await bills.SaveAsync(OpenBill.Capture("ORD-PRICED", cart), "cashier");
+        var restored = saved.RestoreCart();
+
+        Assert.Equal(cart.VatRate, restored.VatRate);
+        Assert.Equal(cart.SalesChannel, restored.SalesChannel);
+        Assert.Equal(cart.Source, restored.Source);
+        Assert.Equal(cart.BranchId, restored.BranchId);
+        Assert.Equal(cart.AppliedPrices, restored.AppliedPrices);
+        Assert.Equal(cart.AppliedServiceCharges, restored.AppliedServiceCharges);
+        Assert.Equal(cart.Lines.Single().UnitPrice, restored.Lines.Single().UnitPrice);
+        Assert.Equal(cart.PaymentSnapshotKey(), restored.PaymentSnapshotKey());
+        Assert.Equal(cart.Total, restored.Total);
+        Assert.Equal("BRANCH-1", restored.BranchId);
+        Assert.Single(restored.AppliedPrices);
+        Assert.Single(restored.AppliedServiceCharges);
+
+        var session = PaymentSession.Create(saved.OrderCode, cart.Total, "cashier", "Thu ngân", "shift",
+            snapshotKey: cart.PaymentSnapshotKey());
+        await new SqliteOrderStore(path).SavePaymentSessionAsync(session);
+        Assert.Equal(OpenBillState.PaymentInProgress, (await bills.FindAsync(saved.Id))!.State);
+    }
+
+    [Fact]
     public async Task Payment_store_locks_bill_atomically_and_stale_checkout_cannot_charge_after_split()
     {
         var path = PathForTest();

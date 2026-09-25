@@ -1,55 +1,31 @@
 @page "/pricing"
+@inject PortalOptions Options
 
-<PageTitle>Bảng giá và so sánh gói · Pos</PageTitle>
-<div class="grid gap-8">
-    <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Mua một lần · Dữ liệu thuộc về quán</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Bảng giá Pos</h1>
-        <p class="max-w-3xl leading-7 text-muted-foreground">Giá mua một lần cho license local/offline. POS vẫn bán hàng sau khi hết thời hạn support; gói support/update chỉ cần khi muốn nhận bản mới và hỗ trợ.</p>
-    </div>
-
-    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        @foreach (var plan in PortalPlanCatalog.All)
+<PageTitle>Bảng giá · ORKOI</PageTitle>
+<div class="portal-page">
+    <header class="portal-page-heading">
+        <h1>Bảng giá rõ ràng.</h1>
+        <p>Chọn gói theo việc quán cần làm. Giá phần mềm không gồm máy in, phần cứng hoặc dịch vụ cài đặt.</p>
+        @if (!Options.SubscriptionPilotEnabled)
         {
-            <Card Size="sm" Class="shadow-none">
-                <CardHeader Class="border-b border-border">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <CardTitle>@plan.Name</CardTitle>
-                            <CardDescription>@PortalCopy.PlanDescription(plan.Code)</CardDescription>
-                        </div>
-                        @if (plan.Code == PortalPlanCatalog.Standard.Code)
-                        {
-                            <Badge>Khuyên dùng</Badge>
-                        }
-                    </div>
-                </CardHeader>
-                <CardContent Class="space-y-3 pt-4">
-                    <div class="font-display text-3xl font-semibold">@PortalCopy.FormatVnd(plan.OneTimePriceVnd)</div>
-                    <div class="text-sm text-muted-foreground">Support/update năm sau: @PortalCopy.FormatVnd(plan.AnnualSupportPriceVnd)/năm (không bắt buộc)</div>
-                    <div class="text-sm text-muted-foreground">@plan.IncludedStores chi nhánh · @plan.IncludedDevices thiết bị kèm theo</div>
-                </CardContent>
-            </Card>
+            <Alert role="status"><AlertTitle>Chưa mở đăng ký thuê bao</AlertTitle><AlertDescription>Hiện bạn chỉ có thể xem giá. Website chưa tạo đơn hoặc nhận chuyển khoản mới.</AlertDescription></Alert>
         }
-    </div>
-
-    <Card Size="sm" Class="shadow-none">
-        <CardHeader Class="border-b border-border">
-            <CardTitle>So sánh module theo gói</CardTitle>
-            <CardDescription>Không gói nào bắt buộc cloud. Không có doanh thu hay dữ liệu khách hàng nào được lưu trên server Pos.</CardDescription>
-        </CardHeader>
-        <CardContent Class="pt-4">
-            <PlanComparison />
-        </CardContent>
-    </Card>
-
-    <Alert>
-        <AlertTitle>Cần thêm chi nhánh?</AlertTitle>
-        <AlertDescription>Mỗi chi nhánh chạy một database local riêng. Gói Pro F&B kèm module tổng hợp báo cáo chi nhánh bằng file để gửi về quản lý; các chi nhánh không đồng bộ realtime và không cần cloud.</AlertDescription>
-    </Alert>
-
-    <div class="flex flex-wrap gap-3">
-        <Button Href="/portal">Mua license</Button>
-        <Button Href="/download" Variant="outline">Tải và cài app</Button>
-    </div>
+    </header>
+    <section class="portal-page-section" aria-labelledby="software-pricing-title">
+        <h2 id="software-pricing-title">Thuê bao phần mềm</h2>
+        <ToggleGroup Class="portal-billing-choice" aria-label="Kỳ giá hiển thị">
+            <Button Href="/pricing?period=monthly" up-follow="false" Variant="@(Period == "yearly" ? "outline" : "default")" aria-current="@(Period == "yearly" ? null : "page")">Theo tháng</Button>
+            <Button Href="/pricing?period=yearly" up-follow="false" Variant="@(Period == "yearly" ? "default" : "outline")" aria-current="@(Period == "yearly" ? "page" : null)">Theo năm</Button>
+        </ToggleGroup>
+        <SubscriptionPricingCards Period="@Period" />
+    </section>
+    <section class="portal-page-section" aria-labelledby="setup-pricing-title">
+        <h2 id="setup-pricing-title">Cần người cài đặt?</h2>
+        <p>Báo giá triển khai năm đầu, ngoài phí phần mềm.</p>
+        <ImplementationPackageCards />
+    </section>
 </div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "period")] public string? Period { get; set; }
+}

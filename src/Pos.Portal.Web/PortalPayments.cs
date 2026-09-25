@@ -68,8 +68,9 @@ public sealed class PayOsPaymentGateway(HttpClient http, PortalOptions options) 
     public async Task<PortalPaymentIntent> CreateAsync(PortalOrder order, CancellationToken cancellationToken = default)
     {
         var description = $"Pos {order.Reference}";
-        var returnUrl = options.AbsoluteUrl($"/don-hang/{order.Reference}");
-        var cancelUrl = options.AbsoluteUrl($"/don-hang/{order.Reference}?cancel=1");
+        var subscription = !string.IsNullOrWhiteSpace(order.SubscriptionId);
+        var returnUrl = options.AbsoluteUrl(subscription ? "/account?status=payment-returned" : $"/don-hang/{order.Reference}");
+        var cancelUrl = options.AbsoluteUrl(subscription ? "/account?status=payment-cancelled" : $"/don-hang/{order.Reference}?cancel=1");
 
         var fields = new SortedDictionary<string, string?>(StringComparer.Ordinal)
         {

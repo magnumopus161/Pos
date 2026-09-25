@@ -1,6 +1,6 @@
 # Update and rollback
 
-**Applies to:** Beans & Bills POS MSIX · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-09
+**Applies to:** Beans & Bills POS MSIX · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-19
 
 ## Update channels
 
@@ -28,6 +28,14 @@ A failure blocks startup with recovery guidance and does not replace the origina
 ### Menu/catalog update impact (2026-09-11)
 
 Bulk option assignment, unique-name validation across archived records, and archive restore/permanent-delete actions do **not** change schema 1, data paths, environment variables, installer properties, restart requirements or backup format. Existing catalog rows remain compatible. Before update, take the normal verified backup; after update, smoke-test `/menu-management`, one product-option assignment and one restart. Rollback to another schema-1-compatible build preserves catalog data, but older builds may not expose the new restore/delete and bulk actions. Do not use an older build to bypass duplicate-name validation or manually delete SQLite rows.
+
+### Custom title-bar update impact (2026-09-19)
+
+The Windows app now vendors `BlazorHybrid.TitleBarKit` as a pinned git submodule and replaces the native caption with a Blazor-rendered title bar while retaining the native resize border. There is **no impact** on schema 1, data paths, environment variables, installer properties, secrets, licence/payment contracts, backup format or restart requirements. Build and release checkouts must run `git submodule update --init --recursive`; the recorded submodule commit is part of the release source. After update, manually verify drag, double-click maximize/restore, minimize/maximize/close, right-click system menu, resize, high contrast and 100%/150%/200% DPI. Rollback to a schema-1-compatible prior build restores the native caption and preserves data. Do not replace the pinned submodule files manually.
+
+### PayOS-only checkout update impact (2026-09-21)
+
+The desktop POS no longer offers manual QR or the local VietQR adapter. Existing non-PayOS QR settings load fail-closed as PayOS with QR and cash+QR disabled; cash and independent-EDC card remain available. Before updating, finish or resolve every Pending/Unknown payment and take a verified backup. After updating, the built-in administrator must save both protected PayOS keys and run an approved low-value transaction before enabling QR. Rolling back can re-expose unsupported manual QR behavior and must not be used to resolve an in-flight PayOS payment; reconcile the original reference first. There is **no schema-version, installer-property, data-path, backup-format, or restart-requirement change**.
 
 ## Candidate rehearsal
 

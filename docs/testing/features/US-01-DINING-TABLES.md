@@ -1,5 +1,12 @@
 # US-01 — Bàn và khu vực
 
+> **2026-09-25 E2E rerun:** bàn/khách hàng trong nhóm AuthTablesCustomersRegression 10/11; lỗi không thuộc bàn là URL setup cũ, đã sửa test và rerun 1/1. Chi tiết TRX: [đợt retest 20 US](RETEST-E2E-20260925.md). Kiểm thử tự động không thay thế manual US01 RETEST REQUIRED.
+
+> **2026-09-25 UI retest:** `/tables` bỏ icon mũi tên trái đứng ngoài nút **Trước**. US01-01 đã RETEST REQUIRED; kiểm danh sách 2+ trang, trang đầu/cuối, đổi lọc, desktop/màn hẹp và bàn phím. Static App contract 20/20; WebView tạo bàn/restart đã qua 1/1 trước khi thêm assert icon, nhưng rerun với assert icon lỗi CDP timeout lúc restart (assert icon chạy trước lỗi). Không xem rerun là PASS; manual phân trang chưa xác nhận. Owner Product QA; dev/schema 1, không đổi dữ liệu/cấu hình/backup; cập nhật desktop và khởi động lại.
+
+
+> **2026-09-25 — RETEST REQUIRED (US01):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
+
 **Capability:** US-01 — Bàn và khu vực · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
@@ -19,12 +26,12 @@
 
 ## Phạm vi
 
-Kiểm thử thủ công trang `/tables` cho khu vực, bàn và cấu hình quầy bar/bếp; kết hợp `/` và `/kitchen` để xác nhận vận hành bán hàng. Ngoài phạm vi: thay đổi quyền mặc định, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+Kiểm thử thủ công trang `/tables` cho khu vực và bàn; kết hợp `/` để xác nhận vận hành bán hàng. Ngoài phạm vi: thay đổi quyền mặc định, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
 
 ## Điều kiện tiên quyết
 
 - Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
-- Các tài khoản synthetic tách biệt: một có `DiningManage`, một có `KitchenManage`, một chỉ có `SalesAccess`, và một không có các quyền này; mở ca nếu màn hình yêu cầu.
+- Các tài khoản synthetic tách biệt: một có `DiningManage`, một chỉ có `SalesAccess`, và một không có các quyền này; mở ca nếu màn hình yêu cầu.
 - Bật/tắt đúng module được nêu trong từng case; nếu case cần provider/thiết bị thì chỉ dùng sandbox, preview, loopback hoặc thiết bị test đã được phê duyệt.
 - Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
 
@@ -36,30 +43,32 @@ Dùng dữ liệu synthetic tối thiểu: Khu UAT-01, bàn UAT-01A/B, station B
 
 | ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US01-01 | Happy path | Mở `/tables, /, /kitchen`; tạo/chuẩn bị Khu UAT-01, bàn UAT-01A/B, station Bếp/Bar UAT-01; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash/kitchen. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | PASS | Người dùng xác nhận OK ngày 2026-09-11 sau khi sửa title và chuẩn hóa phân trang `/tables`. |
-| US01-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | PASS | Người dùng xác nhận OK ngày 2026-09-11. |
-| US01-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | PASS | Không áp dụng: hiện ứng dụng không có feature toggle Bàn/bếp. Các switch trong Cài đặt chỉ dành cho kho, công thức, NCC/nhập hàng và cảnh báo tồn kho; availability của `/tables` và `/kitchen` được kiểm soát bằng quyền. |
-| US01-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/tables, /, /kitchen`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | PASS (AUTOMATED) | 2026-09-11: focused WebView permission/navigation run passed 9/9, gồm `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` và các case `Settings_route_and_management_routes_require_permissions`; không skipped. |
-| US01-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | PASS (AUTOMATED) | 2026-09-11: WebView E2E `Dining_table_area_create_select_and_restart_persistence` và `Dining_table_checkout_transitions_and_takeaway_flow_persist` passed; khu vực/bàn, trạng thái đang phục vụ và trạng thái sau thanh toán được phục hồi qua restart. Đây là luồng local, không có online dependency cần ngắt mạng. |
-| US01-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | PASS (AUTOMATED) | 2026-09-11: WebView E2E `Dining_area_and_table_crud_archive_restore_and_confirm_delete` passed; Hủy thao tác xóa giữ nguyên dữ liệu, mở lại và xác nhận xóa thành công đúng một lần, dialog đóng và không còn bản ghi bàn/khu vực. |
+| US01-01 | Happy path | Mở `/tables, /`; tạo/chuẩn bị Khu UAT-01 và bàn UAT-01A/B; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | RETEST REQUIRED | Người dùng xác nhận OK ngày 2026-09-11 sau khi sửa title và chuẩn hóa phân trang `/tables`. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US01-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | RETEST REQUIRED | Người dùng xác nhận US01-02 OK ngày 2026-09-20 sau sửa lỗi chặn tên khu vực/bàn trùng đã chuẩn hóa. Automated evidence: focused Core 5/5 và WebView `Dining_blank_and_duplicate_names_are_rejected_without_partial_rows` passed. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US01-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | RETEST REQUIRED | Không áp dụng: hiện ứng dụng không có feature toggle Bàn. Availability của `/tables` được kiểm soát bằng quyền. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US01-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/tables, /`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | RETEST REQUIRED | 2026-09-11: focused WebView permission/navigation run passed 9/9, gồm `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` và các case `Settings_route_and_management_routes_require_permissions`; không skipped. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US01-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | RETEST REQUIRED | 2026-09-11: WebView E2E `Dining_table_area_create_select_and_restart_persistence` và `Dining_table_checkout_transitions_and_takeaway_flow_persist` passed; khu vực/bàn, trạng thái đang phục vụ và trạng thái sau thanh toán được phục hồi qua restart. Đây là luồng local, không có online dependency cần ngắt mạng. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US01-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | RETEST REQUIRED | 2026-09-11: WebView E2E `Dining_area_and_table_crud_archive_restore_and_confirm_delete` passed; Hủy thao tác xóa giữ nguyên dữ liệu, mở lại và xác nhận xóa thành công đúng một lần, dialog đóng và không còn bản ghi bàn/khu vực. 2026-09-25: subscription module/action/write change; retest on this build. |
 
 ## Chi tiết thực thi bắt buộc
 
 Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
 
-- **Màn hình/route cần mở:** `/tables, /, /kitchen`.
-- **Dữ liệu synthetic tối thiểu:** Khu UAT-01, bàn UAT-01A/B, station Bếp/Bar UAT-01. Ghi mã record/order/bill để đối chiếu lại sau restart.
+- **Màn hình/route cần mở:** `/tables, /`.
+- **Dữ liệu synthetic tối thiểu:** Khu UAT-01, bàn UAT-01A/B. Ghi mã record/order/bill để đối chiếu lại sau restart.
 - **Happy path:** tạo khu vực, tạo bàn, archive/restore/xóa an toàn, mở bill tại bàn, chuyển trạng thái bàn qua paid order. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
 - **Invalid/boundary:** thử field bắt buộc trống, mã/tên/SĐT trùng, giá trị âm hoặc không đúng VND nguyên/số nguyên, ngày/giờ đảo ngược nếu có, record archived/disabled. Kỳ vọng lỗi rõ và không ghi một phần.
 - **Disabled/unavailable:** nếu feature có toggle thì tắt rồi xác nhận UI fail closed; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và kiểm route permission thay thế.
 - **Permission denial:** đăng nhập tài khoản thiếu quyền, kiểm link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không mutation.
 - **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng profile/database, ngắt mạng nếu flow không cần provider.
 - **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket trùng.
-- **Đối chiếu downstream:** khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash/kitchen. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
+- **Đối chiếu downstream:** khu vực còn bàn bị chặn xóa; status bàn/bill/order snapshot khớp; không double order/cash. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
 
 ## Ảnh hưởng liên quan
 
 Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **lưu khu vực, bàn, trạng thái và snapshot bàn trên đơn**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
+
+Thay đổi 2026-09-19 chỉ bổ sung kiểm tra tên khu vực duy nhất toàn cửa hàng và tên bàn duy nhất trong cùng khu vực sau chuẩn hóa khoảng trắng/hoa-thường. **Không đổi schema, environment/config, installer, backup hoặc restart requirement.** Database cũ có thể đã có tên trùng; không tự migration/xóa dữ liệu, quản lý phải backup và đổi tên qua UI trước khi sửa tiếp.
 
 ## Dọn dẹp
 
@@ -78,7 +87,7 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 | Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
 |---|---|---|---|---|---|---|
-| Người dùng UAT | 2026-09-11 | current development build · schema 1 · commit pending | Windows · local UAT profile | Local POS; không có provider/feature toggle Bàn/bếp | Pass | US01-01 và US01-02 được người dùng xác nhận thủ công; US01-03 xác nhận không áp dụng vì module Bàn/bếp không có feature toggle. US01-04..06 có evidence E2E riêng. |
+| Người dùng UAT | 2026-09-11; impacted 2026-09-19 | current development build · schema 1 · commit pending | Windows · local UAT profile | Local POS; không có provider/feature toggle Bàn/bếp | Retest required | US01-01 giữ evidence cũ; US01-02 phải chạy lại sau thay đổi chặn tên khu vực/bàn trùng chuẩn hóa. Focused Core/WebView đã pass nhưng không thay thế manual sign-off. |
 
 Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 

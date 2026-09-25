@@ -98,14 +98,14 @@ public sealed class CrashRecoveryTests
     {
         var now = DateTimeOffset.Now;
         var session = PaymentSession.Create("ORD-UNKNOWN", 50_000m, "cashier", "Thu ngân", "shift", now)
-            .AddPendingProvider(PaymentMethod.QrTransfer, 50_000m, "VietQR", "REF", "idem-qr", now);
+            .AddPendingProvider(PaymentMethod.QrTransfer, 50_000m, "PayOS", "REF", "idem-qr", now);
 
         var recovered = session.RecoverAfterInterruption(now.AddSeconds(1));
 
         Assert.Equal(PaymentAttemptStatus.Unknown, Assert.Single(Assert.Single(recovered.Lines).Attempts).Status);
         Assert.Equal(PaymentLineStatus.Unknown, Assert.Single(recovered.Lines).Status);
         Assert.Throws<InvalidOperationException>(() => recovered.AddPendingProvider(
-            PaymentMethod.QrTransfer, 50_000m, "VietQR", "REF-2", "idem-qr-2", now.AddSeconds(2)));
+            PaymentMethod.QrTransfer, 50_000m, "PayOS", "REF-2", "idem-qr-2", now.AddSeconds(2)));
     }
 
     private static (Order Order, PaymentSession Session) PaidOrder(string code, string shiftId)

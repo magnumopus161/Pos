@@ -7,10 +7,17 @@ param(
     [ValidateSet("Pilot", "Stable")][string]$PackageChannel = "Stable",
     [string]$PackageUri = $env:POS_UPDATE_PACKAGE_URI,
     [string]$OldPackage = $env:POS_OLD_MSIX_PATH,
-    [switch]$SkipAutomatedExecution
+    [switch]$SkipAutomatedExecution,
+    [switch]$ProtectAssemblies
 )
 
 $ErrorActionPreference = "Stop"
+# Paid subscription cannot be release-approved by the existing Windows-only gate:
+# it lacks cross-tier route/store/LAN tests and real portal SMTP/PayOS evidence.
+# Keep the pilot off until a dedicated signed-entitlement + commerce gate exists.
+if ($env:POS_PORTAL_SUBSCRIPTION_PILOT -eq "1") {
+    throw "Subscription pilot is not release-approved: cross-tier authorization, paid-session recovery, portal SMTP/PayOS and independent installation evidence are missing."
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $stamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMdd-HHmmss")
@@ -121,7 +128,7 @@ if (-not $SkipAutomatedExecution) {
     $packageAttempted = [bool]($env:POS_SIGNING_CERTIFICATE_PATH -and $env:POS_SIGNING_CERTIFICATE_PASSWORD)
     if ($packageAttempted) {
         try {
-            & "$root\scripts\build-windows-package.ps1" -Version $PackageVersion -Build $PackageBuild -Channel $PackageChannel -OutputDirectory $packageOutput *>&1 | Tee-Object -FilePath $packageLog | Out-Host
+            & "$root\scripts\build-windows-package.ps1" -Version $PackageVersion -Build $PackageBuild -Channel $PackageChannel -OutputDirectory $packageOutput -ProtectAssemblies:$ProtectAssemblies *>&1 | Tee-Object -FilePath $packageLog | Out-Host
             $packagePassed = $LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $packageOutput "package-evidence.json"))
         } catch { $_ | Out-String | Add-Content $packageLog }
     } else { "Signing secrets were not supplied." | Set-Content $packageLog }

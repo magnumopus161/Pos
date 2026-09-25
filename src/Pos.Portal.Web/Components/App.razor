@@ -1,6 +1,8 @@
+@using Unpoly.Blazor
 <!DOCTYPE html>
-<html lang="vi" data-density="compact">
+<html lang="vi" data-density="compact" class="portal-document js-has-pseudo">
 <head>
+    <UpChrome>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
@@ -9,9 +11,19 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="brand.css" />
     <link rel="stylesheet" href="compact.css" />
+    <link rel="stylesheet" href="portal-site.css" />
+    @* Safari compatibility scripts run before Unpoly's parser-blocking bundle. *@
+    <link rel="stylesheet" href="_content/Unpoly.Blazor.Shadcn/ui.safari15.css" />
+    <script src="_content/Unpoly.Blazor.Shadcn/compat/safari15-shim.js"></script>
+    <script src="_content/Unpoly.Blazor.Shadcn/compat/popover.iife.min.js"></script>
+    <script src="_content/Unpoly.Blazor.Shadcn/compat/css-has-pseudo.js"></script>
+    <script src="_content/Unpoly.Blazor.Shadcn/compat/has-pseudo-boot.js"></script>
+    <script src="_content/Unpoly.Blazor.Shadcn/ui.js" defer></script>
+    <UnpolyHead />
+    </UpChrome>
     <HeadOutlet />
 </head>
-<body class="bg-background text-foreground antialiased">
+<body class="portal-body bg-background text-foreground antialiased">
     <Routes />
 </body>
 </html>

@@ -56,6 +56,24 @@ public sealed class ProtectedCredentialStoreTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("PAYOS_PAYMENT_API_KEY")]
+    [InlineData("PAYOS_PAYMENT_CHECKSUM_KEY")]
+    public void Payos_desktop_credentials_never_fall_back_to_user_environment(string reference)
+    {
+        Environment.SetEnvironmentVariable(reference, "attacker-controlled-value");
+        try
+        {
+            var store = new WindowsProtectedCredentialStore(_root);
+            Assert.False(store.IsConfigured(reference));
+            Assert.Throws<InvalidOperationException>(() => store.Resolve(reference));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(reference, null);
+        }
+    }
+
     [Fact]
     public async Task Store_rejects_invalid_references_and_blank_credentials()
     {

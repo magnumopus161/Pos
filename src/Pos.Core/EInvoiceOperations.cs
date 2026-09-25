@@ -110,7 +110,9 @@ public sealed class EInvoiceOperationsService(
         var snapshot = await store.FindSnapshotAsync(work.OrderCode, cancellationToken)
             ?? throw new InvalidOperationException("Không tìm thấy snapshot hóa đơn gốc.");
         var settings = await settingsStore.GetReceiptInvoiceSettingsAsync();
-        settings.Invoice.Validate(requireHealthy: string.Equals(settings.Invoice.Provider, "SePay", StringComparison.OrdinalIgnoreCase));
+        if (!string.Equals(settings.Invoice.Provider, "Sandbox", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("Xinvoice chưa hỗ trợ điều chỉnh/thay thế qua POS; đối soát và xử lý trên cổng nhà cung cấp.");
+        settings.Invoice.Validate();
         var priorState = work.State;
         work = await store.SaveCorrectionAsync(work with { Kind = kind, State = EInvoiceCorrectionState.Submitting, SafeError = "", UpdatedAt = DateTimeOffset.Now });
         try

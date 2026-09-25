@@ -47,6 +47,17 @@ internal sealed class OnboardingConfirmationRow
     public string ChecksJson { get; set; } = "[]";
 }
 
+[Table("onboarding_progress")]
+internal sealed class OnboardingProgressRow
+{
+    [PrimaryKey] public string Id { get; set; } = "current";
+    public string CurrentStepCode { get; set; } = "seller-vat";
+    public string StartedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+    public string UpdatedBy { get; set; } = "";
+    public bool FirstRunPending { get; set; }
+}
+
 internal sealed record ImportMutation(string Table, string EntityId, string? BeforeJson, string? AfterJson);
 internal sealed record PreparedImport(CsvImportDocument Document, DataImportPreview Preview, IReadOnlyDictionary<int, PreparedRow> Rows);
 internal sealed record PreparedRow(string StableKey, ImportRowAction Action, string EntityId, IReadOnlyDictionary<string, string> Values);
@@ -175,7 +186,7 @@ public sealed class SqliteDataOnboardingService(
         checks.Add(new("seller-vat", "Thông tin người bán & VAT", sellerReady ? OnboardingCheckState.Ready : OnboardingCheckState.NeedsAttention,
             sellerReady ? $"{receipt.Seller.DisplayName}; VAT {vatRate:P0}." : "Thiếu tên người bán, VAT không hợp lệ hoặc thiếu mã số thuế khi bật hóa đơn điện tử.", "/settings"));
 
-        var paymentReady = payment.CashEnabled || payment.QrEnabled || payment.CardEnabled || payment.EWalletEnabled;
+        var paymentReady = payment.CashEnabled || payment.QrEnabled || payment.CardEnabled;
         checks.Add(new("payment", "Phương thức thanh toán", paymentReady ? OnboardingCheckState.Ready : OnboardingCheckState.NeedsAttention,
             paymentReady ? "Có ít nhất một phương thức thanh toán đang bật." : "Cần bật ít nhất một phương thức thanh toán.", "/settings"));
 
@@ -233,7 +244,59 @@ public sealed class SqliteDataOnboardingService(
             Id = "current", ActorId = actor.Id, ActorName = actor.DisplayName,
             ConfirmedAt = now.ToString("O"), ChecksJson = JsonSerializer.Serialize(checklist.Checks),
         });
+        await SetCurrentStepAsync("summary", cancellationToken);
         return checklist with { ConfirmedAt = now, ConfirmedBy = actor.DisplayName };
+    }
+
+    public async Task BeginFirstRunAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadyAsync();
+        if (await _db.Table<UserRow>().CountAsync() != 1 || await _db.FindAsync<OnboardingProgressRow>("current") is not null) return;
+        await _db.InsertAsync(new OnboardingProgressRow
+        {
+            Id = "current",
+            CurrentStepCode = OnboardingWizardSteps.All[0],
+            FirstRunPending = true,
+        });
+    }
+
+    public async Task<bool> FirstRunPendingAsync(CancellationToken cancellationToken = default)
+    {
+        RequirePermission();
+        await ReadyAsync();
+        return (await _db.FindAsync<OnboardingProgressRow>("current"))?.FirstRunPending == true;
+    }
+
+    public async Task<OnboardingProgress> ProgressAsync(CancellationToken cancellationToken = default)
+    {
+        RequirePermission();
+        await ReadyAsync();
+        var row = await _db.FindAsync<OnboardingProgressRow>("current");
+        return row is null
+            ? new(OnboardingWizardSteps.All[0])
+            : new(row.CurrentStepCode, ParseNullable(row.StartedAt), ParseNullable(row.UpdatedAt),
+                string.IsNullOrWhiteSpace(row.UpdatedBy) ? null : row.UpdatedBy);
+    }
+
+    public async Task<OnboardingProgress> SetCurrentStepAsync(string stepCode, CancellationToken cancellationToken = default)
+    {
+        RequirePermission();
+        if (!OnboardingWizardSteps.Contains(stepCode)) throw new ArgumentOutOfRangeException(nameof(stepCode), "Bước onboarding không hợp lệ.");
+        await ReadyAsync();
+        var actor = auth.User!;
+        var now = DateTimeOffset.Now;
+        var existing = await _db.FindAsync<OnboardingProgressRow>("current");
+        var row = new OnboardingProgressRow
+        {
+            Id = "current",
+            CurrentStepCode = stepCode,
+            StartedAt = string.IsNullOrWhiteSpace(existing?.StartedAt) ? now.ToString("O") : existing.StartedAt,
+            UpdatedAt = now.ToString("O"),
+            UpdatedBy = actor.DisplayName,
+            FirstRunPending = false,
+        };
+        await _db.InsertOrReplaceAsync(row);
+        return new(row.CurrentStepCode, ParseNullable(row.StartedAt), now, row.UpdatedBy);
     }
 
     private async Task<PreparedImport> PrepareAsync(DataImportModule module, ImportDuplicatePolicy policy, string csv, CancellationToken cancellationToken)
@@ -552,6 +615,7 @@ public sealed class SqliteDataOnboardingService(
             await _db.CreateTableAsync<DataImportBatchRow>();
             await _db.CreateTableAsync<DataImportKeyRow>();
             await _db.CreateTableAsync<OnboardingConfirmationRow>();
+            await _db.CreateTableAsync<OnboardingProgressRow>();
             await _db.CreateTableAsync<CategoryRow>(); await _db.CreateTableAsync<ProductRow>();
             await _db.CreateTableAsync<OptionGroupRow>(); await _db.CreateTableAsync<OptionValueRow>();
             await _db.CreateTableAsync<CustomerRow>(); await _db.CreateTableAsync<IngredientRow>();

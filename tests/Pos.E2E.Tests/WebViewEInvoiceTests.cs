@@ -8,11 +8,26 @@ namespace Pos.E2E.Tests;
 public sealed class WebViewEInvoiceTests : WebViewFeatureFixture
 {
     [Test]
+    public async Task Xinvoice_is_only_production_choice_and_cannot_enable_without_series_and_credentials()
+    {
+        await Start("open-shift", "/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("Xinvoice");
+        await Page.Locator("#seller-tax").FillAsync("0101234567");
+        await Expect(Page.Locator("#einvoice-provider").Locator("option[value='SePay']")).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Bản Debug chỉ tạo nháp Xinvoice, KHÔNG gọi API phát hành.", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Ký hiệu hóa đơn Xinvoice phải gồm", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Kiểm tra HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Ký hiệu hóa đơn Xinvoice phải gồm", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Sandbox_contract_is_labeled_non_legal_and_reconciliation_persists_issued_record()
     {
         await Start("open-shift", "/settings");
         await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
-        await Expect(Page.GetByText("Sandbox chỉ tạo record kiểm thử và không phải hóa đơn hợp pháp.")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Chế độ thử nghiệm không phát hành hóa đơn hợp pháp." })).ToBeVisibleAsync();
         await Button("Kiểm tra HĐĐT").ClickAsync();
         await Expect(Page.GetByText("Sandbox kiểm thử sẵn sàng; record này không phải hóa đơn hợp pháp.")).ToBeVisibleAsync();
 
@@ -42,8 +57,9 @@ public sealed class WebViewEInvoiceTests : WebViewFeatureFixture
         await Button(correctionDialog, "Hoàn một phần").ClickAsync();
         await correctionDialog.Locator("#refund-line-0").ClickAsync();
         await correctionDialog.Locator("#correction-reason").FillAsync("Khách trả món, cần điều chỉnh HĐĐT");
-        await Button(correctionDialog, "Xác nhận adjustment").ClickAsync();
-        await Expect(correctionDialog.GetByText($"Đã ghi Hoàn một phần cho {code}", new() { Exact = false })).ToBeVisibleAsync();
+        await Button(correctionDialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        await Expect(correctionDialog).ToBeHiddenAsync();
+        await Expect(Page.GetByText($"Đã ghi Hoàn một phần cho {code}", new() { Exact = false })).ToBeVisibleAsync();
 
         await Navigate("/einvoices");
         var correctionRow = Page.GetByRole(AriaRole.Table, new() { Name = "Hàng chờ hóa đơn sai sót" }).GetByRole(AriaRole.Row).Filter(new() { HasText = code });

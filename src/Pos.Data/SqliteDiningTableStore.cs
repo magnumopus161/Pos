@@ -82,6 +82,10 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
     public async Task SaveAreaAsync(DiningArea area)
     {
         await ReadyAsync();
+        var normalizedName = NormalizeName(area.Name);
+        var duplicate = (await _db.Table<DiningAreaRow>().ToListAsync())
+            .Any(row => row.Id != area.Id && NormalizeName(row.Name) == normalizedName);
+        if (duplicate) throw new InvalidOperationException("Tên khu vực đã tồn tại.");
         await _db.InsertOrReplaceAsync(ToRow(area));
     }
 
@@ -121,6 +125,10 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         await ReadyAsync();
         var area = await _db.FindAsync<DiningAreaRow>(table.AreaId);
         if (area is null || area.IsArchived) throw new InvalidOperationException("Khu vực của bàn không tồn tại hoặc đã lưu trữ.");
+        var normalizedName = NormalizeName(table.Name);
+        var duplicate = (await _db.Table<DiningTableRow>().ToListAsync())
+            .Any(row => row.Id != table.Id && row.AreaId == table.AreaId && NormalizeName(row.Name) == normalizedName);
+        if (duplicate) throw new InvalidOperationException("Tên bàn đã tồn tại trong khu vực.");
         await _db.InsertOrReplaceAsync(ToRow(table with { UpdatedAt = table.UpdatedAt ?? DateTimeOffset.Now }));
     }
 
@@ -232,6 +240,9 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         row.TargetTableId,
         row.TargetOrderCode,
         row.Details);
+
+    private static string NormalizeName(string value) =>
+        string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
 
     private static DiningAreaRow ToRow(DiningArea area) => new()
     {

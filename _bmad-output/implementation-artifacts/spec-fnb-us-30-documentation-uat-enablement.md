@@ -16,7 +16,7 @@ context:
 
 **Problem:** Most capabilities lack versioned manual UAT, complete Vietnamese role guides, training material, and enforceable configuration/deployment documentation. Documentation drift currently does not fail the release gate.
 
-**Approach:** Backfill an executable guide for US-1–US-30, complete persona and operational docs, and add a deterministic gate for required files, structure, links, and environment variables. Automated validation never substitutes for clean-machine, provider, or hardware sign-off.
+**Approach:** Backfill an executable guide for every current roadmap capability, complete persona and operational docs, and add a deterministic gate for required files, structure, links, and environment variables. Automated validation never substitutes for clean-machine, provider, or hardware sign-off.
 
 ## Boundaries & Constraints
 
@@ -48,7 +48,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [x] `docs/testing/features/US-01-*.md` through `US-30-*.md` -- backfill executable per-capability UAT using the mandated template and truthful evidence/blank sign-off fields.
+- [x] Current-capability guides under `docs/testing/features/` -- backfill executable per-capability UAT using the mandated template and truthful evidence/blank sign-off fields.
 - [x] `docs/user/*.md` -- complete cashier, service, kitchen, manager, owner, and training/handover guides; preserve and cross-link existing specialized guides.
 - [x] `docs/deployment/*.md`, `docs/support/*.md`, `docs/release/*.md`, `docs/README.md` -- complete canonical install/config/update/backup/hardware/go-live/runbook/release navigation and explicit No-impact/known-limit statements.
 - [x] `scripts/test-documentation.ps1` and automated tests -- validate inventory, metadata/sections, local links, unsafe placeholders/secrets, and literal environment-key coverage with focused failing fixtures.
@@ -56,7 +56,7 @@ context:
 - [x] `_bmad-output/feature-matrix.md`, US-30 guide -- record produced artifacts and automated evidence while retaining In progress until independent clean-machine dry-run/sign-off.
 
 **Acceptance Criteria:**
-- Given any US-1–US-30, when QA opens its guide, then required scenarios, effects, cleanup, mappings, and unsigned evidence fields exist.
+- Given any current roadmap capability, when QA opens its guide, then required scenarios, effects, cleanup, mappings, and unsigned evidence fields exist.
 - Given each persona, when training occurs, then Vietnamese workflows, practice, competency, escalation, and handover records exist.
 - Given a key is undocumented or a mandatory file/link disappears, when validation runs, then it fails actionably and blocks release.
 - Given automation passes without independent dry-run or applicable external approval, when status is reported, then US-30 remains In progress and No-Go.

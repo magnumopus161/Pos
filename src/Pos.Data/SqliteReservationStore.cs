@@ -299,7 +299,7 @@ public sealed class SqliteReservationStore(string databasePath) : IReservationSt
     private static ReservationAuditEvent FromRow(ReservationAuditRow row) => new(row.Id, row.ReservationId,
         (ReservationAuditAction)row.Action, DateTimeOffset.Parse(row.OccurredAt), row.ActorId, row.Details, row.Reason);
     private static DepositLedgerEntry FromRow(ReservationDepositRow row) => new(row.Id, row.ReservationId,
-        (DepositEntryType)row.Type, row.Amount, (DepositTenderMethod)row.Method, DateTimeOffset.Parse(row.OccurredAt),
+        (DepositEntryType)row.Type, row.Amount, row.Method == 3 ? DepositTenderMethod.BankTransfer : (DepositTenderMethod)row.Method, DateTimeOffset.Parse(row.OccurredAt),
         row.ActorId, row.ActorName, row.WorkSessionId, row.IdempotencyKey, row.Reference, row.Reason, row.OrderCode);
     private static ReservationRow ToRow(Reservation x) => new()
     {

@@ -70,6 +70,25 @@ public sealed class SelfOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task Paid_mini_denies_new_guest_request_while_standard_allows_it()
+    {
+        var licence = new SwitchableDistributionService
+        {
+            StatusOverride = new LicenseStatus(LicenseState.Active, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(30), 30,
+                "", LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-TEST")
+        };
+        var context = await CreateAsync(distribution: licence);
+        var issue = await context.Service.IssueAsync("table", TimeSpan.FromHours(1), SelfOrderRoutingMode.StaffApproval, "http://127.0.0.1:8787/");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.SubmitAsync(issue.Token,
+            new("mini-denied", [new("product", 1, ["large"])], "table")));
+        Assert.Empty(await context.Store.RequestsAsync());
+        licence.StatusOverride = licence.StatusOverride with { LicensedModules = SubscriptionPlans.Standard.Modules };
+        var allowed = await context.Service.SubmitAsync(issue.Token,
+            new("standard-allowed", [new("product", 1, ["large"])], "table"));
+        Assert.Equal(SelfOrderRequestStatus.Pending, allowed.Status);
+    }
+
+    [Fact]
     public async Task Invalid_or_unassigned_option_is_rejected()
     {
         var context = await CreateAsync();

@@ -252,6 +252,85 @@ public sealed class WebViewUserTests : WebViewFeatureFixture
         await Navigate("/");
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/settings$"));
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Bar / bếp", Exact = true })).ToHaveCountAsync(0);
+        await Navigate("/kitchen");
+        await Page.ReloadAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Bắt đầu làm", Exact = true })).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task Assigned_role_cannot_be_deleted_deactivation_blocks_login_and_password_reset_recovers()
+    {
+        const string roleName = "Vai trò vòng đời E2E";
+        const string username = "role-lifecycle-e2e";
+        const string newPassword = "E2e-reset-456!";
+
+        await Start("open-shift", "/users");
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Vai trò & quyền" }).ClickAsync();
+        await Button("Thêm vai trò").ClickAsync();
+        await RoleEditor.Locator("#role-name").FillAsync(roleName);
+        var salesAccess = RoleEditor.GetByText("Truy cập bán hàng", new() { Exact = true })
+            .Locator("xpath=ancestor::*[@data-slot='field'][1]");
+        await salesAccess.GetByRole(AriaRole.Switch).CheckAsync();
+        await Button(RoleEditor, "Lưu vai trò").ClickAsync();
+        await Expect(RoleEditor).ToBeHiddenAsync();
+
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Tài khoản" }).ClickAsync();
+        await Button("Thêm tài khoản").ClickAsync();
+        await FillUser("Nhân viên vòng đời E2E", username, Password, Password);
+        await UserEditor.Locator("[data-slot='combobox-trigger']").ClickAsync();
+        await Page.Locator("#user-role-list [data-slot='combobox-item']").Filter(new() { HasText = roleName }).ClickAsync();
+        await Button(UserEditor, "Lưu tài khoản").ClickAsync();
+        await Expect(UserEditor).ToBeHiddenAsync();
+
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Vai trò & quyền" }).ClickAsync();
+        var roleCard = Page.GetByText(roleName, new() { Exact = true }).Locator("xpath=ancestor::*[@data-slot='card'][1]");
+        await Button(roleCard, "Xóa").ClickAsync();
+        var confirmation = Page.Locator("#delete-role-dialog");
+        await confirmation.GetByRole(AriaRole.Button, new() { Name = "Xóa vai trò" }).ClickAsync();
+        await Expect(confirmation).ToBeVisibleAsync();
+        await Expect(confirmation).ToContainTextAsync("Không thể xóa vai trò đang được tài khoản sử dụng.");
+        await Expect(roleCard).ToHaveCountAsync(1);
+        await confirmation.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
+
+        await Button(roleCard, "Sửa").ClickAsync();
+        await RoleEditor.GetByRole(AriaRole.Switch).Last.UncheckAsync();
+        await Button(RoleEditor, "Lưu vai trò").ClickAsync();
+        await Expect(RoleEditor.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Vui lòng xác nhận" })).ToContainTextAsync("Thay đổi ảnh hưởng 1 tài khoản");
+        await Button(RoleEditor, "Xác nhận và lưu").ClickAsync();
+        await Expect(RoleEditor).ToBeHiddenAsync();
+
+        await Navigate("/logout");
+        await Login(username);
+        await Expect(Page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.");
+
+        await Page.Locator("#username").FillAsync("admin-e2e");
+        await Page.Locator("#password").FillAsync(Password);
+        await Button("Đăng nhập").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Navigate("/users");
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Vai trò & quyền" }).ClickAsync();
+        roleCard = Page.GetByText("Đã tắt", new() { Exact = true }).Locator("xpath=ancestor::*[@data-slot='card'][1]");
+        await Expect(roleCard).ToContainTextAsync(roleName);
+        await Button(roleCard, "Sửa").ClickAsync();
+        await RoleEditor.GetByRole(AriaRole.Switch).Last.CheckAsync();
+        await Button(RoleEditor, "Lưu vai trò").ClickAsync();
+        await Expect(RoleEditor).ToBeHiddenAsync();
+
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Tài khoản" }).ClickAsync();
+        await Button(UserRow(username), "Sửa").ClickAsync();
+        await FillUser("Nhân viên vòng đời E2E", username, newPassword, newPassword);
+        await Button(UserEditor, "Lưu tài khoản").ClickAsync();
+        await Expect(UserEditor).ToBeHiddenAsync();
+        await Navigate("/logout");
+        await Login(username, Password);
+        await Expect(Page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Tên đăng nhập hoặc mật khẩu không đúng.");
+        await Page.Locator("#password").FillAsync(newPassword);
+        await Button("Đăng nhập").ClickAsync();
+        await Expect(Page.Locator("#opening-cash")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Cài đặt", Exact = true })).ToHaveCountAsync(0);
     }
 
     [Test]

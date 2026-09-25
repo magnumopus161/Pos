@@ -33,7 +33,7 @@
                 @if (CanImport)
                 {
                     <Card Size="sm" Class="shadow-none">
-                        <CardHeader><CardTitle>Tổng hợp file chi nhánh</CardTitle><CardDescription>Chọn nhiều file .posreport để xem tổng hợp. File trùng export ID được bỏ qua, không cộng doanh thu hai lần.</CardDescription></CardHeader>
+                        <CardHeader><CardTitle>Tổng hợp file chi nhánh</CardTitle><CardDescription>Chọn nhiều file .posreport để xem tổng hợp. Export ID trùng hoặc bản xuất lại cùng chi nhánh/kỳ được bỏ qua; kỳ chồng lấn và tổ chức khác bị từ chối.</CardDescription></CardHeader>
                         <CardContent Class="space-y-4">
                             <Field>
                                 <FieldLabel For="branch-report-files">File báo cáo chi nhánh</FieldLabel>
@@ -77,7 +77,7 @@
 
                 @if (_aggregate.DuplicateExportIds.Count > 0)
                 {
-                    <Alert><AlertTitle>Đã bỏ qua file trùng</AlertTitle><AlertDescription>@_aggregate.DuplicateExportIds.Count file có cùng export ID đã được bỏ qua để tránh cộng trùng doanh thu.</AlertDescription></Alert>
+                    <Alert><AlertTitle>Đã bỏ qua file trùng</AlertTitle><AlertDescription>@_aggregate.DuplicateExportIds.Count file trùng export ID hoặc cùng chi nhánh/kỳ đã được bỏ qua để tránh cộng trùng doanh thu.</AlertDescription></Alert>
                 }
                 @if (_aggregate.RejectedFiles.Count > 0)
                 {
@@ -191,21 +191,45 @@
         _busy = true; _message = null; _error = false;
         var paths = new List<string>(_selectedFiles.Count);
         var temporary = new List<string>();
+        var displayNames = new Dictionary<string, string>();
+        var uploadErrors = new List<string>();
         try
         {
             foreach (var file in _selectedFiles)
             {
-                var path = Path.Combine(Path.GetTempPath(), "pos-branch-import-" + Guid.NewGuid().ToString("N") + BranchReportSerializer.FileExtension);
-                await using (var source = file.OpenReadStream(BranchReportSerializer.MaximumBytes))
-                await using (var target = File.Create(path))
+                if (file.Size > BranchReportSerializer.MaximumBytes)
                 {
-                    await source.CopyToAsync(target);
+                    uploadErrors.Add($"{file.Name}: File báo cáo vượt giới hạn 8 MB.");
+                    continue;
                 }
-                paths.Add(path);
-                temporary.Add(path);
+                var path = Path.Combine(Path.GetTempPath(), "pos-branch-import-" + Guid.NewGuid().ToString("N") + BranchReportSerializer.FileExtension);
+                try
+                {
+                    await using (var source = file.OpenReadStream(BranchReportSerializer.MaximumBytes))
+                    await using (var target = File.Create(path))
+                    {
+                        await source.CopyToAsync(target);
+                    }
+                    paths.Add(path);
+                    displayNames[Path.GetFileName(path)] = file.Name;
+                }
+                catch (IOException)
+                {
+                    uploadErrors.Add($"{file.Name}: Không thể đọc file báo cáo.");
+                }
+                finally { temporary.Add(path); }
             }
 
-            _aggregate = await BranchReporting.ImportAsync(paths);
+            var aggregate = await BranchReporting.ImportAsync(paths);
+            _aggregate = aggregate with
+            {
+                RejectedFiles = aggregate.RejectedFiles.Select(error =>
+                {
+                    foreach (var (pathName, displayName) in displayNames)
+                        error = error.Replace(pathName, displayName, StringComparison.Ordinal);
+                    return error;
+                }).Concat(uploadErrors).ToArray()
+            };
             _message = _aggregate.Stores.Count == 0
                 ? "Không có file hợp lệ để tổng hợp."
                 : $"Đã tổng hợp {_aggregate.Stores.Count} chi nhánh từ {_aggregate.Stores.Count + _aggregate.DuplicateExportIds.Count} file.";

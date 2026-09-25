@@ -47,7 +47,7 @@ public sealed class WebViewBackupRestoreTests : WebViewFeatureFixture
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeEnabledAsync();
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
 
         await App.RestartAsync();
         await Login();
@@ -64,25 +64,35 @@ public sealed class WebViewBackupRestoreTests : WebViewFeatureFixture
         await Start("open-shift", "/data-protection");
         await Navigate("/data-protection");
 
-        // Tạo backup giả
+        // Tạo backup giả và chờ thao tác bất đồng bộ hoàn tất trước khi đọc filesystem.
         await Button("Sao lưu ngay").ClickAsync();
+        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
 
-        // Thay file restore bằng file giả
-        await Page.Locator("#restore-file").SetInputFilesAsync(new[] { "invalid-file.bbbackup" });
+        // Thay file restore bằng payload hỏng trong bộ nhớ; không phụ thuộc file tương đối của test runner.
+        await Page.Locator("#restore-file").SetInputFilesAsync(new FilePayload
+        {
+            Name = "invalid-file.bbbackup",
+            MimeType = "application/octet-stream",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("not-a-backup")
+        });
 
         await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = false })).ToHaveCountAsync(0);
         await Expect(Page.GetByText("File backup không hợp lệ")).ToBeVisibleAsync();
 
-        // Thử restore sai
+        // Chọn lại backup hợp lệ rồi thử từ khóa xác nhận sai.
+        await Page.Locator("#restore-file").SetInputFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
         await Page.Locator("#restore-confirmation").FillAsync("Sai từ khóa");
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Xác nhận sai")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Nhập KHÔI PHỤC để xác nhận thay toàn bộ dữ liệu hiện tại.", new() { Exact = true })).ToBeVisibleAsync();
 
         // Restore đúng
         await Page.Locator("#restore-file").SetInputFilesAsync(backup);
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng")).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
     }
 }

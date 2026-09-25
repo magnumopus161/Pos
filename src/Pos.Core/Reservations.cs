@@ -5,7 +5,7 @@ public enum ReservationSource { Phone, WalkIn, Social, Website, Other }
 public enum ReservationStatus { Booked, Confirmed, Arrived, Waiting, Seated, Completed, Cancelled, NoShow }
 public enum ReservationAuditAction { Created, Updated, StatusChanged, ConflictOverridden, Seated, DepositReceived, DepositApplied, DepositRefunded, DepositForfeited }
 public enum DepositEntryType { Received, Applied, Refunded, Forfeited }
-public enum DepositTenderMethod { Cash, BankTransfer, Card, EWallet, DepositBalance }
+public enum DepositTenderMethod { Cash = 0, BankTransfer = 1, Card = 2, DepositBalance = 4 }
 
 public sealed record Reservation(
     string Id,

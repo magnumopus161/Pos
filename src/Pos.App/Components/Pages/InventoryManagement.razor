@@ -11,7 +11,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Kho nguyên liệu" Description="US-8 → US-11: nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món." />
+    <PosPageHeader Title="Kho nguyên liệu" Description="Quản lý nguyên liệu, công thức, nhập hàng, giá vốn và cảnh báo hết món." />
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung kho nguyên liệu">
         <div class="ui-page-content grid gap-3">
@@ -21,7 +21,7 @@
                     <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
                         <Field><FieldLabel For="ingredient-group-name">Tên nhóm</FieldLabel><Input id="ingredient-group-name" @bind-Value="_groupName" Placeholder="Ví dụ: Sữa" /></Field>
                         <ButtonGroup>
-                            <Icon Name="x" />@if (_groupId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientGroupEditor"><Icon Name="x" />Hủy sửa</Button> }
+                            @if (_groupId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientGroupEditor"><Icon Name="x" />Hủy sửa</Button> }
                             <Button OnClick="SaveIngredientGroupAsync"><Icon Name="check" />@(_groupId.Length == 0 ? "Tạo nhóm" : "Lưu nhóm")</Button>
                         </ButtonGroup>
                     </div>
@@ -51,7 +51,7 @@
             </Card>
 
             <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Nguyên liệu (US-8)</CardTitle><CardDescription>Tồn hiện tại được tính từ movement ledger.</CardDescription></CardHeader>
+                <CardHeader Class="border-b border-border"><CardTitle>Nguyên liệu</CardTitle><CardDescription>Tồn hiện tại được tính từ các phiếu nhập, xuất, điều chỉnh và kiểm kê.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     <div class="grid gap-2 md:grid-cols-[1fr_.6fr_.8fr_.7fr_auto] md:items-end">
                         <Field><FieldLabel For="ingredient-name">Tên</FieldLabel><Input id="ingredient-name" @bind-Value="_ingredientName" Placeholder="Sữa tươi" /></Field>
@@ -59,7 +59,7 @@
                         <Field><FieldLabel For="ingredient-group">Nhóm</FieldLabel><PosCombobox Id="ingredient-group" Items="@ActiveIngredientGroupChoices" @bind-Value="_ingredientGroupId" Placeholder="Chọn nhóm…" Disabled="@(ActiveIngredientGroupChoices.Count == 0)" /></Field>
                         <Field><FieldLabel For="ingredient-min">Tồn tối thiểu</FieldLabel><Input id="ingredient-min" type="number" min="0" step="0.01" @bind-Value="_ingredientMin" /></Field>
                         <ButtonGroup>
-                            <Icon Name="x" />@if (_ingredientId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientEditor"><Icon Name="x" />Hủy sửa</Button> }
+                            @if (_ingredientId.Length > 0) { <Button Type="button" Variant="outline" OnClick="ResetIngredientEditor"><Icon Name="x" />Hủy sửa</Button> }
                             <Button OnClick="SaveIngredientAsync" Disabled="@(!_features.InventoryEnabled)"><Icon Name="check" />@(_ingredientId.Length == 0 ? "Thêm" : "Lưu")</Button>
                         </ButtonGroup>
                     </div>
@@ -113,7 +113,7 @@
             @if (_features.PurchasingEnabled)
             {
                 <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Nhà cung cấp &amp; nhập hàng (US-10)</CardTitle><CardDescription>Moving average cost được tính từ các phiếu nhập.</CardDescription></CardHeader>
+                    <CardHeader Class="border-b border-border"><CardTitle>Nhà cung cấp &amp; nhập hàng</CardTitle><CardDescription>Giá vốn bình quân được cập nhật theo các phiếu nhập.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     <div class="grid gap-2 md:grid-cols-2 md:items-end">
                         <Field><FieldLabel For="supplier-name">Nhà cung cấp</FieldLabel><Input id="supplier-name" @bind-Value="_supplierName" Placeholder="NCC E2E" /></Field>
@@ -176,7 +176,7 @@
             @if (_features.RecipeEnabled)
             {
                 <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Công thức món (US-9)</CardTitle><CardDescription>Công thức mặc định hoặc công thức riêng theo size/biến thể áp dụng cho đơn mới; order paid tạo movement idempotent.</CardDescription></CardHeader>
+                    <CardHeader Class="border-b border-border"><CardTitle>Công thức món</CardTitle><CardDescription>Công thức mặc định hoặc theo size/biến thể áp dụng cho đơn mới; mỗi đơn đã thanh toán chỉ trừ kho một lần.</CardDescription></CardHeader>
                 <CardContent Class="space-y-4 pt-4">
                     <div class="grid gap-2 md:grid-cols-3">
                         <Field><FieldLabel For="recipe-target-type">Loại công thức</FieldLabel><Select id="recipe-target-type" Value="@_recipeTargetType" ValueChanged="SetRecipeTargetType" Disabled="@(_recipeDrafts.Count > 0)"><SelectItem Value="Product">Món mặc định</SelectItem><SelectItem Value="ProductVariant">Biến thể của món</SelectItem></Select></Field>
@@ -235,7 +235,7 @@
             @if (_features.StockAlertsEnabled)
             {
                 <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo &amp; giá vốn (US-11)</CardTitle><CardDescription>Trạng thái tính từ tồn hiện tại và công thức món.</CardDescription></CardHeader>
+                    <CardHeader Class="border-b border-border"><CardTitle>Cảnh báo &amp; giá vốn</CardTitle><CardDescription>Trạng thái được tính từ tồn hiện tại và công thức món.</CardDescription></CardHeader>
                 <CardContent Class="space-y-3 pt-4">
                     <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <Field><FieldLabel For="margin-from">Từ ngày</FieldLabel><PosDatePicker Id="margin-from" Max="@TodayIso" @bind-Value="_marginFrom" aria-label="Từ ngày tính lãi gộp" /></Field>

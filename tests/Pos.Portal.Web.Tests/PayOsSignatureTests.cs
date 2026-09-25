@@ -72,7 +72,7 @@ public sealed class PayOsSignatureTests
     public async Task Gateway_reads_order_code_amount_and_status_from_a_signed_notification()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider);
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest("mini"))).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest("mini"))).Order);
 
         var notification = host.PayOs.ParseNotification(host.PayOsWebhookBody(order));
 
@@ -87,7 +87,7 @@ public sealed class PayOsSignatureTests
     public async Task Gateway_rejects_a_notification_that_is_not_signed_by_the_merchant_checksum_key()
     {
         using var host = new PortalTestHost(PortalOptions.PayOsProvider, checksumKey: "real-key");
-        var order = Assert.IsType<PortalOrder>((await host.Checkout.PurchaseAsync(host.ValidRequest())).Order);
+        var order = Assert.IsType<PortalOrder>((await host.SeedLegacyOrderAsync(host.ValidRequest())).Order);
         var body = host.PayOsWebhookBody(order).Replace("\"signature\":\"", "\"signature\":\"00", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(() => host.PayOs.ParseNotification(body));

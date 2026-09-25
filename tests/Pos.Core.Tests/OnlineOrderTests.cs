@@ -95,7 +95,29 @@ public sealed class OnlineOrderTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.StartPreparingAsync(order.Id, context.Manager, context.Session.Id));
     }
 
-    private async Task<Context> CreateAsync()
+    [Fact]
+    public async Task Subscription_expiry_denies_online_intake_and_completion_without_financial_mutation()
+    {
+        var licence = new SwitchableDistributionService
+        {
+            StatusOverride = new LicenseStatus(LicenseState.Active, Now, Now.AddDays(30), 30, "",
+                LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-TEST")
+        };
+        var context = await CreateAsync(licence);
+        await context.Service.SaveMappingAsync(new("", "delivery", CatalogMappingKind.Product, "tea", "product"), context.Manager);
+        var received = await context.Service.ImportAsync(Submission("accepted-before-expiry", 54_000m));
+        var preparing = await context.Service.StartPreparingAsync(received.Id, context.Manager, context.Session.Id);
+        licence.StatusOverride = licence.StatusOverride with { State = LicenseState.Expired };
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => context.Service.ImportAsync(Submission("denied", 54_000m)));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => context.Service.CompleteAsync(preparing.Id, context.Manager, context.Session));
+        Assert.Single(await context.Store.OrdersAsync());
+        Assert.Empty(await context.Orders.ByDateAsync(DateOnly.FromDateTime(Now.Date)));
+        licence.StatusOverride = licence.StatusOverride with { State = LicenseState.Active };
+        Assert.Equal(OnlineOrderStatus.Completed,
+            (await context.Service.CompleteAsync(preparing.Id, context.Manager, context.Session)).Status);
+    }
+
+    private async Task<Context> CreateAsync(IDistributionService? distribution = null)
     {
         var products = new SqliteProductStore(Database);
         await products.SaveAsync(new Product("product", "Trà", 50_000m, "Nước", categoryId: "category"));
@@ -113,7 +135,7 @@ public sealed class OnlineOrderTests : IDisposable
         var session = new WorkSession("shift", manager.Id, manager.DisplayName, UserRole.Administrator, DateOnly.FromDateTime(Now.Date),
             WorkShift.Morning, 0L, Now);
         var service = new OnlineOrderService(online, products, groups, assignments, settings,
-            new SqlitePricingStore(Database), inventory, orders, new KitchenTicketDispatchService(kitchen), new FixedClock(Now));
+            new SqlitePricingStore(Database), inventory, orders, new KitchenTicketDispatchService(kitchen), new FixedClock(Now), distribution);
         return new(service, online, orders, kitchen, manager, session);
     }
 

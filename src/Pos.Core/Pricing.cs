@@ -71,7 +71,8 @@ public sealed record AppliedServiceChargeSnapshot(
 
 public sealed record PriceOverrideSnapshot(
     string Id, string ProductId, decimal BeforeUnitPrice, decimal AfterUnitPrice,
-    string Reason, string ActorId, string ActorName, DateTimeOffset CreatedAt);
+    string Reason, string ActorId, string ActorName, DateTimeOffset CreatedAt,
+    string? ApprovedById = null, string? ApprovedByName = null);
 
 public sealed record PricingConflict(
     string ScopeKey,

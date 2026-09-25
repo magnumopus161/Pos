@@ -47,7 +47,7 @@
 
 ## US-5 — View payment method breakdown
 
-**As a manager/store owner,** I want to see cash/QR/card/e-wallet amounts and percentages, **so that** I can prepare cash change and reconcile payments.
+**As a manager/store owner,** I want to see cash/QR/card/other amounts and percentages, **so that** I can prepare cash change and reconcile payments.
 
 ### Acceptance criteria
 

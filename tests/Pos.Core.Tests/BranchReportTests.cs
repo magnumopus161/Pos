@@ -65,6 +65,52 @@ public sealed class BranchReportTests : IDisposable
     }
 
     [Fact]
+    public void Branch_report_rejects_cross_organization_and_overlapping_store_periods()
+    {
+        var q1 = Snapshot("store-q1", "Chi nhánh Quận 1", gross: 12_000_000m, orders: 120);
+        var q1Reexport = q1 with { ExportId = Guid.NewGuid().ToString("N"), GeneratedAt = q1.GeneratedAt.AddMinutes(5) };
+        var q1Overlap = q1 with
+        {
+            ExportId = Guid.NewGuid().ToString("N"),
+            PeriodStart = q1.PeriodEnd,
+            PeriodEnd = q1.PeriodEnd.AddDays(3)
+        };
+        var q3 = Snapshot("store-q3", "Chi nhánh Quận 3", gross: 8_000_000m, orders: 80);
+        var foreign = Snapshot("store-foreign", "Chi nhánh ngoài tổ chức", gross: 99_000_000m, orders: 1) with
+        {
+            Identity = new BranchReportIdentity("org-foreign", "Chuỗi khác", "store-foreign", "FOREIGN", "Chi nhánh ngoài tổ chức", "device-x")
+        };
+
+        var aggregate = BranchReportAggregator.Aggregate(
+        [
+            new(true, BranchReportPackage.Create(q1)),
+            new(true, BranchReportPackage.Create(q1Reexport)),
+            new(true, BranchReportPackage.Create(q1Overlap)),
+            new(true, BranchReportPackage.Create(q3)),
+            new(true, BranchReportPackage.Create(foreign))
+        ]);
+
+        Assert.Equal(2, aggregate.Stores.Count);
+        Assert.Equal(20_000_000m, aggregate.GrossRevenue);
+        Assert.Contains(q1Reexport.ExportId, aggregate.DuplicateExportIds);
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("chồng lấn", StringComparison.Ordinal));
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("tổ chức khác", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Branch_report_requires_organization_identity()
+    {
+        var snapshot = Snapshot("store-q1", "Chi nhánh Quận 1", gross: 1_000_000m, orders: 10) with
+        {
+            Identity = new BranchReportIdentity("", "", "store-q1", "Q1", "Chi nhánh Quận 1", "device-1")
+        };
+
+        var validation = BranchReportSerializer.Parse(BranchReportSerializer.Serialize(BranchReportSerializer.Create(snapshot)));
+        Assert.False(validation.IsValid);
+        Assert.Contains("tổ chức", validation.Error);
+    }
+
+    [Fact]
     public async Task Branch_report_service_exports_file_with_identity_hash_and_cash_summary()
     {
         var settings = new SqliteSettingsStore(_dbPath);
@@ -102,6 +148,7 @@ public sealed class BranchReportTests : IDisposable
         Assert.Equal(500_000m, snapshot.Cash.CashSales);
         Assert.Equal(200_000m, snapshot.Cash.PaidOut);
         Assert.Equal(1_300_000m, snapshot.Cash.ExpectedCash);
+        Assert.Empty(Directory.GetFiles(_root, "*.partial-*"));
     }
 
     [Fact]
@@ -120,6 +167,39 @@ public sealed class BranchReportTests : IDisposable
         Assert.Equal(1_000_000m, aggregate.GrossRevenue);
         Assert.Single(aggregate.DuplicateExportIds);
         Assert.Single(aggregate.RejectedFiles);
+    }
+
+    [Fact]
+    public async Task Branch_report_rejects_reversed_period_and_keeps_valid_file_when_invalid_files_are_selected()
+    {
+        var settings = new SqliteSettingsStore(_dbPath);
+        await settings.SetLocalStoreIdentityAsync(new LocalStoreIdentity(
+            OrganizationId: "org-local", OrganizationName: "Chuỗi Cafe Nhỏ",
+            StoreId: "store-q1", StoreCode: "Q1", StoreName: "Chi nhánh Quận 1", DeviceId: "device-1"));
+        var service = new BranchReportService(new FakeRevenueReportService(SnapshotReport(1_000_000m, 10)), settings, defaultDirectory: _root);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ExportAsync(new DateOnly(2026, 9, 12), new DateOnly(2026, 9, 11)));
+        Assert.Empty(Directory.GetFiles(_root, "*.posreport"));
+        var valid = await service.ExportAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 11));
+        var invalidJson = Path.Combine(_root, "invalid.posreport");
+        var missingSchema = Path.Combine(_root, "missing-schema.posreport");
+        var empty = Path.Combine(_root, "empty.posreport");
+        var oversized = Path.Combine(_root, "oversized.posreport");
+        await File.WriteAllTextAsync(invalidJson, "{ invalid json");
+        await File.WriteAllTextAsync(missingSchema, "{}");
+        await File.WriteAllTextAsync(empty, "");
+        await File.WriteAllBytesAsync(oversized, new byte[BranchReportSerializer.MaximumBytes + 1]);
+
+        var aggregate = await service.ImportAsync([valid, invalidJson, missingSchema, empty, oversized,
+            Path.Combine(_root, "missing.posreport")]);
+        Assert.Single(aggregate.Stores);
+        Assert.Equal(1_000_000m, aggregate.GrossRevenue);
+        Assert.Equal(10, aggregate.OrderCount);
+        Assert.Equal(5, aggregate.RejectedFiles.Count);
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("không đọc được", StringComparison.Ordinal));
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("thiếu checksum", StringComparison.Ordinal));
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("trống", StringComparison.Ordinal));
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("8 MB", StringComparison.Ordinal));
+        Assert.Contains(aggregate.RejectedFiles, error => error.Contains("Không tìm thấy", StringComparison.Ordinal));
     }
 
     [Fact]

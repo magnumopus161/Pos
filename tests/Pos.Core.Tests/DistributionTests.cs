@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Pos.Core;
+using Pos.Tests;
 using Pos.Data;
 using SQLite;
 
@@ -21,11 +22,15 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
+    public void Shipped_verifier_has_no_test_signing_method() =>
+        Assert.Null(typeof(SignedEnvelopeVerifier).GetMethod("SignForTesting"));
+
+    [Fact]
     public void Signed_envelope_rejects_tampering_and_unsupported_algorithms()
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var entitlement = new LicenseEntitlement("shop-1", "Standard", DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
-        var signed = SignedEnvelopeVerifier.SignForTesting(entitlement, signer);
+        var signed = TestSignedEnvelopeSigner.Sign(entitlement, signer);
         var publicKey = signer.ExportSubjectPublicKeyInfoPem();
 
         Assert.Equal("shop-1", SignedEnvelopeVerifier.Verify<LicenseEntitlement>(signed, publicKey).LicenseId);
@@ -68,7 +73,7 @@ public sealed class DistributionTests : IDisposable
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var manifest = new UpdateManifest("2.0.0", 2, ReleaseChannel.Stable, 1,
             "https://updates.example/beans-bills.msix", new string('a', 64), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1), "Safe update");
-        var envelope = SignedEnvelopeVerifier.SignForTesting(manifest, signer);
+        var envelope = TestSignedEnvelopeSigner.Sign(manifest, signer);
         var service = Service(new EnvelopeHandler(envelope), updateKey: signer.ExportSubjectPublicKeyInfoPem());
         await service.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
 
@@ -77,7 +82,7 @@ public sealed class DistributionTests : IDisposable
         Assert.Equal(2, available.AvailableUpdate?.Build);
         Assert.Equal(2, (await service.CheckForUpdatesAsync()).AvailableUpdate?.Build);
 
-        var conflictingReplay = Service(new EnvelopeHandler(SignedEnvelopeVerifier.SignForTesting(
+        var conflictingReplay = Service(new EnvelopeHandler(TestSignedEnvelopeSigner.Sign(
             manifest with { PublishedAt = manifest.PublishedAt.AddMinutes(1), ReleaseNotes = "Conflicting replay" }, signer)),
             updateKey: signer.ExportSubjectPublicKeyInfoPem());
         await Assert.ThrowsAsync<InvalidDataException>(() => conflictingReplay.CheckForUpdatesAsync());
@@ -88,12 +93,12 @@ public sealed class DistributionTests : IDisposable
         Assert.True(blocked.Update.HasUnresolvedPayments);
         Assert.False(blocked.Update.CanInstall);
 
-        var wrongChannel = SignedEnvelopeVerifier.SignForTesting(manifest with { Channel = ReleaseChannel.Pilot, Build = 3 }, signer);
+        var wrongChannel = TestSignedEnvelopeSigner.Sign(manifest with { Channel = ReleaseChannel.Pilot, Build = 3 }, signer);
         var rejected = Service(new EnvelopeHandler(wrongChannel), "other-state", signer.ExportSubjectPublicKeyInfoPem());
         await rejected.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await Assert.ThrowsAsync<InvalidDataException>(() => rejected.CheckForUpdatesAsync());
 
-        var unsafeVersion = SignedEnvelopeVerifier.SignForTesting(manifest with { Version = "../outside", Build = 4 }, signer);
+        var unsafeVersion = TestSignedEnvelopeSigner.Sign(manifest with { Version = "../outside", Build = 4 }, signer);
         var unsafeService = Service(new EnvelopeHandler(unsafeVersion), "unsafe-version", signer.ExportSubjectPublicKeyInfoPem());
         await unsafeService.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await Assert.ThrowsAsync<InvalidDataException>(() => unsafeService.CheckForUpdatesAsync());
@@ -107,7 +112,7 @@ public sealed class DistributionTests : IDisposable
         var checksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var manifest = new UpdateManifest("2.0.0", 2, ReleaseChannel.Stable, 1,
             "https://updates.example/beans-bills.msix", checksum, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
-        var handler = new UpdateHandler(SignedEnvelopeVerifier.SignForTesting(manifest, signer), bytes);
+        var handler = new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest, signer), bytes);
         var service = Service(handler, "download", signer.ExportSubjectPublicKeyInfoPem());
         await service.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await service.CheckForUpdatesAsync();
@@ -128,27 +133,27 @@ public sealed class DistributionTests : IDisposable
         }
         await Assert.ThrowsAsync<InvalidDataException>(() => service.GetStatusAsync());
 
-        var rejected = Service(new UpdateHandler(SignedEnvelopeVerifier.SignForTesting(manifest with { Build = 3, PackageSha256 = new string('0', 64) }, signer), bytes),
+        var rejected = Service(new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest with { Build = 3, PackageSha256 = new string('0', 64) }, signer), bytes),
             "bad-download", signer.ExportSubjectPublicKeyInfoPem());
         await rejected.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await rejected.CheckForUpdatesAsync();
         await Assert.ThrowsAsync<InvalidDataException>(() => rejected.DownloadVerifiedUpdateAsync());
 
-        var unsigned = Service(new UpdateHandler(SignedEnvelopeVerifier.SignForTesting(manifest, signer), bytes),
+        var unsigned = Service(new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest, signer), bytes),
             "unsigned-download", signer.ExportSubjectPublicKeyInfoPem(), packageVerifier: _ => new(false, Error: "unsigned"));
         await unsigned.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await unsigned.CheckForUpdatesAsync();
         var unsignedError = await Assert.ThrowsAsync<InvalidDataException>(() => unsigned.DownloadVerifiedUpdateAsync());
         Assert.Contains("chữ ký", unsignedError.Message, StringComparison.OrdinalIgnoreCase);
 
-        var wrongPublisher = Service(new UpdateHandler(SignedEnvelopeVerifier.SignForTesting(manifest, signer), bytes),
+        var wrongPublisher = Service(new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest, signer), bytes),
             "wrong-publisher", signer.ExportSubjectPublicKeyInfoPem(), packageVerifier: _ => new(true, "CN=Other Publisher"));
         await wrongPublisher.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
         await wrongPublisher.CheckForUpdatesAsync();
         var publisherError = await Assert.ThrowsAsync<InvalidDataException>(() => wrongPublisher.DownloadVerifiedUpdateAsync());
         Assert.Contains("phát hành", publisherError.Message, StringComparison.OrdinalIgnoreCase);
 
-        var wrongIdentity = Service(new UpdateHandler(SignedEnvelopeVerifier.SignForTesting(manifest, signer), bytes),
+        var wrongIdentity = Service(new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest, signer), bytes),
             "wrong-identity", signer.ExportSubjectPublicKeyInfoPem(), packageVerifier: _ => new(true,
                 WindowsPackageSignatureVerifier.ExpectedPublisher, "thumbprint", "Other.App", "9.9.9.9"));
         await wrongIdentity.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
@@ -179,7 +184,7 @@ public sealed class DistributionTests : IDisposable
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow;
-        var envelope = SignedEnvelopeVerifier.SignForTesting(new LicenseEntitlement("shop-1", "Standard", now.AddDays(-30), now.AddHours(-1), 14), signer);
+        var envelope = TestSignedEnvelopeSigner.Sign(new LicenseEntitlement("shop-1", "Standard", now.AddDays(-30), now.AddHours(-1), 14), signer);
         var service = Service(new EnvelopeHandler(null), licenseKey: signer.ExportSubjectPublicKeyInfoPem());
         var imported = await service.ImportLicenseAsync(envelope);
         Assert.Equal(LicenseState.OfflineGrace, imported.State);
@@ -209,7 +214,7 @@ public sealed class DistributionTests : IDisposable
         var settings = new SqliteSettingsStore(_dbPath);
         await settings.SetLocalStoreIdentityAsync(new LocalStoreIdentity(
             StoreId: "store-q1", StoreCode: "Q1", StoreName: "Chi nhánh Quận 1", DeviceId: "device-1", DeviceName: "Máy thu ngân 1"));
-        var envelope = SignedEnvelopeVerifier.SignForTesting(new LicenseEntitlement("lic-local", "Standard", now.AddDays(-1), now.AddYears(99),
+        var envelope = TestSignedEnvelopeSigner.Sign(new LicenseEntitlement("lic-local", "Standard", now.AddDays(-1), now.AddYears(99),
             CustomerId: "cus-local", OrganizationId: "org-local", OrganizationName: "Quán Local", Perpetual: true), signer);
 
         var service = Service(new EnvelopeHandler(null), licenseKey: signer.ExportSubjectPublicKeyInfoPem());
@@ -397,13 +402,14 @@ internal class SwitchableDistributionService : IDistributionService
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
     private static readonly UpdateStatus NoUpdate = new(ReleaseChannel.Stable, "1.0.0", 1, null, false, false, "Không có cập nhật.", Now);
     public bool CanStartSale { get; set; } = true;
+    public LicenseStatus? StatusOverride { get; set; }
 
     public Task<DistributionSettings> GetSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(new DistributionSettings());
     public Task<DistributionStatus> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         var state = CanStartSale ? LicenseState.Active : LicenseState.Expired;
         var license = new LicenseStatus(state, Now, Now, 0, state == LicenseState.Active ? "Hoạt động." : "Hết hạn.");
-        return Task.FromResult(new DistributionStatus("1.0.0", 1, 1, license, NoUpdate,
+        return Task.FromResult(new DistributionStatus("1.0.0", 1, 1, StatusOverride ?? license, NoUpdate,
             new(StartupSafetyState.Ready, Now, "Sẵn sàng.")));
     }
     public Task SetSettingsAsync(DistributionSettings settings, CancellationToken cancellationToken = default) => throw new NotSupportedException();

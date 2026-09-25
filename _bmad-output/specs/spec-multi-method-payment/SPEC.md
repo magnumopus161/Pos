@@ -15,7 +15,7 @@ sources:
 
 ## Why
 
-Thu ngân cần hoàn tất một đơn bằng tiền mặt, QR/ví điện tử, thẻ EDC, hoặc kết hợp tiền mặt với QR mà không ghi nhận đơn đã thanh toán trước khi tiền thực sự được xác nhận. Quy trình phải tính tiền thối chính xác, chống thu hai lần, lưu được bằng chứng giao dịch, hỗ trợ thiết bị tích hợp lẫn thao tác thủ công, và tiếp tục hoạt động an toàn khi mạng hoặc thiết bị gặp sự cố.
+Thu ngân cần hoàn tất một đơn bằng tiền mặt, chuyển khoản QR, thẻ EDC, hoặc kết hợp tiền mặt với QR mà không ghi nhận đơn đã thanh toán trước khi tiền thực sự được xác nhận. Quy trình phải tính tiền thối chính xác, chống thu hai lần, lưu được bằng chứng giao dịch, hỗ trợ thiết bị tích hợp lẫn thao tác thủ công, và tiếp tục hoạt động an toàn khi mạng hoặc thiết bị gặp sự cố.
 
 ## Current-state gap
 
@@ -33,10 +33,10 @@ Thu ngân cần hoàn tất một đơn bằng tiền mặt, QR/ví điện tử
 - **intent:** Thu ngân nhập tiền khách đưa và nhận ngay số tiền phải thối.
 - **success:** Với đơn 145.000đ và khách đưa 200.000đ, giao diện hiển thị rõ `Tiền thối: 55.000đ`; không cho xác nhận nếu tiền khách đưa thiếu; số tiền khách đưa, tiền thực thu và tiền thối được snapshot trên giao dịch và hóa đơn.
 
-### CAP-3 — QR động và ví điện tử
+### CAP-3 — Chuyển khoản QR động
 
-- **intent:** Thu ngân tạo QR đúng số tiền cần thu và chỉ hoàn tất khi nhà cung cấp xác nhận.
-- **success:** VietQR, MoMo, ZaloPay và VNPay được biểu diễn bằng provider adapter cấu hình được. POS tạo payment attempt với mã tham chiếu duy nhất, hiển thị QR động chứa đúng số tiền và nội dung định danh trên màn hình POS hoặc màn hình khách hàng đã kết nối, sau đó nhận callback hoặc chủ động truy vấn trạng thái. Chỉ trạng thái xác nhận thành công từ provider mới được tính vào số đã thanh toán.
+- **intent:** Thu ngân tạo QR chuyển khoản đúng số tiền cần thu và chỉ hoàn tất khi nhà cung cấp xác nhận.
+- **success:** PayOS được biểu diễn bằng provider adapter cấu hình được. POS tạo payment attempt với mã tham chiếu duy nhất, hiển thị QR động chứa đúng số tiền và nội dung định danh trên màn hình POS hoặc màn hình khách hàng đã kết nối, sau đó chủ động truy vấn trạng thái. Chỉ trạng thái xác nhận thành công từ provider mới được tính vào số đã thanh toán.
 
 ### CAP-4 — Thanh toán thẻ qua EDC
 
@@ -130,7 +130,7 @@ Thu ngân cần hoàn tất một đơn bằng tiền mặt, QR/ví điện tử
 Introduce concepts equivalent to:
 
 - `PaymentSession`: ID, order code/draft ID, immutable total, status, created/updated timestamps, cashier/work-session snapshots, version/concurrency token.
-- `PaymentLine`: ID, session ID, method (`Cash`, `Qr`, `EWallet`, `Card`), provider, allocated amount, tendered/change for cash, status, confirmation source, timestamps.
+- `PaymentLine`: ID, session ID, method (`Cash`, `QrTransfer`, `Card`, `Combined`, `DepositCredit`, `ExternalOnline`), provider, allocated amount, tendered/change for cash, status, confirmation source, timestamps.
 - `PaymentAttempt`: ID, payment line ID, idempotency key, provider reference, provider transaction ID, status, expiry, safe response metadata, failure code/message, last checked time.
 - `CashDrawerEvent`: ID, reason, order/payment reference, actor/work session, timestamp and result.
 
@@ -189,7 +189,7 @@ Persistence requirements:
 - Refund allocation across split tenders, partial refunds and chargebacks.
 - Installment card payments, tips, loyalty points, gift cards, buy-now-pay-later, foreign currencies, or crypto.
 - Bank settlement/reconciliation dashboards and accounting ledger integration.
-- Certification for a specific EDC or wallet vendor before its SDK/API contract is supplied.
+- Certification for a specific EDC vendor before its SDK/API contract is supplied.
 - General N-way split bills among customers; initial split scope is one cash line plus one QR line.
 - Building a public callback relay service as part of the desktop application.
 
@@ -217,6 +217,6 @@ A cashier can safely complete cash, QR, EDC, and cash-plus-QR payments; every pa
 ## Assumptions
 
 - Provider credentials, callback/polling contracts, VietQR account details, printer/drawer command, and EDC SDK vary by deployment and are supplied through adapters and settings.
-- VietQR can represent bank transfer QR while MoMo, ZaloPay and VNPay use provider-specific integrations where credentials/API access exist.
+- PayOS represents bank-transfer QR. A future wallet product requires a separate approved story and must not reuse the QR-transfer payment method.
 - Automatic payment confirmation is only promised for a configured provider integration that returns verifiable transaction status.
 - Hardware fiscalization requirements, if any, are outside this SPEC and require a jurisdiction/vendor-specific extension.

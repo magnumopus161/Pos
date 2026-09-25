@@ -3,18 +3,6 @@ using System.Text;
 
 namespace Pos.Portal.Web;
 
-/// <summary>Buyer input from the purchase form. Prices never come from the browser.</summary>
-/// <remarks>
-/// Fields are nullable because the form binder assigns null to any control the browser did not post;
-/// <see cref="PortalCheckoutService"/> normalises before validating or storing.
-/// </remarks>
-public sealed record PortalPurchaseRequest(
-    string? PlanCode,
-    string? BuyerName,
-    string? BuyerPhone,
-    string? BuyerEmail,
-    string? OrganizationName);
-
 /// <summary>Result of starting a purchase: the stored order, where to pay, per-field errors and warnings.</summary>
 public sealed record PortalPurchaseResult(
     PortalOrder? Order,
@@ -46,9 +34,12 @@ public enum PortalPaymentOutcome
 public sealed class PortalCheckoutService(
     PortalOptions options,
     PortalOrderStore orders,
+    PortalAccountStore accounts,
     PortalLicenseSigner signer,
-    IEnumerable<IPortalPaymentGateway> gateways)
+    IEnumerable<IPortalPaymentGateway> gateways,
+    PortalSubscriptionPriceSchedule? subscriptionPrices = null)
 {
+    readonly PortalSubscriptionPriceSchedule _subscriptionPrices = subscriptionPrices ?? new();
     readonly IReadOnlyDictionary<string, IPortalPaymentGateway> _gateways = gateways
         .GroupBy(gateway => gateway.Name, StringComparer.OrdinalIgnoreCase)
         .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
@@ -57,72 +48,47 @@ public sealed class PortalCheckoutService(
     public IPortalPaymentGateway Gateway =>
         _gateways.TryGetValue(options.Provider, out var configured) ? configured : _gateways[PortalOptions.ManualProvider];
 
-    public async Task<PortalPurchaseResult> PurchaseAsync(PortalPurchaseRequest request, CancellationToken cancellationToken = default)
+    /// <summary>Internal billing preparation. Caller must bind accountId to an authenticated session;
+    /// not exposed via the guest purchase form until mail verification and session/CSRF are available.</summary>
+    public async Task<PortalPurchaseResult> PrepareSubscriptionAsync(
+        PortalAccountStore accounts, string accountId, string planCode, string billingPeriod,
+        string organizationName, string? subscriptionId = null, CancellationToken cancellationToken = default)
     {
-        // The browser can omit controls, so every field is trimmed and defaulted before it is used.
-        var planCode = request.PlanCode?.Trim() ?? "";
-        var buyerName = request.BuyerName?.Trim() ?? "";
-        var buyerPhone = request.BuyerPhone?.Trim() ?? "";
-        var buyerEmail = request.BuyerEmail?.Trim() ?? "";
-        var organizationName = request.OrganizationName?.Trim() ?? "";
-        var input = new PortalPurchaseRequest(planCode, buyerName, buyerPhone, buyerEmail, organizationName);
-
-        var errors = new Dictionary<string, string>(Validate(input));
-        var plan = PortalPlanCatalog.Find(planCode);
-        if (plan is null) errors["plan"] = "Gói license không hợp lệ, vui lòng chọn lại.";
-
-        var blockers = BlockerList();
-        if (blockers.Count > 0)
-            errors["form"] = string.Join(' ', blockers);
-
-        if (errors.Count > 0 || plan is null)
-            return new PortalPurchaseResult(null, null, errors, null);
-
-        var order = await orders.CreateAsync(plan,
-            buyerName,
-            PortalOrderStore.NormalizePhone(buyerPhone),
-            buyerEmail,
-            organizationName,
-            Gateway.Name,
-            checkoutUrl: null);
-
+        if (Gateway.Name != PortalOptions.PayOsProvider)
+            throw new InvalidOperationException("Thuê bao chỉ hỗ trợ xác nhận tự động qua PayOS.");
+        if (BlockerList().Count > 0) throw new InvalidOperationException("Chưa cấu hình cổng thanh toán và khóa ký.");
+        var account = await accounts.FindVerifiedAsync(accountId)
+            ?? throw new InvalidOperationException("Tài khoản chưa được xác minh.");
+        var plan = PortalPlanCatalog.Find(planCode)
+            ?? throw new InvalidOperationException("Gói thuê bao không hợp lệ.");
+        if (billingPeriod is not ("monthly" or "yearly"))
+            throw new InvalidOperationException("Kỳ thuê bao không hợp lệ.");
+        var rate = _subscriptionPrices.ForPlan(plan.Code);
+        if (string.IsNullOrWhiteSpace(organizationName) || organizationName.Trim().Length is < 2 or > 120)
+            throw new InvalidOperationException("Tên quán phải có 2–120 ký tự.");
+        if (!string.IsNullOrWhiteSpace(subscriptionId)
+            && !await orders.IsSubscriptionOwnedByAsync(subscriptionId, account.Id))
+            throw new InvalidOperationException("Thuê bao không thuộc tài khoản này.");
+        var id = string.IsNullOrWhiteSpace(subscriptionId) ? Guid.NewGuid().ToString("N") : subscriptionId;
+        var order = await orders.CreateAsync(plan, account.Email, "", account.Email,
+            organizationName.Trim(), Gateway.Name, null, account.Id, id, billingPeriod,
+            billingPeriod == "monthly" ? rate.Monthly : rate.Yearly);
         try
         {
             var payment = await Gateway.CreateAsync(order, cancellationToken);
             if (!string.IsNullOrWhiteSpace(payment.CheckoutUrl))
             {
                 order.ProviderCheckoutUrl = payment.CheckoutUrl;
-                await orders.UpdateAsync(order);
+                await orders.SetCheckoutUrlAsync(order.ProviderOrderCode, payment.CheckoutUrl);
             }
-            return new PortalPurchaseResult(order, payment, new Dictionary<string, string>(), null);
+            return new PortalPurchaseResult(await orders.FindByReferenceAsync(order.Reference) ?? order,
+                payment, new Dictionary<string, string>(), null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // The order is kept so the operator can still confirm payment or re-send a link from /admin.
             return new PortalPurchaseResult(order, null, new Dictionary<string, string>(),
-                $"Đã ghi nhận đơn {order.Reference} nhưng chưa tạo được link thanh toán ({exception.Message}). " +
-                "Vui lòng liên hệ hỗ trợ kèm mã đơn để được gửi link hoặc thông tin chuyển khoản.");
+                $"Đã lưu đơn {order.Reference} nhưng chưa tạo được link thanh toán ({exception.Message}).");
         }
-    }
-
-    public IReadOnlyDictionary<string, string> Validate(PortalPurchaseRequest request)
-    {
-        var errors = new Dictionary<string, string>();
-        if (string.IsNullOrWhiteSpace(request.BuyerName) || request.BuyerName!.Trim().Length < 2)
-            errors["name"] = "Nhập tên người mua (ít nhất 2 ký tự).";
-
-        var phone = PortalOrderStore.NormalizePhone(request.BuyerPhone);
-        if (phone.Length is < 9 or > 11)
-            errors["phone"] = "Nhập số điện thoại 9–11 số để tra cứu và nhận license.";
-
-        if (!string.IsNullOrWhiteSpace(request.BuyerEmail)
-            && (!request.BuyerEmail!.Contains('@') || !request.BuyerEmail.Contains('.')))
-            errors["email"] = "Email không hợp lệ.";
-
-        if (string.IsNullOrWhiteSpace(request.OrganizationName) || request.OrganizationName!.Trim().Length < 2)
-            errors["organization"] = "Nhập tên quán hoặc tổ chức sẽ dùng license.";
-
-        return errors;
     }
 
     /// <summary>Reasons the purchase step cannot run yet, shown instead of a payment button.</summary>
@@ -173,6 +139,8 @@ public sealed class PortalCheckoutService(
     {
         var order = await FindByReferenceAsync(reference);
         if (order is null) return (null, "Không tìm thấy đơn hàng.");
+        if (!string.IsNullOrWhiteSpace(order.SubscriptionId) || !string.IsNullOrWhiteSpace(order.AccountId))
+            return (null, "Licence thuê bao chỉ được tải từ tài khoản đã đăng nhập; chức năng này chưa mở.");
         if (!Collateral(order.DownloadToken, token)) return (null, "Link tải license không hợp lệ.");
         if (!order.IsPaid) return (null, "Đơn hàng chưa được xác nhận thanh toán.");
 
@@ -185,6 +153,17 @@ public sealed class PortalCheckoutService(
         {
             return (null, exception.Message);
         }
+    }
+
+    /// <summary>Internal account-scoped download. Public callers must derive accountId from an
+    /// authenticated server session, never from a query/form body.</summary>
+    public async Task<(string? Content, string? Error)> GetSubscriptionLicenseAsync(string accountId, string reference)
+    {
+        if (await accounts.FindVerifiedAsync(accountId) is null)
+            return (null, "Cần đăng nhập tài khoản đã xác minh.");
+        var period = await orders.FindOwnedPeriodAsync(accountId, reference);
+        if (period is null) return (null, "Không tìm thấy licence kỳ của tài khoản.");
+        return (period.LicenseJson, null);
     }
 
     /// <summary>Issues the licence once and stores it, so re-downloads and key rotation stay consistent.</summary>
@@ -204,6 +183,22 @@ public sealed class PortalCheckoutService(
         var notification = Gateway.ParseNotification(body);
         var order = await orders.FindByProviderOrderCodeAsync(notification.ProviderOrderCode);
         if (order is null) return (PortalPaymentOutcome.UnknownOrder, null);
+        if (!string.IsNullOrWhiteSpace(order.SubscriptionId) || !string.IsNullOrWhiteSpace(order.BillingPeriod))
+        {
+            if (await accounts.FindVerifiedAsync(order.AccountId) is null || order.PaymentProvider != PortalOptions.PayOsProvider)
+                throw new InvalidOperationException("Đơn thuê bao chưa gắn tài khoản xác minh và PayOS.");
+            if (!notification.Succeeded) return (PortalPaymentOutcome.NotSucceeded, order.Reference);
+            if (notification.AmountVnd != order.AmountVnd)
+            {
+                await orders.TryMarkAmountMismatchAsync(notification.ProviderOrderCode,
+                    $"PayOS báo {notification.AmountVnd} đ, đơn kỳ {order.AmountVnd} đ.");
+                return (PortalPaymentOutcome.AmountMismatch, order.Reference);
+            }
+            var alreadyPaid = order.IsPaid;
+            await orders.CommitPaidPeriodAsync(notification.ProviderOrderCode, notification.AmountVnd,
+                notification.PaymentLinkId, notification.TransactionReference, signer);
+            return (alreadyPaid ? PortalPaymentOutcome.AlreadyPaid : PortalPaymentOutcome.LicenseIssued, order.Reference);
+        }
         if (!notification.Succeeded) return (PortalPaymentOutcome.NotSucceeded, order.Reference);
 
         if (notification.AmountVnd != order.AmountVnd)
@@ -229,6 +224,8 @@ public sealed class PortalCheckoutService(
     {
         var order = await FindByReferenceAsync(reference);
         if (order is null) return null;
+        if (!string.IsNullOrWhiteSpace(order.SubscriptionId) || !string.IsNullOrWhiteSpace(order.BillingPeriod))
+            throw new InvalidOperationException("Chưa hỗ trợ xác nhận thuê bao qua checkout mua vĩnh viễn.");
 
         if (order.PaymentPending)
         {

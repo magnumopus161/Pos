@@ -334,7 +334,7 @@ public sealed class SqliteFinancialCorrectionStore(string databasePath) : IFinan
         IdempotencyKey = x.IdempotencyKey, RequiresInvoiceCorrection = x.RequiresInvoiceCorrection
     };
     private static FinancialCorrection FromRow(FinancialCorrectionRow x) => new(x.Id, x.OrderCode, (FinancialCorrectionType)x.Type,
-        x.Amount, (PaymentMethod)x.RefundMethod, JsonSerializer.Deserialize<List<FinancialCorrectionLine>>(x.LinesJson) ?? [],
+        x.Amount, PaymentMethods.Normalize((PaymentMethod)x.RefundMethod), JsonSerializer.Deserialize<List<FinancialCorrectionLine>>(x.LinesJson) ?? [],
         x.Reason, x.ActorId, x.ActorName, x.WorkSessionId, DateTimeOffset.Parse(x.CreatedAt), x.ApprovedById, x.ApprovedByName,
         x.IdempotencyKey, x.RequiresInvoiceCorrection);
 }

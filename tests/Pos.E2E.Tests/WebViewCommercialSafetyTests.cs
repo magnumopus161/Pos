@@ -23,8 +23,9 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Navigate("/data-protection");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Sao lưu & khôi phục", Exact = true })).ToBeVisibleAsync();
         await Button("Sao lưu ngay").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
 
         await Navigate("/menu-management");
         await Page.Locator("button[data-target='menu-product-editor']").First.ClickAsync();
@@ -44,7 +45,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeEnabledAsync();
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
 
         await App.RestartAsync();
         await Login();
@@ -53,6 +54,126 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Button("Sửa món " + before)).ToBeVisibleAsync();
         await Expect(Button("Sửa món " + after)).ToHaveCountAsync(0);
         Assert.That(await File.ReadAllTextAsync(Path.Combine(assets, "operator-note.txt")), Is.EqualTo("before-backup"));
+    }
+
+    [Test]
+    public async Task Selected_restore_file_does_not_scroll_the_app_shell_and_keeps_the_panel_reachable()
+    {
+        await Start("open-shift", "/data-protection");
+        await Button("Sao lưu ngay").ClickAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
+
+        await Page.SetViewportSizeAsync(1264, 711);
+        var scrollRegion = Page.Locator(".ui-page-scroll");
+        var restoreCard = Page.Locator("#restore-panel");
+        var restoreAction = Button("Kiểm tra và chuẩn bị restore");
+        await restoreCard.EvaluateAsync("element => element.scrollIntoView({ block: 'center', inline: 'nearest' })");
+        var layoutBeforeSelection = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const inset = document.querySelector('.ui-app-inset');
+                const rect = scroll.getBoundingClientRect();
+                return [scroll.clientHeight, window.innerHeight, rect.top, rect.bottom, inset.scrollTop];
+            }
+            """);
+
+        var chooser = await Page.RunAndWaitForFileChooserAsync(
+            () => Page.Locator("#restore-file").ClickAsync());
+        await chooser.SetFilesAsync(backup);
+        await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var layoutAfterSelection = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const inset = document.querySelector('.ui-app-inset');
+                const rect = scroll.getBoundingClientRect();
+                return [scroll.clientHeight, window.innerHeight, rect.top, rect.bottom, inset.scrollTop];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(layoutAfterSelection[0], Is.EqualTo(layoutBeforeSelection[0]).Within(1),
+                "The restore interaction must not collapse the page scroll region vertically.");
+            Assert.That(layoutAfterSelection[1], Is.EqualTo(layoutBeforeSelection[1]).Within(1),
+                "The restore interaction must not change the WebView viewport height.");
+            Assert.That(layoutAfterSelection[2], Is.EqualTo(layoutBeforeSelection[2]).Within(1),
+                "Selecting a restore file must not scroll the non-scrolling app shell and clip its upper half.");
+            Assert.That(layoutAfterSelection[3], Is.LessThanOrEqualTo(layoutAfterSelection[1] + 1));
+            Assert.That(layoutAfterSelection[4], Is.EqualTo(0),
+                "The app inset is a clipping shell, not a second scroll container.");
+        });
+        await Expect(restoreCard).ToBeVisibleAsync();
+
+        await Page.Locator("#restore-file").FocusAsync();
+        var focusStyle = await Page.Locator("[data-slot='file-input-control']").EvaluateAsync<string[]>("""
+            element => {
+                const style = getComputedStyle(element);
+                return [style.borderTopWidth, style.boxShadow];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(double.Parse(focusStyle[0].Replace("px", ""), System.Globalization.CultureInfo.InvariantCulture),
+                Is.InRange(0.5, 1.01), "FileInput focus must use the compact one-device-pixel border contract.");
+            Assert.That(focusStyle[1], Is.EqualTo("none"), "FileInput focus must not add a thick outer halo.");
+        });
+
+        await Page.SetViewportSizeAsync(390, 720);
+        await restoreAction.ScrollIntoViewIfNeededAsync();
+        await Expect(restoreAction).ToBeVisibleAsync();
+        await Expect(Page.Locator("#restore-confirmation")).ToBeVisibleAsync();
+
+        var layout = await Page.EvaluateAsync<RestoreLayoutMetrics>("""
+            () => {
+                const scroll = document.querySelector('.ui-page-scroll');
+                const card = document.querySelector('#restore-panel');
+                const action = [...document.querySelectorAll('[data-slot="button"]')]
+                    .find(item => item.textContent.includes('Kiểm tra và chuẩn bị restore'));
+                const scrollRect = scroll.getBoundingClientRect();
+                const cardRect = card.getBoundingClientRect();
+                const actionRect = action.getBoundingClientRect();
+                return {
+                    horizontalOverflow: scroll.scrollWidth - scroll.clientWidth,
+                    cardLeft: cardRect.left,
+                    cardRight: cardRect.right,
+                    scrollLeft: scrollRect.left,
+                    scrollRight: scrollRect.right,
+                    actionBottom: actionRect.bottom,
+                    scrollBottom: scrollRect.bottom,
+                };
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(layout.HorizontalOverflow, Is.LessThanOrEqualTo(1), "Selecting a restore file must not create horizontal clipping.");
+            Assert.That(layout.CardLeft, Is.GreaterThanOrEqualTo(layout.ScrollLeft - 1));
+            Assert.That(layout.CardRight, Is.LessThanOrEqualTo(layout.ScrollRight + 1));
+            Assert.That(layout.ActionBottom, Is.LessThanOrEqualTo(layout.ScrollBottom + 1), "The restore action must remain reachable after validation expands the panel.");
+        });
+
+        var identityConfirmation = Page.Locator("#restore-device-identity");
+        if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
+        await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
+        await Expect(restoreAction).ToBeEnabledAsync();
+        await restoreAction.ClickAsync();
+
+        var toast = Page.Locator(".toastify[data-slot='sonner-toast'][data-type='success']");
+        await Expect(toast).ToContainTextAsync("Restore đã sẵn sàng. Đóng và mở lại ứng dụng để hoàn tất.");
+        await Expect(toast).Not.ToContainTextAsync("safety-before-restore");
+        var feedbackOverflow = await Page.EvaluateAsync<double[]>("""
+            () => {
+                const toast = document.querySelector('.toastify[data-slot="sonner-toast"][data-type="success"]');
+                const alert = [...document.querySelectorAll('[data-slot="alert-description"]')]
+                    .find(item => item.textContent.includes('Restore đã sẵn sàng: Safety backup:'));
+                return [toast.scrollWidth - toast.clientWidth, alert.scrollWidth - alert.clientWidth];
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(feedbackOverflow[0], Is.LessThanOrEqualTo(1), "The restore toast must wrap inside its notification surface.");
+            Assert.That(feedbackOverflow[1], Is.LessThanOrEqualTo(1), "The persistent safety-backup path must wrap inside its alert.");
+        });
     }
 
     [Test]
@@ -81,9 +202,10 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Đã lưu lịch backup.", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Button("Sao lưu thủ công")).ToBeVisibleAsync();
         await Button("Sao lưu thủ công").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         Assert.That(Directory.GetFiles(expected, "*.bbbackup"), Has.Length.EqualTo(1));
         Assert.That(Directory.GetFiles(expected, "*.partial"), Is.Empty);
+        await DismissToasts();
 
         await App.RestartAsync();
         await Login();
@@ -92,6 +214,36 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Page.Locator("button[data-backup-provider='onedrive']")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync(expected);
         await Expect(Page.Locator("#backup-enabled")).ToBeCheckedAsync();
+    }
+
+    [Test]
+    public async Task Missing_cloud_client_keeps_backup_disabled_without_blocking_local_sales()
+    {
+        var missingRoot = Path.Combine(Path.GetTempPath(), $"pos-e2e-missing-onedrive-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string>
+        {
+            ["OneDrive"] = missingRoot,
+            ["OneDriveCommercial"] = missingRoot,
+            ["OneDriveConsumer"] = missingRoot,
+        };
+
+        await StartWithEnvironment("/data-protection", environment);
+        await Expect(Page.GetByText("Backup tự động đang tắt.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("#backup-enabled")).Not.ToBeCheckedAsync();
+
+        await Button("OneDrive").ClickAsync();
+        await Expect(Page.GetByText("Chưa tự tìm thấy thư mục đồng bộ", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText("POS vẫn hoạt động offline", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("#backup-directory")).ToHaveValueAsync("");
+        await Expect(Button("Sao lưu ngay")).ToBeDisabledAsync();
+        await Expect(Button("Sao lưu thủ công")).ToBeDisabledAsync();
+        await Expect(Button("Lưu lịch backup")).ToBeDisabledAsync();
+        Assert.That(Directory.Exists(missingRoot), Is.False,
+            "Selecting an unavailable provider must not create a folder or report a local backup success.");
+
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
     }
 
     [Test]
@@ -108,8 +260,9 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await Expect(Button("Kiểm tra và chuẩn bị restore")).ToBeDisabledAsync();
 
         await Button("Sao lưu ngay").ClickAsync();
-        await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
         var backup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+        await DismissToasts();
         await Page.Locator("#restore-file").SetInputFilesAsync(backup);
         await Expect(Page.GetByText("Backup hợp lệ", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
         var identityConfirmation = Page.Locator("#restore-device-identity");
@@ -146,7 +299,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         if (await identityConfirmation.IsVisibleAsync()) await identityConfirmation.CheckAsync();
         await Page.Locator("#restore-confirmation").FillAsync("KHÔI PHỤC");
         await Button("Kiểm tra và chuẩn bị restore").ClickAsync();
-        await Expect(Page.GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='alert-description']").GetByText("Restore đã sẵn sàng", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Chờ khởi động lại", new() { Exact = true })).ToBeVisibleAsync();
     }
 
@@ -262,6 +415,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         var dialog = Dialog("financial-correction-editor");
         await dialog.Locator("#correction-order-code").FillAsync(code);
         await Button(dialog, "Kiểm tra đơn").ClickAsync();
+        await Expect(dialog.Locator("[data-slot='button-group'] > svg")).ToHaveCountAsync(0);
         await Button(dialog, "Hoàn một phần").ClickAsync();
         await dialog.Locator("#refund-line-0").ClickAsync();
         await dialog.EvaluateAsync("el => { el.style.height = '360px'; el.style.maxHeight = '360px'; }");
@@ -367,6 +521,23 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         await AddToCart();
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+    }
+
+    private sealed class RestoreLayoutMetrics
+    {
+        public double HorizontalOverflow { get; init; }
+        public double CardLeft { get; init; }
+        public double CardRight { get; init; }
+        public double ScrollLeft { get; init; }
+        public double ScrollRight { get; init; }
+        public double ActionBottom { get; init; }
+        public double ScrollBottom { get; init; }
+    }
+
+    private async Task DismissToasts()
+    {
+        await Page.EvaluateAsync("() => document.querySelectorAll('.toastify .toast-close').forEach(button => button.click())");
+        await Expect(Page.Locator(".toastify")).ToHaveCountAsync(0);
     }
 
     private async Task ApplyFinancialCorrection(string code, string type, string reason, string method = "Tiền mặt", bool partial = false)

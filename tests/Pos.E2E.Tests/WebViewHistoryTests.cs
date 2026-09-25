@@ -1,5 +1,8 @@
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Core;
+using Pos.Data;
+using System.Text.Json;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -28,6 +31,42 @@ public sealed class WebViewHistoryTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Paid_order_detail_reprints_the_immutable_receipt_without_mutating_the_order()
+    {
+        await ArrangeCheckout();
+        var code = await PayCash();
+        var databasePath = Path.Combine(App.DataDirectory, "pos.db3");
+        var receipts = new SqliteReceiptInvoiceStore(databasePath);
+        var orders = new SqliteOrderStore(databasePath);
+        var snapshotBefore = JsonSerializer.Serialize(await receipts.GetSnapshotAsync(code));
+        var orderBefore = JsonSerializer.Serialize((await orders.ByDateAsync(DateOnly.FromDateTime(DateTime.Today))).Single(order => order.Code == code));
+        var reprintsBefore = await receipts.ReprintCountAsync(code);
+
+        await Navigate("/orders");
+        await Page.Locator($"button[data-target='order-{code}']").ClickAsync();
+        var detail = Dialog("order-" + code);
+        await Expect(detail).ToContainTextAsync(Product);
+        await Expect(detail.GetByRole(AriaRole.Region, new() { Name = "Tổng tiền hóa đơn" })).ToContainTextAsync("54.000 ₫");
+        await detail.GetByRole(AriaRole.Button, new() { Name = "In lại hóa đơn" }).ClickAsync();
+        for (var attempt = 0; attempt < 50 && await receipts.ReprintCountAsync(code) == reprintsBefore; attempt++)
+            await Task.Delay(100);
+        await Expect(detail.GetByRole(AriaRole.Status)).ToHaveTextAsync("Đã gửi máy in");
+
+        var snapshotAfter = JsonSerializer.Serialize(await receipts.GetSnapshotAsync(code));
+        var orderAfter = JsonSerializer.Serialize((await orders.ByDateAsync(DateOnly.FromDateTime(DateTime.Today))).Single(order => order.Code == code));
+        var reprintsAfter = await receipts.ReprintCountAsync(code);
+        var latestJob = await receipts.LatestPrintJobAsync(code);
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshotAfter, Is.EqualTo(snapshotBefore));
+            Assert.That(orderAfter, Is.EqualTo(orderBefore));
+            Assert.That(reprintsAfter, Is.EqualTo(reprintsBefore + 1));
+            Assert.That(latestJob?.Reason, Is.EqualTo(PrintJobReason.Reprint));
+            Assert.That(latestJob?.State, Is.EqualTo(PrintJobState.Printed));
+        });
+    }
+
+    [Test]
     public async Task Combined_history_filters_clear_to_defaults_but_keep_selected_date()
     {
         await ArrangeCheckout();
@@ -38,6 +77,7 @@ public sealed class WebViewHistoryTests : WebViewFeatureFixture
         await Expect(dateTrigger).ToContainTextAsync(DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"));
         var selectedDateLabel = await dateTrigger.TextContentAsync();
         await Page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm giao dịch", Exact = true }).FillAsync("no-match");
+        await Expect(Button("Xóa bộ lọc")).ToBeVisibleAsync();
         await Page.GetByLabel("Lọc theo trạng thái", new() { Exact = true }).ClickAsync();
         await Page.Locator("#history-status-list [data-slot='combobox-item']").Filter(new() { HasText = "Đã hoàn tiền" }).ClickAsync();
         await Button("Xóa bộ lọc").ClickAsync();

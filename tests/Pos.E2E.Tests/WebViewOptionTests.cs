@@ -260,6 +260,177 @@ public sealed class WebViewOptionTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Edited_option_values_reorder_enforce_active_minimum_and_multi_select_maximum_after_restart()
+    {
+        await Start();
+        await CreateProduct();
+        await NewGroup();
+        await Page.Locator("#option-mode-multiple").CheckAsync();
+        await Page.Locator("#option-group-min").FillAsync("2");
+        await Page.Locator("#option-group-max").FillAsync("2");
+        foreach (var (label, price) in new[] { ("Thạch", "3000"), ("Pudding", "4000"), ("Nha đam", "2000") })
+        {
+            var valueCount = await Editor.Locator("input[id^='option-value-label-']").CountAsync();
+            await Button(Editor, "Giá trị").ClickAsync();
+            await Expect(Editor.Locator("input[id^='option-value-label-']")).ToHaveCountAsync(valueCount + 1);
+            await Editor.Locator("input[id^='option-value-label-']").Nth(valueCount).FillAsync(label);
+            await Editor.Locator("input[id^='option-value-price-']").Nth(valueCount).FillAsync(price);
+        }
+        await Button(Editor, "Lưu nhóm").ClickAsync();
+        await Expect(Editor).ToBeHiddenAsync();
+
+        await Button("Sửa món " + Product).ClickAsync();
+        await Page.GetByLabel("Chọn nhóm tùy chọn để thêm vào món", new() { Exact = true }).ClickAsync();
+        await Page.Locator("#product-option-group-list [data-slot='combobox-item']").Filter(new() { HasText = "Topping E2E" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Bắt buộc Topping E2E", Exact = true }).SetCheckedAsync(true);
+        await Button(Dialog("menu-product-editor"), "Lưu món").ClickAsync();
+
+        var groupItem = Page.Locator("[data-slot='item']").Filter(new() { HasText = "Topping E2E" }).First;
+        await Button(groupItem, "Sửa").ClickAsync();
+        await Page.Locator("#option-group-label").FillAsync("Topping sửa E2E");
+        await Button(Editor, "Đưa giá trị Pudding lên").ClickAsync();
+
+        var valueRows = Editor.Locator("[data-purpose='option-value-row']");
+        foreach (var (index, label) in new[] { (0, "Trân châu"), (1, "Pudding"), (2, "Thạch"), (3, "Nha đam") })
+            await Expect(valueRows.Nth(index).Locator("input[id^='option-value-label-']")).ToHaveValueAsync(label);
+        foreach (var index in new[] { 0, 2, 3 })
+            await valueRows.Nth(index).GetByRole(AriaRole.Switch).First.SetCheckedAsync(false);
+        await Button(Editor, "Lưu nhóm").ClickAsync();
+        await Expect(Editor.GetByRole(AriaRole.Alert).Filter(new() { HasText = "cần ít nhất một giá trị đang dùng" })).ToBeVisibleAsync();
+        await Expect(Editor).ToBeVisibleAsync();
+
+        foreach (var index in new[] { 2, 3 })
+            await valueRows.Nth(index).GetByRole(AriaRole.Switch).First.SetCheckedAsync(true);
+        await Button(Editor, "Lưu nhóm").ClickAsync();
+        await Expect(Editor).ToBeHiddenAsync();
+
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product }).ClickAsync();
+        var config = Dialog("product-configurator");
+        await Expect(config.GetByText("Topping sửa E2E", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(config.GetByRole(AriaRole.Button).Filter(new() { HasText = "Trân châu" })).ToHaveCountAsync(0);
+        var pudding = config.GetByRole(AriaRole.Button).Filter(new() { HasText = "Pudding" });
+        var jelly = config.GetByRole(AriaRole.Button).Filter(new() { HasText = "Thạch" });
+        var aloe = config.GetByRole(AriaRole.Button).Filter(new() { HasText = "Nha đam" });
+        await Expect(pudding).ToBeVisibleAsync();
+        await Expect(jelly).ToBeVisibleAsync();
+        await Expect(aloe).ToBeVisibleAsync();
+        await Expect(Button(config, "Thêm vào giỏ")).ToBeDisabledAsync();
+        await pudding.ClickAsync();
+        await jelly.ClickAsync();
+        await Expect(Button(config, "Thêm vào giỏ")).ToBeEnabledAsync();
+        await aloe.ClickAsync();
+        await Expect(pudding).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(jelly).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(aloe).ToHaveAttributeAsync("aria-pressed", "true");
+        await Button(config, "Thêm vào giỏ").ClickAsync();
+        var cart = Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" });
+        await Expect(cart).ToContainTextAsync("Thạch");
+        await Expect(cart).ToContainTextAsync("Nha đam");
+        await Expect(cart).Not.ToContainTextAsync("Pudding");
+    }
+
+    [Test]
+    public async Task Renamed_attached_category_archives_blocks_delete_and_restores_sales_visibility()
+    {
+        await Start();
+        await CreateProduct();
+
+        var categoryItem = Page.Locator("[data-slot='item']").Filter(new() { HasText = "Trà E2E" }).First;
+        await Button(categoryItem, "Sửa").ClickAsync();
+        await Page.Locator("#category-name").FillAsync("Trà đổi tên E2E");
+        await Button(Dialog("menu-category-editor"), "Lưu danh mục").ClickAsync();
+        await Expect(Dialog("menu-category-editor")).ToBeHiddenAsync();
+        categoryItem = Page.Locator("[data-slot='item']").Filter(new() { HasText = "Trà đổi tên E2E" }).First;
+        await Expect(categoryItem).ToBeVisibleAsync();
+        await Expect(Page.Locator("table").GetByText("Trà đổi tên E2E", new() { Exact = true })).ToBeVisibleAsync();
+
+        await Button("Lưu trữ danh mục Trà đổi tên E2E").ClickAsync();
+        await Expect(categoryItem).ToContainTextAsync("Đã lưu trữ");
+        await Button("Xóa danh mục Trà đổi tên E2E").ClickAsync();
+        var confirmation = Page.Locator("[data-slot='alert-dialog']").Filter(new() { HasText = "Xóa danh mục?" });
+        await Button(confirmation, "Xóa danh mục").ClickAsync();
+        await Expect(confirmation).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Không thể xóa vì danh mục 'Trà đổi tên E2E' còn chứa món.", new() { Exact = true })).ToBeVisibleAsync();
+        await Button(confirmation, "Hủy").ClickAsync();
+
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product })).ToHaveCountAsync(0);
+        await Navigate("/menu-management");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Quản lý món", Exact = true })).ToBeVisibleAsync();
+        var restoreCategory = Button("Khôi phục danh mục Trà đổi tên E2E");
+        if (!await restoreCategory.IsVisibleAsync())
+            await Page.Locator("[data-purpose='catalog-collapsible-card']").Filter(new() { HasText = "Danh mục món" })
+                .Locator("[data-slot='collapsible-trigger']").ClickAsync();
+        await Expect(restoreCategory).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(500);
+        await Button("Khôi phục danh mục Trà đổi tên E2E").ClickAsync();
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product })).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task Product_image_availability_and_invalid_fields_persist_through_restart()
+    {
+        await Start();
+        await CreateProduct();
+        await Button("Sửa món " + Product).ClickAsync();
+        var editor = Dialog("menu-product-editor");
+
+        await Page.Locator("#product-name").FillAsync("");
+        await Page.Locator("#product-price").FillAsync("-1");
+        await Button(editor, "Lưu món").ClickAsync();
+        await Expect(Page.Locator("#product-name")).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(Page.Locator("#product-price")).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(editor).ToBeVisibleAsync();
+
+        await Page.Locator("#product-name").FillAsync(Product);
+        await Page.Locator("#product-price").FillAsync("50000");
+        await Page.Locator("#product-image-input").SetInputFilesAsync(new FilePayload
+        {
+            Name = "not-an-image.txt",
+            MimeType = "text/plain",
+            Buffer = "not an image"u8.ToArray()
+        });
+        await Expect(Page.Locator("#product-image-input")).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(editor.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Chỉ chấp nhận tệp hình ảnh." })).ToBeVisibleAsync();
+
+        await Page.Locator("#product-image-input").SetInputFilesAsync(new FilePayload
+        {
+            Name = "product.png",
+            MimeType = "image/png",
+            Buffer = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        });
+        await Expect(editor.GetByRole(AriaRole.Img, new() { Name = "Hình ảnh " + Product })).ToBeVisibleAsync();
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Trạng thái đang bán", Exact = true }).SetCheckedAsync(false);
+        await Button(editor, "Lưu món").ClickAsync();
+        await Expect(editor).ToBeHiddenAsync();
+
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product })).ToHaveCountAsync(0);
+        await App.RestartAsync();
+        await Login();
+        await OpenShift();
+        await Navigate("/menu-management");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Quản lý món", Exact = true })).ToBeVisibleAsync();
+        await Button("Sửa món " + Product).ClickAsync();
+        var restoredEditor = Dialog("menu-product-editor");
+        await Expect(restoredEditor.GetByRole(AriaRole.Img, new() { Name = "Hình ảnh " + Product })).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Switch, new() { Name = "Trạng thái đang bán", Exact = true })).Not.ToBeCheckedAsync();
+        await Button(restoredEditor, "Xóa ảnh món").ClickAsync();
+        await Page.GetByRole(AriaRole.Switch, new() { Name = "Trạng thái đang bán", Exact = true }).SetCheckedAsync(true);
+        await Button(restoredEditor, "Lưu món").ClickAsync();
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = Product })).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Archived_category_has_delete_action_and_success_closes_confirmation()
     {
         await Start();

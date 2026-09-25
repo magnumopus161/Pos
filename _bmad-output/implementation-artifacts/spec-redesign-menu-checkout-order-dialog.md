@@ -31,7 +31,7 @@ context: []
 | Menu discovery | Search, category, or status changes | Matching products appear; paging resets and counts remain accurate | Empty result shows a clear reset action |
 | Product mutation | Add or edit from the menu table, availability change, or archive | Add/edit opens a dialog; existing validation/persistence remains intact and filtered list reclamps | Validation remains visible in the dialog; archived products stay manageable |
 | Cash checkout | Under, exact, or over tender | Remaining/change, CTA state, quick amounts, and keypad remain correct | Underpayment cannot confirm; duplicate input stays capped |
-| Non-cash checkout | Card, transfer, or wallet selected | Method guidance appears and confirmation remains available | No cash tender is persisted accidentally |
+| Non-cash checkout | Card or transfer selected | Method guidance appears and confirmation remains available | No cash tender is persisted accidentally |
 | Invoice detail | Any stored order/status/payment type | Metadata, items, notes, VAT, totals, payment, tender/change render from snapshots | Long content scrolls without hiding actions |
 | Receipt reprint | Printer succeeds or throws | Success avoids order mutation; failure stays in dialog and permits retry | Concurrent clicks disabled; exception shown non-destructively |
 

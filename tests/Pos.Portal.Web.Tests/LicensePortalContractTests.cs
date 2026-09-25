@@ -17,16 +17,18 @@ public sealed class LicensePortalContractTests
     static string Pages => string.Join('\n', Directory.GetFiles(PagesDirectory, "*.razor").Select(File.ReadAllText));
 
     [Fact]
-    public void Portal_pages_cover_pricing_download_install_backup_contact_and_the_purchase_flow()
+    public void Portal_pages_cover_pricing_download_install_contact_and_the_purchase_flow()
     {
         var components = string.Join('\n', Directory.GetFiles(ComponentsDirectory, "*.razor").Select(File.ReadAllText));
 
         Assert.Contains("@page \"/pricing\"", Pages);
         Assert.Contains("@page \"/download\"", Pages);
         Assert.Contains("@page \"/guides/install\"", Pages);
-        Assert.Contains("@page \"/guides/backup\"", Pages);
+        Assert.DoesNotContain("@page \"/guides/backup\"", Pages);
+        Assert.Contains("@page \"/account/verify\"", Pages);
         Assert.Contains("@page \"/contact\"", Pages);
-        Assert.Contains("@page \"/portal\"", Pages);
+        Assert.DoesNotContain("@page \"/portal\"", Pages);
+        Assert.Contains("app.MapGet(\"/portal\"", File.ReadAllText(Path.Combine(PortalRoot, "Program.cs")));
         Assert.Contains("@page \"/don-hang\"", Pages);
         Assert.Contains("@page \"/admin\"", Pages);
         Assert.Contains("PortalPlanCatalog.All", Pages);
@@ -73,7 +75,9 @@ public sealed class LicensePortalContractTests
         foreach (var file in Directory.GetFiles(PagesDirectory, "*.razor"))
         {
             var text = File.ReadAllText(file);
-            Assert.DoesNotContain("password", text, StringComparison.OrdinalIgnoreCase);
+            // Password controls on the account page are expected; credential literals are not.
+            Assert.DoesNotContain("SmtpPassword", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("PayOsChecksumKey", text, StringComparison.Ordinal);
             Assert.DoesNotContain("localhost", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("api_key", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("POS_LICENSE_PRIVATE_KEY_PEM", text, StringComparison.Ordinal);
@@ -81,12 +85,13 @@ public sealed class LicensePortalContractTests
     }
 
     [Fact]
-    public void Purchase_page_states_that_the_site_never_holds_pos_sales_data_or_card_secrets()
+    public void Old_purchase_route_has_no_guest_form_and_site_keeps_sales_data_local()
     {
-        var purchase = File.ReadAllText(Path.Combine(PagesDirectory, "Portal.razor"));
-
-        Assert.Contains("Không lưu dữ liệu bán hàng", purchase, StringComparison.Ordinal);
-        Assert.Contains("mã OTP", purchase, StringComparison.Ordinal);
+        var endpoints = File.ReadAllText(Path.Combine(FindRoot(), "src", "Pos.Portal.Web", "Program.cs"));
+        var home = File.ReadAllText(Path.Combine(PagesDirectory, "Home.razor"));
+        Assert.False(File.Exists(Path.Combine(PagesDirectory, "Portal.razor")));
+        Assert.Contains("Results.Redirect(\"/pricing\"", endpoints, StringComparison.Ordinal);
+        Assert.Contains("giữ dữ liệu trên máy Windows", home, StringComparison.Ordinal);
     }
 
     private static string FindRoot()

@@ -1,5 +1,7 @@
 using Microsoft.Playwright;
 using NUnit.Framework;
+using Pos.Core;
+using Pos.Data;
 using static Microsoft.Playwright.Assertions;
 
 namespace Pos.E2E.Tests;
@@ -13,18 +15,33 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
     [TestCase(false)][TestCase(true)]
     public async Task Report_reconciles_paid_totals_tax_product_employee_and_payment_lines_after_restart(bool split)
     {
-        await ArrangeCheckout();
         if (split)
         {
+            await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "matched", ["POS_SPLIT_CASH_QR_ENABLED"] = "1" });
+            await Navigate("/menu-management");
+            await CreateProduct();
+            await new SqliteSettingsStore(Path.Combine(App.DataDirectory, "pos.db3")).SetPaymentSettingsAsync(new PaymentSettings(
+                QrEnabled: true, SplitCashQrEnabled: true, QrProvider: "PayOS",
+                ProviderBankAccountId: "e2e-client",
+                ProviderApiTokenReference: PayOsCredentialReferences.ApiKey,
+                ProviderMerchantAccountReference: PayOsCredentialReferences.ChecksumKey));
+            await Navigate("/");
+            await AddToCart();
+            await Button("Hoàn tất").ClickAsync();
             await Button("Kết hợp").ClickAsync();
             await Page.Locator("#cash-allocation").FillAsync("20000");
             await Page.Locator("#split-tendered").FillAsync("50000");
-            await Page.Locator("#split-reference").FillAsync("REPORT-E2E");
-            await Page.GetByRole(AriaRole.Checkbox).CheckAsync();
+            await Button("Tạo QR phần còn lại").ClickAsync();
+            await Button("Kiểm tra lại").ClickAsync();
+            await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync();
             await Button("Xác nhận thanh toán").ClickAsync();
             await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
         }
-        else await PayCash();
+        else
+        {
+            await ArrangeCheckout();
+            await PayCash();
+        }
         await App.RestartAsync();
         await Login();
         await OpenShift();

@@ -5,14 +5,13 @@
 @inject PortalOptions Options
 @inject PortalLicenseSigner Signer
 
-<PageTitle>Quản trị đơn license · Pos</PageTitle>
+<PageTitle>Quản trị đơn license · ORKOI</PageTitle>
 
 <div class="grid gap-6">
     <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Nội bộ người bán</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Quản trị đơn license</h1>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Quản trị đơn.</h1>
         <p class="max-w-3xl leading-7 text-muted-foreground">
-            Xác nhận thanh toán chuyển khoản, phát hành lại license và kiểm tra khóa ký. Trang này không
+            Đối soát đơn cũ đang chờ, tra cứu licence đã cấp và kiểm tra khóa ký. Trang này không
             hiển thị dữ liệu bán hàng của quán.
         </p>
     </div>
@@ -23,7 +22,7 @@
             <CardDescription>Nhập mã quản trị đã cấu hình trên máy chủ (POS_PORTAL_ADMIN_TOKEN).</CardDescription>
         </CardHeader>
         <CardContent Class="pt-4">
-            <EditForm Model="AdminForm" FormName="admin" OnSubmit="HandleAsync" class="grid gap-4">
+            <EditForm Model="AdminForm" FormName="admin" OnSubmit="HandleAsync" up-submit="false" class="grid gap-4">
                 @if (_authError is not null)
                 {
                     <Alert Variant="destructive" role="alert"><AlertDescription>@_authError</AlertDescription></Alert>
@@ -48,7 +47,7 @@
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <CardTitle>Khóa ký license</CardTitle>
-                    <CardDescription>Dán giá trị này vào POS_LICENSE_PUBLIC_KEY_PEM trên máy chạy Pos của khách.</CardDescription>
+                    <CardDescription>Dán giá trị này vào POS_LICENSE_PUBLIC_KEY_PEM trên máy POS của khách.</CardDescription>
                 </CardHeader>
                 <CardContent Class="pt-4">
                     @if (_keyError is not null)
@@ -78,7 +77,7 @@
     <Card Size="sm" Class="shadow-none">
         <CardHeader Class="border-b border-border">
             <CardTitle>Đơn gần đây</CardTitle>
-            <CardDescription>@_orders.Count đơn mới nhất. Xác nhận thanh toán sẽ phát hành license ngay.</CardDescription>
+            <CardDescription>@_orders.Count đơn gần nhất. Đơn thuê bao chỉ cấp licence qua xác nhận PayOS, không qua nút đối soát đơn cũ.</CardDescription>
         </CardHeader>
         <CardContent Class="grid gap-4 pt-4">
             @if (_message is not null)
@@ -90,7 +89,7 @@
 
             @* This form is rendered even before the token is accepted: a static Razor form can only be
                dispatched while its handler is present on the page. *@
-            <EditForm Model="OrderFormView" FormName="admin-orders" OnSubmit="HandleAsync" class="grid gap-4">
+            <EditForm Model="OrderFormView" FormName="admin-orders" OnSubmit="HandleAsync" up-submit="false" class="grid gap-4">
                 <Input Type="hidden" name="OrderForm.Token" @bind-Value="OrderFormView.Token" />
 
                 @if (_orders.Count == 0)
@@ -135,11 +134,21 @@
                                     <TableCell>@(order.PaidAtUtc is { } paidAt ? Local(paidAt) : "—")</TableCell>
                                     <TableCell Class="text-right">
                                         <div class="flex flex-wrap justify-end gap-2">
-                                            @if (!order.IsPaid)
+                                            @if (string.IsNullOrWhiteSpace(order.SubscriptionId) && string.IsNullOrWhiteSpace(order.AccountId))
                                             {
-                                                <Button Size="sm" Type="submit" name="OrderForm.Action" value="@($"confirm:{order.Reference}")">Xác nhận đã nhận tiền</Button>
+                                                @if (!order.IsPaid)
+                                                {
+                                                    <Button Size="sm" Type="submit" name="OrderForm.Action" value="@($"confirm:{order.Reference}")">Đối soát đơn cũ</Button>
+                                                }
+                                                @if (order.IsPaid)
+                                                {
+                                                    <Button Size="sm" Variant="outline" Href="@($"/license/{order.Reference}?token={order.DownloadToken}")" up-follow="false">Tải license đã cấp</Button>
+                                                }
                                             }
-                                            <Button Size="sm" Variant="outline" Href="@($"/license/{order.Reference}?token={order.DownloadToken}")">Tải license</Button>
+                                            else
+                                            {
+                                                <span class="text-xs text-muted-foreground">Đơn thuê bao · tài khoản chủ sở hữu</span>
+                                            }
                                         </div>
                                     </TableCell>
                                 </TableRow>
@@ -184,6 +193,9 @@
 
         _authorized = true;
         _authError = null;
+        // Static Razor forms do not carry the first form's model into the next POST.
+        // Keep the token in the existing admin row-action form after unlocking.
+        OrderFormView.Token = token!.Trim();
         _orders = await Checkout.ListRecentAsync();
 
         try

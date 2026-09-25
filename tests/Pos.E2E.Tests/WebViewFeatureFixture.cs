@@ -38,9 +38,22 @@ public abstract class WebViewFeatureFixture
             var shown = DateOnly.ParseExact((await calendar.GetAttributeAsync("data-month"))! + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var target = new DateOnly(date.Year, date.Month, 1);
             if (shown == target) break;
+            var next = shown.AddMonths(shown < target ? 1 : -1);
             await panel.GetByRole(AriaRole.Button, new() { Name = shown < target ? "Tháng sau" : "Tháng trước", Exact = true }).ClickAsync();
+            await Expect(calendar).ToHaveAttributeAsync("data-month", next.ToString("yyyy-MM"));
         }
-        await panel.Locator($"input[value='{date:yyyy-MM-dd}']").Locator("xpath=..").ClickAsync();
+        // Calendar rerenders (and may close its popover) immediately after day selection.
+        // Activating the radio avoids Playwright retrying a detached label; each caller
+        // verifies the bound date or its downstream result after this helper returns.
+        var day = panel.Locator($"input[value='{date:yyyy-MM-dd}']");
+        if (await day.CountAsync() == 0)
+        {
+            var shown = await calendar.GetAttributeAsync("data-month");
+            var values = await panel.Locator("[data-slot='calendar'] input[type='radio']")
+                .EvaluateAllAsync<string[]>("nodes => nodes.map(node => node.value)");
+            Assert.Fail($"Calendar {id}: requested {date:yyyy-MM-dd}, shown {shown}, days {string.Join(",", values.Take(5))}…{string.Join(",", values.TakeLast(5))}");
+        }
+        await day.EvaluateAsync("input => input.click()");
     }
     protected async Task Login(string username = "admin-e2e", string password = Password)
     {

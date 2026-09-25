@@ -160,6 +160,8 @@ public sealed class LocalDistributionService : IDistributionService
         finally { if (File.Exists(partial)) File.Delete(partial); }
     }
 
+    public event Action? LicenseChanged;
+
     public async Task<LicenseStatus> ImportLicenseAsync(SignedEnvelope envelope, CancellationToken cancellationToken = default)
     {
         var state = await ReadAsync(cancellationToken);
@@ -186,6 +188,7 @@ public sealed class LocalDistributionService : IDistributionService
             LastObservedAt = Max(current.LastObservedAt, now)
         }, cancellationToken);
         await SyncLocalStoreIdentityAsync(entitlement);
+        LicenseChanged?.Invoke();
         return EvaluateLicense(state);
     }
 

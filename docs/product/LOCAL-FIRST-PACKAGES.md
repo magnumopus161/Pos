@@ -12,8 +12,8 @@ Pos is positioned for small and medium F&B venues that want local/offline operat
 |---|---:|---:|---|---|
 | Pos Mini | 690,000 VND | 290,000 VND/year | Sales, backup, reports | Very small counter-service shop |
 | Pos Lite | 990,000 VND | 390,000 VND/year | Sales, backup, tables, reports | Small cafe/restaurant with basic seating |
-| Pos Standard | 1,490,000 VND | 590,000 VND/year | Sales, backup, tables, kitchen/bar, promotions, reports | Small-to-medium F&B venue |
-| Pos Pro F&B | 2,490,000 VND | 890,000 VND/year | Sales, backup, tables, kitchen/bar, inventory, loyalty, promotions, reports, file-based multi-branch reports | Larger single store or small local-first chain |
+| Pos Standard | 1,490,000 VND | 590,000 VND/year | Sales, backup, tables, promotions, reports | Small-to-medium F&B venue |
+| Pos Pro F&B | 2,490,000 VND | 890,000 VND/year | Sales, backup, tables, inventory, loyalty, promotions, reports, file-based multi-branch reports | Larger single store or small local-first chain |
 
 ## License model
 

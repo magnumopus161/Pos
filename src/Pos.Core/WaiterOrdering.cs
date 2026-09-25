@@ -166,6 +166,7 @@ public sealed class WaiterOrderingService(
         }
         else if (submission.ExpectedRevision != 0 || !string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw Conflict();
         if (existing is null) await RequireNewSaleAsync(cancellationToken);
+        else await RequireSubscriptionEditAsync(cancellationToken);
 
         var cart = await cartBuilder.BuildStaffCartAsync(table, submission.Lines, user, cancellationToken);
         var orderCode = existing?.OrderCode ?? await orders.NextCodeAsync();
@@ -234,12 +235,22 @@ public sealed class WaiterOrderingService(
 
     private static bool CanUseWaiter(UserAccount user) => user.IsActive && user.RoleIsActive
         && user.Permissions.Contains(PosPermission.WaiterAccess) && user.Permissions.Contains(PosPermission.SalesAccess);
+    private async Task RequireSubscriptionEditAsync(CancellationToken cancellationToken)
+    {
+        if (distribution is null) return;
+        var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
+        if (SubscriptionAccess.RequiresModuleGate(licence)
+            && !SubscriptionAccess.Allows(licence, SubscriptionModules.WaiterLan))
+            throw new InvalidOperationException("Gói thuê bao không cho phép sửa đơn từ thiết bị phục vụ.");
+    }
+
     private async Task RequireNewSaleAsync(CancellationToken cancellationToken)
     {
         if (distribution is null) return;
         try
         {
-            if ((await distribution.GetStatusAsync(cancellationToken)).License.CanStartSale) return;
+            var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
+            if (licence.CanStartSale && SubscriptionAccess.AllowsExistingOrSubscription(licence, SubscriptionModules.WaiterLan)) return;
         }
         catch (OperationCanceledException) { throw; }
         catch { }

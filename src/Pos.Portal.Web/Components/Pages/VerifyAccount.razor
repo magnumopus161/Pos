@@ -1,0 +1,35 @@
+@page "/account/verify"
+
+<PageTitle>Xác nhận email · ORKOI</PageTitle>
+<div class="grid gap-6 max-w-xl">
+    <div class="grid gap-3">
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Xác nhận email</h1>
+        <p class="text-muted-foreground">Chỉ xác nhận nếu bạn vừa yêu cầu link đăng nhập. Link dùng một lần và hết hạn sau 15 phút.</p>
+    </div>
+    @if (string.IsNullOrWhiteSpace(Id) || string.IsNullOrWhiteSpace(Token))
+    {
+        <Alert role="alert"><AlertDescription>Link thiếu thông tin. Hãy yêu cầu một link mới từ trang tài khoản.</AlertDescription></Alert>
+        <Button Href="/account" Variant="outline">Về trang tài khoản</Button>
+    }
+    else
+    {
+        <Card Size="sm" Class="shadow-none">
+            <CardHeader><CardTitle>Tiếp tục với ORKOI</CardTitle><CardDescription>Không cần mật khẩu. Bạn sẽ được chuyển về gói đã chọn sau khi xác nhận.</CardDescription></CardHeader>
+            <CardContent>
+                <form method="post" action="/account/confirm-link" up-submit="false" class="grid gap-4">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="id" value="@Id" />
+                    <input type="hidden" name="token" value="@Token" />
+                    <input type="hidden" name="plan" value="@PortalPlanCatalog.Find(Plan)?.Code" />
+                    <Button type="submit">Xác nhận và tiếp tục</Button>
+                </form>
+            </CardContent>
+        </Card>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] public string? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "token")] public string? Token { get; set; }
+    [SupplyParameterFromQuery(Name = "plan")] public string? Plan { get; set; }
+}

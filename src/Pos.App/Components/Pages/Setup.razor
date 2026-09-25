@@ -1,6 +1,7 @@
 @page "/setup"
 @layout CheckoutLayout
 @inject AuthSession Auth
+@inject IDataOnboardingService Onboarding
 @inject NavigationManager Navigation
 
 <main class="ui-form-surface flex min-h-full w-full flex-col overflow-y-auto bg-background p-4">
@@ -70,7 +71,8 @@
             _error = result.Error;
             return;
         }
-        Navigation.NavigateTo("/login", true);
+        await Onboarding.BeginFirstRunAsync();
+        Navigation.NavigateTo("/login?returnUrl=%2Fstore-setup", true);
     }
 
     private sealed class SetupModel

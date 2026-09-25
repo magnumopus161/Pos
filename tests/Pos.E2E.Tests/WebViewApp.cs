@@ -14,9 +14,28 @@ public sealed class WebViewApp : IAsyncDisposable
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+    private readonly bool _preserveDirectory;
+    private WebViewApp() { }
+    private WebViewApp(string existingDirectory)
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "pos-webview-e2e")) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(existingDirectory);
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(Path.Combine(fullPath, "data")))
+            throw new InvalidOperationException("Recovery requires an existing isolated E2E profile.");
+        _directory = fullPath;
+        _preserveDirectory = true;
+    }
     private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
     public IPage Page { get; private set; } = null!;
     public string DataDirectory => Path.Combine(_directory, "data");
+    public nint MainWindowHandle
+    {
+        get
+        {
+            _process?.Refresh();
+            return _process?.MainWindowHandle ?? 0;
+        }
+    }
     public string ArtifactDirectory { get; } = Path.Combine(TestContext.CurrentContext.WorkDirectory, "webview-artifacts",
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 
@@ -28,6 +47,15 @@ public sealed class WebViewApp : IAsyncDisposable
 
         var app = new WebViewApp { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(mode, route, dialog); return app; }
+        catch { await app.DisposeAsync(); throw; }
+    }
+
+    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory)
+    {
+        if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
+            Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 for an existing live UAT profile.");
+        var app = new WebViewApp(existingDirectory);
+        try { await app.StartCoreAsync(null, "/", null); return app; }
         catch { await app.DisposeAsync(); throw; }
     }
 
@@ -54,6 +82,10 @@ public sealed class WebViewApp : IAsyncDisposable
         // Only this child process exposes a loopback debug endpoint, never the production app.
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1";
         start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = Path.Combine(_directory, "webview");
+        // Live-UAT secrets belong to the test runner only; enter them through the protected
+        // settings UI, never inherit them as desktop process configuration.
+        foreach (var name in new[] { "POS_E2E_LIVE_PAYOS_API_KEY", "POS_E2E_LIVE_PAYOS_CHECKSUM_KEY", "POS_E2E_LIVE_PAYOS_CLIENT_ID" })
+            start.Environment.Remove(name);
         // Most UI tests do not exercise the LAN host and may run beside the real app.
         // Focused self-order/waiter tests opt in with an isolated port below.
         start.Environment["POS_SELF_ORDER_ENABLED"] = "0";
@@ -110,9 +142,10 @@ public sealed class WebViewApp : IAsyncDisposable
     }
 
     /// <summary>Restart the process with its existing database, without re-running bootstrap.</summary>
-    public async Task RestartAsync()
+    public async Task RestartAsync(IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         await StopAsync();
+        if (childEnvironment is not null) _childEnvironment = childEnvironment;
         // Windows App SDK/WebView2 can keep process activation state briefly after the root
         // process exits. Starting immediately is intermittently terminated with 0xc000027b.
         await Task.Delay(750);
@@ -156,7 +189,7 @@ public sealed class WebViewApp : IAsyncDisposable
         try { await StopAsync(); }
         finally
         {
-            for (var attempt = 0; attempt < 10 && Directory.Exists(_directory); attempt++)
+            for (var attempt = 0; !_preserveDirectory && attempt < 10 && Directory.Exists(_directory); attempt++)
             {
                 try { Directory.Delete(_directory, true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

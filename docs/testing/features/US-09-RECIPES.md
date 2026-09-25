@@ -23,6 +23,7 @@
 - **Permission denial:** tài khoản thiếu quyền không mở/sửa được kho/công thức; tài khoản thiếu quyền bán không tạo movement bán.
 - **Restart/offline:** công thức, tồn và ledger nằm trong SQLite local và vẫn đúng sau restart/không mạng.
 - **Failure/retry/recovery:** double-click/retry thanh toán không được nhân đôi order paid hoặc movement bán.
+- **M3 edge cases:** combo dùng công thức product/variant của từng component; nguyên liệu inactive chặn toàn bộ movement set; báo cáo phân biệt giá vốn `0` có chứng từ nhận hàng với tồn chưa có giá.
 
 ## Điều kiện tiên quyết
 
@@ -117,6 +118,10 @@ US-09 ảnh hưởng trực tiếp tới bán hàng, order history, inventory le
   - `Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order` — tài khoản có Settings nhưng thiếu `SalesAccess` không mở được màn bán hoặc tạo đơn.
 - Core: `Default_and_three_large_variant_items_deduct_two_ingredient_recipes_exactly` — đối chiếu một món mặc định và ba món size L với hai nguyên liệu.
 - Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_WEBVIEW_E2E=1`; skipped là **NOT RUN**.
+- Focused evidence 2026-09-22 cho next-wave M3:
+  - `TestResults/next-wave-m3-inventory-gap-audit-final-20260922.trx`: **17/17 passed**, gồm SQLite/in-memory combo component, inactive ingredient, known-zero/missing cost, sale snapshot, reversal và moving average.
+  - `TestResults/next-wave-m3-corrections-core-20260922.trx`: **14/14 passed** cho correction/crash, gồm partial/full/void reversal và retry.
+  - `TestResults/next-wave-m3-recipe-webview-final-20260922.trx`: **3/3 passed** với `POS_RUN_WEBVIEW_E2E=1` cho variant replacement, insufficient-stock block, paid retry/restart/offline/history/gross margin.
 - Focused evidence 2026-09-12:
   - Recipe editor/paging + variant deduction + add-to-cart block + offline/restart/retry/audit/margin: **4/4 passed**.
   - `Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order`: **1/1 passed**.
@@ -133,4 +138,4 @@ Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
 
 ## Giới hạn đã biết
 
-Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.
+Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Recipe quantity luôn dùng đúng đơn vị canonical đã khai báo trên nguyên liệu; app chưa có bảng quy đổi tự động `kg↔g` hoặc `l↔ml`, vì vậy không được trộn đơn vị trong import, phiếu kho và công thức. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.

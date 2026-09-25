@@ -24,13 +24,13 @@ Continued the local multi-method payment implementation by adding a dynamic Viet
 - Extended provider results and payment attempts to persist safe metadata, including generated QR payloads.
 - Added manual resolution for pending/unknown provider attempts with `PaymentSession.ConfirmAttemptManually`, so a cashier can check the external bank/provider state and complete the same attempt/reference without creating a duplicate charge line.
 - Checkout QR mode now supports `Tạo QR`, shows amount/reference/payload/recovery guidance, exposes `Kiểm tra lại`, and stores the pending attempt before payment completion.
-- Split cash+QR checkout can now create the dynamic QR for exactly the remaining amount after the cash allocation, then manually resolve the same pending/unknown QR attempt after external verification instead of adding a duplicate transfer line.
-- Provider polling for local VietQR returns `Unknown` with Vietnamese guidance instead of pretending automatic settlement is available.
-- Added focused tests covering dynamic VietQR payload generation, local-poll unknown status, persisted QR payload metadata, and manual completion of a pending provider attempt.
+- Split cash+QR checkout creates a PayOS QR for exactly the remainder after the cash allocation and completes only after PayOS verifies the exact reference and amount.
+- Manual QR and local VietQR were removed; pending, unknown, mismatched, duplicate, expired, cancelled, or unavailable PayOS evidence fails closed and cannot be manually confirmed.
+- Focused tests cover provider-verified PayOS QR, persisted recovery metadata, exact split allocation, method visibility, provider failures, restart/idempotency, and the absence of manual QR completion.
 
 ## Previously delivered foundation
 
-- Cash tender/change, QR/card/e-wallet manual confirmation, cash+QR split, payment sessions/lines/attempts, idempotency/concurrency persistence, configurable enabled methods, save-before-print checkout, receipt/history payment-line snapshots, and cash-drawer-after-save hook.
+- Cash tender/change, QR/card manual confirmation, cash+QR split, payment sessions/lines/attempts, idempotency/concurrency persistence, configurable enabled methods, save-before-print checkout, receipt/history payment-line snapshots, and cash-drawer-after-save hook.
 
 ## Validation
 
@@ -41,4 +41,4 @@ Continued the local multi-method payment implementation by adding a dynamic Viet
 
 ## Remaining scope
 
-The feature remains partial/in progress until deployment/vendor contracts are supplied for verifiable VietQR/bank polling or callback relay, MoMo/ZaloPay/VNPay and a certified integrated EDC adapter. Provider secret storage and an administrator reconciliation UI for unknown/mismatched external statuses also remain. Local/manual cash, independent EDC, wallet, split payment, recovery, durable drawer audit and adapter-safe checkout behavior are implemented.
+The feature remains partial/in progress until deployment/vendor contracts are supplied for certified PayOS merchant operation and an integrated EDC adapter. Protected provider secrets and an administrator reconciliation UI are implemented, but production merchant/bank certification remains external. Local/manual cash, QR, independent EDC, split payment, recovery, durable drawer audit and adapter-safe checkout behavior are implemented. The wallet payment method was removed; any future wallet integration requires a separate approved story.
