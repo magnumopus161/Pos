@@ -14,6 +14,7 @@
       duplicated licence payload stays importable by the app without a runtime project reference.
     -->
     <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+    <PackageReference Include="Unpoly.Blazor" Version="0.1.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Orders only: package, buyer contact, payment state and the issued licence. Never POS sales data. -->

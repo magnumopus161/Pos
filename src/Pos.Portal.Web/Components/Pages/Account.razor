@@ -5,12 +5,11 @@
 @inject PortalOptions Options
 @inject PortalSubscriptionPriceSchedule Prices
 
-<PageTitle>Tài khoản và thuê bao · ZANA</PageTitle>
+<PageTitle>Tài khoản và thuê bao · ORKOI</PageTitle>
 <div class="grid gap-6">
     <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Tài khoản</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Thuê bao ZANA</h1>
-        <p class="text-muted-foreground">Chọn gói, nhập email, mở link xác nhận rồi thanh toán qua PayOS. Không cần mật khẩu; bạn chủ động gia hạn trước khi hết kỳ.</p>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Tài khoản ORKOI.</h1>
+        <p class="text-muted-foreground">Đăng nhập bằng link email dùng một lần để xem licence và gia hạn. Khi mở bán, chọn gói rồi thanh toán qua PayOS.</p>
         @if (SelectedPlan is not null)
         {
             <p role="status">Gói đã chọn: <strong>@PortalSubscriptionBrand.PlanName(SelectedPlan.Code)</strong> · @PortalCopy.FormatVnd(Prices.ForPlan(SelectedPlan.Code).Monthly)/tháng. Lựa chọn được giữ sau khi đăng nhập hoặc xác minh email.</p>
@@ -35,7 +34,7 @@
                 }
                 else
                 {
-                    <form method="post" action="/account/email-link" class="grid gap-4">
+                    <form method="post" action="/account/email-link" up-submit="false" class="grid gap-4">
                         <AntiforgeryToken />
                         <input type="hidden" name="plan" value="@SelectedPlan?.Code" />
                         <Field><FieldLabel For="account-email">Email của bạn</FieldLabel><Input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required /></Field>
@@ -56,7 +55,7 @@
                 }
                 else
                 {
-                <form method="post" action="/account/subscribe" class="grid gap-4">
+                <form method="post" action="/account/subscribe" up-submit="false" class="grid gap-4">
                     <AntiforgeryToken />
                     <Field><FieldLabel For="organization">Tên quán</FieldLabel><Input id="organization" name="organization" required minlength="2" maxlength="120" /></Field>
                     <Field><FieldLabel For="plan">Gói</FieldLabel>
@@ -74,7 +73,11 @@
                     <Button type="submit">Tạo link thanh toán PayOS</Button>
                 </form>
                 }
-                <form method="post" action="/account/logout"><AntiforgeryToken /><Button type="submit" Variant="outline">Đăng xuất</Button></form>
+                @if (_orders.Count == 0)
+                {
+                    <p class="text-sm text-muted-foreground">Chưa có đơn trong tài khoản này. Khi thanh toán được xác nhận, licence sẽ xuất hiện tại đây.</p>
+                }
+                <form method="post" action="/account/logout" up-submit="false"><AntiforgeryToken /><Button type="submit" Variant="outline">Đăng xuất</Button></form>
             </CardContent>
         </Card>
         @foreach (var order in _orders)
@@ -84,10 +87,10 @@
                 <CardContent class="flex flex-wrap gap-3">
                     @if (order.IsPaid)
                     {
-                        <Button Href="@($"/account/license/{order.Reference}")">Tải licence kỳ</Button>
+                        <Button Href="@($"/account/license/{order.Reference}")" up-follow="false">Tải licence kỳ</Button>
                         @if (Options.SubscriptionPilotEnabled)
                         {
-                        <form method="post" action="/account/subscribe">
+                        <form method="post" action="/account/subscribe" up-submit="false">
                             <AntiforgeryToken />
                             <input type="hidden" name="subscription" value="@order.SubscriptionId" />
                             <input type="hidden" name="plan" value="@order.PlanCode" />
@@ -99,7 +102,7 @@
                     }
                     else if (!string.IsNullOrWhiteSpace(order.ProviderCheckoutUrl))
                     {
-                        <Button Href="@order.ProviderCheckoutUrl">Tiếp tục thanh toán</Button>
+                        <Button Href="@order.ProviderCheckoutUrl" up-follow="false">Tiếp tục thanh toán</Button>
                     }
                     else { <span>Liên hệ hỗ trợ kèm mã đơn nếu chưa nhận được link thanh toán.</span> }
                 </CardContent>

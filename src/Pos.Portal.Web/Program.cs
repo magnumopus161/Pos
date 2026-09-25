@@ -1,4 +1,5 @@
 using Pos.Portal.Web;
+using Unpoly.Blazor;
 using Pos.Portal.Web.Components;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -46,6 +47,9 @@ builder.Services.AddSingleton<IPortalPaymentGateway>(sp => sp.GetRequiredService
 builder.Services.AddSingleton<IPortalPaymentGateway>(sp => sp.GetRequiredService<PayOsPaymentGateway>());
 
 builder.Services.AddRazorComponents();
+// Only explicitly marked, public GET links use fragment navigation. POST/account/admin,
+// licence downloads and PayOS leave the page normally to preserve redirect/cookie semantics.
+builder.Services.AddUnpoly(config => config.MainTargets = ["#main-content"]);
 // Razor component forms require antiforgery middleware even on a site with no accounts.
 builder.Services.AddAntiforgery();
 
@@ -63,6 +67,7 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 // Linked theme assets from Pos.App are static web assets, not physical files in this project's wwwroot.
 app.MapStaticAssets();
+app.UseUnpoly();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -71,6 +76,8 @@ app.UseAntiforgery();
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }));
 // Retired public guide; preserve existing bookmarks without maintaining a second backup page.
 app.MapGet("/guides/backup", () => Results.Redirect("/guides/install", permanent: true));
+// Retired one-time checkout page; preserve bookmarks without maintaining another sales page.
+app.MapGet("/portal", () => Results.Redirect("/pricing", permanent: true));
 app.MapPortalEndpoints();
 app.MapRazorComponents<App>();
 

@@ -1,9 +1,8 @@
 @page "/account/verify"
 
-<PageTitle>Xác nhận email · ZANA</PageTitle>
+<PageTitle>Xác nhận email · ORKOI</PageTitle>
 <div class="grid gap-6 max-w-xl">
     <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Bước 2 / 3</Badge>
         <h1 class="font-display text-4xl font-semibold tracking-tight">Xác nhận email</h1>
         <p class="text-muted-foreground">Chỉ xác nhận nếu bạn vừa yêu cầu link đăng nhập. Link dùng một lần và hết hạn sau 15 phút.</p>
     </div>
@@ -15,9 +14,9 @@
     else
     {
         <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Tiếp tục với ZANA</CardTitle><CardDescription>Không cần mật khẩu. Bạn sẽ được chuyển về gói đã chọn sau khi xác nhận.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Tiếp tục với ORKOI</CardTitle><CardDescription>Không cần mật khẩu. Bạn sẽ được chuyển về gói đã chọn sau khi xác nhận.</CardDescription></CardHeader>
             <CardContent>
-                <form method="post" action="/account/confirm-link" class="grid gap-4">
+                <form method="post" action="/account/confirm-link" up-submit="false" class="grid gap-4">
                     <AntiforgeryToken />
                     <input type="hidden" name="id" value="@Id" />
                     <input type="hidden" name="token" value="@Token" />

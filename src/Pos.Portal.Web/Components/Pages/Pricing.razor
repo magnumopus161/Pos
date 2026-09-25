@@ -1,37 +1,31 @@
 @page "/pricing"
 @inject PortalOptions Options
 
-<PageTitle>Bảng giá · ZANA</PageTitle>
-<div class="grid gap-10">
-    <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Bảng giá linh hoạt</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Bắt đầu rẻ, không khóa thiết bị.</h1>
-        <p class="max-w-3xl leading-7 text-muted-foreground">Chọn thuê bao phần mềm nếu quán tự cài, hoặc chọn gói năm đầu nếu muốn ZANA cài đặt, cấu hình và hướng dẫn vận hành. Phần cứng, máy in và phí nhà cung cấp tính riêng.</p>
+<PageTitle>Bảng giá · ORKOI</PageTitle>
+<div class="portal-page">
+    <header class="portal-page-heading">
+        <h1>Bảng giá rõ ràng.</h1>
+        <p>Chọn gói theo việc quán cần làm. Giá phần mềm không gồm máy in, phần cứng hoặc dịch vụ cài đặt.</p>
         @if (!Options.SubscriptionPilotEnabled)
         {
-            <Alert role="status"><AlertTitle>Chưa mở đăng ký thuê bao</AlertTitle><AlertDescription>Bạn có thể xem giá để chuẩn bị, nhưng website hiện chưa tạo đơn hay nhận chuyển khoản.</AlertDescription></Alert>
+            <Alert role="status"><AlertTitle>Chưa mở đăng ký thuê bao</AlertTitle><AlertDescription>Hiện bạn chỉ có thể xem giá. Website chưa tạo đơn hoặc nhận chuyển khoản mới.</AlertDescription></Alert>
         }
-    </div>
-
-    <section class="grid gap-4" aria-labelledby="software-pricing-title">
-        <div class="grid gap-1">
-            <h2 id="software-pricing-title" class="font-display text-2xl font-semibold tracking-tight">Phần mềm tự dùng</h2>
-            <p class="text-sm text-muted-foreground">Giá thấp cho quán tự cài, tự nhập dữ liệu. Hỗ trợ theo gói, không bao gồm nhập liệu thay hay xử lý thiết bị hỏng.</p>
-        </div>
-        <SubscriptionPricingCards />
+    </header>
+    <section class="portal-page-section" aria-labelledby="software-pricing-title">
+        <h2 id="software-pricing-title">Thuê bao phần mềm</h2>
+        <ToggleGroup Class="portal-billing-choice" aria-label="Kỳ giá hiển thị">
+            <Button Href="/pricing?period=monthly" up-follow="false" Variant="@(Period == "yearly" ? "outline" : "default")" aria-current="@(Period == "yearly" ? null : "page")">Theo tháng</Button>
+            <Button Href="/pricing?period=yearly" up-follow="false" Variant="@(Period == "yearly" ? "default" : "outline")" aria-current="@(Period == "yearly" ? "page" : null)">Theo năm</Button>
+        </ToggleGroup>
+        <SubscriptionPricingCards Period="@Period" />
     </section>
-
-    <section class="grid gap-4" aria-labelledby="setup-pricing-title">
-        <div class="grid gap-1">
-            <h2 id="setup-pricing-title" class="font-display text-2xl font-semibold tracking-tight">Gói triển khai năm đầu</h2>
-            <p class="text-sm text-muted-foreground">Thanh toán một lần cho năm đầu, không phải giấy phép vĩnh viễn. Phần mềm cần gia hạn sau năm đầu theo giá thuê bao tháng/năm hiển thị bên trên. Đây là báo giá tham khảo qua tư vấn, chưa có nút thanh toán gói triển khai.</p>
-        </div>
+    <section class="portal-page-section" aria-labelledby="setup-pricing-title">
+        <h2 id="setup-pricing-title">Cần người cài đặt?</h2>
+        <p>Báo giá triển khai năm đầu, ngoài phí phần mềm.</p>
         <ImplementationPackageCards />
     </section>
-
-    <Alert>
-        <AlertTitle>Không ép mua máy</AlertTitle>
-        <AlertDescription>ZANA hiện chạy trên Windows; dùng máy và máy in sẵn có nếu kiểm tra tương thích. Thiết bị mới báo giá riêng theo cấu hình. Chưa có ứng dụng thu ngân offline trên điện thoại/tablet; PayOS cần mạng để xác nhận thanh toán.</AlertDescription>
-    </Alert>
-    <div class="flex flex-wrap gap-3"><Button Href="/contact">Tư vấn cấu hình</Button><Button Href="/download" Variant="outline">Tải ứng dụng</Button></div>
 </div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "period")] public string? Period { get; set; }
+}

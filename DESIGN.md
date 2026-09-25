@@ -1,5 +1,9 @@
 # DESIGN.md
 
+## ORKOI public Portal (2026-09-25)
+
+The customer-facing website alone uses ORKOI, superseding ZANA on public Portal routes. The Windows POS design rules below remain independent; existing desktop/MSIX identity and signed licence codes are not rebranded by website CSS. The owner's 2026-09-26 Hanken Grotesk HTML sample supersedes direction C for the home: a compact white/blue split hero, clear pricing and Store-search actions, and a bordered order illustration explicitly labeled as sample data. At narrow widths the columns stack in reading order and all four nav links remain visible. All Portal surfaces use locally hosted Hanken Grotesk (Vietnamese + Latin), flat borders and visible blue focus. No invented product version, encrypted-database claim, fake download, drop shadow, repeated pricing grid or newsletter-like marketing sections. Portal-only implementation/tokens are in `src/Pos.Portal.Web/wwwroot/portal-site.css`; route contract and outstanding UAT are in `docs/design/PORTAL-UI.md`.
+
 ## Visual consistency rules
 
 - Use one shared visual system across all application pages. Do not create one-off typography, spacing, shadows, cards, dialogs, fields, or action styles for a single page.

@@ -1,44 +1,11 @@
 @page "/contact"
 
-<PageTitle>Liên hệ và hỗ trợ · ZANA</PageTitle>
-<div class="grid gap-8">
-    <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Hỗ trợ trực tiếp</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Liên hệ và hỗ trợ</h1>
-        <p class="max-w-3xl leading-7 text-muted-foreground">Kênh hỗ trợ được cấp khi mua license. Khi cần hỗ trợ, gửi thông tin định danh local và mô tả lỗi; không gửi mật khẩu, OTP hay dữ liệu khách hàng thật.</p>
-    </div>
-
+<PageTitle>Hỗ trợ · ORKOI</PageTitle>
+<div class="portal-page">
+    <header class="portal-page-heading"><h1>Cần hỗ trợ?</h1><p>Liên hệ qua kênh được cấp khi mua licence. Gửi mã đơn hoặc mã lỗi, không gửi mật khẩu, OTP hay dữ liệu khách hàng.</p></header>
     <div class="grid gap-3 md:grid-cols-2">
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Thông tin nên gửi</CardTitle><CardDescription>Giúp xử lý nhanh mà không lộ dữ liệu nhạy cảm.</CardDescription></CardHeader>
-            <CardContent Class="pt-4 text-sm leading-6 text-muted-foreground">
-                <ul class="grid list-disc gap-2 pl-5">
-                    <li>Tổ chức, chi nhánh, Device ID và License ID trong <strong>Hỗ trợ → Định danh local</strong>.</li>
-                    <li>Phiên bản app, schema và kênh cập nhật.</li>
-                    <li>Mã correlation ID hiển thị ở mỗi phiếu thử thiết bị.</li>
-                    <li>File diagnostic đã che dữ liệu nếu được yêu cầu.</li>
-                </ul>
-            </CardContent>
-        </Card>
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Việc cần làm trước khi gọi hỗ trợ</CardTitle><CardDescription>Giảm thời gian gián đoạn bán hàng.</CardDescription></CardHeader>
-            <CardContent Class="pt-4 text-sm leading-6 text-muted-foreground">
-                <ul class="grid list-disc gap-2 pl-5">
-                    <li>Kiểm tra đơn đã thanh toán còn nguyên trong Lịch sử giao dịch.</li>
-                    <li>Kiểm tra nguồn, cáp, giấy, mạng LAN của thiết bị liên quan.</li>
-                    <li>Chạy phiếu thử đúng một lần rồi ghi lại kết quả và mã lỗi.</li>
-                    <li>Không cài lại, không xóa database và không khôi phục khi chưa có hướng dẫn.</li>
-                </ul>
-            </CardContent>
-        </Card>
+        <Card Size="sm" Class="shadow-none"><CardHeader><CardTitle>Vấn đề về đơn và licence</CardTitle></CardHeader><CardContent><p class="text-sm leading-6">Đơn cũ: dùng mã đơn và số điện thoại đã đăng ký để tra cứu. Đơn thuê bao: đăng nhập bằng email đã xác minh.</p></CardContent><CardFooter><Button Href="/don-hang" Variant="outline" Size="sm">Tra cứu đơn cũ</Button></CardFooter></Card>
+        <Card Size="sm" Class="shadow-none"><CardHeader><CardTitle>Vấn đề trên máy quán</CardTitle></CardHeader><CardContent><p class="text-sm leading-6">Ghi lại phiên bản ứng dụng, mã lỗi và tình trạng thiết bị. Không xóa database hoặc cài lại trước khi có bản sao lưu.</p></CardContent><CardFooter><Button Href="/guides/install" Variant="outline" Size="sm">Xem hướng dẫn cài</Button></CardFooter></Card>
     </div>
-
-    <Alert>
-        <AlertTitle>Yêu cầu reset thiết bị hoặc license</AlertTitle>
-        <AlertDescription>Khi thay máy, gửi License ID và Device ID cũ/mới qua kênh hỗ trợ đã cấp. Việc reset được xử lý thủ công ở giai đoạn đầu để giữ hệ thống đơn giản.</AlertDescription>
-    </Alert>
-
-    <div class="flex flex-wrap gap-3">
-        <Button Href="/pricing" Variant="outline">Bảng giá</Button>
-    </div>
+    <div class="portal-page-note"><p>Khi thay máy, chuẩn bị License ID và Device ID cũ/mới. Yêu cầu reset được xử lý qua kênh hỗ trợ đã cấp.</p></div>
 </div>

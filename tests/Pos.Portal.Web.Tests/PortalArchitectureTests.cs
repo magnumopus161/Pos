@@ -27,7 +27,7 @@ public sealed class PortalArchitectureTests
 
         var packages = project.Descendants("PackageReference").Select(x => (string?)x.Attribute("Include") ?? "")
             .OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        Assert.Equal(["SQLitePCLRaw.bundle_green", "SQLitePCLRaw.lib.e_sqlite3", "sqlite-net-pcl"], packages);
+        Assert.Equal(["SQLitePCLRaw.bundle_green", "SQLitePCLRaw.lib.e_sqlite3", "Unpoly.Blazor", "sqlite-net-pcl"], packages);
         foreach (var forbidden in new[] { "EntityFrameworkCore", "Npgsql", "OpenIdConnect", "Pos.Core", "Pos.Data" })
             Assert.DoesNotContain(packages, package => package.Contains(forbidden, StringComparison.OrdinalIgnoreCase));
 
@@ -81,10 +81,42 @@ public sealed class PortalArchitectureTests
         Assert.Contains("AddAntiforgery", program, StringComparison.Ordinal);
         Assert.Contains("MapPortalEndpoints", program, StringComparison.Ordinal);
         Assert.Contains("PortalOrderStore", program, StringComparison.Ordinal);
+        Assert.Contains("AddUnpoly", program, StringComparison.Ordinal);
+        Assert.Contains("UseUnpoly", program, StringComparison.Ordinal);
 
         var endpoints = File.ReadAllText(Path.Combine(PortalRoot, "PortalEndpoints.cs"));
         Assert.Contains("/api/payments/payos/webhook", endpoints, StringComparison.Ordinal);
         Assert.Contains("/license/{reference}", endpoints, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Portal_shadcn_and_unpoly_are_wired_without_intercepting_sensitive_forms()
+    {
+        var app = File.ReadAllText(Path.Combine(PortalRoot, "Components", "App.razor"));
+        Assert.Contains("<UpChrome>", app);
+        Assert.Contains("<UnpolyHead />", app);
+        Assert.Contains("_content/Unpoly.Blazor.Shadcn/ui.js", app);
+        var styles = File.ReadAllText(Path.Combine(PortalRoot, "Styles", "app.tailwind.css"));
+        Assert.Contains("Pos.App/Styles/app.tailwind.css", styles); // includes shadcn ui.css and ui.js sources
+        var layout = File.ReadAllText(Path.Combine(PortalRoot, "Components", "Layout", "PortalLayout.razor"));
+        Assert.Contains("up-follow", layout);
+        Assert.Contains("<NavigationMenu AriaLabel=\"Điều hướng chính\"", layout);
+        Assert.Contains("<NavigationMenu AriaLabel=\"Điều hướng chân trang\"", layout);
+        Assert.Contains("<NavigationMenuLink Href=\"/account\" up-follow=\"false\"", layout);
+
+        foreach (var file in Directory.GetFiles(Path.Combine(PortalRoot, "Components"), "*.razor", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            // Real form state must post through static SSR, with antiforgery and a full redirect.
+            foreach (Match form in Regex.Matches(text, @"<(?:form|EditForm)\b[^>]*>", RegexOptions.Singleline))
+                Assert.Contains("up-submit=\"false\"", form.Value);
+            foreach (Match control in Regex.Matches(text, @"<(?:button|select|textarea|label|input)\b[^>]*>", RegexOptions.Singleline))
+                Assert.Contains("type=\"hidden\"", control.Value);
+            // Native tables have a full Shadcn equivalent, including rows, heads and captions.
+            Assert.DoesNotMatch(@"<(?:table|thead|tbody|tfoot|tr|td|th|caption)\b", text);
+            // Layout, editorial copy, lists, and static SSR POST forms still need semantic HTML.
+            Assert.DoesNotMatch(@"<nav\b", text);
+        }
     }
 
     [Fact]
@@ -117,7 +149,7 @@ public sealed class PortalArchitectureTests
         Assert.Equal(
             [
                 "Account.razor", "AdminOrders.razor", "Contact.razor", "Download.razor", "Error.razor",
-                "Home.razor", "InstallGuide.razor", "OrderLookup.razor", "Portal.razor", "Pricing.razor", "VerifyAccount.razor",
+                "Home.razor", "InstallGuide.razor", "OrderLookup.razor", "Pricing.razor", "VerifyAccount.razor",
             ],
             pageNames);
 

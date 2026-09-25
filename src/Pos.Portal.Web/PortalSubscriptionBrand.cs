@@ -5,10 +5,10 @@ public static class PortalSubscriptionBrand
 {
     public static string PlanName(string? code) => code?.ToLowerInvariant() switch
     {
-        "mini" => "ZANA Mini",
-        "lite" => "ZANA Lite",
-        "standard" => "ZANA Standard",
-        "pro-fnb" => "ZANA Pro F&B",
-        _ => "ZANA",
+        "mini" => "ORKOI Mini",
+        "lite" => "ORKOI Lite",
+        "standard" => "ORKOI Standard",
+        "pro-fnb" => "ORKOI Pro F&B",
+        _ => "ORKOI",
     };
 }

@@ -1,48 +1,46 @@
-@* Bảng so sánh module dùng chung cho trang chủ và trang bảng giá. *@
-<div class="overflow-x-auto">
-    <table class="w-full min-w-[36rem] border-collapse text-sm">
-        <caption class="sr-only">So sánh module theo từng gói license Pos</caption>
-        <thead>
-            <tr class="border-b border-border text-left">
-                <th scope="col" class="py-2 pr-3 font-medium text-muted-foreground">Module</th>
-                @foreach (var plan in PortalPlanCatalog.All)
-                {
-                    <th scope="col" class="px-3 py-2 font-medium">@plan.Name</th>
-                }
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var row in PortalCopy.ComparisonRows)
+@* Legacy plan comparison, retained for historical licence information only. *@
+<Table Class="min-w-[36rem] border-collapse text-sm">
+    <TableCaption Class="sr-only">So sánh module theo từng gói license Pos</TableCaption>
+    <TableHeader>
+        <TableRow Class="border-b border-border text-left">
+            <TableHead scope="col" Class="py-2 pr-3 font-medium text-muted-foreground">Module</TableHead>
+            @foreach (var plan in PortalPlanCatalog.All)
             {
-                <tr class="border-b border-border/60">
-                    <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">@row.Label</th>
-                    @foreach (var plan in PortalPlanCatalog.All)
-                    {
-                        var included = plan.IncludesModule(row.Module);
-                        <td class="px-3 py-2">
-                            <span class="inline-flex items-center gap-1 @(included ? "text-foreground" : "text-muted-foreground")">
-                                <Icon Name="@(included ? "check" : "minus")" />
-                                <span class="sr-only">@(included ? "Có trong gói" : "Không có trong gói")</span>
-                                <span aria-hidden="true">@(included ? "Có" : "—")</span>
-                            </span>
-                        </td>
-                    }
-                </tr>
+                <TableHead scope="col" Class="px-3 py-2 font-medium">@plan.Name</TableHead>
             }
-            <tr class="border-b border-border/60">
-                <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">Chi nhánh / thiết bị kèm theo</th>
+        </TableRow>
+    </TableHeader>
+    <TableBody>
+        @foreach (var row in PortalCopy.ComparisonRows)
+        {
+            <TableRow Class="border-b border-border/60">
+                <TableHead scope="row" Class="py-2 pr-3 text-left font-normal text-foreground">@row.Label</TableHead>
                 @foreach (var plan in PortalPlanCatalog.All)
                 {
-                    <td class="px-3 py-2">@plan.IncludedStores chi nhánh · @plan.IncludedDevices thiết bị</td>
+                    var included = plan.IncludesModule(row.Module);
+                    <TableCell Class="px-3 py-2">
+                        <span class="inline-flex items-center gap-1 @(included ? "text-foreground" : "text-muted-foreground")">
+                            <Icon Name="@(included ? "check" : "minus")" />
+                            <span class="sr-only">@(included ? "Có trong gói" : "Không có trong gói")</span>
+                            <span aria-hidden="true">@(included ? "Có" : "—")</span>
+                        </span>
+                    </TableCell>
                 }
-            </tr>
-            <tr>
-                <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground">Cloud dashboard / cloud POS</th>
-                @foreach (var plan in PortalPlanCatalog.All)
-                {
-                    <td class="px-3 py-2 text-muted-foreground">Không bắt buộc</td>
-                }
-            </tr>
-        </tbody>
-    </table>
-</div>
+            </TableRow>
+        }
+        <TableRow Class="border-b border-border/60">
+            <TableHead scope="row" Class="py-2 pr-3 text-left font-normal text-foreground">Chi nhánh / thiết bị kèm theo</TableHead>
+            @foreach (var plan in PortalPlanCatalog.All)
+            {
+                <TableCell Class="px-3 py-2">@plan.IncludedStores chi nhánh · @plan.IncludedDevices thiết bị</TableCell>
+            }
+        </TableRow>
+        <TableRow>
+            <TableHead scope="row" Class="py-2 pr-3 text-left font-normal text-foreground">Cloud dashboard / cloud POS</TableHead>
+            @foreach (var plan in PortalPlanCatalog.All)
+            {
+                <TableCell Class="px-3 py-2 text-muted-foreground">Không bắt buộc</TableCell>
+            }
+        </TableRow>
+    </TableBody>
+</Table>

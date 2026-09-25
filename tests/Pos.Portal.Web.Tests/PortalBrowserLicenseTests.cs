@@ -84,44 +84,127 @@ public sealed class PortalBrowserLicenseTests
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "msedge", Headless = true });
             var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 390, Height = 800 } });
-            foreach (var stylesheet in new[] { "fonts.css", "brand.css", "compact.css", "portal-site.css" })
+            foreach (var stylesheet in new[] { "fonts.css", "brand.css", "compact.css", "portal-site.css",
+                "fonts/JetBrainsMono-latin.woff2", "fonts/JetBrainsMono-vietnamese.woff2",
+                "_content/Unpoly.Blazor.Shadcn/ui.js", "_content/Unpoly.Blazor/unpoly.min.js" })
                 Assert.Equal(HttpStatusCode.OK, (HttpStatusCode)(await page.APIRequest.GetAsync(baseUrl + "/" + stylesheet)).Status);
+            await using (var noJs = await browser.NewPageAsync(new() { JavaScriptEnabled = false }))
+            {
+                await noJs.GotoAsync(baseUrl + "/");
+                await noJs.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính" })
+                    .GetByRole(AriaRole.Link, new() { Name = "Bảng giá" }).ClickAsync();
+                await noJs.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
+            }
 
             await page.GotoAsync(baseUrl + "/");
-            await page.GetByRole(AriaRole.Heading, new() { Name = "Quán nhỏ bán gọn. Không cần mua máy POS mới." }).WaitForAsync();
-            await page.GetByRole(AriaRole.Heading, new() { Name = "Bắt đầu từ cách quán đang bán." }).WaitForAsync();
-            await page.GetByText("chưa có ứng dụng thu ngân mobile offline", new() { Exact = false }).WaitForAsync();
-            await page.GetByText("loa chưa tự xác nhận bill", new() { Exact = false }).WaitForAsync();
-            Assert.Equal("Be Vietnam Pro", await page.Locator(".portal-hero h1").EvaluateAsync<string>("el => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('\\\"', '').replaceAll(\"'\", '')"));
-            Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "ZANA — trang chủ" }).First.CountAsync());
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bạn lo cho quán. ORKOI lo cho đơn." }).WaitForAsync();
+            await page.Locator(".portal-terminal-order-head strong").GetByText("Đơn hàng mẫu").WaitForAsync();
+            Assert.True(await page.Locator(".portal-terminal").IsVisibleAsync());
+            Assert.Equal(3, await page.Locator(".portal-terminal-metrics > div").CountAsync());
+            Assert.Equal(3, await page.Locator(".portal-terminal-item").CountAsync());
+            Assert.Contains("187.000 ₫", await page.Locator(".portal-terminal-total").InnerTextAsync());
+            Assert.Contains("Số liệu không phải giao dịch thật", await page.Locator(".portal-terminal figcaption").InnerTextAsync());
+            Assert.Equal("JetBrains Mono", await page.Locator(".portal-terminal-metrics strong").First.EvaluateAsync<string>("el => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('\\\"', '').replaceAll(\"'\", '')"));
+            Assert.Equal(2, await page.Locator(".portal-terminal-mock-actions span").CountAsync());
+            Assert.Equal(0, await page.Locator(".portal-terminal button").CountAsync());
+            Assert.Equal(1, await page.Locator(".portal-header-actions a[href='/download']").CountAsync());
+            Assert.DoesNotContain("SQLite Encrypted Engine", await page.Locator("body").InnerTextAsync());
+            Assert.Equal("ORKOI — Thu ngân cho Windows", await page.TitleAsync());
+            Assert.DoesNotContain("ZANA", await page.Locator("body").InnerTextAsync());
+            Assert.True(await page.EvaluateAsync<bool>("typeof window.up !== 'undefined'"));
+            // Public GET links swap only main; cookie/antiforgery POST forms and payment downloads
+            // deliberately retain ordinary navigation. A full-page reload would lose this marker.
+            await page.EvaluateAsync("document.body.dataset.navProbe = 'retained'");
+            await page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính" })
+                .GetByRole(AriaRole.Link, new() { Name = "Bảng giá" }).ClickAsync();
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
+            Assert.Equal("retained", await page.Locator("body").GetAttributeAsync("data-nav-probe"));
+            Assert.Equal("Bảng giá · ORKOI", await page.TitleAsync());
+            await page.GetByRole(AriaRole.Link, new() { Name = "ORKOI — trang chủ" }).First.ClickAsync();
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bạn lo cho quán. ORKOI lo cho đơn." }).WaitForAsync();
+            Assert.Equal("retained", await page.Locator("body").GetAttributeAsync("data-nav-probe"));
+            Assert.Equal("ms-windows-store://search/?query=ORKOI", await page.GetByRole(AriaRole.Link, new() { Name = "Tìm ORKOI trên Microsoft Store" }).GetAttributeAsync("href"));
+            Assert.True(await page.GetByRole(AriaRole.Button, new() { Name = "Google Play: chưa có ứng dụng Android" }).IsDisabledAsync());
+            Assert.DoesNotContain("loa báo chuyển khoản", await page.Locator("body").InnerTextAsync());
+            Assert.Equal("Hanken Grotesk", await page.Locator(".portal-landing h1").EvaluateAsync<string>("el => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('\\\"', '').replaceAll(\"'\", '')"));
+            Assert.Contains("Hanken Grotesk", await page.Locator("body").EvaluateAsync<string>("el => getComputedStyle(el).fontFamily"));
+            Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "ORKOI — trang chủ" }).First.CountAsync());
             var retired = await client.GetAsync(baseUrl + "/guides/backup");
             Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
             Assert.EndsWith("/guides/install", retired.RequestMessage!.RequestUri!.AbsolutePath);
-            await AssertPricingCardsAsync(page);
-            await page.GetByText(PortalCopy.FormatVnd(75_000), new() { Exact = false }).First.WaitForAsync();
+            Assert.Equal(0, await page.Locator(".portal-plan").CountAsync());
+            Assert.Equal(1, await page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính" }).CountAsync());
+            Assert.Equal("sticky", await page.Locator(".portal-header").EvaluateAsync<string>("el => getComputedStyle(el).position"));
+            Assert.Equal(4, await page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính" }).Locator("li").CountAsync());
             foreach (var width in new[] { 320, 390, 1440 })
             {
                 await page.SetViewportSizeAsync(width, 800);
                 Assert.False(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > innerWidth"));
                 Assert.True(await page.GetByRole(AriaRole.Link, new() { Name = "Bảng giá" }).First.IsVisibleAsync());
+                var brandBox = await page.Locator(".portal-header .portal-brand").BoundingBoxAsync();
+                var navBox = await page.GetByRole(AriaRole.Navigation, new() { Name = "Điều hướng chính" }).BoundingBoxAsync();
+                Assert.NotNull(brandBox);
+                Assert.NotNull(navBox);
+                if (width < 760) Assert.True(navBox.Y >= brandBox.Y + brandBox.Height, "Narrow navigation must stay on a separate row.");
+                else
+                {
+                    Assert.True(navBox.Y < brandBox.Y + brandBox.Height, "Desktop navigation must align with the brand.");
+                    Assert.True(await page.GetByRole(AriaRole.Link, new() { Name = "Bản Windows" }).IsVisibleAsync());
+                }
+                if (width is 390 or 1440)
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), $"orkoi-home-{width}.png"), FullPage = true });
                 await page.EvaluateAsync("window.scrollTo(0, 900)");
-                Assert.True(await page.EvaluateAsync<bool>("window.scrollY > 0"));
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollHeight <= innerHeight || window.scrollY > 0"));
                 await page.EvaluateAsync("window.scrollTo(0, 0)");
             }
             await page.SetViewportSizeAsync(390, 800);
+            await page.GotoAsync(baseUrl + "/download");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Tải ORKOI." }).WaitForAsync();
+            Assert.Equal("ms-windows-store://search/?query=ORKOI", await page.GetByRole(AriaRole.Link, new() { Name = "Tìm ORKOI trên Microsoft Store" }).GetAttributeAsync("href"));
+            Assert.True(await page.GetByRole(AriaRole.Button, new() { Name = "Google Play: chưa có ứng dụng Android" }).IsDisabledAsync());
+            await page.GotoAsync(baseUrl + "/guides/install");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Cài đặt tại quán." }).WaitForAsync();
+            await page.GotoAsync(baseUrl + "/contact");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Cần hỗ trợ?" }).WaitForAsync();
+            await page.GotoAsync(baseUrl + "/don-hang");
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Tra cứu đơn cũ." }).WaitForAsync();
+            await page.GotoAsync(baseUrl + "/");
+            await page.Keyboard.PressAsync("Tab");
+            Assert.True(await page.Locator(".portal-skip").IsVisibleAsync());
+            await page.Keyboard.PressAsync("Enter");
+            Assert.EndsWith("#main-content", page.Url);
             await page.GetByRole(AriaRole.Link, new() { Name = "Bảng giá" }).First.ClickAsync();
-            await page.GetByRole(AriaRole.Heading, new() { Name = "Bắt đầu rẻ, không khóa thiết bị." }).WaitForAsync();
-            await page.GetByText("Chưa có ứng dụng thu ngân offline trên điện thoại/tablet", new() { Exact = false }).WaitForAsync();
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
+            Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Tìm ORKOI trên Microsoft Store" }).CountAsync());
+            Assert.Equal(0, await page.GetByRole(AriaRole.Button, new() { Name = "Google Play: chưa có ứng dụng Android" }).CountAsync());
+            Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Hỏi về cấu hình" }).CountAsync());
+            Assert.DoesNotContain("Tự cài và nhập dữ liệu", await page.Locator("body").InnerTextAsync());
             await AssertPricingCardsAsync(page);
+            Assert.Equal(1, await page.GetByRole(AriaRole.Group, new() { Name = "Kỳ giá hiển thị" }).CountAsync());
+            Assert.Equal("page", await page.GetByRole(AriaRole.Link, new() { Name = "Theo tháng" }).GetAttributeAsync("aria-current"));
+            await page.GetByRole(AriaRole.Link, new() { Name = "Theo năm" }).ClickAsync();
+            await page.WaitForURLAsync("**/pricing?period=yearly");
+            Assert.Equal("page", await page.GetByRole(AriaRole.Link, new() { Name = "Theo năm" }).GetAttributeAsync("aria-current"));
+            Assert.Contains(PortalCopy.FormatVnd(750_000), await page.Locator(".portal-plan").Nth(1).Locator(".portal-plan-price").InnerTextAsync());
+            Assert.Contains("/ năm", await page.Locator(".portal-plan").Nth(1).Locator(".portal-plan-price").InnerTextAsync());
+            await AssertPricingCardsAsync(page);
+            await page.GetByRole(AriaRole.Link, new() { Name = "Theo tháng" }).ClickAsync();
+            await page.WaitForURLAsync("**/pricing?period=monthly");
+            Assert.Contains(PortalCopy.FormatVnd(75_000), await page.Locator(".portal-plan").Nth(1).Locator(".portal-plan-price").InnerTextAsync());
+            Assert.DoesNotContain("ZANA", await page.Locator("body").InnerTextAsync());
             foreach (var width in new[] { 320, 390, 1440 })
             {
                 await page.SetViewportSizeAsync(width, 800);
                 Assert.False(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > innerWidth"));
+                if (width is 390 or 1440)
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), $"orkoi-pricing-{width}.png"), FullPage = true });
                 await page.EvaluateAsync("window.scrollTo(0, document.body.scrollHeight)");
                 Assert.True(await page.EvaluateAsync<bool>("window.scrollY > 0"));
             }
             await page.SetViewportSizeAsync(390, 800);
-            await page.Locator(".portal-plan").Nth(1).GetByRole(AriaRole.Link, new() { Name = "Chọn ZANA Lite" }).ClickAsync();
+            await page.Locator(".portal-plan").Nth(1).GetByRole(AriaRole.Link, new() { Name = "Chọn ORKOI Lite" }).ClickAsync();
+            await page.WaitForURLAsync("**/account?plan=lite");
+            Assert.Null(await page.Locator("body").GetAttributeAsync("data-nav-probe")); // account is a full navigation
             Assert.Contains("plan=lite", page.Url);
             await page.GetByText("Gói đã chọn:", new() { Exact = false }).WaitForAsync();
             await page.GetByText("Tiếp tục bằng email", new() { Exact = true }).WaitForAsync();
@@ -138,8 +221,10 @@ public sealed class PortalBrowserLicenseTests
             Assert.Equal(401, (await page.APIRequest.GetAsync(baseUrl + "/account/license/POS-NOORDER")).Status);
             var verificationResponse = await page.RunAndWaitForResponseAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận và tiếp tục" }).ClickAsync(), r => r.Url.EndsWith("/account/confirm-link") && r.Request.Method == "POST");
             Assert.Equal(302, verificationResponse.Status);
+            await page.WaitForURLAsync("**/account?status=signed-in*");
             Assert.Contains("status=signed-in", page.Url); // includes selected plan and a session cookie
             await page.GetByText("pilot@example.test").WaitForAsync();
+            Assert.DoesNotContain("ZANA", await page.Locator("body").InnerTextAsync());
             Assert.Contains("plan=lite", page.Url);
             Assert.Equal("lite", await page.Locator("#plan").InputValueAsync());
             Assert.Contains(await page.Context.CookiesAsync(), cookie => cookie.Name == "__Host-PosPortal");
@@ -156,9 +241,10 @@ public sealed class PortalBrowserLicenseTests
             Assert.Equal(401, (await page.APIRequest.GetAsync(baseUrl + "/account/license/POS-NOORDER")).Status);
             await page.GotoAsync(baseUrl + "/pricing");
             await page.GetByText(PortalCopy.FormatVnd(750_000), new() { Exact = false }).First.WaitForAsync();
-            await page.GetByRole(AriaRole.Heading, new() { Name = "Bắt đầu rẻ, không khóa thiết bị." }).WaitForAsync();
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
             await page.GotoAsync(baseUrl + "/portal");
-            await page.GetByRole(AriaRole.Heading, new() { Name = "ZANA chuyển sang thuê bao" }).WaitForAsync();
+            Assert.EndsWith("/pricing", page.Url);
+            await page.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
             Assert.Equal(0, await page.Locator("#buyer-name").CountAsync());
             var reference = historical.Reference;
             await page.GotoAsync(baseUrl + "/admin");
@@ -204,7 +290,7 @@ public sealed class PortalBrowserLicenseTests
                 var feature = SubscriptionFeatureLabels.All[rowIndex];
                 var text = await rows.Nth(rowIndex).InnerTextAsync();
                 Assert.Contains(feature.Label, text);
-                Assert.Contains(SubscriptionPlanModules.ForCode(plan.Code).Contains(feature.Code) ? "✓ Có" : "— Không", text);
+                Assert.Contains(SubscriptionPlanModules.ForCode(plan.Code).Contains(feature.Code) ? "Có" : "Không", text);
             }
         }
     }

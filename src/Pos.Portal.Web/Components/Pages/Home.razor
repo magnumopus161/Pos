@@ -1,64 +1,51 @@
 @page "/"
 @inject PortalOptions Options
 
-<PageTitle>ZANA — Bán hàng cho quán ăn nhỏ và quán đồ uống</PageTitle>
-<div class="portal-home">
-    <section class="portal-hero" aria-labelledby="portal-hero-title">
-        <div class="portal-container portal-hero-grid">
-            <div class="portal-hero-copy">
-                <p class="portal-overline">ZANA / PHẦN MỀM BÁN HÀNG</p>
-                <h1 id="portal-hero-title">Quán nhỏ bán gọn.<br /><em>Không cần mua máy POS mới.</em></h1>
-                <p class="portal-lead">Từ ghi món, giữ bill đến xem doanh thu cuối ngày: ZANA chạy trên máy Windows phù hợp, kể cả khi mất mạng để bán tiền mặt. Dùng máy sẵn có nếu tương thích; máy in và dịch vụ cài đặt là lựa chọn riêng.</p>
-                <div class="portal-actions">
-                    <Button Href="/pricing" Class="portal-hero-cta">Xem bảng giá</Button>
-                    <Button Href="/contact" Variant="outline">Tư vấn cấu hình</Button>
+<PageTitle>ORKOI — Thu ngân cho Windows</PageTitle>
+<section class="portal-landing portal-container" aria-labelledby="portal-hero-title">
+    <div class="portal-landing-copy">
+        <h1 id="portal-hero-title">Bạn lo cho quán.<br /><span>ORKOI lo cho đơn.</span></h1>
+        <p>Bán hàng tại quầy, theo dõi đơn và giữ dữ liệu trên máy Windows của bạn.</p>
+        <div class="portal-landing-actions">
+            <Button Href="/pricing">Xem gói và giá <Icon Name="arrow-right" /></Button>
+            <PortalStoreLinks />
+        </div>
+        @if (!Options.SubscriptionPilotEnabled)
+        {
+            <p class="portal-availability" role="status">Chưa mở thanh toán thuê bao trên website.</p>
+        }
+        <div class="portal-landing-points">
+            <Card Size="sm"><CardHeader><div class="portal-point-meta"><span>01</span><span>Bán tại quầy</span></div><CardTitle>Bán <Icon Name="arrow-right" /></CardTitle><CardDescription>Gọi món, thanh toán và xem lịch sử trên cùng máy.</CardDescription></CardHeader></Card>
+            <Card Size="sm"><CardHeader><div class="portal-point-meta"><span>02</span><span>Dữ liệu của quán</span></div><CardTitle>Giữ <Icon Name="arrow-right" /></CardTitle><CardDescription>Dữ liệu tại quầy; quán tự quản lý bản sao lưu.</CardDescription></CardHeader></Card>
+        </div>
+    </div>
+    <figure class="portal-terminal">
+        <div class="portal-terminal-bar">
+            <span class="portal-terminal-app"><span class="portal-terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>ORKOI Terminal — Windows</span>
+            <span class="portal-terminal-status"><span aria-hidden="true"></span>Dữ liệu tại máy</span>
+        </div>
+        <div class="portal-terminal-workspace">
+            <div class="portal-terminal-categories" aria-hidden="true">
+                <span class="portal-terminal-selected">Cà phê <small>12</small></span><span>Trà trái cây</span><span>Bánh ngọt</span><span>Đồ uống lạnh</span>
+                <span class="portal-terminal-monogram">O.<small>Thu ngân</small></span>
+            </div>
+            <div class="portal-terminal-content">
+                <div class="portal-terminal-metrics">
+                    <div><span>Đơn hôm nay</span><strong>148 đơn</strong></div>
+                    <div><span>Doanh thu quầy</span><strong>12.450.000 ₫</strong></div>
+                    <div><span>Trạng thái</span><strong class="portal-terminal-open">Mở ca #02</strong></div>
                 </div>
-            </div>
-            <div class="portal-preview" role="img" aria-label="Minh họa bill bán hàng: bàn 04, hai món, tổng 77.000 đồng">
-                <div class="portal-preview-window" aria-hidden="true">
-                    <div class="portal-preview-top"><strong>ZANA</strong><span>Quán Mộc · Ca sáng</span><span>Đang bán</span></div>
-                    <div class="portal-preview-body">
-                        <div class="portal-preview-nav"><span>Bán hàng</span><span>Đơn hàng</span><span>Bàn ăn</span></div>
-                        <div class="portal-preview-menu"><small>CA BÁN HÔM NAY</small><h3>Bàn 04 <span>· Tại quán</span></h3><div class="portal-preview-tabs"><span>Tất cả</span><span>Cà phê</span><span>Trà</span></div><div class="portal-preview-products"><div><span>☕</span><b>Cà phê sữa</b><small>35.000 ₫</small></div><div><span>◉</span><b>Trà đào</b><small>42.000 ₫</small></div></div></div>
-                        <div class="portal-preview-bill"><strong>Đơn hiện tại</strong><small>Bàn 04 · 2 món</small><p>Cà phê sữa <b>35.000 ₫</b></p><p>Trà đào <b>42.000 ₫</b></p><div>Tổng cộng <b>77.000 ₫</b></div><span class="portal-preview-pay">Thanh toán →</span></div>
-                    </div>
+                <div class="portal-terminal-order">
+                    <div class="portal-terminal-order-head"><div><strong>Đơn hàng mẫu #OR-8924</strong><small>Bàn 04 · Khách tại quán</small></div><Badge Variant="secondary">Chờ thanh toán</Badge></div>
+                    <div class="portal-terminal-item"><span>02 × Cà phê muối đặc biệt</span><span>90.000 ₫</span></div>
+                    <div class="portal-terminal-item"><span>01 × Trà ô long mãng cầu</span><span>55.000 ₫</span></div>
+                    <div class="portal-terminal-item"><span>01 × Bánh bơ tỏi nướng</span><span>42.000 ₫</span></div>
+                    <div class="portal-terminal-total"><div><small>Tổng cộng</small><strong>187.000 ₫</strong></div><div class="portal-terminal-mock-actions" aria-hidden="true"><span>Tách bill</span><span>In &amp; thu tiền</span></div></div>
                 </div>
+                <p class="portal-terminal-local">Dữ liệu lưu trên máy thu ngân</p>
             </div>
         </div>
-    </section>
-    <section class="portal-section" aria-labelledby="portal-plans-title">
-        <div class="portal-container">
-            <div class="portal-split-heading"><div><p class="portal-overline">BẢNG GIÁ</p><h2 id="portal-plans-title">Chọn cách bắt đầu phù hợp với quán.</h2></div><p>Thuê bao thấp cho quán tự cài. Gói năm đầu dành cho quán muốn cài đặt và hướng dẫn vận hành.</p></div>
-            <SubscriptionPricingCards />
-            <div class="portal-setup-preview">
-                <div><strong>Muốn có người hỗ trợ cài đặt?</strong><span>Gói triển khai năm đầu từ 990.000đ theo phạm vi từng gói; thiết bị tính riêng, phần mềm gia hạn sau năm đầu.</span></div>
-                <Button Href="/pricing#setup-pricing-title" Variant="outline" Size="sm">Xem gói triển khai</Button>
-            </div>
-            @if (!Options.SubscriptionPilotEnabled)
-            {
-                <p class="portal-plan-note" role="status">Chưa mở thanh toán. Bạn có thể xem gói nhưng chưa tạo đơn hay chuyển khoản.</p>
-            }
-            <p class="portal-plan-note">Quyền theo gói chưa áp dụng đầy đủ trong ứng dụng. <a href="/pricing">Xem chi tiết</a>.</p>
-        </div>
-    </section>
-    <section class="portal-section" aria-labelledby="portal-use-cases-title">
-        <div class="portal-container">
-            <div class="portal-split-heading"><div><p class="portal-overline">QUÁN NÀO PHÙ HỢP?</p><h2 id="portal-use-cases-title">Bắt đầu từ cách quán đang bán.</h2></div><p>Chọn quy trình cần dùng trước, rồi mới chọn phần cứng. Không cần mua combo cố định.</p></div>
-            <div class="portal-reasons">
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Quán ăn nhỏ</CardTitle></CardHeader><CardContent><p>Thay sổ ghi món bằng bill và bàn trên máy Windows; xem doanh thu cuối ngày. Nếu đang dùng VietQR và loa báo tiền, vẫn cần kiểm tra giao dịch riêng — loa chưa tự xác nhận bill trong ZANA.</p></CardContent></Card>
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Cà phê, trà sữa</CardTitle></CardHeader><CardContent><p>Menu có size, option và combo; có thể khảo sát nhu cầu nhãn ly, ca bán và kho. Máy in phải được kiểm tra tương thích trước khi lắp.</p></CardContent></Card>
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Bán ngoài trời</CardTitle></CardHeader><CardContent><p>Cần bán bằng điện thoại hoặc tablet khi không có mạng? Android thu ngân offline đang được lên kế hoạch, chưa có ứng dụng thu ngân mobile offline để bán. Bản hiện tại cần máy Windows.</p></CardContent></Card>
-            </div>
-        </div>
-    </section>
-    <section class="portal-section portal-why" aria-labelledby="portal-details-title">
-        <div class="portal-container">
-            <h2 id="portal-details-title">Cần biết trước khi cài</h2>
-            <div class="portal-reasons">
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Bán khi mất mạng</CardTitle></CardHeader><CardContent><p>Bán tiền mặt trên Windows khi mất mạng. PayOS cần mạng để tạo và xác nhận thanh toán; không coi ảnh chuyển khoản hoặc loa báo tiền là xác nhận trong ZANA.</p></CardContent></Card>
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Dữ liệu ở máy quán</CardTitle></CardHeader><CardContent><p>Hãy sao lưu ra ổ khác hoặc thư mục đồng bộ do quán sở hữu.</p></CardContent></Card>
-                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Cài trên Windows</CardTitle></CardHeader><CardContent><p>Máy cần Windows 10/11 và WebView2 Runtime.</p></CardContent><CardFooter><Button Href="/guides/install" Variant="outline" Size="sm">Cách cài</Button></CardFooter></Card>
-            </div>
-        </div>
-    </section>
-</div>
+        <figcaption>Giao diện minh hoạ · Số liệu không phải giao dịch thật</figcaption>
+        <div class="portal-terminal-callout" aria-hidden="true"><span>O.</span><div><strong>Thu ngân trên Windows</strong><small>Gọn trong một máy tại quầy</small></div></div>
+    </figure>
+</section>

@@ -5,32 +5,46 @@
     {
         var rate = Prices.ForPlan(plan.Code);
         var modules = SubscriptionPlanModules.ForCode(plan.Code);
-        <Card Size="sm" Class="@(plan.Code == "lite" ? "portal-plan portal-plan-featured" : "portal-plan")">
-            <CardHeader><CardDescription>@(plan.Code == "lite" ? "PHỔ BIẾN CHO QUÁN NHỎ" : "PHẦN MỀM TỰ DÙNG")</CardDescription><CardTitle><h3>@PortalSubscriptionBrand.PlanName(plan.Code)</h3></CardTitle></CardHeader>
+        var featured = plan.Code == "lite";
+        var yearly = Period == "yearly";
+        <Card Size="sm" Class="@(featured ? "portal-plan portal-plan-featured" : "portal-plan")">
+            <CardHeader>
+                <CardTitle><h3>@PortalSubscriptionBrand.PlanName(plan.Code)</h3></CardTitle>
+                <CardDescription>@SubscriptionDescription(plan.Code)</CardDescription>
+                @if (featured)
+                {
+                    <CardAction><Badge aria-label="Gói phổ biến cho quán nhỏ">Phổ biến</Badge></CardAction>
+                }
+            </CardHeader>
             <CardContent>
-                <p>@SubscriptionDescription(plan.Code)</p>
-                <div class="portal-plan-price">@PortalCopy.FormatVnd(rate.Monthly)<small> / tháng</small></div>
-                <p class="portal-plan-term">@PortalCopy.FormatVnd(rate.Yearly) / năm · chưa gồm cài đặt</p>
+                <p class="portal-plan-price"><span>@PortalCopy.FormatVnd(yearly ? rate.Yearly : rate.Monthly)</span><small> / @(yearly ? "năm" : "tháng")</small></p>
+                <p class="portal-plan-term">@(yearly ? $"{PortalCopy.FormatVnd(rate.Monthly)} / tháng" : $"{PortalCopy.FormatVnd(rate.Yearly)} / năm") · chưa gồm cài đặt</p>
                 <ul class="portal-plan-features">
                     @foreach (var feature in SubscriptionFeatureLabels.All)
                     {
                         var included = modules.Contains(feature.Code, StringComparer.OrdinalIgnoreCase);
-                        <li class="@(included ? "" : "portal-feature-unavailable")"><span>@feature.Label</span><span class="portal-feature-state" aria-label="@(included ? "Có" : "Không")">@(included ? "✓ Có" : "— Không")</span></li>
+                        <li class="@(included ? "" : "portal-feature-unavailable")">
+                            <Icon Name="@(included ? "check" : "minus")" Class="portal-feature-icon" aria-hidden="true" />
+                            <span>@feature.Label</span>
+                            <span class="portal-feature-state">@(included ? "Có" : "Không")</span>
+                        </li>
                     }
                 </ul>
             </CardContent>
-            <CardFooter><Button Href="@($"/account?plan={Uri.EscapeDataString(plan.Code)}")" Variant="outline" Size="sm">Chọn @PortalSubscriptionBrand.PlanName(plan.Code)</Button></CardFooter>
+            <CardFooter><Button Class="w-full" Href="@($"/account?plan={Uri.EscapeDataString(plan.Code)}")" up-follow="false" Variant="@(featured ? "default" : "outline")">Chọn @PortalSubscriptionBrand.PlanName(plan.Code)</Button></CardFooter>
         </Card>
     }
 </section>
 
 @code {
+    [Parameter] public string? Period { get; set; }
+
     static string SubscriptionDescription(string code) => code switch
     {
         "mini" => "Cho quán tự bán tại quầy trên máy sẵn có.",
         "lite" => "Quán có bàn, khách hàng thân thiết cơ bản và khuyến mãi.",
         "standard" => "Quán cần QR tự gọi món, nhân viên và vận hành nhiều kênh.",
         "pro-fnb" => "Quán cần kho, tích điểm và báo cáo chi nhánh bằng file.",
-        _ => "Gói thuê bao ZANA.",
+        _ => "Gói thuê bao ORKOI.",
     };
 }

@@ -1,41 +1,12 @@
 @page "/download"
 
-<PageTitle>Tải và cài ZANA</PageTitle>
-<div class="grid gap-8">
-    <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Bản cài Windows</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Tải và cài ZANA</h1>
-        <p class="max-w-3xl leading-7 text-muted-foreground">ZANA là ứng dụng Windows local/offline. Sau khi cài, quán chỉ cần license file để kích hoạt; không cần tài khoản cloud để bán hàng.</p>
-    </div>
-
+<PageTitle>Tải và cài ORKOI</PageTitle>
+<div class="portal-page">
+    <header class="portal-page-heading"><h1>Tải ORKOI.</h1><p>Tìm ORKOI trên Microsoft Store. Bản Android chưa phát hành.</p><PortalStoreLinks /></header>
     <div class="grid gap-3 md:grid-cols-2">
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Yêu cầu tối thiểu</CardTitle><CardDescription>Máy tính tiền tại quầy.</CardDescription></CardHeader>
-            <CardContent Class="pt-4 text-sm text-muted-foreground">
-                <ul class="grid gap-2">
-                    <li>Windows 10/11 64-bit và WebView2 Runtime.</li>
-                    <li>Ổ đĩa còn trống cho database local và thư mục backup.</li>
-                    <li>Máy in hóa đơn/label và két tiền nếu dùng (kiểm tra qua trang Hỗ trợ).</li>
-                </ul>
-            </CardContent>
-        </Card>
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Nhận bản cài</CardTitle><CardDescription>Bản cài và license được gửi sau khi xác nhận thanh toán.</CardDescription></CardHeader>
-            <CardContent Class="pt-4 text-sm text-muted-foreground">
-                <p>Chọn gói và xác minh email bằng link dùng một lần. Khi mở bán, bạn sẽ thanh toán từng kỳ qua PayOS rồi tải licence trong tài khoản. Hiện chưa nhận đơn thuê bao mới.</p>
-                <p class="mt-2">Lưu file license và file backup ở nơi an toàn; đây là dữ liệu kích hoạt/khôi phục của quán.</p>
-            </CardContent>
-        </Card>
+        <Card Size="sm" Class="shadow-none"><CardHeader><CardTitle>Trước khi cài</CardTitle></CardHeader><CardContent><ul class="grid list-disc gap-2 pl-5 text-sm leading-6"><li>Máy Windows 10/11 64-bit, có WebView2 Runtime.</li><li>Chuẩn bị chỗ lưu dữ liệu và bản sao lưu ở ổ khác.</li><li>Kiểm tra máy in, tem và két tiền nếu dùng.</li></ul></CardContent></Card>
+        <Card Size="sm" Class="shadow-none"><CardHeader><CardTitle>Sau khi cài</CardTitle></CardHeader><CardContent><p class="text-sm leading-6">Mở ứng dụng, tạo quản trị viên, nhập file <code>.bblicense</code> trong mục Hỗ trợ và kiểm tra gói đã kích hoạt. Tạo một đơn thử và sao lưu trước khi bán thật.</p></CardContent></Card>
     </div>
-
-    <div class="flex flex-wrap gap-3">
-        <Button Href="/pricing">Xem gói thuê bao</Button>
-        <Button Href="/guides/install" Variant="outline">Hướng dẫn cài đặt</Button>
-        <Button Href="/contact" Variant="outline">Cần hỗ trợ</Button>
-    </div>
-
-    <Alert>
-        <AlertTitle>An toàn thông tin</AlertTitle>
-        <AlertDescription>ZANA không yêu cầu mật khẩu ngân hàng, mã OTP, token hay thông tin thẻ qua bất kỳ kênh nào. Chỉ chuyển khoản đúng số tiền và nội dung được cấp trong tài khoản mua hàng.</AlertDescription>
-    </Alert>
+    <div class="portal-actions"><Button Href="/guides/install">Xem các bước cài đặt</Button><Button Href="/contact" Variant="outline">Cần hỗ trợ</Button></div>
+    <div class="portal-page-note"><p>Không gửi mật khẩu ngân hàng, OTP hoặc token qua kênh hỗ trợ. Chỉ thanh toán khi có đơn và thông tin thanh toán hợp lệ trong tài khoản của bạn.</p></div>
 </div>

@@ -1,11 +1,10 @@
 @page "/guides/install"
 
-<PageTitle>Hướng dẫn cài đặt ZANA</PageTitle>
+<PageTitle>Hướng dẫn cài đặt ORKOI</PageTitle>
 <div class="grid gap-8">
     <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">15 phút cho một quầy</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Hướng dẫn cài đặt</h1>
-        <p class="max-w-3xl leading-7 text-muted-foreground">Các bước cài ZANA tại quán. Không cần cloud; chỉ cần file cài và file license .bblicense.</p>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Cài đặt tại quán.</h1>
+        <p class="max-w-3xl leading-7 text-muted-foreground">Làm lần lượt trên máy Windows. Chuẩn bị file cài từ kênh hỗ trợ và file <code>.bblicense</code> đã được cấp.</p>
     </div>
 
     <Card Size="sm" Class="shadow-none">
@@ -13,8 +12,8 @@
         <CardContent Class="pt-4">
             <ol class="grid list-decimal gap-3 pl-5 text-sm leading-6">
                 <li>Cài WebView2 Runtime nếu máy chưa có.</li>
-                <li>Cài file ZANA (.msix). Windows có thể yêu cầu xác nhận publisher đã ký.</li>
-                <li>Mở ZANA, tạo tài khoản quản trị đầu tiên và đăng nhập.</li>
+                <li>Cài gói POS (.msix) được cung cấp. Windows có thể yêu cầu xác nhận publisher đã ký.</li>
+                <li>Mở phần mềm POS, tạo tài khoản quản trị đầu tiên và đăng nhập.</li>
                 <li>Mở <strong>Hỗ trợ</strong>, chọn file <strong>.bblicense</strong> đã nhận và bấm <strong>Kích hoạt</strong>. Kiểm tra đúng gói, thời hạn hỗ trợ và giới hạn chi nhánh/thiết bị.</li>
                 <li>Mở <strong>Cài đặt → Định danh cửa hàng local</strong>, nhập tổ chức/chi nhánh/thiết bị rồi lưu.</li>
                 <li>Thiết lập menu, VAT, bàn/khu vực, máy in và két tiền theo quán.</li>
@@ -26,8 +25,8 @@
 
     <div class="grid gap-3 md:grid-cols-2">
         <Alert>
-            <AlertTitle>Không có bước nào cần cloud</AlertTitle>
-            <AlertDescription>Bán hàng, báo cáo, backup và license đều chạy local. Nếu mất mạng, quán vẫn bán bình thường.</AlertDescription>
+            <AlertTitle>Bán tiền mặt khi mất mạng</AlertTitle>
+            <AlertDescription>Dữ liệu bán hàng và sao lưu lưu tại quán. PayOS cần mạng để tạo và xác nhận giao dịch.</AlertDescription>
         </Alert>
         <Alert>
             <AlertTitle>Nên kiểm tra thiết bị</AlertTitle>

@@ -2,12 +2,11 @@
 @page "/don-hang/{Reference}"
 @inject PortalCheckoutService Checkout
 
-<PageTitle>Tra cứu đơn và tải license · ZANA</PageTitle>
+<PageTitle>Tra cứu đơn và tải license · ORKOI</PageTitle>
 
 <div class="grid gap-6">
     <div class="grid gap-3">
-        <Badge Variant="outline" Class="w-fit">Hậu mãi · đơn đã cấp</Badge>
-        <h1 class="font-display text-4xl font-semibold tracking-tight">Tra cứu đơn và tải license</h1>
+        <h1 class="font-display text-4xl font-semibold tracking-tight">Tra cứu đơn cũ.</h1>
         <p class="max-w-3xl leading-7 text-muted-foreground">Nhập mã đơn và số điện thoại đã dùng khi mua để xem trạng thái thanh toán và tải file <code>.bblicense</code>.</p>
     </div>
 
@@ -17,7 +16,7 @@
             <CardDescription>License chỉ được phát hành sau khi thanh toán được xác nhận.</CardDescription>
         </CardHeader>
         <CardContent Class="pt-4">
-            <EditForm Model="Form" FormName="order-lookup" OnSubmit="SearchAsync" class="grid gap-4">
+            <EditForm Model="Form" FormName="order-lookup" OnSubmit="SearchAsync" up-submit="false" class="grid gap-4">
                 @if (_error is not null)
                 {
                     <Alert Variant="destructive" role="alert"><AlertDescription>@_error</AlertDescription></Alert>
@@ -80,10 +79,10 @@
                 {
                     <Alert>
                         <AlertTitle>License đã sẵn sàng</AlertTitle>
-                        <AlertDescription>Tải file bên dưới rồi mở ZANA → <strong>Hỗ trợ</strong> → chọn file <strong>.bblicense</strong> → <strong>Kích hoạt</strong>. License mua một lần, dùng tiếp sau khi hết hạn hỗ trợ/cập nhật.</AlertDescription>
+                        <AlertDescription>Tải file bên dưới rồi mở phần mềm POS → <strong>Hỗ trợ</strong> → chọn file <strong>.bblicense</strong> → <strong>Kích hoạt</strong>. License mua một lần, dùng tiếp sau khi hết hạn hỗ trợ/cập nhật.</AlertDescription>
                     </Alert>
                     <div class="flex flex-wrap gap-3">
-                        <Button Href="@($"/license/{_order.Reference}?token={_order.DownloadToken}")">Tải license (.bblicense)</Button>
+                        <Button Href="@($"/license/{_order.Reference}?token={_order.DownloadToken}")" up-follow="false">Tải license (.bblicense)</Button>
                         <Button Href="/guides/install" Variant="outline">Hướng dẫn cài đặt</Button>
                     </div>
                 }
@@ -92,7 +91,7 @@
                     @if (!string.IsNullOrWhiteSpace(_order.ProviderCheckoutUrl))
                     {
                         <div class="flex flex-wrap gap-3">
-                            <Button Href="@_order.ProviderCheckoutUrl">Thanh toán @Money(_order.AmountVnd)</Button>
+                            <Button Href="@_order.ProviderCheckoutUrl" up-follow="false">Thanh toán @Money(_order.AmountVnd)</Button>
                         </div>
                     }
                     else

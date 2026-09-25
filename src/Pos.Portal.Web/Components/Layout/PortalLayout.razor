@@ -1,29 +1,38 @@
 @inherits LayoutComponentBase
-@inject PortalOptions Options
 @inject NavigationManager Navigation
 
 <div class="portal-shell">
+    <a class="portal-skip" href="#main-content">Bỏ qua điều hướng</a>
     <header class="portal-header">
         <div class="portal-container portal-header-inner">
-            <a href="/" class="portal-brand" aria-label="ZANA — trang chủ">ZANA</a>
-            <nav class="portal-navigation" aria-label="Điều hướng chính">
-                <Button Href="/pricing" Variant="ghost" Size="sm">Bảng giá</Button>
-                <Button Href="/download" Variant="ghost" Size="sm">Tải ứng dụng</Button>
-                <Button Href="/guides/install" Variant="ghost" Size="sm">Cài đặt</Button>
-                <Button Href="/contact" Variant="ghost" Size="sm">Hỗ trợ</Button>
-                <Button Href="/don-hang" Variant="ghost" Size="sm">Tra cứu đơn</Button>
-                @if (Options.SubscriptionPilotEnabled)
-                {
-                    <Button Href="/account" Variant="ghost" Size="sm">Tài khoản</Button>
-                }
-            </nav>
+            <a href="/" class="portal-brand" aria-label="ORKOI — trang chủ" up-follow up-focus="#main-content"><span class="portal-brand-mark" aria-hidden="true">O.</span>ORKOI<span aria-hidden="true">.</span></a>
+            <NavigationMenu AriaLabel="Điều hướng chính" Class="portal-navigation" up-nav>
+                <NavigationMenuList>
+                    <NavigationMenuItem><NavigationMenuLink Href="/pricing" up-follow up-focus="#main-content">Bảng giá</NavigationMenuLink></NavigationMenuItem>
+                    <NavigationMenuItem><NavigationMenuLink Href="/download" up-follow up-focus="#main-content">Tải và cài đặt</NavigationMenuLink></NavigationMenuItem>
+                    <NavigationMenuItem><NavigationMenuLink Href="/contact" up-follow up-focus="#main-content">Hỗ trợ</NavigationMenuLink></NavigationMenuItem>
+                    <NavigationMenuItem><NavigationMenuLink Href="/account" up-follow="false" Class="portal-nav-account">Tài khoản</NavigationMenuLink></NavigationMenuItem>
+                </NavigationMenuList>
+            </NavigationMenu>
+            <div class="portal-header-actions">
+                <Button Href="/download" Variant="outline" Size="sm" up-follow up-focus="#main-content">Bản Windows</Button>
+                <Button Href="/pricing" Size="sm" up-follow up-focus="#main-content">Xem gói</Button>
+            </div>
         </div>
     </header>
     <main id="main-content" tabindex="-1" class="@(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0 ? "portal-main-home" : "portal-main-inner")">
         @Body
     </main>
     <footer class="portal-footer">
-        <div class="portal-container portal-footer-main"><div><a href="/" class="portal-brand" aria-label="ZANA — trang chủ">ZANA</a><p>Bán hàng tại quầy. Dữ liệu tại quán.</p></div><nav aria-label="Điều hướng chân trang"><a href="/pricing">Bảng giá</a><a href="/download">Tải ứng dụng</a><a href="/guides/install">Cài đặt</a><a href="/contact">Hỗ trợ</a><a href="/don-hang">Tra cứu đơn đã cấp</a></nav></div>
-        <div class="portal-container portal-footer-bottom"><span>© ZANA</span><span>Website không lưu doanh thu của quán.</span></div>
+        <div class="portal-container portal-footer-inner">
+            <div class="portal-footer-intro"><span class="portal-footer-dot" aria-hidden="true"></span><strong>Thu ngân Windows</strong><span class="portal-footer-divider" aria-hidden="true">·</span><span>ORKOI cho quán của bạn.</span></div>
+            <NavigationMenu AriaLabel="Điều hướng chân trang" Class="portal-footer-navigation" up-nav>
+                <NavigationMenuList>
+                    <NavigationMenuItem><NavigationMenuLink Href="/don-hang" up-follow="false">Tra cứu đơn cũ</NavigationMenuLink></NavigationMenuItem>
+                    <NavigationMenuItem><NavigationMenuLink Href="/guides/install" up-follow up-focus="#main-content">Hướng dẫn cài</NavigationMenuLink></NavigationMenuItem>
+                    <NavigationMenuItem><NavigationMenuLink Href="/contact" up-follow up-focus="#main-content">Hỗ trợ</NavigationMenuLink></NavigationMenuItem>
+                </NavigationMenuList>
+            </NavigationMenu>
+        </div>
     </footer>
 </div>

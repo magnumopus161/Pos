@@ -27,7 +27,8 @@ public sealed class LicensePortalContractTests
         Assert.DoesNotContain("@page \"/guides/backup\"", Pages);
         Assert.Contains("@page \"/account/verify\"", Pages);
         Assert.Contains("@page \"/contact\"", Pages);
-        Assert.Contains("@page \"/portal\"", Pages);
+        Assert.DoesNotContain("@page \"/portal\"", Pages);
+        Assert.Contains("app.MapGet(\"/portal\"", File.ReadAllText(Path.Combine(PortalRoot, "Program.cs")));
         Assert.Contains("@page \"/don-hang\"", Pages);
         Assert.Contains("@page \"/admin\"", Pages);
         Assert.Contains("PortalPlanCatalog.All", Pages);
@@ -86,11 +87,11 @@ public sealed class LicensePortalContractTests
     [Fact]
     public void Old_purchase_route_has_no_guest_form_and_site_keeps_sales_data_local()
     {
-        var legacy = File.ReadAllText(Path.Combine(PagesDirectory, "Portal.razor"));
+        var endpoints = File.ReadAllText(Path.Combine(FindRoot(), "src", "Pos.Portal.Web", "Program.cs"));
         var home = File.ReadAllText(Path.Combine(PagesDirectory, "Home.razor"));
-        Assert.DoesNotContain("EditForm", legacy, StringComparison.Ordinal);
-        Assert.Contains("Không nhận đơn mua licence một lần mới", legacy, StringComparison.Ordinal);
-        Assert.Contains("Dữ liệu tại quán", home, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(PagesDirectory, "Portal.razor")));
+        Assert.Contains("Results.Redirect(\"/pricing\"", endpoints, StringComparison.Ordinal);
+        Assert.Contains("giữ dữ liệu trên máy Windows", home, StringComparison.Ordinal);
     }
 
     private static string FindRoot()
