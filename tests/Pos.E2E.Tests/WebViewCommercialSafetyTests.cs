@@ -415,6 +415,7 @@ public sealed class WebViewCommercialSafetyTests : WebViewFeatureFixture
         var dialog = Dialog("financial-correction-editor");
         await dialog.Locator("#correction-order-code").FillAsync(code);
         await Button(dialog, "Kiểm tra đơn").ClickAsync();
+        await Expect(dialog.Locator("[data-slot='button-group'] > svg")).ToHaveCountAsync(0);
         await Button(dialog, "Hoàn một phần").ClickAsync();
         await dialog.Locator("#refund-line-0").ClickAsync();
         await dialog.EvaluateAsync("el => { el.style.height = '360px'; el.style.maxHeight = '360px'; }");

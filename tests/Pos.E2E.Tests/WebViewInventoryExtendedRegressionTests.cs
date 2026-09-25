@@ -76,8 +76,10 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
         await Button("Lưu tính năng").ClickAsync();
         await DismissToasts();
         await Navigate("/inventory");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Kho nguyên liệu", Exact = true })).ToHaveCountAsync(0);
         await Navigate("/settings");
+        await Expect(Page.Locator("[data-slot='field']").Filter(new() { HasText = "Bật kho nguyên liệu" }).Locator("input[role='switch']")).ToBeVisibleAsync();
         await EnableFeature("Bật kho nguyên liệu");
         await EnableFeature("Bật công thức trừ kho");
         await Button("Lưu tính năng").ClickAsync();
@@ -228,8 +230,9 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
         {
             var toggle = Page.Locator("[data-slot='field']").Filter(new() { HasText = label }).Locator("input[role='switch']");
             if (await toggle.IsCheckedAsync()) return;
-            try { await toggle.ClickAsync(); }
-            catch (PlaywrightException) when (attempt < 4) { await Task.Delay(100); }
+            try { await toggle.ClickAsync(new() { Timeout = 2_000 }); }
+            catch (PlaywrightException) when (attempt < 4) { await Task.Delay(150); }
+            catch (TimeoutException) when (attempt < 4) { await Task.Delay(150); }
         }
         await Expect(Page.Locator("[data-slot='field']").Filter(new() { HasText = label }).Locator("input[role='switch']")).ToBeCheckedAsync();
     }
@@ -240,8 +243,9 @@ public sealed class WebViewInventoryExtendedRegressionTests : WebViewFeatureFixt
         {
             var toggle = Page.Locator("[data-slot='field']").Filter(new() { HasText = label }).Locator("input[role='switch']");
             if (!await toggle.IsCheckedAsync()) return;
-            try { await toggle.ClickAsync(); }
-            catch (PlaywrightException) when (attempt < 4) { await Task.Delay(100); }
+            try { await toggle.ClickAsync(new() { Timeout = 2_000 }); }
+            catch (PlaywrightException) when (attempt < 4) { await Task.Delay(150); }
+            catch (TimeoutException) when (attempt < 4) { await Task.Delay(150); }
         }
         await Expect(Page.Locator("[data-slot='field']").Filter(new() { HasText = label }).Locator("input[role='switch']")).Not.ToBeCheckedAsync();
     }

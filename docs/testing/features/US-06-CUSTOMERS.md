@@ -1,5 +1,9 @@
 # US-06 — Khách hàng
 
+> **2026-09-25 E2E rerun:** nhóm AuthTablesCustomersRegression 10/11 (lỗi URL first-run cũ, đã cập nhật test và rerun 1/1); flow khách hàng không lỗi trong batch. [Chi tiết/TRX](RETEST-E2E-20260925.md). Manual phân trang/permission US06 còn RETEST REQUIRED.
+
+> **2026-09-25 UI retest:** `/customers` bỏ icon mũi tên trái rời khỏi nút **Trước**. US06-01…06 đã RETEST REQUIRED; kiểm phân trang đầu/cuối, filter, desktop/màn hẹp/bàn phím khi danh sách có 2+ trang. Static App contract 20/20, WebView duplicate customer 1/1; manual phân trang chưa xác nhận. Owner Product QA; dev/schema 1, không đổi dữ liệu/cấu hình/backup; cập nhật desktop và khởi động lại.
+
 
 > **2026-09-25 — RETEST REQUIRED (US06):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
 

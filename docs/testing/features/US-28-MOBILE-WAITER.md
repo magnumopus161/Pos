@@ -1,5 +1,7 @@
 # US-28 — Mobile waiter qua LAN
 
+> **2026-09-25 E2E rerun:** Waiter 4/4 (`us-retest-27-28-32-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Browser loopback không thay thế điện thoại/firewall LAN thật; manual US28 RETEST REQUIRED.
+
 **Capability:** US-28 — Mobile waiter qua LAN · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last manual evidence:** 2026-09-15 (superseded) · **Latest automated regression:** 2026-09-25 — Windows WebView waiter/self-order 7/7 · **Current manual status:** US28-01..06 RETEST REQUIRED
 
 > Trạng thái chứng cứ: UAT 2026-09-15 và waiter E2E 4/4 là lịch sử trước thay đổi kiểm quyền thuê bao. Regression WebView 7/7 không thay thế kiểm tra LAN trên thiết bị, clean-machine deployment, firewall/security review hoặc ký duyệt GA.

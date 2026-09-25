@@ -1,5 +1,7 @@
 # US-07 — Loyalty và hạng thành viên
 
+> **2026-09-25 E2E rerun:** LoyaltyPricingPromotionRegression 7/7; FnB đầu 26/29; case loyalty item-count thất bại vì input chưa commit, bản test blur/Tab rerun 1/1. Full FnB rerun 28/29 (label bootstrap timeout, isolated 1/1), vẫn không gọi aggregate PASS. [TRX và giới hạn](RETEST-E2E-20260925.md); manual US07 RETEST REQUIRED.
+
 > **2026-09-25 entitlement/write update — US07 RETEST REQUIRED:** Signed subscription interface gating now affects earn, reservation and adjustment versus compensation after expiry; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
 
 

@@ -47,6 +47,45 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Menu_pagination_has_no_orphan_chevron_outside_navigation_buttons()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/MenuManagement.razor"));
+        Assert.Contains("OnClick=\"PreviousPage\"><Icon Name=\"chevron-left\" />Trước</Button>", source);
+        Assert.Contains("OnClick=\"NextPage\"><Icon Name=\"chevron-right\" />Sau</Button>", source);
+        var footer = source[source.IndexOf("<footer class=", StringComparison.Ordinal)..];
+        var pagination = Regex.Match(footer, "<ButtonGroup>(.*?)</ButtonGroup>", RegexOptions.Singleline);
+        Assert.True(pagination.Success);
+        Assert.Single(Regex.Matches(pagination.Value, "<Icon Name=\"chevron-left\" />").Cast<Match>());
+        Assert.Single(Regex.Matches(pagination.Value, "<Icon Name=\"chevron-right\" />").Cast<Match>());
+    }
+
+    [Fact]
+    public void Page_button_groups_do_not_render_orphan_icons()
+    {
+        var violations = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), @"<ButtonGroup\b[^>]*>\s*<Icon\b|<Icon\b[^>]*?/>\s*<Button\b", RegexOptions.Singleline)
+                .Select(match => $"{Relative(path)} has an icon outside its action: {match.Value}"))
+            .ToList();
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void All_paginated_pages_keep_one_chevron_inside_each_navigation_button()
+    {
+        foreach (var page in new[] { "MenuManagement", "CustomerManagement", "DiningManagement", "Orders", "TransactionHistory" })
+        {
+            var source = File.ReadAllText(RepositoryPath($"src/Pos.App/Components/Pages/{page}.razor"));
+            var group = Regex.Matches(source, @"<ButtonGroup\b[^>]*>.*?</ButtonGroup>", RegexOptions.Singleline)
+                .Cast<Match>().Single(match => match.Value.Contains("OnClick=\"Previous", StringComparison.Ordinal));
+            Assert.Single(Regex.Matches(group.Value, "<Icon Name=\"chevron-left\" />").Cast<Match>());
+            Assert.Single(Regex.Matches(group.Value, "<Icon Name=\"chevron-right\" />").Cast<Match>());
+            Assert.Matches("OnClick=\"Previous[^\"]*\"[^>]*><Icon Name=\"chevron-left\" />Trước</Button>", group.Value);
+            Assert.Matches("OnClick=\"Next[^\"]*\"[^>]*><Icon Name=\"chevron-right\" />Sau</Button>", group.Value);
+        }
+    }
+
+    [Fact]
     public void Operational_routes_use_the_shared_page_header_and_shell()
     {
         var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

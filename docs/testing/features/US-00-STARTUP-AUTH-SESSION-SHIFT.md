@@ -1,6 +1,8 @@
 # US-00 — Khởi động, đăng nhập, đăng xuất và mở ca
 
-**Capability:** US-00 — Startup/auth/session/shift · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-20 — first-run clean/existing-user startup E2E plus prior login/logout/shift evidence
+**Capability:** US-00 — Startup/auth/session/shift · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-25 — focused automated opening-cash tests; independent manual retest pending
+
+> **RETEST REQUIRED — 2026-09-25 (tiền đầu ca, Product QA):** `OpenShift` nay nối sự kiện `oninput` của library `Input` vào bộ lọc số; `Immediate=true` trước đây chỉ là thuộc tính HTML chuyển tiếp và không gọi Blazor state khi gõ. App `ShiftOpeningGateTests` **20/20**; WebView `Opening_cash_filters_non_digit_characters` **2/2**, invalid input **2/2** (rerun), preset/clamp/reset **1/1**, boundary + native restart **2/2** và gõ từng phím/dán/blur/lưu **1/1** (`POS_RUN_WEBVIEW_E2E=1`). Lần đầu bài gõ/dán lỗi vì test chỉ chờ 5 giây trong khi trang kết ca còn đang tải; tăng timeout cho assertion và chạy lại đạt **1/1**, không tính lần lỗi là PASS. Đợt WebView gộp trước đó **2/3** do một ca không khởi động được CDP, *không* tính là đạt; ca đó đạt khi chạy lại. Các PASS thủ công US00-05, US00-09…16 chuyển thành **RETEST REQUIRED** cho bản này; tự động không thay UAT gõ/dán, blur, lưu, restart trên máy UAT. Không chạy full WebView suite vì chỉ sửa ô tiền mở ca; các luồng auth/kết ca còn lại nên smoke test trước release. Không đổi config/schema/backup/secret; rebuild/restart desktop sau backup.
 
 > **RETEST REQUIRED — 2026-09-11 (kết ca):** khi lịch backup đã cấu hình, kết ca thành công giờ tạo backup; nếu backup lỗi, ca vẫn đóng đúng một lần và UI giữ cảnh báo thay vì điều hướng. Các PASS login/mở ca không bị ảnh hưởng, nhưng mọi bằng chứng kết ca trước thay đổi không còn là bằng chứng hiện tại.
 
@@ -44,7 +46,7 @@ App start, first setup, login, logout, route gate, session và mở ca tại `/s
 | US00-02 | Login đúng | Nhập `admin` / `1`, bấm **Đăng nhập**. | Login thành công; không có tùy chọn ghi nhớ username. | **PASS — 2026-09-10** | User xác nhận login OK. |
 | US00-03 | Logout | Từ sidebar bấm **Đăng xuất**, sau đó thử Back/direct protected URL. | Về `/login`; không vào lại protected route. | **PASS — 2026-09-10** | User xác nhận logout OK. |
 | US00-04 | Hiện màn hình mở ca | Bảo đảm admin không có ca đang mở; login lại. | Điều hướng đến `/open-shift`; thấy các nút ca và tiền đầu ca. | **PASS — 2026-09-10** | User xác nhận OK. |
-| US00-05 | Chọn và mở ca | Chọn ca, nhập `1000000`, bấm **Bắt đầu ca**. | Vào trang được yêu cầu hoặc trang bán hàng; ca mở đúng một lần. | **PASS — 2026-09-10** | User xác nhận OK. |
+| US00-05 | Chọn và mở ca | Chọn ca, nhập `1000000`, bấm **Bắt đầu ca**. | Vào trang được yêu cầu hoặc trang bán hàng; ca mở đúng một lần. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-10 là lịch sử; `oninput` tiền đầu ca thay đổi. Thử gõ/dán, blur, submit, restart và xác nhận không mở ca trùng. |
 | US00-06 | Khôi phục ca | Logout, login lại khi ca trên vẫn đang mở. | Không hỏi chọn ca lần nữa; khôi phục ca đang mở và vào app. | **PASS — 2026-09-10** | User xác nhận OK. |
 | US00-07 | Login sai | Logout; nhập `admin` / `sai`. | Báo “Tên đăng nhập hoặc mật khẩu không đúng”; password được xóa. | **PASS — 2026-09-10** | User xác nhận OK. |
 | US00-07A | Thiếu username | Để trống username, nhập password rồi submit. | Username viền đỏ; “Vui lòng nhập tên đăng nhập.” nằm ngay dưới username; không dùng alert chung. | **PASS — 2026-09-11** | User xác nhận OK. |
@@ -57,14 +59,14 @@ App start, first setup, login, logout, route gate, session và mở ca tại `/s
 
 | ID | Giá trị | Kết quả mong đợi | Trạng thái | Evidence / Issue |
 |---|---:|---|---|---|
-| US00-09 | `0` | PASS, mở ca với 0 VND. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-10 | `1000000` | PASS, lưu đúng 1.000.000 VND. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-11 | Trống | Input viền đỏ; lỗi bắt buộc ngay dưới input; không tạo ca. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-12 | `-1` | Không thể nhập dấu `-`; ô tiền chỉ nhận chữ số. | **PASS — 2026-09-11** | User xác nhận không muốn trình duyệt báo lỗi mặc định. |
-| US00-13 | `1000.5` | Dấu thập phân bị chặn; chữ số hợp lệ được hiển thị với phân cách hàng nghìn. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-14 | `1e6` | Chữ `e` bị chặn; chỉ chữ số hợp lệ được nhận. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-15 | `abc1000` | Chữ cái bị chặn; số hợp lệ hiển thị `1.000`. | **PASS — 2026-09-11** | User xác nhận OK. |
-| US00-16 | `1000000000000` | Hiển thị `1.000.000.000.000`, báo lỗi vượt tối đa và không tạo ca. | **PASS — 2026-09-11** | User xác nhận OK. |
+| US00-09 | `0` | PASS, mở ca với 0 VND. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; xác nhận giá trị lưu sau restart. |
+| US00-10 | `1000000` | PASS, lưu đúng 1.000.000 VND. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; gõ/dán, blur và kiểm tra hiển thị `1.000.000` + snapshot sau restart. |
+| US00-11 | Trống | Input viền đỏ; lỗi bắt buộc ngay dưới input; không tạo ca. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; kiểm tra `aria-invalid`, không có ca lưu. |
+| US00-12 | `-1` | Không thể nhập dấu `-`; ô tiền chỉ nhận chữ số. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; thử gõ và dán `-1`. |
+| US00-13 | `1000.5` | Dấu thập phân bị chặn; chữ số hợp lệ được hiển thị với phân cách hàng nghìn. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; thử gõ và dán. |
+| US00-14 | `1e6` | Chữ `e` bị chặn; chỉ chữ số hợp lệ được nhận. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; thử gõ và dán. |
+| US00-15 | `abc1000` | Chữ cái bị chặn; số hợp lệ hiển thị `1.000`. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; thử gõ và dán. |
+| US00-16 | `1000000000000` | Hiển thị `1.000.000.000.000`, báo lỗi vượt tối đa và không tạo ca. | **RETEST REQUIRED — 2026-09-25** | PASS 2026-09-11 là lịch sử; vượt tối đa phải báo lỗi ngay dưới input và không lưu ca. |
 
 ### C. Các trạng thái bắt buộc khác
 
@@ -89,7 +91,7 @@ Kết ca qua UI nếu test đã tạo ca có giao dịch. Khi lịch backup bậ
 
 - `US00-01..03,07,08`: `FirstRunSetupTests`, `LocalLoginTests`, `SessionLogoutTests`, `AuthenticationTests`, `DeactivatedLoginTests`.
 - `US00-04..06`: `ShiftOpeningGateTests`, `AuthenticationTests`.
-- `US00-09..16`: `ShiftOpeningGateTests.Open_shift_*`.
+- `US00-09..16`: `ShiftOpeningGateTests.Open_shift_*` (**20/20** toàn lớp sau khi sửa `oninput`; WebView nhập số/invalid/preset/boundary/gõ-dán **8/8** qua các nhóm tập trung, không phải full suite).
 - `US00-17..20`: `WorkShiftSchedulerTests`, `FailedLoginThrottleTests`, focused WebView auth/shift tests với `POS_RUN_WEBVIEW_E2E=1`.
 - 2026-09-20 US00-01 current-tree evidence: `us00-01-first-run-restart-final-20260920.trx` **1/1 passed, 0 failed/skipped**. It drives the real first-run form from an empty isolated profile, restarts the native process, verifies the existing-user login route, then logs in and opens a shift.
 - 2026-09-19 focused auth expansion: `us00-auth-boundaries-first-20260919.trx` **2/2 passed, 0 failed/skipped**. Real first-run setup rejects display names over 100 and usernames over 64 characters, normalizes the full-width Unicode username `ａｄｍｉｎ`, then logs in as `ADMIN`. Login preserves the value while reveal/hide toggles `password`/`text`, locks after five wrong passwords with the same generic error for a correct credential during lockout, and succeeds after the 30-second expiry. `AuthenticationTests` + `FailedLoginThrottleTests` passed **22/22**; `FirstRunSetupTests` passed **3/3** after its route fixture registered the newly required settings dependency. Concurrent first-admin atomicity remains Core/Data evidence rather than a two-process UI test.

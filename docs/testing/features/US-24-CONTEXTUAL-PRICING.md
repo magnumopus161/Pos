@@ -1,5 +1,7 @@
 # US-24 — Price book và service charge
 
+> **2026-09-25 E2E rerun:** Pricing 8/8 (`us-retest-19-20-23-24-25-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Manual/independent US24 RETEST REQUIRED, không tự khôi phục PASS.
+
 > **2026-09-25 entitlement/write update — US24 RETEST REQUIRED:** Signed subscription interface gating now affects advanced price/service-charge publishing and financial audit; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
 
 

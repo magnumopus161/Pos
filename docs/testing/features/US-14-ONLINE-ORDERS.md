@@ -1,5 +1,7 @@
 # US-14 — Đơn giao hàng/online
 
+> **2026-09-25 E2E rerun:** OnlineOrder 2/2 (`us-retest-10-11-13-14-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Live đối tác và manual US14 RETEST REQUIRED; không coi synthetic import là chứng nhận provider.
+
 **Capability:** US-14 — Đơn giao hàng/online · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Automated + user UAT 2026-09-20; production-provider integration pending
 
 > Trạng thái chứng cứ: local neutral-adapter software flows have current real-WebView evidence. Phần ký xác nhận bên dưới còn trống; không dùng automated evidence để suy ra chứng nhận production provider, thiết bị hoặc máy sạch.

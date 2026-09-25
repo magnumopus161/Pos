@@ -83,6 +83,27 @@ public sealed class WebViewBoundaryTests : WebViewFeatureFixture
         await Expect(Page.Locator("#opening-cash")).ToHaveValueAsync(expected);
     }
 
+    [Test]
+    public async Task Opening_cash_keeps_typed_and_pasted_digits_after_blur_and_submit()
+    {
+        await Start("authenticated", "/open-shift");
+        var cash = Page.Locator("#opening-cash");
+        await cash.FillAsync("");
+        foreach (var digit in "1000") await cash.PressAsync(digit.ToString());
+        await Expect(cash).ToHaveValueAsync("1.000");
+        await cash.FillAsync("");
+        await cash.FocusAsync();
+        await Page.Keyboard.InsertTextAsync("abc1000000");
+        await Expect(cash).ToHaveValueAsync("1.000.000");
+        await cash.BlurAsync();
+        await Expect(cash).ToHaveValueAsync("1.000.000");
+        await Page.GetByRole(AriaRole.Radio).Filter(new() { HasText = "Ca sáng" }).ClickAsync();
+        await Button("Bắt đầu ca").ClickAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Navigate("/close-shift");
+        await Expect(Page.Locator("#actual-cash")).ToHaveValueAsync("1000000", new() { Timeout = 15_000 });
+    }
+
     [TestCase("0")][TestCase("999999999999")]
     public async Task Opening_cash_boundary_is_accepted_and_restart_recovers_authenticated_shift(string amount)
     {

@@ -1,5 +1,9 @@
 # US-33 — Bán hàng, checkout, đơn hàng, lịch sử và in hóa đơn
 
+> **2026-09-25 E2E rerun:** History 10/10, CheckoutEdge 5/5 (`us-retest-31-33-34-20260925.trx`), Cart 5/5 (`us-retest-01-02-04-06-07-20260925.trx`). [Chi tiết](RETEST-E2E-20260925.md). Lỗi header mã đơn của đợt icon-audit trước không lặp lại trong selection mới; manual US33 RETEST REQUIRED, in/PayOS live không suy ra từ synthetic pass.
+
+> **2026-09-25 UI retest:** `/orders` và `/history` bỏ icon mũi tên trái đứng ngoài nút **Trước**. US33-01…06 vẫn RETEST REQUIRED; kiểm danh sách nhiều trang ở desktop/màn hẹp, trạng thái trang đầu/cuối, lọc/reset và bàn phím. Static App contract 20/20; WebView lịch sử phân trang 0/1 (đang lỗi chờ mã đơn trong checkout trước bước phân trang) nên **chưa** có bằng chứng WebView phân trang hiện hành. Owner Product QA, dev/schema 1; không đổi order/data/config/backup; cập nhật desktop và khởi động lại.
+
 **Capability:** US-33 — Counter sales/payment/order history/receipt foundation · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Automated 2026-09-20; physical/provider UAT pending
 
 > Bổ sung từ các test sales/cart/checkout/history/receipt hiện có. Các provider production, reconciliation và HĐĐT legal gate vẫn nằm ở US-19/US-25.

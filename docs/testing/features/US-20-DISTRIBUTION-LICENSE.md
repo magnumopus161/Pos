@@ -1,5 +1,7 @@
 # US-20 — Installer, update, rollback và license
 
+> **2026-09-25 E2E rerun:** Distribution 5/5 (`us-retest-19-20-23-24-25-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Không có signed installed Store/MSIX, máy sạch, update/rollback/uninstall độc lập; manual US20 vẫn RETEST REQUIRED.
+
 **Capability:** US-20 — Installer, update, rollback và license · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > **Signed subscription action/write follow-up — 2026-09-25:** Sales workspace hides customer lookup, kitchen send, table transfer/choices, coupon/promotion and loyalty controls outside paid tier; sale still offers baseline manual discount. New `SubscriptionWriteAccess` rechecks the current licence on table/customer/kitchen authorized interface writes, and automatic kitchen dispatch skips absent module without marking lines sent. Core boundary/catalogue/kitchen 31/31, signed-tier real Windows MAUI WebView sales actions/navigation/direct route/restart 1/1 (`subscription-actions-second.trx`). This is **partial**: other raw SQLite/background/loyalty/pricing/promotion/inventory paths and PayOS paid-before-expiry recovery remain open. US20, US01/02/06/07/27, US33/34 manual RETEST REQUIRED; Store install/SMTP/live PayOS not validated. Pilot OFF; dev/schema 1, no config/secret/backup-format change, rebuild/restart and backup first.

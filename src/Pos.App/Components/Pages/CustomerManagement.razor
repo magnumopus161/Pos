@@ -100,7 +100,7 @@
                                 @if (HasFilters) { <Button Variant="ghost" Size="sm" OnClick="ClearFilters"><Icon Name="x" />Xóa bộ lọc</Button> }
                             </div>
                             <ButtonGroup aria-label="Phân trang danh sách khách hàng">
-                                <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" Disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                                 <Button Size="sm" Disabled>@_page / @TotalPages</Button>
                                 <Button Variant="outline" Size="sm" Disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                             </ButtonGroup>

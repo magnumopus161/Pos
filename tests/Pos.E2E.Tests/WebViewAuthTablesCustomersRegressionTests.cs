@@ -95,7 +95,7 @@ public sealed class WebViewAuthTablesCustomersRegressionTests : WebViewFeatureFi
         await password.FillAsync("1");
         await confirmation.FillAsync("1");
         await Button("Tạo tài khoản quản trị").ClickAsync();
-        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login$"), new() { Timeout = 15_000 });
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/login\\?returnUrl=%2Fstore-setup$", System.Text.RegularExpressions.RegexOptions.IgnoreCase), new() { Timeout = 15_000 });
         await Page.Locator("#username").FillAsync("ADMIN");
         await Page.Locator("#password").FillAsync("1");
         await Button("Đăng nhập").ClickAsync();
@@ -152,6 +152,8 @@ public sealed class WebViewAuthTablesCustomersRegressionTests : WebViewFeatureFi
         await Page.Locator("#new-table-name").FillAsync(tableName);
         await Button("Thêm bàn").ClickAsync();
         await Expect(Page.GetByLabel("Tên bàn").Last).ToHaveValueAsync(tableName);
+        await Expect(Page.Locator("[data-slot='button-group'] > svg")).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Trước", Exact = true }).Locator("svg")).ToHaveCountAsync(1);
 
         await App.RestartAsync();
         await Login();
@@ -255,6 +257,8 @@ public sealed class WebViewAuthTablesCustomersRegressionTests : WebViewFeatureFi
         await Page.Locator("#new-customer-phone").FillAsync(phone);
         await Button("Thêm khách").ClickAsync();
         await Expect(Page.GetByLabel("Tên khách hàng").First).ToHaveValueAsync($"Khách REG {suffix}");
+        await Expect(Page.Locator("[data-slot='button-group'] > svg")).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Trước", Exact = true }).Locator("svg")).ToHaveCountAsync(1);
 
         await Page.Locator("#new-customer-name").FillAsync($"Khách trùng {suffix}");
         await Page.Locator("#new-customer-phone").FillAsync(phone);

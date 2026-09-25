@@ -292,7 +292,7 @@
                     <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
                         <p>Hiển thị <span class="font-bold text-foreground">@PagedProducts.Count</span> trên tổng số <span class="font-bold text-foreground">@FilteredProducts.Count</span> món</p>
                         <ButtonGroup>
-                            <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
+                            <Button Variant="outline" Size="sm" disabled="@(_page == 1)" OnClick="PreviousPage"><Icon Name="chevron-left" />Trước</Button>
                             <Button Size="sm" disabled>@_page / @TotalPages</Button>
                             <Button Variant="outline" Size="sm" disabled="@(_page == TotalPages)" OnClick="NextPage"><Icon Name="chevron-right" />Sau</Button>
                         </ButtonGroup>

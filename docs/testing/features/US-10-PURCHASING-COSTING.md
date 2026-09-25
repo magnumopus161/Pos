@@ -1,5 +1,7 @@
 # US-10 — Nhà cung cấp, nhập hàng và giá vốn
 
+> **2026-09-25 E2E rerun:** InventoryRegression 4/4; InventoryExtendedRegression đầu 2/3 (recipe fail do test điều hướng khi route chưa render); thêm wait chuyển `/access-denied` và Settings switch, full rerun 3/3 (`us-retest-inventory-extended-complete-20260925.trx`). Đây không biến lượt đầu thành PASS. [TRX và follow-up](RETEST-E2E-20260925.md). Manual US10 RETEST REQUIRED.
+
 > **2026-09-25 entitlement/write update — US10 RETEST REQUIRED:** Signed subscription interface gating now affects inventory ingredient/supplier/recipe/stock writes; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
 
 

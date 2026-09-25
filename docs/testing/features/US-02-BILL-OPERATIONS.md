@@ -1,5 +1,7 @@
 # US-02 — Chuyển bàn, gộp và tách bill
 
+> **2026-09-25 E2E rerun:** Cart 5/5; nhóm FnB dùng chung đầu 26/29, rerun 28/29 (lỗi bootstrap label, isolated 1/1; các lỗi và rerun được liệt kê tại [đợt retest 20 US](RETEST-E2E-20260925.md)). Đây là evidence tự động có giới hạn; giữ manual US02 RETEST REQUIRED.
+
 
 > **2026-09-25 — RETEST REQUIRED (US02):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
 

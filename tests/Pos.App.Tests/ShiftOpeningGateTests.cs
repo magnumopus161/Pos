@@ -15,6 +15,7 @@ public sealed class ShiftOpeningGateTests : BunitContext
         var auth = await SignedInSession();
         Services.AddSingleton(auth);
         Services.AddSingleton(new Cart());
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore(WorkShiftTemplate.Defaults));
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/history");
 
@@ -33,6 +34,7 @@ public sealed class ShiftOpeningGateTests : BunitContext
         var auth = await SignedInSession();
         Services.AddSingleton(auth);
         Services.AddSingleton(new Cart());
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore(WorkShiftTemplate.Defaults));
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/open-shift");
 
@@ -56,6 +58,7 @@ public sealed class ShiftOpeningGateTests : BunitContext
         Assert.True((await auth.OpenShiftAsync(WorkShift.Morning, 0)).Success);
         Services.AddSingleton(auth);
         Services.AddSingleton(new Cart());
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore(WorkShiftTemplate.Defaults));
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/users");
 
@@ -74,6 +77,7 @@ public sealed class ShiftOpeningGateTests : BunitContext
         var auth = await SignedInSession();
         Services.AddSingleton(auth);
         Services.AddSingleton(new Cart());
+        Services.AddSingleton<ISettingsStore>(new ShiftSettingsStore(WorkShiftTemplate.Defaults));
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/settings");
 

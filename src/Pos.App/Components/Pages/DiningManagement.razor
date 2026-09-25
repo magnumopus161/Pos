@@ -96,7 +96,7 @@
                         <footer class="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
                             <p>Hiển thị <span class="font-bold text-foreground">@PagedTables.Count()</span> trên tổng số <span class="font-bold text-foreground">@FilteredTables.Count</span> bàn</p>
                             <ButtonGroup aria-label="Phân trang danh sách bàn">
-                                <Icon Name="chevron-left" /><Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage"><Icon Name="chevron-left" />Trước</Button>
+                                <Button Variant="outline" Size="sm" Disabled="@(_tablePage == 1)" OnClick="PreviousTablePage"><Icon Name="chevron-left" />Trước</Button>
                                 <Button Size="sm" Disabled>@_tablePage / @TablePageCount</Button>
                                 <Button Variant="outline" Size="sm" Disabled="@(_tablePage == TablePageCount)" OnClick="NextTablePage"><Icon Name="chevron-right" />Sau</Button>
                             </ButtonGroup>

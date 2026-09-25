@@ -158,7 +158,8 @@
                                     <Icon Name="banknote" Class="size-5 text-primary" />
                                 </InputGroupAddon>
                                 <Input id="opening-cash" Type="text" inputmode="numeric" maxlength="17"
-                                       Value="@FormattedOpeningCash" ValueChanged="OpeningCashChanged" Immediate="true"
+                                       Value="@FormattedOpeningCash" ValueChanged="OpeningCashChanged"
+                                       @oninput="@(e => OpeningCashChanged(e.Value?.ToString()))"
                                        data-digits-only="true" data-max-digits="13"
                                        aria-invalid="@(_openingCashError is not null ? "true" : null)"
                                        aria-describedby="@(_openingCashError is not null ? "opening-cash-error" : null)"

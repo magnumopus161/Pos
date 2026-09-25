@@ -23,24 +23,24 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Sepay_credentials_are_saved_within_pos_and_survive_restart_without_redisplay()
+    public async Task Xinvoice_credentials_are_saved_within_pos_and_survive_restart_without_redisplay()
     {
         await Start("open-shift", "/settings");
         await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
-        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("Xinvoice");
         await Page.GetByTestId("einvoice-credential-open").ClickAsync();
         await Page.GetByTestId("einvoice-client-id").FillAsync("e2e-client-id");
         await Page.GetByTestId("einvoice-client-secret").FillAsync("e2e-secret-value");
         await Page.GetByTestId("einvoice-credential-save").ClickAsync();
         await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
-        await Expect(Page.GetByText("Đã lưu thông tin kết nối SePay. Hãy kiểm tra lại HĐĐT.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu kết nối Xinvoice. Hãy kiểm tra trước khi phát hành.")).ToBeVisibleAsync();
 
         await App.RestartAsync();
         await Login();
         await OpenShift();
         await Navigate("/settings");
         await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
-        await Page.Locator("#einvoice-provider").SelectOptionAsync("SePay");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("Xinvoice");
         await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Đã lưu bảo mật");
         await Page.GetByTestId("einvoice-credential-open").ClickAsync();
         await Expect(Page.GetByTestId("einvoice-client-id")).ToHaveValueAsync("");

@@ -241,6 +241,7 @@ public sealed class WebViewInventoryRegressionTests : WebViewFeatureFixture
         await DismissToasts();
         await Navigate("/inventory");
         await Expect(Page.Locator("#ingredient-group-name")).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-slot='button-group'] > svg")).ToHaveCountAsync(0);
 
         var suffix = Guid.NewGuid().ToString("N")[..6];
         var groupName = $"Sua REG {suffix}";

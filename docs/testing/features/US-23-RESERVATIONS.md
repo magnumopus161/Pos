@@ -1,5 +1,7 @@
 # US-23 — Đặt bàn, waitlist và tiền cọc
 
+> **2026-09-25 E2E rerun:** Reservation 2/2 (`us-retest-19-20-23-24-25-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Manual US23 RETEST REQUIRED với lễ tân/tiền cọc trên build mới.
+
 **Capability:** US-23 — Đặt bàn, waitlist và tiền cọc · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.

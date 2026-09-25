@@ -1,5 +1,7 @@
 # US-04 — In tem ly
 
+> **2026-09-25 E2E rerun:** MilkTea 10/10 (`us-retest-01-02-04-06-07-20260925.trx`). FnB label profile rerun class 28/29 due WebView restart bootstrap timeout; riêng label test 1/1 (`us-retest-fnb-label-isolated-20260925.trx`), không tính aggregate 29/29. Xem [ma trận retest](RETEST-E2E-20260925.md). Máy in tem thật, profile vật lý và manual US04 vẫn RETEST REQUIRED/NOT RUN tương ứng.
+
 **Capability:** US-04 — In tem ly · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Automated 2026-09-20; physical UAT pending
 
 > **CURRENT AUTOMATED EVIDENCE — 2026-09-20:** focused real-WebView cup-label run passed **2/2, 0 failed, 0 skipped** in `TestResults/us04-current-20260920.trx`; the expanded boundary scenario then passed in the **3/3** cross-story run `TestResults/remaining-manual-gap-e2e-final-20260920.trx`. Coverage includes disabled-state feedback, FilePreview content/sequence, profile persistence across restart, selected-line print/reprint, unchanged cart, and rejected copies/host/port/media boundaries without replacing the saved profile. This does not certify a physical TSPL printer, media alignment, native network disconnect/recovery, permission combinations or rapid-click idempotency.

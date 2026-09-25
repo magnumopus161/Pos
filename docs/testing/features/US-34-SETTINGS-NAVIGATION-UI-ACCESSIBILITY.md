@@ -1,5 +1,7 @@
 # US-34 — Settings, navigation, UI contract và accessibility
 
+> **2026-09-25 E2E rerun:** Navigation 17/17, selected User 28/29 (focus indicator passed isolated 1/1); App contracts 40/40. Lượt Settings đầu cũ SePay timed out **without TRX**; test cập nhật Xinvoice qua 1/1 và toàn Settings **16/16** (`us-retest-settings-complete-20260925.trx`), toàn User **43/43** (`us-retest-user-complete-20260925.trx`). [Chi tiết](RETEST-E2E-20260925.md). Manual DPI/keyboard/screen reader/US34 RETEST REQUIRED.
+
 **Capability:** US-34 — Cross-cutting app shell/settings/design/accessibility · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-23 — native border-pointer and forced-colors automation passed; manual assistive-technology/DPI UAT pending
 
 > Bổ sung từ các design-system, navigation, accessibility và settings tests. Focused app contracts đạt **35/35**, Core contracts **29/29**; functional/design/settings selection đạt **53/53** sau isolated reruns; full four-width surface audit đạt **113/113** qua grouped run và focused regression reruns. Đây là cross-cutting automated smoke; keyboard-only, screen-reader, 200% native zoom và visual review độc lập vẫn bắt buộc.

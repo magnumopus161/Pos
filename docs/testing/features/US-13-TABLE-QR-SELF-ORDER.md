@@ -1,5 +1,7 @@
 # US-13 — QR tự gọi món tại bàn
 
+> **2026-09-25 E2E rerun:** SelfOrder 3/3 (`us-retest-10-11-13-14-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Chưa kiểm điện thoại/firewall LAN thật hoặc independent UAT; manual US13 RETEST REQUIRED.
+
 **Capability:** US-13 — QR tự gọi món tại bàn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last manual evidence:** 2026-09-14 (superseded) · **Latest regression:** 2026-09-25 — Windows waiter/self-order 7/7 · **Current manual status:** US13-01..06 RETEST REQUIRED
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.

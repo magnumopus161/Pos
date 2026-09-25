@@ -1,5 +1,7 @@
 # US-31 — Quản lý người dùng, vai trò và phân quyền
 
+> **2026-09-25 E2E rerun:** selected User cases 28/29; role focus indicator thất bại trong aggregate, chạy riêng 1/1 PASS (`us-retest-role-focus-isolated-20260925.trx`), aggregate **không** phải 29/29. [Chi tiết](RETEST-E2E-20260925.md). Đã chạy toàn User class **43/43** (`us-retest-user-complete-20260925.trx`); chưa kiểm physical keyboard/screen reader; manual US31 RETEST REQUIRED.
+
 **Capability:** US-31 — User/role administration · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-11
 
 > Bổ sung từ test case hiện có vì quản lý account/role là foundational POS feature nhưng không nằm trong US-01→US-30 roadmap gap ban đầu.

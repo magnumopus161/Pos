@@ -339,7 +339,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
 
         await Navigate("/inventory");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Kho nguyên liệu", Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/$"));
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
 
         await App.RestartAsync();
         await Login();
@@ -667,6 +667,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         var discounts = Dialog("discounts-promotions");
         await Expect(discounts).ToContainTextAsync("Khả dụng: 7 điểm");
         await Page.Locator("#loyalty-points").FillAsync("7");
+        await Page.Locator("#loyalty-points").PressAsync("Tab"); // library Input commits on change/blur
         var redeem = Button(discounts, "Đổi điểm");
         await Expect(redeem).ToBeEnabledAsync();
         await redeem.ClickAsync(new() { Force = true });

@@ -1,5 +1,9 @@
 # US-01 — Bàn và khu vực
 
+> **2026-09-25 E2E rerun:** bàn/khách hàng trong nhóm AuthTablesCustomersRegression 10/11; lỗi không thuộc bàn là URL setup cũ, đã sửa test và rerun 1/1. Chi tiết TRX: [đợt retest 20 US](RETEST-E2E-20260925.md). Kiểm thử tự động không thay thế manual US01 RETEST REQUIRED.
+
+> **2026-09-25 UI retest:** `/tables` bỏ icon mũi tên trái đứng ngoài nút **Trước**. US01-01 đã RETEST REQUIRED; kiểm danh sách 2+ trang, trang đầu/cuối, đổi lọc, desktop/màn hẹp và bàn phím. Static App contract 20/20; WebView tạo bàn/restart đã qua 1/1 trước khi thêm assert icon, nhưng rerun với assert icon lỗi CDP timeout lúc restart (assert icon chạy trước lỗi). Không xem rerun là PASS; manual phân trang chưa xác nhận. Owner Product QA; dev/schema 1, không đổi dữ liệu/cấu hình/backup; cập nhật desktop và khởi động lại.
+
 
 > **2026-09-25 — RETEST REQUIRED (US01):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
 
