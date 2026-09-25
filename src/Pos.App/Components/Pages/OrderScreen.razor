@@ -220,7 +220,7 @@
                 </div>
             </div>
 
-            @if (_featureToggles.CustomersEnabled)
+            @if (_featureToggles.CustomersEnabled && HasModule(SubscriptionModules.CustomerProfiles))
             {
                 <DialogTrigger Target="customer-lookup" Type="button" Variant="outline" Class="w-full justify-between shadow-none">
                     <span class="inline-flex items-center gap-2"><Icon Name="user" />Thành viên</span>
@@ -233,10 +233,13 @@
                 <span class="tabular-nums">@(Order.DiscountTotal > 0m ? $"-{Money.Format(Order.DiscountTotal)}" : "Chưa áp dụng")</span>
             </DialogTrigger>
 
-            <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(_sendingKitchen || (Order.IsEmpty && string.IsNullOrWhiteSpace(Order.OrderCode)))" OnClick="SendKitchenTicketsAsync">
-                <span class="inline-flex items-center gap-2"><Icon Name="utensils" />Gửi bar/bếp</span>
-                <span class="tabular-nums">@_kitchenTicketMessage</span>
-            </Button>
+            @if (HasModule(LicenseModules.Kitchen))
+            {
+                <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(_sendingKitchen || (Order.IsEmpty && string.IsNullOrWhiteSpace(Order.OrderCode)))" OnClick="SendKitchenTicketsAsync">
+                    <span class="inline-flex items-center gap-2"><Icon Name="utensils" />Gửi bar/bếp</span>
+                    <span class="tabular-nums">@_kitchenTicketMessage</span>
+                </Button>
+            }
 
             <Button Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.IsEmpty || _printingLabels)" OnClick="PrintCupLabelsAsync">
                 <span class="inline-flex items-center gap-2"><Icon Name="bookmark" />In tem ly</span>
@@ -244,10 +247,13 @@
             </Button>
 
             <Button Type="button" Variant="outline" OnClick="@(() => Nav.NavigateTo("/bills"))"><Icon Name="eye" />Bill đang mở · Lưu / gộp / tách</Button>
-            <DialogTrigger Target="transfer-table" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.DiningTable is null)">
-                <span class="inline-flex items-center gap-2"><Icon Name="repeat" />Chuyển bàn</span>
-                <span class="tabular-nums">@(Order.DiningTable?.TableName ?? "Chưa chọn bàn")</span>
-            </DialogTrigger>
+            @if (HasModule(LicenseModules.Tables))
+            {
+                <DialogTrigger Target="transfer-table" Type="button" Variant="outline" Class="w-full justify-between shadow-none" Disabled="@(Order.DiningTable is null)">
+                    <span class="inline-flex items-center gap-2"><Icon Name="repeat" />Chuyển bàn</span>
+                    <span class="tabular-nums">@(Order.DiningTable?.TableName ?? "Chưa chọn bàn")</span>
+                </DialogTrigger>
+            }
 
             <Button Size="lg" Class="w-full font-semibold shadow-none hover:bg-primary-hover"
                     Disabled="@(Order.IsEmpty || _preparingCheckout)" OnClick="BeginCheckoutAsync">
@@ -491,8 +497,8 @@
 <Dialog Id="price-override-editor" Class="max-h-[calc(100vh-2rem)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none sm:max-w-md" CloseLabel="Đóng đổi giá">
     <DialogHeader Class="border-b border-border px-5 py-4 pe-12"><DialogTitle>Override giá bán</DialogTitle><DialogDescription>@_overrideLine?.Product.Name · Giá hiện tại @Money.Format(_overrideLine?.UnitPrice ?? 0m)</DialogDescription></DialogHeader>
     <div class="grid max-h-[65vh] gap-3 overflow-y-auto px-5 py-4 ui-form-surface">
-        <Field Invalid="@(_overridePriceError is not null)"><FieldLabel For="override-unit-price">Giá mới (VND)</FieldLabel><Input id="override-unit-price" type="number" min="0" step="1000" @bind-Value="_overridePrice" aria-invalid="@(_overridePriceError is not null)" />@if (_overridePriceError is not null) { <FieldError>@_overridePriceError</FieldError> }</Field>
-        <Field Invalid="@(_overrideReasonError is not null)"><FieldLabel For="override-reason">Lý do bắt buộc</FieldLabel><Textarea id="override-reason" @bind-Value="_overrideReason" aria-invalid="@(_overrideReasonError is not null)" />@if (_overrideReasonError is not null) { <FieldError>@_overrideReasonError</FieldError> }</Field>
+        <Field Invalid="@(_overridePriceError is not null)"><FieldLabel For="override-unit-price">Giá mới (VND)</FieldLabel><Input id="override-unit-price" type="number" min="0" step="1000" @bind-Value="_overridePrice" aria-invalid="@(_overridePriceError is not null ? "true" : "false")" />@if (_overridePriceError is not null) { <FieldError>@_overridePriceError</FieldError> }</Field>
+        <Field Invalid="@(_overrideReasonError is not null)"><FieldLabel For="override-reason">Lý do bắt buộc</FieldLabel><Textarea id="override-reason" @bind-Value="_overrideReason" aria-invalid="@(_overrideReasonError is not null ? "true" : "false")" />@if (_overrideReasonError is not null) { <FieldError>@_overrideReasonError</FieldError> }</Field>
         @if (PriceOverrideNeedsApproval)
         {
             <Alert><AlertDescription>Thu ngân không có quyền đổi giá. Nhập tài khoản quản lý cho lần duyệt này; mật khẩu không được lưu.</AlertDescription></Alert>
@@ -578,6 +584,8 @@
             <Field Invalid="@(_discountValueError is not null)"><FieldLabel For="discount-amount">Giảm tiền</FieldLabel><Input id="discount-amount" type="number" min="0" step="1000" @bind-Value="_discountAmountText" Placeholder="VD: 30000" aria-invalid="@(_discountValueError is not null)" />@if (_discountValueError is not null) { <FieldError role="alert">@_discountValueError</FieldError> }</Field>
         </div>
         <Field Invalid="@(_discountReasonError is not null)"><FieldLabel For="discount-reason">Lý do</FieldLabel><Input id="discount-reason" @bind-Value="_discountReason" Placeholder="Bắt buộc khi giảm thủ công" aria-invalid="@(_discountReasonError is not null)" />@if (_discountReasonError is not null) { <FieldError role="alert">@_discountReasonError</FieldError> }</Field>
+        @if (HasModule(LicenseModules.Promotions))
+        {
         <Separator />
         <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
             <Field Invalid="@(_couponError is not null)">
@@ -599,6 +607,9 @@
                 }
             </div>
         }
+        }
+        @if (HasModule(LicenseModules.Loyalty))
+        {
         <Separator />
         <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
             <Field Invalid="@(_loyaltyError is not null)">
@@ -609,6 +620,7 @@
             </Field>
             <Button Type="button" Variant="outline" Class="mt-5 shadow-none" Disabled="@(!CanApplyLoyalty)" OnClick="ApplyLoyaltyRedemptionAsync"><Icon Name="banknote" />Đổi điểm</Button>
         </div>
+        }
         <div class="rounded-md border border-border bg-secondary/50 p-3 space-y-1">
             <div class="flex justify-between"><span class="text-muted-foreground">Tạm tính</span><span class="tabular-nums">@Money.Format(Order.Subtotal)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Tổng giảm</span><span class="tabular-nums">-@Money.Format(Order.DiscountTotal)</span></div>
@@ -666,6 +678,7 @@
         get
         {
             var choices = new List<Choice> { new(TakeawayLocation, "Mang đi") };
+            if (!HasModule(LicenseModules.Tables)) return choices;
             foreach (var area in _diningAreas)
             {
                 foreach (var table in _diningTables.Where(table => table.AreaId == area.Id))
@@ -762,7 +775,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
-    private bool CanApplyLoyalty => Order.CustomerSnapshot is not null
+    private bool CanApplyLoyalty => HasModule(LicenseModules.Loyalty) && Order.CustomerSnapshot is not null
         && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true
         && LoyaltyLedger is not null
         && LoyaltyPointsInputIsValid;
@@ -793,6 +806,14 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private CartRecoveryCoordinator? Recovery => Services.GetService(typeof(CartRecoveryCoordinator)) as CartRecoveryCoordinator;
     private IPricingStore? Pricing => Services.GetService(typeof(IPricingStore)) as IPricingStore;
     private bool _licenseAllowsNewSale = true;
+    private LicenseStatus? _subscriptionStatus;
+    private bool HasModule(string module) => _subscriptionStatus is not null
+        && SubscriptionAccess.AllowsExistingOrSubscription(_subscriptionStatus, module);
+    private async Task RequireModuleAsync(string module)
+    {
+        var access = Services.GetRequiredService<ISubscriptionWriteAccess>();
+        await access.RequireAsync(module);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -802,7 +823,11 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
             try
             {
                 var distributionStatus = await Distribution.GetStatusAsync();
-                _licenseAllowsNewSale = distributionStatus.License.CanStartSale || Order.ItemCount > 0;
+                _subscriptionStatus = distributionStatus.License;
+                _licenseAllowsNewSale =
+                    (distributionStatus.License.CanStartSale
+                     && SubscriptionAccess.AllowsExistingOrSubscription(distributionStatus.License, LicenseModules.Sales))
+                    || (!SubscriptionAccess.RequiresModuleGate(distributionStatus.License) && Order.ItemCount > 0);
             }
             catch
             {
@@ -865,6 +890,13 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     {
         var evaluator = PromotionEvaluation;
         var actor = Auth?.User;
+        if (!HasModule(LicenseModules.Promotions))
+        {
+            _promotionNotes = [];
+            Order.ReplaceAdjustments(PriceAdjustmentSource.Promotion, []);
+            Order.ReplaceAdjustments(PriceAdjustmentSource.Coupon, []);
+            return;
+        }
         if (evaluator is null || actor is null || Order.IsPaymentLocked) return;
         if (Order.IsEmpty)
         {
@@ -937,6 +969,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _couponValidating = true;
         try
         {
+            await RequireModuleAsync(LicenseModules.Promotions);
             await RefreshAutomaticPromotionsAsync();
             var validated = await coupons.ValidateAsync(Order, _couponCode, DateTimeOffset.Now);
             Order.ApplyAdjustment(validated.Adjustment);
@@ -1022,6 +1055,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     {
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         var previousTableId = Order.DiningTable?.TableId;
+        if (!string.IsNullOrWhiteSpace(previousTableId)) await RequireModuleAsync(LicenseModules.Tables);
         Order.DetachDiningTable();
         if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
             await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
@@ -1053,6 +1087,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private async Task SelectDiningTableAsync(DiningTable table, DiningArea area)
     {
+        await RequireModuleAsync(LicenseModules.Tables);
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         if (table.Status is DiningTableStatus.Disabled) return;
         var previousTableId = Order.DiningTable?.TableId;
@@ -1166,6 +1201,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         _sendingKitchen = true;
         try
         {
+            await RequireModuleAsync(LicenseModules.Kitchen);
             if (KitchenTickets is null) throw new InvalidOperationException("Chưa cấu hình quầy bar/bếp.");
             var actorId = Auth?.User?.Id ?? "system";
             if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
@@ -1192,6 +1228,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
         try
         {
+            await RequireModuleAsync(LicenseModules.Tables);
             if (DiningTables is null) throw new InvalidOperationException("Chưa cấu hình dữ liệu bàn.");
             var actorId = Auth?.User?.Id ?? "system";
             if (!Order.IsEmpty)
@@ -1374,6 +1411,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         if (_loyaltyPolicy.RedemptionStepPoints > 1 && points % _loyaltyPolicy.RedemptionStepPoints != 0) { _loyaltyError = $"Số điểm đổi phải theo bước {_loyaltyPolicy.RedemptionStepPoints}."; return; }
         try
         {
+            await RequireModuleAsync(LicenseModules.Loyalty);
             if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
             await ReleaseLoyaltyReservationAsync();
             var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;

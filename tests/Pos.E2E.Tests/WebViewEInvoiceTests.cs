@@ -8,6 +8,21 @@ namespace Pos.E2E.Tests;
 public sealed class WebViewEInvoiceTests : WebViewFeatureFixture
 {
     [Test]
+    public async Task Xinvoice_is_only_production_choice_and_cannot_enable_without_series_and_credentials()
+    {
+        await Start("open-shift", "/settings");
+        await Page.Locator("#invoice-mode").SelectOptionAsync("Optional");
+        await Page.Locator("#einvoice-provider").SelectOptionAsync("Xinvoice");
+        await Page.Locator("#seller-tax").FillAsync("0101234567");
+        await Expect(Page.Locator("#einvoice-provider").Locator("option[value='SePay']")).ToHaveCountAsync(0);
+        await Expect(Page.GetByText("Bản Debug chỉ tạo nháp Xinvoice, KHÔNG gọi API phát hành.", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Lưu máy in & HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Ký hiệu hóa đơn Xinvoice phải gồm", new() { Exact = false })).ToBeVisibleAsync();
+        await Button("Kiểm tra HĐĐT").ClickAsync();
+        await Expect(Page.GetByText("Ký hiệu hóa đơn Xinvoice phải gồm", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    [Test]
     public async Task Sandbox_contract_is_labeled_non_legal_and_reconciliation_persists_issued_record()
     {
         await Start("open-shift", "/settings");

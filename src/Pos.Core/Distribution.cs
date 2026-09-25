@@ -35,7 +35,8 @@ public sealed record LicenseEntitlement(
     int StoreLimit = 1,
     int DeviceLimit = 1,
     DateTimeOffset? SupportUntil = null,
-    bool Perpetual = false)
+    bool Perpetual = false,
+    string LastPaidOrderReference = "")
 {
     public IReadOnlyList<string> Modules { get; init; } = Modules ?? [];
 }
@@ -70,15 +71,15 @@ public static class LicensePlans
 {
     public static readonly LicensePlan Mini = new("mini", "Pos Mini", 690_000,
         [LicenseModules.Sales, LicenseModules.Backup, LicenseModules.Reports], AnnualSupportPriceVnd: 290_000,
-        Description: "Quán nhỏ bán tại quầy, mua một lần, chạy local/offline.");
+        Description: "Quán bán tại quầy, không quản lý bàn; mua một lần, chạy local/offline.");
 
     public static readonly LicensePlan Lite = new("lite", "Pos Lite", 990_000,
         [LicenseModules.Sales, LicenseModules.Backup, LicenseModules.Tables, LicenseModules.Reports], AnnualSupportPriceVnd: 390_000,
-        Description: "Quán nhỏ cần bàn/khu vực cơ bản và backup an toàn.");
+        Description: "Đủ quản lý món, bán hàng, đơn hàng, bàn/khu vực và backup local.");
 
     public static readonly LicensePlan Standard = new("standard", "Pos Standard", 1_490_000,
         [LicenseModules.Sales, LicenseModules.Backup, LicenseModules.Tables, LicenseModules.Kitchen, LicenseModules.Promotions, LicenseModules.Reports], AnnualSupportPriceVnd: 590_000,
-        Description: "Cafe/nhà hàng vừa cần bếp/bar, khuyến mãi và báo cáo vận hành.");
+        Description: "Gồm toàn bộ Lite; thêm bếp/bar và khuyến mãi khi quán cần.");
 
     public static readonly LicensePlan ProFnb = new("pro-fnb", "Pos Pro F&B", 2_490_000,
         [LicenseModules.Sales, LicenseModules.Backup, LicenseModules.Tables, LicenseModules.Kitchen, LicenseModules.Inventory, LicenseModules.Loyalty, LicenseModules.Promotions, LicenseModules.Reports, LicenseModules.MultiBranchReports],
@@ -128,7 +129,8 @@ public sealed record LicenseStatus(
     bool Perpetual = false,
     IReadOnlyList<string>? LicensedModules = null,
     int StoreLimit = 1,
-    int DeviceLimit = 1)
+    int DeviceLimit = 1,
+    string LastPaidOrderReference = "")
 {
     public bool CanStartSale => State is LicenseState.Trial or LicenseState.Active or LicenseState.OfflineGrace;
     public IReadOnlyList<string> LicensedModules { get; init; } = LicensedModules ?? [];
@@ -208,11 +210,6 @@ public static class SignedEnvelopeVerifier
         return JsonSerializer.Deserialize<T>(payload) ?? throw new InvalidDataException("Nội dung chữ ký không hợp lệ.");
     }
 
-    public static SignedEnvelope SignForTesting<T>(T value, ECDsa privateKey)
-    {
-        var payload = JsonSerializer.SerializeToUtf8Bytes(value);
-        return new(Convert.ToBase64String(payload), Convert.ToBase64String(privateKey.SignData(payload, HashAlgorithmName.SHA256)));
-    }
 }
 
 public static class LicensePolicy
@@ -254,7 +251,8 @@ public static class LicensePolicy
         string? id = null, DateTimeOffset? validated = null, LicenseEntitlement? entitlement = null) =>
         new(state, now, until, Math.Max(0, (int)Math.Ceiling((until - now).TotalDays)), message, id, validated,
             entitlement?.Edition ?? "", entitlement?.SupportUntil, entitlement?.Perpetual ?? false,
-            entitlement?.Modules, entitlement?.StoreLimit ?? 1, entitlement?.DeviceLimit ?? 1);
+            entitlement?.Modules, entitlement?.StoreLimit ?? 1, entitlement?.DeviceLimit ?? 1,
+            entitlement?.LastPaidOrderReference ?? "");
 }
 
 public interface IDistributionService

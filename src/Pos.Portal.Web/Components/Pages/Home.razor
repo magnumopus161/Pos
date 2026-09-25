@@ -1,79 +1,64 @@
 @page "/"
+@inject PortalOptions Options
 
-<PageTitle>Pos local-first license</PageTitle>
-<section class="grid gap-8 py-10">
-    <div class="grid gap-5 lg:max-w-3xl">
-        <Badge Variant="outline" Class="w-fit">Local-first · Không cloud POS</Badge>
-        <h1 class="font-display text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">POS mua một lần cho quán nhỏ và vừa.</h1>
-        <p class="max-w-2xl text-base leading-7 text-muted-foreground">Pos chạy offline/local, dữ liệu bán hàng nằm ở máy của quán. Website này chỉ dùng để xem gói, mua license và nhận file kích hoạt.</p>
-        <div class="flex flex-wrap gap-3">
-            <Button Href="/portal">Mua license</Button>
-            <Button Href="/pricing" Variant="outline">Xem bảng giá</Button>
-            <Button Href="/download" Variant="outline">Tải và cài app</Button>
-            <Button Href="/contact" Variant="ghost">Hỗ trợ</Button>
+<PageTitle>ZANA — Bán hàng cho quán ăn nhỏ và quán đồ uống</PageTitle>
+<div class="portal-home">
+    <section class="portal-hero" aria-labelledby="portal-hero-title">
+        <div class="portal-container portal-hero-grid">
+            <div class="portal-hero-copy">
+                <p class="portal-overline">ZANA / PHẦN MỀM BÁN HÀNG</p>
+                <h1 id="portal-hero-title">Quán nhỏ bán gọn.<br /><em>Không cần mua máy POS mới.</em></h1>
+                <p class="portal-lead">Từ ghi món, giữ bill đến xem doanh thu cuối ngày: ZANA chạy trên máy Windows phù hợp, kể cả khi mất mạng để bán tiền mặt. Dùng máy sẵn có nếu tương thích; máy in và dịch vụ cài đặt là lựa chọn riêng.</p>
+                <div class="portal-actions">
+                    <Button Href="/pricing" Class="portal-hero-cta">Xem bảng giá</Button>
+                    <Button Href="/contact" Variant="outline">Tư vấn cấu hình</Button>
+                </div>
+            </div>
+            <div class="portal-preview" role="img" aria-label="Minh họa bill bán hàng: bàn 04, hai món, tổng 77.000 đồng">
+                <div class="portal-preview-window" aria-hidden="true">
+                    <div class="portal-preview-top"><strong>ZANA</strong><span>Quán Mộc · Ca sáng</span><span>Đang bán</span></div>
+                    <div class="portal-preview-body">
+                        <div class="portal-preview-nav"><span>Bán hàng</span><span>Đơn hàng</span><span>Bàn ăn</span></div>
+                        <div class="portal-preview-menu"><small>CA BÁN HÔM NAY</small><h3>Bàn 04 <span>· Tại quán</span></h3><div class="portal-preview-tabs"><span>Tất cả</span><span>Cà phê</span><span>Trà</span></div><div class="portal-preview-products"><div><span>☕</span><b>Cà phê sữa</b><small>35.000 ₫</small></div><div><span>◉</span><b>Trà đào</b><small>42.000 ₫</small></div></div></div>
+                        <div class="portal-preview-bill"><strong>Đơn hiện tại</strong><small>Bàn 04 · 2 món</small><p>Cà phê sữa <b>35.000 ₫</b></p><p>Trà đào <b>42.000 ₫</b></p><div>Tổng cộng <b>77.000 ₫</b></div><span class="portal-preview-pay">Thanh toán →</span></div>
+                    </div>
+                </div>
+            </div>
         </div>
-    </div>
-
-    <div id="pricing" class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        @foreach (var plan in PortalPlanCatalog.All)
-        {
-            <Card Size="sm" Class="shadow-none">
-                <CardHeader Class="border-b border-border">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <CardTitle>@plan.Name</CardTitle>
-                            <CardDescription>@PortalCopy.PlanDescription(plan.Code)</CardDescription>
-                        </div>
-                        @if (plan.Code == PortalPlanCatalog.Standard.Code)
-                        {
-                            <Badge>Khuyên dùng</Badge>
-                        }
-                    </div>
-                </CardHeader>
-                <CardContent Class="space-y-4 pt-4">
-                    <div>
-                        <div class="font-display text-3xl font-semibold">@PortalCopy.FormatVnd(plan.OneTimePriceVnd)</div>
-                        <div class="text-sm text-muted-foreground">Mua một lần, POS vẫn chạy khi hết support.</div>
-                    </div>
-                    <div class="text-sm text-muted-foreground">Support/update năm sau: @PortalCopy.FormatVnd(plan.AnnualSupportPriceVnd)/năm</div>
-                    <ul class="grid gap-2 text-sm">
-                        @foreach (var module in plan.IncludedModules)
-                        {
-                            <li class="flex items-center gap-2"><Icon Name="check" /> @PortalCopy.ModuleLabel(module)</li>
-                        }
-                    </ul>
-                </CardContent>
-            </Card>
-        }
-    </div>
-
-    <Alert>
-        <AlertTitle>Cam kết đơn giản</AlertTitle>
-        <AlertDescription>Không cloud dashboard, không lưu doanh thu của khách trên server Pos. Nếu máy hỏng, khách khôi phục từ file backup local/USB/OneDrive/Google Drive của chính khách.</AlertDescription>
-    </Alert>
-
-    <Card Size="sm" Class="shadow-none">
-        <CardHeader Class="border-b border-border">
-            <CardTitle>So sánh nhanh theo module</CardTitle>
-            <CardDescription>Mọi gói đều chạy local/offline; không gói nào bắt buộc cloud.</CardDescription>
-        </CardHeader>
-        <CardContent Class="pt-4">
-            <PlanComparison />
-        </CardContent>
-    </Card>
-
-    <div class="grid gap-3 md:grid-cols-3">
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Tải và cài đặt</CardTitle><CardDescription>Các bước cài Pos và kích hoạt license trên máy tính tiền.</CardDescription></CardHeader>
-            <CardFooter Class="border-t border-border"><Button Href="/guides/install" Variant="outline" Size="sm">Hướng dẫn cài đặt</Button></CardFooter>
-        </Card>
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Backup và khôi phục</CardTitle><CardDescription>Chọn thư mục backup, bật lịch và khôi phục sang máy mới.</CardDescription></CardHeader>
-            <CardFooter Class="border-t border-border"><Button Href="/guides/backup" Variant="outline" Size="sm">Hướng dẫn backup</Button></CardFooter>
-        </Card>
-        <Card Size="sm" Class="shadow-none">
-            <CardHeader><CardTitle>Liên hệ hỗ trợ</CardTitle><CardDescription>Thông tin cần gửi và các việc nên kiểm tra trước khi gọi hỗ trợ.</CardDescription></CardHeader>
-            <CardFooter Class="border-t border-border"><Button Href="/contact" Variant="outline" Size="sm">Liên hệ</Button></CardFooter>
-        </Card>
-    </div>
-</section>
+    </section>
+    <section class="portal-section" aria-labelledby="portal-plans-title">
+        <div class="portal-container">
+            <div class="portal-split-heading"><div><p class="portal-overline">BẢNG GIÁ</p><h2 id="portal-plans-title">Chọn cách bắt đầu phù hợp với quán.</h2></div><p>Thuê bao thấp cho quán tự cài. Gói năm đầu dành cho quán muốn cài đặt và hướng dẫn vận hành.</p></div>
+            <SubscriptionPricingCards />
+            <div class="portal-setup-preview">
+                <div><strong>Muốn có người hỗ trợ cài đặt?</strong><span>Gói triển khai năm đầu từ 990.000đ theo phạm vi từng gói; thiết bị tính riêng, phần mềm gia hạn sau năm đầu.</span></div>
+                <Button Href="/pricing#setup-pricing-title" Variant="outline" Size="sm">Xem gói triển khai</Button>
+            </div>
+            @if (!Options.SubscriptionPilotEnabled)
+            {
+                <p class="portal-plan-note" role="status">Chưa mở thanh toán. Bạn có thể xem gói nhưng chưa tạo đơn hay chuyển khoản.</p>
+            }
+            <p class="portal-plan-note">Quyền theo gói chưa áp dụng đầy đủ trong ứng dụng. <a href="/pricing">Xem chi tiết</a>.</p>
+        </div>
+    </section>
+    <section class="portal-section" aria-labelledby="portal-use-cases-title">
+        <div class="portal-container">
+            <div class="portal-split-heading"><div><p class="portal-overline">QUÁN NÀO PHÙ HỢP?</p><h2 id="portal-use-cases-title">Bắt đầu từ cách quán đang bán.</h2></div><p>Chọn quy trình cần dùng trước, rồi mới chọn phần cứng. Không cần mua combo cố định.</p></div>
+            <div class="portal-reasons">
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Quán ăn nhỏ</CardTitle></CardHeader><CardContent><p>Thay sổ ghi món bằng bill và bàn trên máy Windows; xem doanh thu cuối ngày. Nếu đang dùng VietQR và loa báo tiền, vẫn cần kiểm tra giao dịch riêng — loa chưa tự xác nhận bill trong ZANA.</p></CardContent></Card>
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Cà phê, trà sữa</CardTitle></CardHeader><CardContent><p>Menu có size, option và combo; có thể khảo sát nhu cầu nhãn ly, ca bán và kho. Máy in phải được kiểm tra tương thích trước khi lắp.</p></CardContent></Card>
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Bán ngoài trời</CardTitle></CardHeader><CardContent><p>Cần bán bằng điện thoại hoặc tablet khi không có mạng? Android thu ngân offline đang được lên kế hoạch, chưa có ứng dụng thu ngân mobile offline để bán. Bản hiện tại cần máy Windows.</p></CardContent></Card>
+            </div>
+        </div>
+    </section>
+    <section class="portal-section portal-why" aria-labelledby="portal-details-title">
+        <div class="portal-container">
+            <h2 id="portal-details-title">Cần biết trước khi cài</h2>
+            <div class="portal-reasons">
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Bán khi mất mạng</CardTitle></CardHeader><CardContent><p>Bán tiền mặt trên Windows khi mất mạng. PayOS cần mạng để tạo và xác nhận thanh toán; không coi ảnh chuyển khoản hoặc loa báo tiền là xác nhận trong ZANA.</p></CardContent></Card>
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Dữ liệu ở máy quán</CardTitle></CardHeader><CardContent><p>Hãy sao lưu ra ổ khác hoặc thư mục đồng bộ do quán sở hữu.</p></CardContent></Card>
+                <Card Size="sm" Class="portal-reason"><CardHeader><CardTitle>Cài trên Windows</CardTitle></CardHeader><CardContent><p>Máy cần Windows 10/11 và WebView2 Runtime.</p></CardContent><CardFooter><Button Href="/guides/install" Variant="outline" Size="sm">Cách cài</Button></CardFooter></Card>
+            </div>
+        </div>
+    </section>
+</div>

@@ -61,7 +61,7 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
     [TestCase(1440)][TestCase(390)]
     public async Task Checkout_dynamic_qr_pending_unknown_and_error_design(int width)
     {
-        await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "unavailable" });
+        await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "unavailable", ["POS_SPLIT_CASH_QR_ENABLED"] = "1" });
         await Navigate("/menu-management");
         await CreateProduct();
         await new SqliteSettingsStore(Path.Combine(App.DataDirectory, "pos.db3")).SetPaymentSettingsAsync(new PaymentSettings(
@@ -77,8 +77,8 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         await Button("Kết hợp").ClickAsync();
         await Page.Locator("#cash-allocation").FillAsync("20000");
         await Page.Locator("#split-tendered").FillAsync("50000");
-        await Button("Tạo QR").ClickAsync();
-        await Expect(Button("Tạo QR")).ToBeDisabledAsync();
+        await Button("Tạo QR phần còn lại").ClickAsync();
+        await Expect(Button("Tạo QR phần còn lại")).ToBeDisabledAsync();
         await Audit("qr-pending");
         await Button("Kiểm tra lại").ClickAsync();
         await Expect(Page.GetByText("PayOS E2E tạm thời không khả dụng.")).ToBeVisibleAsync();
@@ -100,6 +100,10 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         await Page.SetViewportSizeAsync(width, 900);
+        await Button("Ghi chú").ClickAsync();
+        await Page.Locator("#checkout-note").FillAsync("Giao tầng hai, không đá");
+        await Button(Dialog("checkout-order-note"), "Lưu ghi chú").ClickAsync();
+        await Expect(Page.Locator("aside")).ToContainTextAsync("Giao tầng hai, không đá");
         await Audit("long-line");
         var title = Page.Locator("aside [data-slot='item-title']");
         Assert.That(await title.EvaluateAsync<bool>("e => e.scrollHeight <= e.clientHeight+1 && e.scrollWidth <= e.clientWidth+1"), Is.True, "Summary must show the full product name.");

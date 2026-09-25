@@ -115,6 +115,25 @@ public sealed class KitchenTicketTests
     }
 
     [Fact]
+    public async Task Paid_plan_without_kitchen_does_not_dispatch_or_mark_lines_sent_even_in_background()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-kitchen-tier-{Guid.NewGuid():N}.db3");
+        var store = new SqliteKitchenTicketStore(path);
+        var cart = new Cart();
+        cart.Add(new Product("tea", "Trà", 20_000m, "Trà"));
+        var now = DateTimeOffset.UtcNow;
+        var license = new LicenseStatus(LicenseState.Active, now, now.AddDays(30), 30, "",
+            LicensedModules: SubscriptionPlans.Standard.Modules, LastPaidOrderReference: "SUB-1");
+        var dispatch = new KitchenTicketDispatchService(store, () => Task.FromResult(license));
+        Assert.Empty(await dispatch.SendChangesAsync(cart, "ORD-PLAN", "cashier"));
+        Assert.Equal(PreparationLineStatus.New, cart.Lines[0].PreparationStatus);
+        Assert.Empty(await store.TicketsByOrderAsync("ORD-PLAN"));
+        license = license with { LastPaidOrderReference = "", LicensedModules = [LicenseModules.Kitchen] };
+        Assert.Single(await dispatch.SendChangesAsync(cart, "ORD-PLAN", "cashier"));
+        Assert.Single(await store.TicketsByOrderAsync("ORD-PLAN"));
+    }
+
+    [Fact]
     public async Task Sqlite_kitchen_ticket_store_persists_stations_and_tickets()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-kitchen-{Guid.NewGuid():N}.db3");

@@ -1,5 +1,8 @@
 # US-10 — Nhà cung cấp, nhập hàng và giá vốn
 
+> **2026-09-25 entitlement/write update — US10 RETEST REQUIRED:** Signed subscription interface gating now affects inventory ingredient/supplier/recipe/stock writes; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
+
+
 **Capability:** US-10 — Nhà cung cấp, nhập hàng và giá vốn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-20 — user confirmed repaired US10-06 zero-cost receipt
 
 > Đây là hướng dẫn UAT thủ công cho màn hình hiện hành. Không dùng dữ liệu nhà cung cấp thật. Automated test không thay thế xác nhận thủ công.
@@ -70,17 +73,17 @@ Dữ liệu chuẩn của hướng dẫn này:
 
 | ID | Nhóm | Phạm vi kiểm tra | Điều kiện đạt | Trạng thái | Evidence / Issue |
 |---|---|---|---|---|---|
-| US10-01 | Happy path | Tạo và tìm NCC theo tên, SĐT, email. | NCC lưu đúng và xuất hiện trong combobox nhập hàng. | PASS | Manual 2026-09-12: user confirmed OK. Automated 2026-09-19: `Purchasing_supplier_and_moving_average_cost` passed direct searches by supplier name, updated phone and email prefix before purchase selection. |
-| US10-02 | Happy path | Sửa NCC và refresh. | Cập nhật đúng bản ghi, không tạo trùng. | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-03 | Happy path | Nhập kho lần đầu. | Tồn `10`, giá vốn `20.000`, một movement `+10`. | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-04 | Happy path | Nhập lần hai. | Tồn `15`, giá vốn bình quân `22.000`, một movement `+5`. | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-05 | Invalid/boundary | Thiếu lựa chọn; SL/đơn giá rỗng, chữ, 0 hoặc âm. | Từ chối dữ liệu sai, không thay đổi kho. | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-06 | Invalid/boundary | Nhập một đơn vị với đơn giá bằng 0. | Tồn `16`, giá vốn `20.625`. | PASS | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK. Automated evidence remains `Purchasing_supplier_and_moving_average_cost` plus passing in-memory/SQLite costing tests. |
-| US10-07 | Failure/retry/recovery | Double-click nút Nhập. | Chỉ tạo một movement và tăng tồn một lần. | PASS | Automated 2026-09-12: focused WebView inventory idempotency passed. |
-| US10-08 | Happy path | Lưu trữ và khôi phục NCC. | Lịch sử giữ nguyên; NCC bị loại khỏi rồi trở lại combobox. | PASS | Automated 2026-09-12: focused WebView supplier archive/restore passed. |
-| US10-09 | Disabled/unavailable | Tắt module nhập hàng. | Thẻ US-10 bị ẩn; không ghi mới; dữ liệu cũ vẫn còn. | PASS | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. |
-| US10-10 | Permission denial | Truy cập bằng tài khoản thiếu quyền. | Route/action bị chặn, không mutation. | PASS | Automated 2026-09-12: `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed for `/inventory`. |
-| US10-11 | Restart/offline | Refresh và restart khi không có mạng. | NCC, tồn, giá vốn và ledger được phục hồi, không nhân đôi. | PASS | Automated 2026-09-12: focused WebView restart/persistence coverage passed; physical offline toggle not manually rerun. |
+| US10-01 | Happy path | Tạo và tìm NCC theo tên, SĐT, email. | NCC lưu đúng và xuất hiện trong combobox nhập hàng. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. Automated 2026-09-19: `Purchasing_supplier_and_moving_average_cost` passed direct searches by supplier name, updated phone and email prefix before purchase selection. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-02 | Happy path | Sửa NCC và refresh. | Cập nhật đúng bản ghi, không tạo trùng. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-03 | Happy path | Nhập kho lần đầu. | Tồn `10`, giá vốn `20.000`, một movement `+10`. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-04 | Happy path | Nhập lần hai. | Tồn `15`, giá vốn bình quân `22.000`, một movement `+5`. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-05 | Invalid/boundary | Thiếu lựa chọn; SL/đơn giá rỗng, chữ, 0 hoặc âm. | Từ chối dữ liệu sai, không thay đổi kho. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-06 | Invalid/boundary | Nhập một đơn vị với đơn giá bằng 0. | Tồn `16`, giá vốn `20.625`. | RETEST REQUIRED | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK. Automated evidence remains `Purchasing_supplier_and_moving_average_cost` plus passing in-memory/SQLite costing tests. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-07 | Failure/retry/recovery | Double-click nút Nhập. | Chỉ tạo một movement và tăng tồn một lần. | RETEST REQUIRED | Automated 2026-09-12: focused WebView inventory idempotency passed. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-08 | Happy path | Lưu trữ và khôi phục NCC. | Lịch sử giữ nguyên; NCC bị loại khỏi rồi trở lại combobox. | RETEST REQUIRED | Automated 2026-09-12: focused WebView supplier archive/restore passed. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-09 | Disabled/unavailable | Tắt module nhập hàng. | Thẻ US-10 bị ẩn; không ghi mới; dữ liệu cũ vẫn còn. | RETEST REQUIRED | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-10 | Permission denial | Truy cập bằng tài khoản thiếu quyền. | Route/action bị chặn, không mutation. | RETEST REQUIRED | Automated 2026-09-12: `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed for `/inventory`. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-11 | Restart/offline | Refresh và restart khi không có mạng. | NCC, tồn, giá vốn và ledger được phục hồi, không nhân đôi. | RETEST REQUIRED | Automated 2026-09-12: focused WebView restart/persistence coverage passed; physical offline toggle not manually rerun. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
 
 Các mục dưới đây là thủ tục bắt buộc; bảng trên chỉ dùng ghi trạng thái, không thay thế các bước chi tiết.
 

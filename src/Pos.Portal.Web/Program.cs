@@ -1,5 +1,9 @@
 using Pos.Portal.Web;
 using Pos.Portal.Web.Components;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 // The Pos licence website stays one small project on purpose: public information pages, the published
 // price list, the purchase flow and the two machine endpoints that a payment provider needs. It holds an
@@ -8,7 +12,32 @@ var builder = WebApplication.CreateBuilder(args);
 
 var options = PortalOptions.FromEnvironment();
 builder.Services.AddSingleton(options);
+// Validate the entire price schedule before serving pages or accepting payments.
+builder.Services.AddSingleton(new PortalSubscriptionPriceSchedule(builder.Configuration));
+builder.Services.AddSingleton(new PortalImplementationPriceSchedule(builder.Configuration));
 builder.Services.AddSingleton<PortalOrderStore>();
+builder.Services.AddSingleton<PortalAccountStore>();
+builder.Services.AddSingleton<IPortalVerificationMail, PortalVerificationMail>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(cookie =>
+{
+    cookie.Cookie.Name = "__Host-PosPortal";
+    cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    cookie.Cookie.HttpOnly = true;
+    cookie.Cookie.SameSite = SameSiteMode.Lax;
+    cookie.ExpireTimeSpan = TimeSpan.FromHours(8);
+    cookie.SlidingExpiration = false;
+    cookie.LoginPath = "/account";
+});
+builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(limiter =>
+{
+    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.AddPolicy("account-write", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+builder.Services.AddDataProtection().PersistKeysToFileSystem(
+    new DirectoryInfo(Path.Combine(options.ResolveDataDirectory(), "data-protection-keys")));
 builder.Services.AddSingleton(sp => new PortalLicenseSigner(sp.GetRequiredService<PortalOptions>()));
 builder.Services.AddSingleton<PortalCheckoutService>();
 builder.Services.AddSingleton<ManualTransferPaymentGateway>();
@@ -24,10 +53,24 @@ var app = builder.Build();
 
 if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/error"); app.UseHsts(); }
 app.UseHttpsRedirection();
+// Verification links contain one-time secrets in the URL: never forward them to third-party origins.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["Cache-Control"] = "no-store";
+    await next();
+});
 app.UseStaticFiles();
+// Linked theme assets from Pos.App are static web assets, not physical files in this project's wwwroot.
+app.MapStaticAssets();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }));
+// Retired public guide; preserve existing bookmarks without maintaining a second backup page.
+app.MapGet("/guides/backup", () => Results.Redirect("/guides/install", permanent: true));
 app.MapPortalEndpoints();
 app.MapRazorComponents<App>();
 

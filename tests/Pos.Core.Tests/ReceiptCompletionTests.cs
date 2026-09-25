@@ -62,9 +62,9 @@ public sealed class ReceiptCompletionTests : IDisposable
     public async Task Provider_timeout_persists_tracking_and_reconciles_without_creating_duplicate_invoice()
     {
         var invoice = new EInvoiceConfiguration(
-            EInvoiceMode.Mandatory, "SePay", "0101234567", "SEPAY_EINVOICE_SECRET",
-            EInvoiceSigningMode.ProviderManaged, "1", "C26TSE", SandboxHealthy: true,
-            ClientIdReference: "SEPAY_EINVOICE_CLIENT", ProviderAccountId: "account-1");
+            EInvoiceMode.Mandatory, "Xinvoice", "0101234567", "XINVOICE_APP_SECRET",
+            EInvoiceSigningMode.ProviderManaged, Serial: "1C26TAA", SandboxHealthy: true,
+            ClientIdReference: "XINVOICE_APP_ID");
         await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with
         {
             Printer = new PrinterProfile(AutoPrint: false),

@@ -44,7 +44,7 @@ public sealed record EInvoiceConfiguration(
     string Serial = "",
     EInvoiceDeliveryChannel DefaultDeliveryChannel = EInvoiceDeliveryChannel.None,
     bool SandboxHealthy = false,
-    string ApiBaseUrl = "https://einvoice-api-sandbox.sepay.vn",
+    string ApiBaseUrl = "https://openapi.casso.vn/xinvoice/v1",
     string ClientIdReference = "",
     string ProviderAccountId = "",
     string VerifiedConfigurationFingerprint = "")
@@ -55,21 +55,32 @@ public sealed record EInvoiceConfiguration(
         if (string.Equals(Provider, "Sandbox", StringComparison.OrdinalIgnoreCase)) return this;
         if (string.IsNullOrWhiteSpace(SellerTaxCode))
             throw new InvalidOperationException("Mã số thuế người bán là bắt buộc khi bật HĐĐT.");
-        if (!string.Equals(Provider, "SePay", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Deployment production hiện chỉ hỗ trợ provider HĐĐT SePay.");
-        if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || !(string.Equals(uri.Host, "sepay.vn", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".sepay.vn", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("SePay eInvoice API phải dùng HTTPS trên miền sepay.vn.");
+        // Retain validation of historical SePay profiles for read-only archival tooling;
+        // ConfiguredEInvoiceProvider no longer routes any SePay issuance or status calls.
+        if (string.Equals(Provider, "SePay", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var legacyUri)
+                || legacyUri.Scheme != Uri.UriSchemeHttps
+                || !(legacyUri.Host.Equals("sepay.vn", StringComparison.OrdinalIgnoreCase)
+                     || legacyUri.Host.EndsWith(".sepay.vn", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("SePay eInvoice API phải dùng HTTPS trên miền sepay.vn.");
+            if (!IsCredentialReference(ClientIdReference) || !IsCredentialReference(SecretReference)
+                || string.IsNullOrWhiteSpace(ProviderAccountId) || string.IsNullOrWhiteSpace(TemplateCode) || string.IsNullOrWhiteSpace(Serial))
+                throw new InvalidOperationException("Thiếu cấu hình HĐĐT SePay lịch sử.");
+            if (requireHealthy && (!SandboxHealthy || VerifiedConfigurationFingerprint != ConfigurationFingerprint()))
+                throw new InvalidOperationException("Cấu hình SePay lịch sử chưa xác minh.");
+            return this;
+        }
+        if (!string.Equals(Provider, "Xinvoice", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Provider HĐĐT cũ không còn được phép phát hành mới; cấu hình Xinvoice.");
+        if (!string.Equals(ApiBaseUrl.TrimEnd('/'), "https://openapi.casso.vn/xinvoice/v1", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Xinvoice chỉ dùng HTTPS Casso OpenAPI chính thức.");
         if (!IsCredentialReference(ClientIdReference) || !IsCredentialReference(SecretReference))
-            throw new InvalidOperationException("Credential HĐĐT phải là tên biến môi trường hợp lệ.");
-        if (string.IsNullOrWhiteSpace(ProviderAccountId)
-            || string.IsNullOrWhiteSpace(TemplateCode)
-            || string.IsNullOrWhiteSpace(Serial))
-            throw new InvalidOperationException("Thiếu provider account, mẫu số hoặc ký hiệu HĐĐT SePay.");
+            throw new InvalidOperationException("Credential HĐĐT phải là tên tham chiếu hợp lệ.");
+        if (Serial.Trim().Length != 7 || !char.IsAsciiDigit(Serial.Trim()[0]))
+            throw new InvalidOperationException("Ký hiệu hóa đơn Xinvoice phải gồm 1 chữ số và 6 ký tự.");
         if (requireHealthy && (!SandboxHealthy || !string.Equals(VerifiedConfigurationFingerprint, ConfigurationFingerprint(), StringComparison.Ordinal)))
-            throw new InvalidOperationException("Cấu hình SePay đã thay đổi hoặc chưa vượt qua kiểm tra kết nối.");
+            throw new InvalidOperationException("Cấu hình Xinvoice đã thay đổi hoặc chưa vượt qua kiểm tra kết nối.");
         return this;
     }
 

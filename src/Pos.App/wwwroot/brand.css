@@ -118,6 +118,17 @@
     --shadow-e3: 0 0 #0000;
 }
 
+/* Secondary actions must read as available beside muted disabled actions. Keep this
+   shared across all POS screens, including buttons outside form surfaces. */
+[data-slot="button"][data-variant="secondary"]:not(:disabled) {
+    background-color: var(--terracotta-200);
+    color: var(--ink);
+    border: 1px solid var(--terracotta-400);
+}
+[data-slot="button"][data-variant="secondary"]:not(:disabled):hover {
+    background-color: var(--terracotta-50);
+}
+
 /* Toastify loads before this theme. Notifications use quiet semantic surfaces, explicit icons,
    AA text contrast, and no elevation so they stay consistent with the app's flat visual system. */
 .toastify[data-slot="sonner-toast"] {

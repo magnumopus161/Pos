@@ -14,6 +14,17 @@ public sealed class WebViewApp : IAsyncDisposable
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+    private readonly bool _preserveDirectory;
+    private WebViewApp() { }
+    private WebViewApp(string existingDirectory)
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "pos-webview-e2e")) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(existingDirectory);
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(Path.Combine(fullPath, "data")))
+            throw new InvalidOperationException("Recovery requires an existing isolated E2E profile.");
+        _directory = fullPath;
+        _preserveDirectory = true;
+    }
     private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
     public IPage Page { get; private set; } = null!;
     public string DataDirectory => Path.Combine(_directory, "data");
@@ -36,6 +47,15 @@ public sealed class WebViewApp : IAsyncDisposable
 
         var app = new WebViewApp { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(mode, route, dialog); return app; }
+        catch { await app.DisposeAsync(); throw; }
+    }
+
+    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory)
+    {
+        if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
+            Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 for an existing live UAT profile.");
+        var app = new WebViewApp(existingDirectory);
+        try { await app.StartCoreAsync(null, "/", null); return app; }
         catch { await app.DisposeAsync(); throw; }
     }
 
@@ -169,7 +189,7 @@ public sealed class WebViewApp : IAsyncDisposable
         try { await StopAsync(); }
         finally
         {
-            for (var attempt = 0; attempt < 10 && Directory.Exists(_directory); attempt++)
+            for (var attempt = 0; !_preserveDirectory && attempt < 10 && Directory.Exists(_directory); attempt++)
             {
                 try { Directory.Delete(_directory, true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

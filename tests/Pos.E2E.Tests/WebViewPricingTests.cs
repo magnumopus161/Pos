@@ -196,7 +196,8 @@ public sealed class WebViewPricingTests : WebViewFeatureFixture
         var editor = Dialog("price-override-editor");
         await Page.Locator("#override-unit-price").FillAsync("30000");
         await Button(editor, "Xác nhận đổi giá").ClickAsync();
-        await Expect(editor.GetByRole(AriaRole.Alert)).ToContainTextAsync("Lý do");
+        await Expect(editor.GetByText("Lý do đổi giá là bắt buộc.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(editor.Locator("#override-reason")).ToHaveAttributeAsync("aria-invalid", "true");
         await Page.Locator("#override-reason").FillAsync("Khách hợp đồng E2E");
         await Button(editor, "Xác nhận đổi giá").ClickAsync();
         await Expect(editor).ToBeHiddenAsync();

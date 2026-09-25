@@ -9,6 +9,28 @@ public sealed class PaymentProviderReconciliationTests : IDisposable
     private static readonly DateTimeOffset At = DateTimeOffset.Parse("2026-09-08T10:00:00+07:00");
 
     [Fact]
+    public async Task Payos_creation_intent_survives_restart_and_binds_only_one_verified_reference()
+    {
+        var store = new SqliteOrderStore(_path);
+        var key = "session:qr:0:2160";
+        var orderCode = PayOsPaymentProvider.CreateOrderCode(key).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var session = PaymentSession.Create("ORD-INTENT", 2160m, "cashier", "Thu ngân", "shift", At)
+            .AddPendingProvider(PaymentMethod.QrTransfer, 2160m, "PayOS", orderCode, key, At,
+                safeMetadata: new Dictionary<string, string> { ["creationIntent"] = "payos-order-code" });
+        await store.SavePaymentSessionAsync(session);
+        var restored = (await new SqliteOrderStore(_path).FindPaymentSessionAsync("ORD-INTENT"))!;
+        var attempt = Assert.Single(Assert.Single(restored.Lines).Attempts);
+        Assert.Equal(orderCode, attempt.ProviderReference);
+        Assert.Throws<InvalidOperationException>(() => restored.AddPendingProvider(PaymentMethod.QrTransfer, 2160m,
+            "PayOS", "SECOND", "second-key", At.AddSeconds(1)));
+        var bound = restored.BindProviderReference(attempt.Id, "PAYOS-LINK", At.AddSeconds(2));
+        Assert.Equal("PAYOS-LINK", Assert.Single(bound.Lines).Reference);
+        Assert.Throws<InvalidOperationException>(() => bound.BindProviderReference(attempt.Id, "OTHER", At.AddSeconds(3)));
+        await store.SavePaymentSessionAsync(bound);
+        Assert.Equal("PAYOS-LINK", Assert.Single((await store.FindPaymentSessionAsync("ORD-INTENT"))!.Lines).Reference);
+    }
+
+    [Fact]
     public async Task Provider_verified_paid_session_can_be_persisted_before_atomic_order_commit()
     {
         var cart = new Cart();

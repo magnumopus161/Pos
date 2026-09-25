@@ -494,6 +494,23 @@ public sealed record PaymentSession(
         return changed ? this with { Lines = lines, UpdatedAt = now, Version = Version + 1 } : this;
     }
 
+    // Resolve a durable PayOS creation intent after a lost POST response. The order code
+    // can be queried at PayOS; bind its verified paymentLinkId before applying status.
+    public PaymentSession BindProviderReference(string attemptId, string reference, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) throw new ArgumentException("Thiếu tham chiếu PayOS.", nameof(reference));
+        var line = Lines.Single(item => item.Attempts.Any(a => a.Id == attemptId));
+        var attempt = line.Attempts.Single(a => a.Id == attemptId);
+        if (attempt.SafeMetadata.GetValueOrDefault("creationIntent") != "payos-order-code")
+            throw new InvalidOperationException("Không phải ý định tạo PayOS đang chờ.");
+        if (attempt.Status is not (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown))
+            throw new InvalidOperationException("Không thể đổi tham chiếu của giao dịch đã kết thúc.");
+        var updated = line with { Reference = reference, Attempts = line.Attempts.Select(a => a.Id == attemptId
+            ? a with { ProviderReference = reference, SafeMetadata = new Dictionary<string, string>(a.SafeMetadata.Where(p => p.Key != "creationIntent")) }
+            : a).ToList() };
+        return this with { Lines = Lines.Select(l => l.Id == line.Id ? updated : l).ToList(), UpdatedAt = now, Version = Version + 1 };
+    }
+
     public PaymentSession ApplyProviderResult(string attemptId, PaymentProviderResult result, DateTimeOffset now)
     {
         var line = Lines.FirstOrDefault(item => item.Attempts.Any(attempt => attempt.Id == attemptId))

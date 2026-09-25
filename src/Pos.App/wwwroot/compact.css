@@ -525,7 +525,7 @@ html[data-density="compact"] [data-slot="button"].ui-choice {
 
 /* Disabled actions stay legible, but never look like the primary action.
    WCAG exempts disabled text; this is the POS's stronger readability contract. */
-html[data-density="compact"] .ui-form-surface [data-slot="button"]:disabled {
+html[data-density="compact"] [data-slot="button"]:disabled {
     opacity: 1;
     background-color: var(--muted);
     color: var(--muted-foreground);

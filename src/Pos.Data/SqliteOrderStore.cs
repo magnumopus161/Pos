@@ -83,12 +83,14 @@ public sealed class SqliteOrderStore : IOrderStore
     private readonly SQLiteAsyncConnection _db;
     private readonly SemaphoreSlim _codeLock = new(1, 1);
     private readonly IOrderCommitFaultInjector? _faultInjector;
+    private readonly Func<Task<LicenseStatus>>? _licenseStatus;
     private readonly ResiliencePipeline _commitPipeline;
 
-    public SqliteOrderStore(string databasePath, IOrderCommitFaultInjector? faultInjector = null)
+    public SqliteOrderStore(string databasePath, IOrderCommitFaultInjector? faultInjector = null, Func<Task<LicenseStatus>>? licenseStatus = null)
     {
         _databasePath = databasePath;
         _faultInjector = faultInjector;
+        _licenseStatus = licenseStatus;
         _db = new SQLiteAsyncConnection(databasePath,
             SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
         _commitPipeline = new ResiliencePipelineBuilder()
@@ -210,6 +212,10 @@ public sealed class SqliteOrderStore : IOrderStore
         var settingsStore = new SqliteSettingsStore(_databasePath);
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
+        var license = _licenseStatus is null ? null : await _licenseStatus();
+        var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
+        if (license is not null && !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory))
+            featureToggles = featureToggles with { InventoryEnabled = false, RecipeEnabled = false };
         var inventory = new SqliteInventoryStore(_databasePath);
         if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
             await inventory.ReadyForSharedTransactionAsync();
@@ -221,7 +227,7 @@ public sealed class SqliteOrderStore : IOrderStore
                 if (IsAlreadyCommitted(connection, order, session)) return;
                 connection.Insert(ToRow(order));
                 SaveSession(connection, session, committingOrder: true);
-                FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy);
+                FinalizeDiscountSideEffects(connection, order, session, now, loyaltyPolicy, allowLoyaltyEarn);
                 RecordManagerOverrides(connection, order, now);
                 SqliteReservationStore.ApplyDeposits(connection, order, session, now);
                 SqliteCashLedgerStore.RecordPayment(connection, order);
@@ -428,7 +434,7 @@ public sealed class SqliteOrderStore : IOrderStore
         }
     }
 
-    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy)
+    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy, bool allowLoyaltyEarn)
     {
         foreach (var adjustment in order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Coupon))
             ConsumeCouponReservation(connection, order, session, adjustment, now);
@@ -440,7 +446,7 @@ public sealed class SqliteOrderStore : IOrderStore
             CommitLoyaltyRedemption(connection, order, adjustment, now);
 
         if (order.CustomerSnapshot is not null)
-            EarnLoyaltyPoints(connection, order, now, loyaltyPolicy);
+            if (allowLoyaltyEarn) EarnLoyaltyPoints(connection, order, now, loyaltyPolicy);
     }
 
     private static void ConsumeCouponReservation(SQLiteConnection connection, Order order, PaymentSession session, PriceAdjustment adjustment, DateTimeOffset now)

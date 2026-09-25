@@ -1,21 +1,29 @@
 @inherits LayoutComponentBase
+@inject PortalOptions Options
+@inject NavigationManager Navigation
 
-<div class="min-h-screen bg-background">
-    <header class="border-b border-border bg-background">
-        <div class="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-2 lg:px-12">
-            <a href="/" class="font-display text-xl font-semibold text-foreground no-underline">Pos</a>
-            <nav aria-label="Điều hướng chính" class="flex flex-wrap items-center gap-1">
+<div class="portal-shell">
+    <header class="portal-header">
+        <div class="portal-container portal-header-inner">
+            <a href="/" class="portal-brand" aria-label="ZANA — trang chủ">ZANA</a>
+            <nav class="portal-navigation" aria-label="Điều hướng chính">
                 <Button Href="/pricing" Variant="ghost" Size="sm">Bảng giá</Button>
-                <Button Href="/download" Variant="ghost" Size="sm">Tải app</Button>
+                <Button Href="/download" Variant="ghost" Size="sm">Tải ứng dụng</Button>
                 <Button Href="/guides/install" Variant="ghost" Size="sm">Cài đặt</Button>
-                <Button Href="/guides/backup" Variant="ghost" Size="sm">Backup</Button>
                 <Button Href="/contact" Variant="ghost" Size="sm">Hỗ trợ</Button>
                 <Button Href="/don-hang" Variant="ghost" Size="sm">Tra cứu đơn</Button>
-                <Button Href="/portal" Variant="outline" Size="sm">Mua license</Button>
+                @if (Options.SubscriptionPilotEnabled)
+                {
+                    <Button Href="/account" Variant="ghost" Size="sm">Tài khoản</Button>
+                }
             </nav>
         </div>
     </header>
-    <main id="main-content" tabindex="-1" class="mx-auto max-w-6xl px-5 py-8 lg:px-12 lg:py-12">
+    <main id="main-content" tabindex="-1" class="@(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0 ? "portal-main-home" : "portal-main-inner")">
         @Body
     </main>
+    <footer class="portal-footer">
+        <div class="portal-container portal-footer-main"><div><a href="/" class="portal-brand" aria-label="ZANA — trang chủ">ZANA</a><p>Bán hàng tại quầy. Dữ liệu tại quán.</p></div><nav aria-label="Điều hướng chân trang"><a href="/pricing">Bảng giá</a><a href="/download">Tải ứng dụng</a><a href="/guides/install">Cài đặt</a><a href="/contact">Hỗ trợ</a><a href="/don-hang">Tra cứu đơn đã cấp</a></nav></div>
+        <div class="portal-container portal-footer-bottom"><span>© ZANA</span><span>Website không lưu doanh thu của quán.</span></div>
+    </footer>
 </div>

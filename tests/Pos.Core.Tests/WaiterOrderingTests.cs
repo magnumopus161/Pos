@@ -67,6 +67,30 @@ public sealed class WaiterOrderingTests : IDisposable
     }
 
     [Fact]
+    public async Task Paid_mini_cannot_create_or_edit_waiter_bill_even_with_valid_device_token()
+    {
+        var c = await CreateAsync();
+        var token = await PairAsync(c);
+        var existing = await c.Service.SaveBillAsync(token, new("existing", "table", null, 0, [new("product", 1, ["large"])]));
+        await new SqliteDiningTableStore(Database).SaveTableAsync(new("table-2", "area", "Bàn 2"));
+        var mini = new SwitchableDistributionService
+        {
+            StatusOverride = new LicenseStatus(LicenseState.Active, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(30), 30,
+                "", LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-TEST")
+        };
+        var service = await CreateServiceAsync(c.Clock, distribution: mini);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveBillAsync(token,
+            new("new-denied", "table-2", null, 0, [new("product", 1, ["large"])])));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveBillAsync(token,
+            new("edit-denied", "table", existing.BillId, existing.Revision, [new("product", 2, ["large"])])));
+        Assert.Equal(existing.Revision, (await c.Bills.FindAsync(existing.BillId))!.Revision);
+        mini.StatusOverride = mini.StatusOverride with { LicensedModules = SubscriptionPlans.Standard.Modules };
+        var allowed = await service.SaveBillAsync(token,
+            new("edit-allowed", "table", existing.BillId, existing.Revision, [new("product", 2, ["large"])]));
+        Assert.True(allowed.Revision > existing.Revision);
+    }
+
+    [Fact]
     public async Task Unknown_outcome_retry_is_exactly_once_and_kitchen_delta_is_not_duplicated()
     {
         var c = await CreateAsync();

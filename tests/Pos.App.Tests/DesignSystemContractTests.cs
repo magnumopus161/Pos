@@ -35,6 +35,18 @@ public sealed partial class DesignSystemContractTests
     }
 
     [Fact]
+    public void Secondary_actions_remain_distinct_from_disabled_actions_across_all_screens()
+    {
+        var brand = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/brand.css"));
+        var density = File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css"));
+        Assert.Contains("[data-slot=\"button\"][data-variant=\"secondary\"]:not(:disabled)", brand);
+        Assert.Contains("background-color: var(--terracotta-200);", brand);
+        Assert.Contains("html[data-density=\"compact\"] [data-slot=\"button\"]:disabled", density);
+        Assert.Contains("background-color: var(--muted);", density);
+        Assert.DoesNotContain(".ui-form-surface [data-slot=\"button\"]:disabled", density);
+    }
+
+    [Fact]
     public void Operational_routes_use_the_shared_page_header_and_shell()
     {
         var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

@@ -5,7 +5,7 @@ namespace Pos.Portal.Web.Tests;
 
 /// <summary>
 /// The Pos licence website must stay a single, self-contained project: no Pos.Core/Pos.Data reference,
-/// no account login, no external database and no vendor cloud dependency. It owns exactly one database of
+/// no external database and no vendor cloud dependency. It owns exactly one database of
 /// its own — the orders it needs to sell a licence — and nothing else.
 /// These tests read the repository on disk, so the isolation they assert cannot be undone silently.
 /// </summary>
@@ -68,13 +68,15 @@ public sealed class PortalArchitectureTests
     }
 
     [Fact]
-    public void Portal_host_has_no_account_stack_and_serves_the_payment_and_licence_endpoints()
+    public void Portal_host_uses_local_cookie_sessions_and_serves_payment_and_licence_endpoints()
     {
         var program = File.ReadAllText(Path.Combine(PortalRoot, "Program.cs"));
-        foreach (var forbidden in new[] { "ConnectionString", "AddDbContext", "Npgsql", "AddAuthentication", "OpenIdConnect", "AddAuthorization", "AddDataProtection", "AddCookie" })
+        foreach (var forbidden in new[] { "ConnectionString", "AddDbContext", "Npgsql", "OpenIdConnect" })
             Assert.False(program.Contains(forbidden, StringComparison.Ordinal), $"Program.cs must not configure {forbidden}.");
 
         Assert.Contains("AddRazorComponents", program, StringComparison.Ordinal);
+        Assert.Contains("AddCookie", program, StringComparison.Ordinal);
+        Assert.Contains("PersistKeysToFileSystem", program, StringComparison.Ordinal);
         // Antiforgery is a framework requirement for Razor component forms, not a backend dependency.
         Assert.Contains("AddAntiforgery", program, StringComparison.Ordinal);
         Assert.Contains("MapPortalEndpoints", program, StringComparison.Ordinal);
@@ -108,19 +110,19 @@ public sealed class PortalArchitectureTests
     }
 
     [Fact]
-    public void Portal_has_no_account_login_surface_and_routes_stay_public()
+    public void Portal_account_page_is_local_and_operator_page_is_not_advertised()
     {
         var pages = Path.Combine(PortalRoot, "Components", "Pages");
         var pageNames = Directory.GetFiles(pages, "*.razor").Select(path => Path.GetFileName(path)!).Order().ToArray();
         Assert.Equal(
             [
-                "AdminOrders.razor", "BackupGuide.razor", "Contact.razor", "Download.razor", "Error.razor",
-                "Home.razor", "InstallGuide.razor", "OrderLookup.razor", "Portal.razor", "Pricing.razor",
+                "Account.razor", "AdminOrders.razor", "Contact.razor", "Download.razor", "Error.razor",
+                "Home.razor", "InstallGuide.razor", "OrderLookup.razor", "Portal.razor", "Pricing.razor", "VerifyAccount.razor",
             ],
             pageNames);
 
         var pagesText = string.Join('\n', Directory.GetFiles(pages, "*.razor").Select(File.ReadAllText));
-        Assert.DoesNotContain("@page \"/account", pagesText, StringComparison.Ordinal);
+        Assert.Contains("@page \"/account\"", pagesText, StringComparison.Ordinal);
         Assert.DoesNotContain("[Authorize]", pagesText, StringComparison.Ordinal);
         Assert.DoesNotContain("[AllowAnonymous]", pagesText, StringComparison.Ordinal);
 
@@ -131,6 +133,7 @@ public sealed class PortalArchitectureTests
         // The operator page is deliberately not advertised in the public navigation.
         var layout = File.ReadAllText(Path.Combine(PortalRoot, "Components", "Layout", "PortalLayout.razor"));
         Assert.DoesNotContain("/admin", layout, StringComparison.Ordinal);
+        Assert.DoesNotContain("/guides/backup", layout, StringComparison.Ordinal);
         Assert.Contains("/don-hang", layout, StringComparison.Ordinal);
     }
 

@@ -103,11 +103,15 @@
                 }
             </CardContent>
             <CardFooter Class="flex-wrap gap-2 border-t border-border">
-                <Field Class="min-w-52 flex-1">
+                <Field Class="min-w-52 flex-1" Invalid="@(_licenseFileError is not null)">
                     <FieldLabel For="distribution-license-file">File bản quyền đã ký</FieldLabel>
                     <FileInput Id="distribution-license-file" OnChange="SelectLicense" Accept=".bblicense,application/json"
-                               Prompt="Chọn file bản quyền" SelectedFileName="@_licenseFile?.Name"
+                               Prompt="Chọn file bản quyền" SelectedFileName="@_licenseFile?.Name" AriaInvalid="@(_licenseFileError is not null ? "true" : null)"
                                Hint=".bblicense hoặc JSON đã ký" ChooseLabel="Chọn file" Icon="badge-check" />
+                    @if (_licenseFileError is not null)
+                    {
+                        <FieldError>@_licenseFileError</FieldError>
+                    }
                 </Field>
                 <Button id="distribution-import-license" Variant="outline" OnClick="ImportLicenseAsync" Disabled="@(_distributionBusy || _licenseFile is null)"><Icon Name="badge-check" />Kích hoạt</Button>
                 <Button id="distribution-check-update" Variant="outline" OnClick="CheckUpdatesAsync" Disabled="@_distributionBusy"><Icon Name="refresh-cw" />Kiểm tra cập nhật</Button>
@@ -171,6 +175,7 @@
     private IDistributionService? _distribution;
     private DistributionStatus? _distributionStatus;
     private string? _distributionError;
+    private string? _licenseFileError;
     private bool _distributionBusy;
     private IBrowserFile? _licenseFile;
     private VerifiedUpdatePackage? _verifiedUpdate;
@@ -187,22 +192,34 @@
         }
     }
 
-    private void SelectLicense(InputFileChangeEventArgs args) { _licenseFile = args.File; _distributionError = null; }
+    private void SelectLicense(InputFileChangeEventArgs args) { _licenseFile = args.File; _licenseFileError = null; _distributionError = null; }
 
     private async Task ImportLicenseAsync()
     {
         if (_distribution is null || _licenseFile is null) return;
-        _distributionBusy = true; _distributionError = null;
+        _distributionBusy = true; _distributionError = null; _licenseFileError = null;
         try
         {
+            if (_licenseFile.Size == 0) throw new InvalidDataException("File bản quyền trống.");
+            if (_licenseFile.Size > 64 * 1024) throw new InvalidDataException("File bản quyền vượt quá 64 KB.");
             await using var stream = _licenseFile.OpenReadStream(64 * 1024);
-            var envelope = await System.Text.Json.JsonSerializer.DeserializeAsync<SignedEnvelope>(stream)
-                ?? throw new InvalidDataException("File bản quyền trống.");
+            SignedEnvelope envelope;
+            try
+            {
+                envelope = await System.Text.Json.JsonSerializer.DeserializeAsync<SignedEnvelope>(stream)
+                    ?? throw new InvalidDataException("File bản quyền trống.");
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                throw new InvalidDataException("File bản quyền không đúng định dạng JSON.");
+            }
             await _distribution.ImportLicenseAsync(envelope);
             _distributionStatus = await _distribution.GetStatusAsync();
             _localStoreIdentity = await SettingsStore.GetLocalStoreIdentityAsync();
             _licenseFile = null;
         }
+        catch (InvalidDataException ex) { _licenseFileError = ex.Message; }
+        catch (IOException) { _licenseFileError = "Không thể đọc file bản quyền (tối đa 64 KB)."; }
         catch (Exception ex) { _distributionError = ex.Message; }
         finally { _distributionBusy = false; }
     }

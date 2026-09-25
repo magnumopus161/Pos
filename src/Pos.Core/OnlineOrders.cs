@@ -50,9 +50,17 @@ public sealed class OnlineOrderService(
     IOnlineOrderStore store, IProductStore products, IOptionGroupStore optionGroups,
     IProductOptionAssignmentStore assignments, ISettingsStore settings, IPricingStore pricing,
     IInventoryStore inventory, IOrderStore orders, KitchenTicketDispatchService kitchen,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null, IDistributionService? distribution = null)
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private async Task RequireSalesEntitlementAsync(CancellationToken cancellationToken)
+    {
+        if (distribution is null) return;
+        var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
+        if (!SubscriptionAccess.AllowsExistingOrSubscription(licence, LicenseModules.Sales))
+            throw new UnauthorizedAccessException("Gói thuê bao không cho phép nhận hoặc hoàn tất đơn online.");
+    }
 
     public async Task SaveMappingAsync(ExternalCatalogMapping mapping, UserAccount actor, CancellationToken cancellationToken = default)
     {
@@ -74,6 +82,7 @@ public sealed class OnlineOrderService(
 
     public async Task<OnlineOrder> ImportAsync(OnlineOrderSubmission submission, CancellationToken cancellationToken = default)
     {
+        await RequireSalesEntitlementAsync(cancellationToken);
         var channel = RequireCode(submission.ChannelCode, "Mã kênh");
         var externalId = RequireKey(submission.ExternalOrderId, "Mã đơn ngoài");
         if (submission.Lines is null || submission.Lines.Count is < 1 or > 50 || submission.Lines.Any(x => x.Quantity is < 1 or > 99))
@@ -150,6 +159,7 @@ public sealed class OnlineOrderService(
         var current = await RequiredAsync(id, cancellationToken);
         if (current.Status == OnlineOrderStatus.Completed) return current;
         if (current.Status != OnlineOrderStatus.Preparing) throw new InvalidOperationException("Đơn phải đang chế biến trước khi hoàn tất.");
+        await RequireSalesEntitlementAsync(cancellationToken);
         if (current.Payment.Status != OnlinePaymentStatus.ProviderPaid)
             throw new InvalidOperationException("Đơn chưa có thanh toán online đã xác minh; không được trộn với thanh toán tại quầy.");
         var cart = Restore(current);

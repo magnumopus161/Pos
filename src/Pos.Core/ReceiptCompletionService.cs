@@ -8,6 +8,7 @@ public sealed class ReceiptCompletionService(
     AuthSession auth) : IReceiptCompletionService
 {
     private const int MaxFailedPrintAttempts = 3;
+    private readonly SemaphoreSlim _invoiceIssueLock = new(1, 1);
 
     public async Task<OrderCompletionResult> StatusAsync(Order order, CancellationToken cancellationToken = default)
     {
@@ -81,6 +82,9 @@ public sealed class ReceiptCompletionService(
         if (!auth.HasPermission(PosPermission.InvoicesIssue) && !auth.HasPermission(PosPermission.InvoicesManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền kiểm tra HĐĐT.");
         var request = await store.GetInvoiceRequestAsync(InvoiceKey(order));
         if (request is null) return ToResult(order, await store.LatestPrintJobAsync(order.Code), null, null, null);
+        if (request.State == EInvoiceState.Issued)
+            return ToResult(order, await store.LatestPrintJobAsync(order.Code), request,
+                await store.GetInvoiceRecordAsync(request.Id), await store.GetDeliveryAsync(request.Id));
         var settings = await settingsStore.GetReceiptInvoiceSettingsAsync();
         var snapshot = await EnsureSnapshotAsync(order, settings);
         EInvoiceProviderResult providerResult;
@@ -136,12 +140,25 @@ public sealed class ReceiptCompletionService(
 
     private async Task<(EInvoiceRequest, EInvoiceRecord?)> TryIssueAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken)
     {
+        await _invoiceIssueLock.WaitAsync(cancellationToken);
+        try
+        {
+            // Re-read after acquiring the process lock: two checkout/issue actions must not
+            // both submit a request that was Queued when they began.
+            request = await store.GetInvoiceRequestAsync(request.IdempotencyKey) ?? request;
+            return await TryIssueLockedAsync(request, snapshot, settings, cancellationToken);
+        }
+        finally { _invoiceIssueLock.Release(); }
+    }
+
+    private async Task<(EInvoiceRequest, EInvoiceRecord?)> TryIssueLockedAsync(EInvoiceRequest request, ReceiptSnapshot snapshot, ReceiptInvoiceSettings settings, CancellationToken cancellationToken)
+    {
         if (request.State == EInvoiceState.Issued) return (request, await store.GetInvoiceRecordAsync(request.Id));
         if (snapshot.Total != snapshot.Payments.Sum(x => x.Amount))
             return (await store.UpdateInvoiceRequestAsync(request with { State = EInvoiceState.Failed, SafeError = "Tổng tiền và thanh toán không khớp." }), null);
         try
         {
-            settings.Invoice.Validate(requireHealthy: string.Equals(settings.Invoice.Provider, "SePay", StringComparison.OrdinalIgnoreCase));
+            settings.Invoice.Validate(requireHealthy: string.Equals(settings.Invoice.Provider, "Xinvoice", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex)
         {
@@ -223,9 +240,11 @@ public sealed class ReceiptCompletionService(
     private static string InvoiceStatus(EInvoiceRequest? request, EInvoiceRecord? record, EInvoiceDelivery? delivery) => request?.State switch
     {
         EInvoiceState.Queued => "HĐĐT đang chờ phát hành",
+        EInvoiceState.Submitting when request.ProviderTrackingCode.StartsWith("DRAFT:", StringComparison.Ordinal) => "Nháp Xinvoice — chờ người phụ trách duyệt trên Xinvoice; chưa phát hành",
         EInvoiceState.Submitting => "HĐĐT đang gửi provider",
         EInvoiceState.Issued => delivery?.State == EInvoiceDeliveryState.Failed ? "HĐĐT đã phát hành, gửi khách lỗi" : $"HĐĐT đã phát hành {record?.InvoiceNumber}".Trim(),
         EInvoiceState.Failed => "HĐĐT lỗi: " + request.SafeError,
+        EInvoiceState.Unknown when request.ProviderTrackingCode.StartsWith("DRAFT:", StringComparison.Ordinal) => "Nháp Xinvoice cần đối soát trên cổng; chưa phát hành qua POS",
         EInvoiceState.Unknown => "HĐĐT chưa rõ, cần kiểm tra lại",
         _ => "HĐĐT chưa yêu cầu"
     };

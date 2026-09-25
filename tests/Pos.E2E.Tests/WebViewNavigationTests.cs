@@ -156,6 +156,50 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
     }
 
     [Test, Category("NativeDesktop")]
+    public async Task Window_right_edge_diagnostic_compares_client_frame_and_resize_hit_target()
+    {
+        await Start("open-shift", "/orders");
+        var titleBar = Page.GetByRole(AriaRole.Banner, new() { Name = "Application title bar", Exact = true });
+        await titleBar.GetByRole(AriaRole.Button, new() { Name = "Restore window", Exact = true }).ClickAsync();
+        Assert.That(await NativeWindow.WaitForAsync(() => !NativeWindow.IsZoomed(App.MainWindowHandle)), Is.True);
+        Assert.That(NativeWindow.SetWindowPos(App.MainWindowHandle, 0, 160, 100, 1100, 700,
+            NativeWindow.SwpNoZOrder), Is.True);
+        await Task.Delay(300);
+        Assert.That(NativeWindow.GetWindowRect(App.MainWindowHandle, out var outer), Is.True);
+        Assert.That(NativeWindow.GetClientRect(App.MainWindowHandle, out var client), Is.True);
+        var clientOrigin = new NativePoint(0, 0);
+        var clientRight = new NativePoint(client.Right, 0);
+        Assert.That(NativeWindow.ClientToScreen(App.MainWindowHandle, ref clientOrigin), Is.True);
+        Assert.That(NativeWindow.ClientToScreen(App.MainWindowHandle, ref clientRight), Is.True);
+        var leftGap = clientOrigin.X - outer.Left;
+        var rightGap = outer.Right - clientRight.X;
+        var style = NativeWindow.GetWindowLongPtr(App.MainWindowHandle, -16).ToInt64();
+        TestContext.Progress.WriteLine($"Native frame (test runner coordinates): outer={outer.Left},{outer.Top},{outer.Right},{outer.Bottom}; client={clientOrigin.X},{clientOrigin.Y} to {clientRight.X}; left={leftGap}px right={rightGap}px; windowDpi={NativeWindow.Dpi(App.MainWindowHandle)}; WS_THICKFRAME={((style & 0x40000) != 0)}; monitors={NativeWindow.MonitorDpis()}");
+        TestContext.Progress.WriteLine($"DPI-aware physical window measurement: {NativeWindow.MeasurePhysicalFrame(App.MainWindowHandle)}");
+        Assert.That(leftGap, Is.InRange(1, 16));
+        Assert.That(rightGap, Is.InRange(1, 16), "A restored resizable window should have a narrow native non-client right edge.");
+        var rightBorder = new NativePoint(outer.Right - 2, outer.Top + 120);
+        var insideClient = new NativePoint(clientRight.X - 20, outer.Top + 120);
+        TestContext.Progress.WriteLine($"Native hit tests: right border={NativeWindow.HitTest(App.MainWindowHandle, rightBorder)}, client={NativeWindow.HitTest(App.MainWindowHandle, insideClient)}");
+        // Pixel sampling is performed inside MeasurePhysicalFrame under a DPI-aware
+        // thread; sampling these virtualized coordinates would read unrelated pixels.
+        Assert.That(NativeWindow.HitTest(App.MainWindowHandle, rightBorder), Is.EqualTo(11),
+            "The visible right strip must be the native HTRIGHT resize region.");
+        Assert.That(NativeWindow.TryFindBottomRightResizePoint(App.MainWindowHandle, outer, out var resizePoint), Is.True);
+        TestContext.Progress.WriteLine($"Bottom-right native resize hit target={resizePoint.X},{resizePoint.Y}");
+        await titleBar.GetByRole(AriaRole.Button, new() { Name = "Maximize window", Exact = true }).ClickAsync();
+        Assert.That(await NativeWindow.WaitForAsync(() => NativeWindow.IsZoomed(App.MainWindowHandle)), Is.True);
+        Assert.That(NativeWindow.GetWindowRect(App.MainWindowHandle, out var maximized), Is.True);
+        Assert.That(NativeWindow.GetClientRect(App.MainWindowHandle, out var maxClient), Is.True);
+        var maxRight = new NativePoint(maxClient.Right, 0);
+        Assert.That(NativeWindow.ClientToScreen(App.MainWindowHandle, ref maxRight), Is.True);
+        var screenRight = NativeWindow.GetSystemMetrics(0);
+        TestContext.Progress.WriteLine($"Maximized: outer={maximized.Left},{maximized.Top},{maximized.Right},{maximized.Bottom}; client right={maxRight.X}; display right={screenRight}; right outer-client difference={maximized.Right - maxRight.X}px");
+        Assert.That(maxRight.X, Is.EqualTo(screenRight),
+            "Maximizing must place the client edge at the display edge, with the native border off screen.");
+    }
+
+    [Test, Category("NativeDesktop")]
     public async Task Frameless_window_exposes_a_native_resize_corner_and_resizes()
     {
         await Start("open-shift", "/orders");
@@ -524,6 +568,10 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetWindowRect(nint windowHandle, out NativeRect rectangle);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetClientRect(nint windowHandle, out NativeRect rectangle);
+
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool IsIconic(nint windowHandle);
@@ -552,10 +600,95 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ClientToScreen(nint windowHandle, ref NativePoint point);
+        internal static extern bool ClientToScreen(nint windowHandle, ref NativePoint point);
 
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(nint windowHandle);
+
+        internal static uint Dpi(nint windowHandle) => GetDpiForWindow(windowHandle);
+
+        [DllImport("user32.dll")]
+        internal static extern int GetSystemMetrics(int index);
+
+        private delegate bool MonitorCallback(nint monitor, nint dc, nint rectangle, nint data);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumDisplayMonitors(nint dc, nint clipping, MonitorCallback callback, nint data);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint xDpi, out uint yDpi);
+
+        internal static string MonitorDpis()
+        {
+            var results = new List<string>();
+            MonitorCallback callback = (monitor, _, _, _) =>
+            {
+                var result = GetDpiForMonitor(monitor, 0, out var x, out var y);
+                results.Add($"{monitor}:dpi={x}x{y},hr={result}");
+                return true;
+            };
+            EnumDisplayMonitors(0, 0, callback, 0);
+            return string.Join(";", results);
+        }
+
+        internal static string SampleScreenPixels(int startX, int endX, int y)
+        {
+            var dc = GetDC(0);
+            if (dc == 0) return "GetDC failed";
+            try
+            {
+                return string.Join(" ", Enumerable.Range(startX, endX - startX + 1)
+                    .Select(x =>
+                    {
+                        var color = GetPixel(dc, x, y);
+                        return $"{x}:#{(color & 0xff):X2}{((color >> 8) & 0xff):X2}{((color >> 16) & 0xff):X2}";
+                    }));
+            }
+            finally { ReleaseDC(0, dc); }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern nint SetThreadDpiAwarenessContext(nint context);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(nint windowHandle, int attribute, out NativeRect rectangle, int size);
+
+        internal static string MeasurePhysicalFrame(nint windowHandle)
+        {
+            // The NUnit runner may be DPI-unaware. Query both Win32 and DWM from a
+            // per-monitor-aware thread so coordinates represent the same physical pixels.
+            var previous = SetThreadDpiAwarenessContext(-4);
+            if (previous == 0) return "Could not change thread DPI context";
+            try
+            {
+                GetWindowRect(windowHandle, out var outer);
+                GetClientRect(windowHandle, out var client);
+                var origin = new NativePoint(0, 0);
+                var right = new NativePoint(client.Right, 0);
+                ClientToScreen(windowHandle, ref origin);
+                ClientToScreen(windowHandle, ref right);
+                var dwmResult = DwmGetWindowAttribute(windowHandle, 9, out var visible, Marshal.SizeOf<NativeRect>());
+                return $"outer={outer.Left},{outer.Top},{outer.Right},{outer.Bottom}; clientLeft={origin.X} clientRight={right.X}; gaps={origin.X - outer.Left}/{outer.Right - right.X}; DWM visible={visible.Left},{visible.Top},{visible.Right},{visible.Bottom} (hr={dwmResult}); visible-border-to-client={origin.X - visible.Left}/{visible.Right - right.X}; invisible-resize-border={visible.Left - outer.Left}/{outer.Right - visible.Right}; displayRight={GetSystemMetrics(0)}; monitors={MonitorDpis()}; physical RGB at y={outer.Top + 180}: {SampleScreenPixels(right.X - 2, outer.Right + 2, outer.Top + 180)}";
+            }
+            finally { SetThreadDpiAwarenessContext(previous); }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern nint GetDC(nint windowHandle);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(nint windowHandle, nint dc);
+
+        [DllImport("gdi32.dll")]
+        private static extern uint GetPixel(nint dc, int x, int y);
+
+        internal static int HitTest(nint windowHandle, NativePoint point)
+        {
+            var coordinates = unchecked((nint)((point.X & 0xFFFF) | ((point.Y & 0xFFFF) << 16)));
+            return (int)SendMessage(windowHandle, WmNcHitTest, 0, coordinates);
+        }
+
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

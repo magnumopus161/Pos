@@ -155,8 +155,8 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
         await Button(dialog, "Hoàn một phần").ClickAsync();
         await dialog.Locator("#refund-line-0").ClickAsync();
         await dialog.Locator("#correction-reason").FillAsync("US27 refund reversal E2E");
-        await Button(dialog, "Xác nhận adjustment").ClickAsync();
-        await Expect(dialog.GetByText($"Đã ghi Hoàn một phần cho {orderCode}", new() { Exact = false })).ToBeVisibleAsync();
+        await Button(dialog, "Xác nhận hủy / hoàn tiền").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = $"Đã ghi Hoàn một phần cho {orderCode}" })).ToBeVisibleAsync();
 
         var refundedCoupons = await new SqliteCouponStore(DatabasePath).AllAsync();
         Assert.That(refundedCoupons.Single(coupon => coupon.Code == data.CouponCode).Used, Is.EqualTo(0), "Coupon consumption must be reversed exactly once after refund.");

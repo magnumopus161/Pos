@@ -1,4 +1,8 @@
 using System.Text;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace Pos.Portal.Web;
 
@@ -12,6 +16,93 @@ public static class PortalEndpoints
     {
         app.MapPost("/api/payments/payos/webhook", HandlePayOsWebhookAsync);
         app.MapGet("/license/{reference}", DownloadLicenseAsync);
+        app.MapPost("/account/email-link", EmailLinkAsync).RequireRateLimiting("account-write");
+        app.MapPost("/account/confirm-link", VerifyLinkAsync).RequireRateLimiting("account-write");
+        app.MapPost("/account/logout", LogoutAsync);
+        app.MapPost("/account/subscribe", SubscribeAsync).RequireRateLimiting("account-write");
+        app.MapGet("/account/license/{reference}", DownloadSubscriptionAsync);
+    }
+
+    static async Task<bool> ValidFormAsync(HttpContext context, IAntiforgery antiforgery) =>
+        context.Request.HasFormContentType && await antiforgery.IsRequestValidAsync(context);
+
+    static IResult RedirectAccount(string result, string? planCode = null)
+    {
+        var plan = PortalPlanCatalog.Find(planCode)?.Code;
+        return Results.Redirect($"/account?status={Uri.EscapeDataString(result)}"
+            + (plan is null ? "" : $"&plan={Uri.EscapeDataString(plan)}"));
+    }
+
+    static async Task<IResult> EmailLinkAsync(HttpContext context, IAntiforgery antiforgery,
+        PortalOptions options, PortalAccountStore accounts, IPortalVerificationMail mail)
+    {
+        if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
+        if (!options.CanEmail) return RedirectAccount("unavailable");
+        var form = await context.Request.ReadFormAsync();
+        var plan = form["plan"].ToString();
+        // When new sales are off, existing owners can still retrieve their already-issued licences.
+        var link = await accounts.RequestMagicLinkAsync(form["email"].ToString(), options.SubscriptionPilotEnabled);
+        if (link is { } requested)
+        {
+            try { await mail.SendAsync(requested.Account.Email, requested.Account.Id, requested.Token, plan); }
+            catch (Exception exception) when (exception is System.Net.Mail.SmtpException or IOException or InvalidOperationException)
+            {
+                // Generic response prevents account enumeration; retry after cooldown or contact support.
+            }
+        }
+        return RedirectAccount("check-email", plan);
+    }
+
+    static async Task<IResult> VerifyLinkAsync(HttpContext context, IAntiforgery antiforgery,
+        PortalAccountStore accounts)
+    {
+        if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
+        var form = await context.Request.ReadFormAsync();
+        var account = await accounts.ConsumeMagicLinkAsync(form["id"].ToString(), form["token"].ToString());
+        if (account is null) return RedirectAccount("invalid-link", form["plan"].ToString());
+        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, account.Id)],
+                CookieAuthenticationDefaults.AuthenticationScheme)));
+        return RedirectAccount("signed-in", form["plan"].ToString());
+    }
+
+    static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery)
+    {
+        if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
+        await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectAccount("signed-out");
+    }
+
+    static async Task<PortalAccount?> CurrentAccountAsync(HttpContext context, PortalAccountStore accounts) =>
+        context.User.Identity?.IsAuthenticated == true
+            ? await accounts.FindVerifiedAsync(context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "") : null;
+
+    static async Task<IResult> SubscribeAsync(HttpContext context, IAntiforgery antiforgery,
+        PortalAccountStore accounts, PortalCheckoutService checkout, PortalOptions options)
+    {
+        if (!options.SubscriptionPilotEnabled) return Results.NotFound();
+        if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
+        var account = await CurrentAccountAsync(context, accounts);
+        if (account is null) return Results.Unauthorized();
+        var form = await context.Request.ReadFormAsync();
+        try
+        {
+            var purchase = await checkout.PrepareSubscriptionAsync(accounts, account.Id,
+                form["plan"].ToString(), form["period"].ToString(), form["organization"].ToString(),
+                string.IsNullOrWhiteSpace(form["subscription"].ToString()) ? null : form["subscription"].ToString());
+            return RedirectAccount(purchase.Warning is null ? "order-created" : "payment-unavailable");
+        }
+        catch (InvalidOperationException) { return RedirectAccount("invalid-order"); }
+    }
+
+    static async Task<IResult> DownloadSubscriptionAsync(string reference, HttpContext context,
+        PortalAccountStore accounts, PortalCheckoutService checkout)
+    {
+        var account = await CurrentAccountAsync(context, accounts);
+        if (account is null) return Results.Unauthorized();
+        var (content, _) = await checkout.GetSubscriptionLicenseAsync(account.Id, reference);
+        return content is null ? Results.NotFound() : Results.File(Encoding.UTF8.GetBytes(content),
+            "application/json", $"lic-{reference}.bblicense");
     }
 
     /// <summary>
@@ -42,6 +133,12 @@ public static class PortalEndpoints
         {
             logger.LogWarning("Rejected payment notification: {Reason}", exception.Message);
             return Results.Json(new { success = false, error = exception.Message }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogError("Payment requires operator investigation: {Reason}", exception.Message);
+            return Results.Json(new { success = false, error = "payment requires investigation" },
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         switch (outcome)

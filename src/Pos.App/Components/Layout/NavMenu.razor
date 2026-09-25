@@ -2,12 +2,13 @@
 @inject NavigationManager Navigation
 @inject AuthSession Auth
 @inject ISettingsStore Settings
+@inject IServiceProvider Services
 
 <Sidebar Class="pos-desktop-sidebar" Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
     <SidebarHeader Class="p-4">
         <SidebarMenu>
             <SidebarMenuItem>
-                <SidebarMenuButton Href="@Auth.HomePath" Size="lg" Tooltip="Beans & Bills">
+                <SidebarMenuButton Href="@HomeHref" Size="lg" Tooltip="Beans & Bills">
                     <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-none [&_svg]:size-4">
                         <Icon Name="coffee" />
                     </span>
@@ -111,12 +112,23 @@
     ];
 
     private FeatureToggleSettings _features = new();
+    private LicenseStatus? _license;
+    private Pos.Data.LocalDistributionService? _distribution;
+
+    private string HomeHref => Items.FirstOrDefault(item => item.Href == Auth.HomePath && CanSee(item))?.Href
+        ?? Items.FirstOrDefault(CanSee)?.Href ?? "/access-denied";
 
     private bool CanSee(NavItem item) =>
-        FeatureEnabled(item.Href) &&
+        SubscriptionEnabled(item.Href) && FeatureEnabled(item.Href) &&
         (Auth.HasPermission(item.Permission) ||
         (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
         (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)));
+
+    private bool SubscriptionEnabled(string href)
+    {
+        var module = SubscriptionAccess.RequiredModuleForPath(href);
+        return module is null || (_license is not null && SubscriptionAccess.AllowsExistingOrSubscription(_license, module));
+    }
 
     private bool FeatureEnabled(string href) => href switch
     {
@@ -153,11 +165,20 @@
     {
         Navigation.LocationChanged += OnLocationChanged;
         Auth.Changed += OnAuthChanged;
+        _distribution = Services.GetService<Pos.Data.LocalDistributionService>();
+        if (_distribution is not null) _distribution.LicenseChanged += OnLicenseChanged;
         await LoadFeatureTogglesAsync();
     }
 
     private async Task LoadFeatureTogglesAsync()
     {
+        // Do not briefly show paid features while checking the signed local entitlement.
+        _license = null;
+        try
+        {
+            if (_distribution is not null) _license = (await _distribution.GetStatusAsync()).License;
+        }
+        catch (Exception) { /* Fail closed for paid links; recovery pages remain visible. */ }
         try
         {
             _features = await Settings.GetFeatureToggleSettingsAsync();
@@ -169,6 +190,11 @@
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(async () =>
+    {
+        await LoadFeatureTogglesAsync();
+        StateHasChanged();
+    });
+    private void OnLicenseChanged() => InvokeAsync(async () =>
     {
         await LoadFeatureTogglesAsync();
         StateHasChanged();
@@ -190,6 +216,7 @@
     {
         Navigation.LocationChanged -= OnLocationChanged;
         Auth.Changed -= OnAuthChanged;
+        if (_distribution is not null) _distribution.LicenseChanged -= OnLicenseChanged;
     }
 
     private sealed record NavItem(string Label, string Icon, string Href, string Route, bool Exact, PosPermission Permission);

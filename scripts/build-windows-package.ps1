@@ -4,7 +4,8 @@ param(
     [ValidateSet('Pilot', 'Stable')][string]$Channel = 'Stable',
     [string]$CertificatePath = $env:POS_SIGNING_CERTIFICATE_PATH,
     [string]$CertificatePassword = $env:POS_SIGNING_CERTIFICATE_PASSWORD,
-    [string]$OutputDirectory = 'artifacts/windows-package'
+    [string]$OutputDirectory = 'artifacts/windows-package',
+    [switch]$ProtectAssemblies
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,15 @@ if ($eku.Count -eq 0 -or $codeSigningOid -notin $eku) { throw 'Signing certifica
 
 $packageDir = Join-Path $OutputDirectory 'package'
 Remove-Item $packageDir -Recurse -Force -ErrorAction SilentlyContinue
+$protectedHashPaths = @{
+    'Pos.Core.dll' = Join-Path $root 'src/Pos.App/obj/protected-core.sha256'
+    'Pos.Data.dll' = Join-Path $root 'src/Pos.App/obj/protected-data.sha256'
+}
+foreach ($receipt in $protectedHashPaths.Values) { Remove-Item -LiteralPath $receipt -Force -ErrorAction SilentlyContinue }
+if ($ProtectAssemblies) {
+    & dotnet tool restore --tool-manifest (Join-Path $root '.config/dotnet-tools.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned Obfuscar tool restore failed.' }
+}
 $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
 $store.Open('ReadWrite')
 $alreadyInstalled = @($store.Certificates.Find('FindByThumbprint', $certificate.Thumbprint, $false)).Count -gt 0
@@ -39,11 +49,15 @@ try {
     & dotnet clean src/Pos.App/Pos.App.csproj -c Release -f net10.0-windows10.0.19041.0 --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) { throw "MSIX clean failed with exit code $LASTEXITCODE." }
     # MSBuild signs by certificate thumbprint, so the PFX password never enters process arguments or logs.
+    $protectionProperties = @()
+    if ($ProtectAssemblies) { $protectionProperties = @('-p:PosProtectAssemblies=true', '-p:PublishReadyToRun=false') }
     & dotnet publish src/Pos.App/Pos.App.csproj -c Release -f net10.0-windows10.0.19041.0 `
         -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=true `
         -p:PackageCertificateThumbprint=$($certificate.Thumbprint) `
         -p:ApplicationDisplayVersion=$Version -p:ApplicationVersion=$Build -p:AppxPackageVersion="$Version.$Build" `
-        -p:AppxPackageDir="$packageDir\" -p:ContinuousIntegrationBuild=true -p:Deterministic=true
+        -p:AppxPackageDir="$packageDir\" -p:ContinuousIntegrationBuild=true -p:Deterministic=true `
+        -p:PosControlFlowCliPath= -p:PosControlFlowCliSha256= `
+        $protectionProperties
     if ($LASTEXITCODE -ne 0) { throw "MSIX publish failed with exit code $LASTEXITCODE." }
 }
 finally {
@@ -59,6 +73,31 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -n
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
 try {
+    # This is packaging hygiene, not obfuscation: the app's IL and Blazor assets remain
+    # inspectable. Never ship symbols, a private key or a local environment file.
+    $forbidden = @($archive.Entries | Where-Object {
+        $_.FullName -match '(?i)(^|/)(\.env($|\.)|[^/]+\.(pdb|pfx|snk|key|pem)$)'
+    })
+    if ($forbidden.Count -gt 0) {
+        throw "Package contains forbidden diagnostic/secret files: $($forbidden.FullName -join ', ')"
+    }
+    if ($ProtectAssemblies) {
+        $protectedHashes = @{}
+        foreach ($name in $protectedHashPaths.Keys) {
+            $receipt = $protectedHashPaths[$name]
+            if (-not (Test-Path -LiteralPath $receipt)) { throw "Protection receipt for $name was not produced." }
+            $expected = ([IO.File]::ReadAllText($receipt)).Trim()
+            if ($expected -cnotmatch '^[0-9a-f]{64}$') { throw "Invalid protection receipt for $name." }
+            $entry = $archive.GetEntry($name)
+            if (-not $entry) { throw "Protected $name is absent from signed MSIX." }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            $stream = $entry.Open()
+            try { $actual = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() }
+            finally { $stream.Dispose(); $sha.Dispose() }
+            if ($actual -ne $expected) { throw "Signed MSIX does not contain the protected $name." }
+            $protectedHashes[$name] = $actual
+        }
+    }
     $manifestEntry = $archive.GetEntry('AppxManifest.xml')
     if (-not $manifestEntry) { throw 'Signed package does not contain AppxManifest.xml.' }
     $reader = [IO.StreamReader]::new($manifestEntry.Open())
@@ -75,6 +114,9 @@ $evidence = [ordered]@{
     version = $Version; build = $Build; packageVersion = $expectedPackageVersion; channel = $Channel; commit = (& git rev-parse HEAD).Trim()
     package = $package.FullName; sha256 = $hash; size = $package.Length
     signatureStatus = $signature.Status.ToString(); signerThumbprint = $certificate.Thumbprint
+    protection = $(if ($ProtectAssemblies) { 'obfuscar-core-data-2.2.50-string-hiding' } else { 'none' })
+    protectedCoreSha256 = $(if ($ProtectAssemblies) { $protectedHashes['Pos.Core.dll'] } else { $null })
+    protectedDataSha256 = $(if ($ProtectAssemblies) { $protectedHashes['Pos.Data.dll'] } else { $null })
     certificateNotAfter = $certificate.NotAfter.ToUniversalTime().ToString('O'); builtAt = [DateTimeOffset]::UtcNow.ToString('O')
 }
 $evidencePath = Join-Path $OutputDirectory 'package-evidence.json'

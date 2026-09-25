@@ -40,6 +40,17 @@ public sealed record PortalOptions
     /// <summary>Bank transfer instructions shown when no payment gateway is configured.</summary>
     public string BankTransferInfo { get; init; } = "";
 
+    // Verified account registration is disabled unless a real TLS SMTP sender is configured.
+    public bool SubscriptionPilotEnabled { get; init; }
+    public string SmtpHost { get; init; } = "";
+    public int SmtpPort { get; init; } = 587;
+    public string SmtpUser { get; init; } = "";
+    public string SmtpPassword { get; init; } = "";
+    public string SmtpFrom { get; init; } = "";
+    public bool CanEmail => !string.IsNullOrWhiteSpace(SmtpHost) && SmtpPort is > 0 and <= 65535
+        && !string.IsNullOrWhiteSpace(SmtpUser) && !string.IsNullOrWhiteSpace(SmtpPassword)
+        && !string.IsNullOrWhiteSpace(SmtpFrom) && PublicBaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
     public bool IsPayOs => string.Equals(Provider, PayOsProvider, StringComparison.OrdinalIgnoreCase);
 
     public string OrdersDatabasePath => Path.Combine(ResolveDataDirectory(), "portal-orders.db3");
@@ -59,6 +70,12 @@ public sealed record PortalOptions
         LicensePublicKeyPem = PortalLicenseSigner.ResolvePrivateKey(Environment.GetEnvironmentVariable("POS_LICENSE_PUBLIC_KEY_PEM")),
         AdminToken = Environment.GetEnvironmentVariable("POS_PORTAL_ADMIN_TOKEN")?.Trim() ?? "",
         BankTransferInfo = Environment.GetEnvironmentVariable("POS_PORTAL_BANK_TRANSFER_INFO") ?? "",
+        SubscriptionPilotEnabled = Environment.GetEnvironmentVariable("POS_PORTAL_SUBSCRIPTION_PILOT") == "1",
+        SmtpHost = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_HOST")?.Trim() ?? "",
+        SmtpPort = int.TryParse(Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_PORT"), out var smtpPort) ? smtpPort : 587,
+        SmtpUser = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_USER") ?? "",
+        SmtpPassword = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_PASSWORD") ?? "",
+        SmtpFrom = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_FROM") ?? "",
     };
 
     public string ResolveDataDirectory()

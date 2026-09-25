@@ -87,6 +87,35 @@
       <ProjectReference Include="..\Pos.Data\Pos.Data.csproj" />
     </ItemGroup>
 
+    <!-- Do not propagate the executable's packaging/signing action to class libraries:
+         they have no AppxManifest.xml. Keep WindowsPackageType so libraries still emit
+         their PRI resources for the final app package. -->
+    <ItemGroup>
+        <ProjectReference Update="@(ProjectReference)" GlobalPropertiesToRemove="GenerateAppxPackageOnBuild;AppxPackageSigningEnabled;PackageCertificateThumbprint;AppxPackageDir;AppxPackageVersion" />
+    </ItemGroup>
+
+    <Target Name="ValidatePosControlFlowLab" BeforeTargets="_GenerateAppxPackageFile"
+            Condition="'$(PosControlFlowCliPath)' != '' or '$(PosControlFlowCliSha256)' != ''">
+        <Error Condition="'$(PosProtectAssemblies)' != 'true' or '$(PosControlFlowCliPath)' == '' or '$(PosControlFlowCliSha256)' == ''"
+               Text="Control-flow lab requires PosProtectAssemblies=true plus both CLI path and hash." />
+    </Target>
+
+    <!-- Experimental US-20 protection runs on the actual MSIX payload before signing.
+         Keep reflection/SQLite metadata and Razor assemblies untouched; only eligible
+         strings in Core/Data are rewritten. Signed payloads are checked by the release script. -->
+    <Target Name="ProtectPosAssembliesMsixPayload" BeforeTargets="_GenerateAppxPackageFile"
+            Condition="'$(PosProtectAssemblies)' == 'true' and '$(TargetFramework)' == 'net10.0-windows10.0.19041.0'">
+        <Error Condition="'$(WindowsPackageType)' != 'MSIX' or '$(PublishReadyToRun)' != 'false'"
+               Text="Protected MSIX requires WindowsPackageType=MSIX and PublishReadyToRun=false." />
+        <ItemGroup>
+            <_PosCorePayload Include="@(AppxPackagePayload)" Condition="'%(Filename)%(Extension)' == 'Pos.Core.dll'" />
+            <_PosDataPayload Include="@(AppxPackagePayload)" Condition="'%(Filename)%(Extension)' == 'Pos.Data.dll'" />
+        </ItemGroup>
+        <Error Condition="'@(_PosCorePayload->Count())' != '1' or '@(_PosDataPayload->Count())' != '1'" Text="Expected exactly one Pos.Core.dll and Pos.Data.dll in the MSIX payload." />
+        <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosCorePayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-core.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
+        <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosDataPayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-data.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
+    </Target>
+
     <!-- app.css sinh từ Styles/app.tailwind.css. Không sửa tay wwwroot/app.css.
          Chạy trước mỗi build để class mới trong .razor luôn có utility tương ứng. -->
     <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">

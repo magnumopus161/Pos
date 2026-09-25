@@ -231,24 +231,27 @@
                         <Field>
                             <FieldLabel For="einvoice-provider">Dịch vụ HĐĐT</FieldLabel>
                             <Select id="einvoice-provider" @bind-Value="_invoiceProvider">
-                                <SelectItem Value="SePay">SePay eInvoice</SelectItem>
+                                <SelectItem Value="Xinvoice">Xinvoice · Casso</SelectItem>
                                 <SelectItem Value="Sandbox">Sandbox · không hợp pháp</SelectItem>
                             </Select>
                         </Field>
-                        @if (_invoiceProvider == "SePay")
+                        @if (_invoiceProvider == "Xinvoice")
                         {
                             <Field>
-                                <FieldLabel For="einvoice-api">Môi trường API</FieldLabel>
-                                <Select id="einvoice-api" @bind-Value="_invoiceApiBaseUrl">
-                                    <SelectItem Value="https://einvoice-api-sandbox.sepay.vn">SePay thử nghiệm</SelectItem>
-                                    <SelectItem Value="https://einvoice-api.sepay.vn">SePay chính thức</SelectItem>
-                                </Select>
+                                <FieldLabel For="einvoice-api">API Xinvoice</FieldLabel>
+                                <Input id="einvoice-api" Value="https://openapi.casso.vn/xinvoice/v1" Disabled="true" />
                             </Field>
-                            <Field><FieldLabel For="einvoice-account">Provider account ID</FieldLabel><Input id="einvoice-account" @bind-Value="_invoiceProviderAccountId" /></Field>
-                            <Field><FieldLabel For="einvoice-template">Mẫu số</FieldLabel><Input id="einvoice-template" @bind-Value="_invoiceTemplateCode" /></Field>
-                            <Field><FieldLabel For="einvoice-series">Ký hiệu</FieldLabel><Input id="einvoice-series" @bind-Value="_invoiceSerial" /></Field>
+                            <Field><FieldLabel For="einvoice-series">Ký hiệu hóa đơn Xinvoice (7 ký tự)</FieldLabel><Input id="einvoice-series" @bind-Value="_invoiceSerial" /></Field>
+                            @if (IsDebugXinvoiceDraft)
+                            {
+                                <Alert Class="sm:col-span-2"><AlertDescription>Bản Debug chỉ tạo nháp Xinvoice, KHÔNG gọi API phát hành. Chỉ cấp quyền tạo nháp và đọc hóa đơn cho Custom App. Nháp chưa phải hóa đơn hợp pháp; kiểm tra và duyệt trên cổng Xinvoice. Không thử với dữ liệu thật khi chưa được chủ tài khoản đồng ý.</AlertDescription></Alert>
+                            }
+                            else
+                            {
+                                <Alert Class="sm:col-span-2"><AlertDescription>Bản Release gọi API phát hành thật; chưa nghiệm thu với tài khoản Xinvoice. Chỉ tự phát hành đơn không thuế, không chiết khấu/phí và khớp tổng tiền; mất phản hồi phải đối soát thủ công. Chưa hỗ trợ điều chỉnh/thay thế qua POS.</AlertDescription></Alert>
+                            }
                             <Field Class="sm:col-span-2">
-                                <FieldLabel>Thông tin kết nối SePay</FieldLabel>
+                                <FieldLabel>Thông tin kết nối Xinvoice</FieldLabel>
                                 <div data-testid="einvoice-credential-status" class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary/60 px-3 py-2" role="status" aria-live="polite">
                                     <Badge Class="@(_invoiceCredentialsConfigured ? "bg-positive-light text-positive-text border-positive/20" : "bg-warning-light text-warning-text border-warning/20")">
                                         @(_invoiceCredentialsConfigured ? "Đã lưu bảo mật" : "Chưa cấu hình")
@@ -431,13 +434,16 @@
                             }
                         </Field>
                     }
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
-                        <div>
-                            <FieldLabel For="split-enabled">Tiền mặt + QR</FieldLabel>
-                            <FieldDescription>Cho phép chia một đơn thành tối đa hai khoản.</FieldDescription>
-                        </div>
-                        <Label><Switch id="split-enabled" Size="sm" @bind-Checked="_splitEnabled" Disabled="@(!_cashEnabled || !_qrEnabled)" />Bật</Label>
-                    </Field>
+                    @if (SplitPaymentFeature.Enabled)
+                    {
+                        <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                            <div>
+                                <FieldLabel For="split-enabled">Tiền mặt + QR</FieldLabel>
+                                <FieldDescription>Cho phép chia một đơn thành tối đa hai khoản.</FieldDescription>
+                            </div>
+                            <Label><Switch id="split-enabled" Size="sm" @bind-Checked="_splitEnabled" Disabled="@(!_cashEnabled || !_qrEnabled)" />Bật</Label>
+                        </Field>
+                    }
                     <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
                         <div>
                             <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
@@ -471,12 +477,12 @@
 
 <Dialog Id="einvoice-credential-dialog" Dismissable="false" ShowCloseButton="false" Class="w-[min(94vw,520px)] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 shadow-none" CloseLabel="Đóng cửa sổ credential" data-density="compact" data-purpose="editor-dialog">
     <DialogHeader Class="border-b border-border px-5 py-4">
-        <DialogTitle>Cấu hình kết nối SePay</DialogTitle>
+        <DialogTitle>Cấu hình kết nối Xinvoice</DialogTitle>
         <DialogDescription>Nhập cả hai giá trị để lưu mới hoặc thay thế. Thông tin bảo mật sẽ không được hiển thị lại.</DialogDescription>
     </DialogHeader>
     <div class="grid gap-4 px-5 py-4">
-        <Field><FieldLabel For="einvoice-client-id">Client ID</FieldLabel><Input id="einvoice-client-id" data-testid="einvoice-client-id" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientId" /></Field>
-        <Field><FieldLabel For="einvoice-client-secret">Client secret</FieldLabel><Input id="einvoice-client-secret" data-testid="einvoice-client-secret" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientSecret" /></Field>
+        <Field><FieldLabel For="einvoice-client-id">Casso app_id</FieldLabel><Input id="einvoice-client-id" data-testid="einvoice-client-id" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientId" /></Field>
+        <Field><FieldLabel For="einvoice-client-secret">Casso app_secret</FieldLabel><Input id="einvoice-client-secret" data-testid="einvoice-client-secret" Type="password" autocomplete="new-password" @bind-Value="_invoiceClientSecret" /></Field>
     </div>
     <DialogFooter Class="border-t border-border px-5 py-3">
         <DialogClose Variant="secondary" Size="sm" @onclick="ClearEInvoiceCredentialInputs"><Icon Name="x" />Hủy</DialogClose>
@@ -485,6 +491,11 @@
 </Dialog>
 
 @code {
+#if DEBUG
+    private static readonly bool IsDebugXinvoiceDraft = true;
+#else
+    private static readonly bool IsDebugXinvoiceDraft = false;
+#endif
     private record PayRow(PaymentMethod Method, string Name, string Hint, string Icon);
     private sealed class ShiftRow
     {
@@ -552,11 +563,11 @@
     private string _invoiceMode = "Disabled";
     private bool _autoPrint = true;
     private string _invoiceProvider = "Sandbox";
-    private string _invoiceApiBaseUrl = "https://einvoice-api-sandbox.sepay.vn";
-    private const string EInvoiceClientIdReference = "SEPAY_EINVOICE_CLIENT_ID";
-    private const string EInvoiceSecretReference = "SEPAY_EINVOICE_CLIENT_SECRET";
-    private string _invoiceClientIdReference = "";
-    private string _invoiceSecretReference = "";
+    private string _invoiceApiBaseUrl = "https://openapi.casso.vn/xinvoice/v1";
+    private const string EInvoiceClientIdReference = "XINVOICE_APP_ID";
+    private const string EInvoiceSecretReference = "XINVOICE_APP_SECRET";
+    private string _invoiceClientIdReference = EInvoiceClientIdReference;
+    private string _invoiceSecretReference = EInvoiceSecretReference;
     private string _invoiceClientId = "";
     private string _invoiceClientSecret = "";
     private bool _invoiceCredentialsConfigured;
@@ -755,16 +766,18 @@
         _receiptTimeout = settings.Printer.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _invoiceMode = settings.Invoice.Mode.ToString();
         _autoPrint = settings.Printer.AutoPrint;
-        _invoiceProvider = settings.Invoice.Provider;
-        _invoiceApiBaseUrl = settings.Invoice.ApiBaseUrl;
-        _invoiceClientIdReference = settings.Invoice.ClientIdReference;
-        _invoiceSecretReference = settings.Invoice.SecretReference;
+        var legacyInvoice = settings.Invoice.Provider == "SePay";
+        _invoiceProvider = legacyInvoice ? "Xinvoice" : settings.Invoice.Provider;
+        if (legacyInvoice) _invoiceMode = nameof(EInvoiceMode.Disabled);
+        _invoiceApiBaseUrl = legacyInvoice ? "https://openapi.casso.vn/xinvoice/v1" : settings.Invoice.ApiBaseUrl;
+        _invoiceClientIdReference = legacyInvoice || string.IsNullOrWhiteSpace(settings.Invoice.ClientIdReference) ? EInvoiceClientIdReference : settings.Invoice.ClientIdReference;
+        _invoiceSecretReference = legacyInvoice || string.IsNullOrWhiteSpace(settings.Invoice.SecretReference) ? EInvoiceSecretReference : settings.Invoice.SecretReference;
         _invoiceCredentialsConfigured = CredentialsConfigured();
         _invoiceProviderAccountId = settings.Invoice.ProviderAccountId;
         _invoiceTemplateCode = settings.Invoice.TemplateCode;
         _invoiceSerial = settings.Invoice.Serial;
-        _invoiceVerifiedFingerprint = settings.Invoice.VerifiedConfigurationFingerprint;
-        _sandboxHealthy = settings.Invoice.SandboxHealthy;
+        _invoiceVerifiedFingerprint = legacyInvoice ? "" : settings.Invoice.VerifiedConfigurationFingerprint;
+        _sandboxHealthy = !legacyInvoice && settings.Invoice.SandboxHealthy;
         var labelSettings = await SettingsStore.GetLabelPrinterSettingsAsync();
         _labelEnabled = labelSettings.Enabled;
         _labelCopies = labelSettings.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1285,7 +1298,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             _invoiceVerifiedFingerprint = "";
             await TryPersistCredentialHealthAsync();
             _receiptError = false;
-            _receiptMessage = "Đã lưu thông tin kết nối SePay. Hãy kiểm tra lại HĐĐT.";
+            _receiptMessage = "Đã lưu kết nối Xinvoice. Hãy kiểm tra trước khi phát hành.";
             await JS.InvokeVoidAsync("pos.closeDialog", "einvoice-credential-dialog");
         }
         catch (Exception ex)
@@ -1319,7 +1332,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             _receiptError = _invoiceCredentialsConfigured;
             _receiptMessage = _invoiceCredentialsConfigured
                 ? "Đã xóa credential trong POS, nhưng máy vẫn còn credential cùng tên từ môi trường triển khai."
-                : "Đã xóa credential SePay khỏi máy POS.";
+                : "Đã xóa credential Xinvoice khỏi máy POS.";
         }
         catch (Exception ex)
         {
@@ -1345,7 +1358,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
     private async Task TryPersistCredentialHealthAsync()
     {
         try { await SettingsStore.SetReceiptInvoiceSettingsAsync(CurrentReceiptInvoiceSettings()); }
-        catch (InvalidOperationException) { /* The remaining fields of a new SePay profile may not be complete yet. */ }
+        catch (InvalidOperationException) { /* The remaining fields of a new Xinvoice profile may not be complete yet. */ }
     }
 
     private async Task TestEInvoiceAsync()
@@ -1439,13 +1452,13 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
                 Mode: mode,
                 Provider: _invoiceProvider,
                 SellerTaxCode: _sellerTaxCode.Trim(),
-                SecretReference: _invoiceSecretReference.Trim(),
-                SigningMode: _invoiceProvider == "SePay" ? EInvoiceSigningMode.ProviderManaged : EInvoiceSigningMode.NotRequired,
+                SecretReference: _invoiceProvider != "Sandbox" ? EInvoiceSecretReference : _invoiceSecretReference.Trim(),
+                SigningMode: string.Equals(_invoiceProvider, "Xinvoice", StringComparison.OrdinalIgnoreCase) ? EInvoiceSigningMode.ProviderManaged : EInvoiceSigningMode.NotRequired,
                 TemplateCode: _invoiceTemplateCode.Trim(),
                 Serial: _invoiceSerial.Trim(),
                 SandboxHealthy: _sandboxHealthy,
                 ApiBaseUrl: _invoiceApiBaseUrl.Trim(),
-                ClientIdReference: _invoiceClientIdReference.Trim(),
+                ClientIdReference: _invoiceProvider != "Sandbox" ? EInvoiceClientIdReference : _invoiceClientIdReference.Trim(),
                 ProviderAccountId: _invoiceProviderAccountId.Trim(),
                 VerifiedConfigurationFingerprint: _invoiceVerifiedFingerprint));
     }

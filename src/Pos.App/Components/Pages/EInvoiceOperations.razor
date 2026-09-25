@@ -1,17 +1,19 @@
 @page "/einvoices"
 @attribute [RequirePermission(PosPermission.InvoicesManage)]
 @inject IEInvoiceOperationsService Operations
+@inject ISettingsStore SettingsStore
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái phát hành và hàng chờ hóa đơn sai sót.">
-        <Kicker><Badge Variant="outline"><Icon Name="receipt" /> SePay eInvoice</Badge></Kicker>
+        <Kicker><Badge Variant="outline"><Icon Name="receipt" /> @_providerLabel</Badge></Kicker>
         <Actions><Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung đối soát hóa đơn điện tử">
         <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")" role="status"><AlertDescription>@_message</AlertDescription></Alert> }
+            @if (!_correctionSupported) { <Alert><AlertDescription>Lịch sử có thể gồm chứng từ SePay cũ. POS không tự tra cứu SePay nữa; đối soát Pending/Unknown trên cổng đã phát hành, không chuyển sang Xinvoice để phát hành lại.</AlertDescription></Alert> }
 
             <Card Size="sm" Class="shadow-none"><CardContent Class="grid items-end gap-3 pt-4 sm:grid-cols-[1fr_1fr_auto]">
                 <Field><FieldLabel For="einvoice-from">Từ ngày</FieldLabel><PosDatePicker Id="einvoice-from" Value="@_from" ValueChanged="@(value => _from = value)" Max="@Today" /></Field>
@@ -26,7 +28,7 @@
             </div>
 
             <Card Class="overflow-hidden p-0 shadow-none">
-                <CardHeader Class="px-4 py-3"><CardTitle>Đơn và HĐĐT</CardTitle><CardDescription>Unknown luôn được tra cứu lại bằng tracking code; không tự phát hành lần hai.</CardDescription></CardHeader>
+                <CardHeader Class="px-4 py-3"><CardTitle>Đơn và HĐĐT</CardTitle><CardDescription>Chỉ tra cứu khi đã có ID từ provider. Unknown không có ID phải đối soát thủ công, không phát hành lần hai.</CardDescription></CardHeader>
                 @if (_items.Count == 0)
                 {
                     <Empty Class="py-12"><EmptyHeader><EmptyIcon><Icon Name="receipt" /></EmptyIcon><EmptyTitle>Không có đơn trong khoảng ngày</EmptyTitle><EmptyDescription>Chọn tối đa 31 ngày để đối soát.</EmptyDescription></EmptyHeader></Empty>
@@ -38,11 +40,11 @@
                         {
                             <TableRow>
                                 <TableCell><div class="font-semibold">@item.OrderCode</div><div class="text-xs text-muted-foreground">@item.PaidAt.ToString("dd/MM HH:mm")</div></TableCell>
-                                <TableCell><Badge Variant="outline" Class="@StateClass(item.State)">@(item.CustomerDeclined ? "Khách từ chối" : StateLabel(item.State))</Badge>@if (!string.IsNullOrWhiteSpace(item.SafeError)) { <div class="mt-1 max-w-64 text-xs text-destructive-text">@item.SafeError</div> }</TableCell>
+                                <TableCell><Badge Variant="outline" Class="@StateClass(item.State)">@(item.CustomerDeclined ? "Khách từ chối" : item.ProviderTrackingCode.StartsWith("DRAFT:", StringComparison.Ordinal) ? "Nháp · chưa phát hành" : StateLabel(item.State))</Badge>@if (!string.IsNullOrWhiteSpace(item.SafeError)) { <div class="mt-1 max-w-64 text-xs text-destructive-text">@item.SafeError</div> }</TableCell>
                                 <TableCell><div class="max-w-64 truncate text-xs" title="@item.ProviderTrackingCode">@(string.IsNullOrWhiteSpace(item.ProviderTrackingCode) ? "—" : Mask(item.ProviderTrackingCode))</div><div class="font-semibold">@(string.IsNullOrWhiteSpace(item.InvoiceNumber) ? "—" : item.InvoiceNumber)</div></TableCell>
                                 <TableCell Class="text-right tabular-nums">@Money.Format(item.PaidTotal)</TableCell>
                                 <TableCell>@(item.OpenCorrections == 0 ? "—" : $"{item.OpenCorrections} đang chờ")</TableCell>
-                                <TableCell>@if (item.State != EInvoiceState.Issued && !item.CustomerDeclined) { <Button Variant="outline" Size="sm" OnClick="@(() => ReconcileAsync(item.OrderCode))"><Icon Name="refresh-cw" />@(item.State is null ? "Phát hành" : "Kiểm tra")</Button> }</TableCell>
+                                <TableCell>@if (item.State != EInvoiceState.Issued && !item.CustomerDeclined) { <Button Variant="outline" Size="sm" OnClick="@(() => ReconcileAsync(item.OrderCode))"><Icon Name="refresh-cw" />@(item.State is null ? (IsDebugDraft && !_correctionSupported ? "Tạo nháp" : "Phát hành") : "Kiểm tra")</Button> }</TableCell>
                             </TableRow>
                         }
                     </TableBody></Table></div>
@@ -50,7 +52,7 @@
             </Card>
 
             <Card Class="overflow-hidden p-0 shadow-none">
-                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ hủy / hoàn tiền</CardTitle><CardDescription>Chọn điều chỉnh giảm hoặc thay thế theo nghiệp vụ đã xác nhận với kế toán và dịch vụ hóa đơn.</CardDescription></CardHeader>
+                <CardHeader Class="px-4 py-3"><CardTitle>Hóa đơn sai sót từ hủy / hoàn tiền</CardTitle><CardDescription>@(_correctionSupported ? "Chọn nghiệp vụ theo hướng dẫn kế toán." : "Xinvoice chưa hỗ trợ điều chỉnh/thay thế qua POS; xử lý trên cổng nhà cung cấp.")</CardDescription></CardHeader>
                 @if (_corrections.Count == 0)
                 {
                     <Empty Class="py-10"><EmptyHeader><EmptyTitle>Không có hóa đơn sai sót chờ xử lý</EmptyTitle></EmptyHeader></Empty>
@@ -64,7 +66,7 @@
                                 <TableCell Class="font-semibold">@row.OrderCode</TableCell><TableCell><div>@row.Reason</div><div class="text-xs text-muted-foreground">@row.FinancialCorrectionId</div></TableCell><TableCell Class="text-right tabular-nums">@Money.Format(row.Amount)</TableCell>
                                 <TableCell><Badge Variant="outline">@CorrectionStateLabel(row.State)</Badge>@if (!string.IsNullOrWhiteSpace(row.SafeError)) { <div class="mt-1 max-w-64 text-xs text-destructive-text">@row.SafeError</div> }</TableCell>
                                 <TableCell>@(string.IsNullOrWhiteSpace(row.InvoiceNumber) ? "—" : row.InvoiceNumber)</TableCell>
-                                <TableCell><div class="flex gap-2">@if (row.State != EInvoiceCorrectionState.Completed) { @if (row.Kind is { } selectedKind) { <Button Variant="outline" Size="sm" OnClick="@(() => CorrectAsync(row, selectedKind))"><Icon Name="refresh-cw" />Kiểm tra lại</Button> } else { <DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Adjustment))"><Icon Name="pencil" />Điều chỉnh</DialogTrigger><DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Replacement))"><Icon Name="pencil" />Thay thế</DialogTrigger> } }</div></TableCell>
+                                <TableCell><div class="flex gap-2">@if (_correctionSupported && row.State != EInvoiceCorrectionState.Completed) { @if (row.Kind is { } selectedKind) { <Button Variant="outline" Size="sm" OnClick="@(() => CorrectAsync(row, selectedKind))"><Icon Name="refresh-cw" />Kiểm tra lại</Button> } else { <DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Adjustment))"><Icon Name="pencil" />Điều chỉnh</DialogTrigger><DialogTrigger Target="einvoice-correction-confirm" Variant="outline" Size="sm" @onclick="@(() => BeginCorrection(row, EInvoiceCorrectionKind.Replacement))"><Icon Name="pencil" />Thay thế</DialogTrigger> } }</div></TableCell>
                             </TableRow>
                         }
                     </TableBody></Table></div>
@@ -75,7 +77,7 @@
 </div>
 
 <Dialog Id="einvoice-correction-confirm" Class="ui-editor-dialog max-w-lg">
-    <DialogHeader><DialogTitle>Xác nhận xử lý hóa đơn sai sót</DialogTitle><DialogDescription>Provider có thể phát hành chứng từ pháp lý mới. Không thể đổi loại sau khi SePay nhận yêu cầu.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Xác nhận xử lý hóa đơn sai sót</DialogTitle><DialogDescription>Provider có thể phát hành chứng từ pháp lý mới; sandbox chỉ tạo bản ghi thử nghiệm không hợp pháp.</DialogDescription></DialogHeader>
     <div class="space-y-3 px-5 py-4">
         @if (_selectedCorrection is not null)
         {
@@ -87,9 +89,15 @@
 </Dialog>
 
 @code {
+#if DEBUG
+    private static readonly bool IsDebugDraft = true;
+#else
+    private static readonly bool IsDebugDraft = false;
+#endif
     private string _from = DateOnly.FromDateTime(DateTime.Today).AddDays(-7).ToString("yyyy-MM-dd");
     private string _through = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
-    private bool _loading, _error;
+    private bool _loading, _error, _correctionSupported;
+    private string _providerLabel = "HĐĐT";
     private string? _message;
     private IReadOnlyList<EInvoiceReconciliationItem> _items = [];
     private IReadOnlyList<EInvoiceCorrectionWork> _corrections = [];
@@ -104,6 +112,9 @@
         try
         {
             if (!DateOnly.TryParse(_from, out var from) || !DateOnly.TryParse(_through, out var through)) throw new InvalidOperationException("Khoảng ngày không hợp lệ.");
+            var provider = (await SettingsStore.GetReceiptInvoiceSettingsAsync()).Invoice.Provider;
+            _correctionSupported = string.Equals(provider, "Sandbox", StringComparison.OrdinalIgnoreCase);
+            _providerLabel = _correctionSupported ? "Sandbox · không hợp pháp" : IsDebugDraft ? "Xinvoice · nháp chưa phát hành" : "Xinvoice · chứng từ cũ";
             _items = await Operations.ReconciliationAsync(from, through);
             _corrections = await Operations.CorrectionsAsync();
             _error = false;
@@ -121,7 +132,7 @@
     private void BeginCorrection(EInvoiceCorrectionWork row, EInvoiceCorrectionKind kind) { _selectedCorrection = row; _selectedCorrectionKind = kind; }
     private async Task ConfirmCorrectionAsync()
     {
-        if (_selectedCorrection is null) return;
+        if (_selectedCorrection is null || !_correctionSupported) return;
         await CorrectAsync(_selectedCorrection, _selectedCorrectionKind);
     }
 

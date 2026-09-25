@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Pos.Core;
 
@@ -18,6 +19,12 @@ public sealed class PayOsPaymentProvider(
     private const string ReturnUrl = "https://payos.vn";
     private const string CancelUrl = "https://payos.vn";
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
+    // payOS signs JSON.stringify(array) output. The default .NET JSON encoder escapes
+    // Vietnamese bank names, while JavaScript leaves those characters as UTF-8.
+    private static readonly JsonSerializerOptions SignatureJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
     public string Key => "PayOS";
 
     public async Task<PaymentProviderResult> CreateAsync(PaymentProviderRequest request, CancellationToken cancellationToken = default)
@@ -70,9 +77,31 @@ public sealed class PayOsPaymentProvider(
         {
             return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_TIMEOUT", FailureMessage: "PayOS quá thời gian phản hồi; chưa thể xác nhận thanh toán.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {
-            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_UNAVAILABLE", FailureMessage: "Không thể xác minh với PayOS; giữ nguyên yêu cầu để kiểm tra lại.");
+            // Report only the HTTP status, never provider response text or credential material.
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: $"PROVIDER_HTTP_{(int)status}",
+                FailureMessage: $"PayOS trả HTTP {(int)status} khi tra cứu. Giữ nguyên yêu cầu và kiểm tra lại trên cổng PayOS.");
+        }
+        catch (HttpRequestException)
+        {
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_NETWORK",
+                FailureMessage: "Không kết nối được PayOS khi tra cứu. Giữ nguyên yêu cầu và kiểm tra mạng/TLS.");
+        }
+        catch (JsonException)
+        {
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_RESPONSE_FORMAT",
+                FailureMessage: "Phản hồi tra cứu PayOS không đúng định dạng. Giữ nguyên yêu cầu để đối soát.");
+        }
+        catch (PayOsApiException ex)
+        {
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_API_REJECTED",
+                FailureMessage: $"PayOS từ chối tra cứu (mã {ex.SafeCode}). Giữ nguyên yêu cầu để đối soát.");
+        }
+        catch (InvalidOperationException)
+        {
+            return new(PaymentAttemptStatus.Unknown, providerReference, FailureCode: "PROVIDER_RESPONSE_REJECTED",
+                FailureMessage: "Dữ liệu tra cứu PayOS không hợp lệ. Giữ nguyên yêu cầu để đối soát.");
         }
     }
 
@@ -108,7 +137,8 @@ public sealed class PayOsPaymentProvider(
             var data = RequiredData(document.RootElement);
             VerifyResponseSignature(document.RootElement, data);
             if (!string.Equals(String(data, "status"), "PAID", StringComparison.OrdinalIgnoreCase)) continue;
-            var evidence = ParseEvidence(data, PaymentVerificationLevel.ProviderApi);
+            LookupReference(data, reference);
+            var evidence = ParseEvidence(data, PaymentVerificationLevel.ProviderApi, reference);
             if (DateOnly.FromDateTime(evidence.OccurredAt.LocalDateTime) == businessDate) result.Add(evidence);
         }
         return result;
@@ -131,24 +161,36 @@ public sealed class PayOsPaymentProvider(
 
     private PaymentProviderResult ParseStatus(JsonElement data, string fallbackReference)
     {
-        var reference = String(data, "paymentLinkId");
-        if (string.IsNullOrWhiteSpace(reference)) reference = fallbackReference;
+        // The GET endpoint returns data.id, unlike POST creation/webhook data.paymentLinkId.
+        // Keep an orderCode intent reference when queried by orderCode; do not silently bind
+        // an unrelated signed payment link to the current bill.
+        var reference = LookupReference(data, fallbackReference);
         var status = String(data, "status").ToUpperInvariant();
         if (status == "PAID")
         {
-            var evidence = ParseEvidence(data, PaymentVerificationLevel.ProviderApi);
+            var evidence = ParseEvidence(data, PaymentVerificationLevel.ProviderApi, reference);
             return new(PaymentAttemptStatus.Succeeded, reference, evidence.TransactionId,
                 Amount: evidence.Amount, Currency: evidence.Currency, SafeMetadata: evidence.SafeMetadata,
                 Verification: PaymentVerificationLevel.ProviderApi);
         }
         if (status == "CANCELLED") return new(PaymentAttemptStatus.Cancelled, reference, FailureCode: "CANCELLED", FailureMessage: "Yêu cầu PayOS đã bị hủy.");
         if (status == "EXPIRED") return new(PaymentAttemptStatus.Expired, reference, FailureCode: "EXPIRED", FailureMessage: "Yêu cầu PayOS đã hết hạn.");
-        return new(PaymentAttemptStatus.Pending, reference, FailureCode: "NOT_PAID", FailureMessage: "PayOS chưa ghi nhận thanh toán thành công.");
+        return new(PaymentAttemptStatus.Pending, reference, Amount: Decimal(data, "amount"), Currency: "VND", FailureCode: "NOT_PAID", FailureMessage: "PayOS chưa ghi nhận thanh toán thành công.");
     }
 
-    private ProviderTransactionEvidence ParseEvidence(JsonElement data, PaymentVerificationLevel verification)
+    private static string LookupReference(JsonElement data, string requestedReference)
     {
-        var reference = RequiredString(data, "paymentLinkId");
+        var linkId = String(data, "id", "paymentLinkId");
+        var orderCode = String(data, "orderCode");
+        if (!string.Equals(linkId, requestedReference, StringComparison.Ordinal)
+            && !string.Equals(orderCode, requestedReference, StringComparison.Ordinal))
+            throw new InvalidOperationException("PayOS trả dữ liệu của payment link khác yêu cầu.");
+        return requestedReference;
+    }
+
+    private ProviderTransactionEvidence ParseEvidence(JsonElement data, PaymentVerificationLevel verification, string? lookupReference = null)
+    {
+        var reference = lookupReference ?? RequiredString(data, "paymentLinkId");
         var amountPaid = Decimal(data, "amountPaid");
         var amount = amountPaid > 0 ? amountPaid : Decimal(data, "amount");
         var transactionId = reference;
@@ -183,6 +225,9 @@ public sealed class PayOsPaymentProvider(
     private async Task<JsonDocument> GetPaymentAsync(string reference, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(HttpMethod.Get, $"/v2/payment-requests/{Uri.EscapeDataString(reference.Trim())}", null, cancellationToken);
+        // An error page (proxy, auth, 404) may not be JSON. Keep status but never surface its body.
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException("PayOS status lookup failed.", null, response.StatusCode);
         return await ReadResponseAsync(response, cancellationToken);
     }
 
@@ -210,11 +255,20 @@ public sealed class PayOsPaymentProvider(
         }
         if (!string.Equals(String(document.RootElement, "code"), "00", StringComparison.Ordinal))
         {
-            var message = String(document.RootElement, "desc");
+            var safeCode = SafeApiCode(String(document.RootElement, "code"));
             document.Dispose();
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(message) ? "PayOS từ chối yêu cầu." : message);
+            throw new PayOsApiException(safeCode);
         }
         return document;
+    }
+
+    // Provider descriptions can contain arbitrary text. Only a short ASCII API code is safe for support triage.
+    private static string SafeApiCode(string code) => code.Length is > 0 and <= 16 && code.All(char.IsAsciiLetterOrDigit)
+        ? code : "unknown";
+
+    private sealed class PayOsApiException(string safeCode) : InvalidOperationException("PayOS API rejected request.")
+    {
+        public string SafeCode { get; } = safeCode;
     }
 
     private void VerifyResponseSignature(JsonElement root, JsonElement data)
@@ -238,20 +292,23 @@ public sealed class PayOsPaymentProvider(
     private static string CanonicalValue(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.Undefined => "",
-        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.String => value.GetString() is "null" or "undefined" ? "" : value.GetString() ?? "",
         JsonValueKind.True => "true",
         JsonValueKind.False => "false",
         JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.Array or JsonValueKind.Object => CanonicalJson(value),
+        JsonValueKind.Array => "[" + string.Join(',', value.EnumerateArray().Select(item => CanonicalJson(item, sortObjectKeys: true))) + "]",
+        JsonValueKind.Object => "[object Object]", // JavaScript String(object) for a non-array top-level value.
         _ => value.ToString()
     };
 
-    private static string CanonicalJson(JsonElement value) => value.ValueKind switch
+    private static string CanonicalJson(JsonElement value, bool sortObjectKeys = false) => value.ValueKind switch
     {
-        JsonValueKind.Array => "[" + string.Join(',', value.EnumerateArray().Select(CanonicalJson)) + "]",
-        JsonValueKind.Object => "{" + string.Join(',', value.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal)
-            .Select(x => JsonSerializer.Serialize(x.Name) + ":" + CanonicalJson(x.Value))) + "}",
-        JsonValueKind.String => JsonSerializer.Serialize(value.GetString()),
+        JsonValueKind.Array => "[" + string.Join(',', value.EnumerateArray().Select(item => CanonicalJson(item, sortObjectKeys: true))) + "]",
+        JsonValueKind.Object => "{" + string.Join(',', (sortObjectKeys
+                ? value.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal)
+                : value.EnumerateObject().AsEnumerable())
+            .Select(x => JsonSerializer.Serialize(x.Name, SignatureJsonOptions) + ":" + CanonicalJson(x.Value))) + "}",
+        JsonValueKind.String => JsonSerializer.Serialize(value.GetString(), SignatureJsonOptions),
         JsonValueKind.Null or JsonValueKind.Undefined => "null",
         _ => value.GetRawText()
     };
@@ -263,7 +320,7 @@ public sealed class PayOsPaymentProvider(
             throw new InvalidOperationException("Provider QR không phải PayOS.");
     }
 
-    private static long CreateOrderCode(string idempotencyKey)
+    public static long CreateOrderCode(string idempotencyKey)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey));
         var value = BitConverter.ToUInt64(bytes, 0) & 0x7FFF_FFFF_FFFF_FFFFUL;

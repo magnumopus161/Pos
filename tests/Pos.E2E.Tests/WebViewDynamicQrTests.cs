@@ -18,7 +18,6 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await ArrangePayOs("unavailable", enableSplit: false);
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await CreateQrButton.ClickAsync();
         var qr = Page.Locator("[data-payment-qr]");
         await Expect(qr).ToHaveAttributeAsync("data-value", new Regex(@"^E2E-QR\|REF=.*\|AMT=54000$"));
         await Expect(qr.Locator("canvas")).ToHaveCountAsync(1);
@@ -49,9 +48,12 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await ArrangePayOs("unavailable", enableSplit: false);
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await CreateQrButton.ClickAsync();
         var qrPayload = (await Page.Locator("[data-payment-qr]").GetAttributeAsync("data-value"))!;
         var reference = Regex.Match(qrPayload, @"REF=([^|]+)").Groups[1].Value;
+        await Button("QR").ClickAsync();
+        await Expect(Page.Locator("[data-payment-qr]")).ToHaveAttributeAsync("data-value", qrPayload);
+        Assert.That((await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3"))
+            .FindPaymentSessionAsync(code))!.Lines.Count, Is.EqualTo(1));
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
 
         // Configure only test credentials through the administrator UI. The next process uses
@@ -72,9 +74,9 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Button("Kiểm tra lại").ClickAsync();
-        await Expect(Page.GetByText("Không thể xác minh với PayOS; giữ nguyên yêu cầu để kiểm tra lại.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Không kết nối được PayOS khi tra cứu. Giữ nguyên yêu cầu và kiểm tra mạng/TLS.")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        await Expect(Page.GetByText(reference, new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
         await Navigate("/orders");
         await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
 
@@ -83,12 +85,29 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await App.RestartAsync(new Dictionary<string, string> { ["POS_E2E_PAYOS"] = "matched" });
         await Login();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText(reference, new() { Exact = true })).ToBeVisibleAsync();
-        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync(new() { Timeout = 20_000 });
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        var recovered = await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3")).FindPaymentSessionAsync(code);
+        Assert.That(recovered!.Lines.Single().Reference, Is.EqualTo(reference));
         await Navigate("/history");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+    }
+
+    [Test]
+    public async Task Split_is_hidden_by_default_even_when_saved_setting_is_enabled()
+    {
+        await ArrangePayOs("matched", enableSplit: false);
+        var database = Path.Combine(App.DataDirectory, "pos.db3");
+        await new SqliteSettingsStore(database).SetPaymentSettingsAsync(new PaymentSettings(
+            QrEnabled: true, SplitCashQrEnabled: true, QrProvider: "PayOS",
+            ProviderBankAccountId: "e2e-client",
+            ProviderApiTokenReference: PayOsCredentialReferences.ApiKey,
+            ProviderMerchantAccountReference: PayOsCredentialReferences.ChecksumKey));
+        await Navigate("/checkout");
+        await Expect(Button("Kết hợp")).ToHaveCountAsync(0);
+        await Expect(Button("QR")).ToBeVisibleAsync();
+        await Navigate("/settings");
+        await Expect(Page.Locator("#split-enabled")).ToHaveCountAsync(0);
     }
 
     [Test]
@@ -125,7 +144,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
 
     private async Task ArrangePayOs(string scenario, bool enableSplit)
     {
-        await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = scenario });
+        await StartWithEnvironment("/menu-management", new Dictionary<string, string> { ["POS_E2E_PAYOS"] = scenario, ["POS_SPLIT_CASH_QR_ENABLED"] = enableSplit ? "1" : "0" });
         await Navigate("/menu-management");
         await CreateProduct();
         await new SqliteSettingsStore(Path.Combine(App.DataDirectory, "pos.db3")).SetPaymentSettingsAsync(new PaymentSettings(

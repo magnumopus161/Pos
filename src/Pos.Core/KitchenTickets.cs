@@ -158,7 +158,7 @@ public sealed record KitchenTicket(
     }
 }
 
-public sealed class KitchenTicketDispatchService(IKitchenTicketStore tickets)
+public sealed class KitchenTicketDispatchService(IKitchenTicketStore tickets, Func<Task<LicenseStatus>>? getLicense = null)
 {
     public async Task<IReadOnlyList<KitchenTicket>> SendChangesAsync(
         Cart cart,
@@ -166,6 +166,8 @@ public sealed class KitchenTicketDispatchService(IKitchenTicketStore tickets)
         string actorId,
         string? workSessionId = null)
     {
+        if (getLicense is not null && !SubscriptionAccess.AllowsExistingOrSubscription(await getLicense(), LicenseModules.Kitchen))
+            return []; // Automatic dispatch is optional; never write tickets for a tier without kitchen.
         var stations = await tickets.StationsAsync();
         var history = await tickets.TicketsByOrderAsync(orderCode);
         var batch = KitchenTicket.FromCart(cart, stations, orderCode, actorId, workSessionId, history);

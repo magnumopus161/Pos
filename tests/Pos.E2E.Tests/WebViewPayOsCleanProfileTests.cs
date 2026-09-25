@@ -50,11 +50,8 @@ public sealed class WebViewPayOsCleanProfileTests : WebViewFeatureFixture
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         await App.RestartAsync();
         await Login();
@@ -65,6 +62,45 @@ public sealed class WebViewPayOsCleanProfileTests : WebViewFeatureFixture
         await Expect(row).ToHaveCountAsync(1);
         await Expect(row).ToContainTextAsync("Khớp");
         await Expect(row).ToContainTextAsync("54.000 ₫");
+        await Navigate("/history");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
+    }
+
+    [Test, Category("ExternalPayOs")]
+    public async Task Recover_existing_paid_live_reference_without_creating_another_payment_link()
+    {
+        // Only for an interrupted supervised test after the operator has paid. Never POST a new link.
+        var directory = Environment.GetEnvironmentVariable("POS_E2E_RECOVER_LIVE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            Assert.Ignore("Set POS_E2E_RECOVER_LIVE_DIR to the interrupted isolated profile; do not rerun payment creation.");
+        var database = Path.Combine(directory, "data", "pos.db3");
+        string code;
+        int existingOrders;
+        using (var db = new SQLite.SQLiteConnection(database, SQLite.SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT count(*) FROM payment_sessions"), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT count(*) FROM payment_attempt_index WHERE Provider = 'PayOS'"), Is.EqualTo(1));
+            existingOrders = db.ExecuteScalar<int>("SELECT count(*) FROM orders");
+            Assert.That(existingOrders, Is.InRange(0, 1));
+            code = db.ExecuteScalar<string>("SELECT OrderCode FROM payment_sessions LIMIT 1");
+        }
+        App = await WebViewApp.StartExistingAsync(directory);
+        await Login();
+        if (existingOrders == 0)
+        {
+            await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+            await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        }
+        using (var db = new SQLite.SQLiteConnection(database, SQLite.SQLiteOpenFlags.ReadOnly))
+            Assert.That(db.ExecuteScalar<int>("SELECT count(*) FROM orders WHERE Code = ?", code), Is.EqualTo(1));
+        await Navigate("/payment-reconciliation");
+        await Button("Lấy dữ liệu PayOS").ClickAsync();
+        var row = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code });
+        await Expect(row).ToHaveCountAsync(1);
+        await Expect(row).ToContainTextAsync("Khớp");
+        await Expect(row).ToContainTextAsync("2.160 ₫");
+        await App.RestartAsync();
+        await Login();
         await Navigate("/history");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
     }
@@ -101,19 +137,16 @@ public sealed class WebViewPayOsCleanProfileTests : WebViewFeatureFixture
         await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
         await Expect(Page.Locator("[data-payment-qr]")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        TestContext.Progress.WriteLine("[US25 live] Scan the visible QR on the test POS and approve exactly 2,160 VND from the designated test bank account within three minutes. Never record credentials or payer data in test artifacts.");
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(3);
-        while (DateTimeOffset.UtcNow < deadline && !await Button("Xác nhận thanh toán").IsEnabledAsync())
+        TestContext.Progress.WriteLine("[US25 live] Scan the visible QR on the test POS and approve exactly 2,160 VND from the designated test bank account within fifteen minutes. The test waits at this QR until the operator transfers; never record credentials or payer data in test artifacts.");
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(15);
+        while (DateTimeOffset.UtcNow < deadline && !await Page.GetByPlaceholder("Tìm kiếm sản phẩm...").IsVisibleAsync())
         {
             await Task.Delay(5_000);
-            if (await Button("Kiểm tra lại").IsEnabledAsync()) await Button("Kiểm tra lại").ClickAsync();
+            if (await Button("Kiểm tra lại").IsVisibleAsync() && await Button("Kiểm tra lại").IsEnabledAsync())
+                await Button("Kiểm tra lại").ClickAsync();
         }
-        await Expect(Page.GetByText("PayOS đã xác minh giao dịch", new() { Exact = false })).ToBeVisibleAsync();
-        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
-        await Button("Xác nhận thanh toán").ClickAsync();
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
         await Navigate("/payment-reconciliation");
         await Button("Lấy dữ liệu PayOS").ClickAsync();

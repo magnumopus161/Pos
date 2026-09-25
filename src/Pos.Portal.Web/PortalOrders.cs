@@ -18,11 +18,20 @@ public enum PortalOrderState
     Cancelled,
 }
 
-/// <summary>
-/// One licence purchase. This is the only customer data the website owns: which package was bought,
-/// how to reach the buyer, the payment state and the licence that was issued.
-/// It intentionally holds no POS sales data, no store database and no app credentials.
-/// </summary>
+/// <summary>Paid subscription periods, stored atomically with the signed order receipt.</summary>
+[Table("subscription_periods")]
+public sealed class PortalSubscriptionPeriod
+{
+    [PrimaryKey, AutoIncrement] public int Id { get; set; }
+    [Indexed(Unique = true)] public string OrderReference { get; set; } = "";
+    public string SubscriptionId { get; set; } = "";
+    public string AccountId { get; set; } = "";
+    public string LicenseJson { get; set; } = "";
+    public string StartsAt { get; set; } = "";
+    public string ExpiresAt { get; set; } = "";
+}
+
+/// <summary>A website order; holds buyer contact and signed licence, never POS sales data.</summary>
 [Table("orders")]
 public sealed class PortalOrder
 {
@@ -46,6 +55,12 @@ public sealed class PortalOrder
     public string BuyerEmail { get; set; } = "";
     public string OrganizationName { get; set; } = "";
     public int DeviceLimit { get; set; } = 1;
+
+    // Subscription-only snapshots. Old rows/defaults remain perpetual purchases. New paid
+    // periods must be owned by a verified account before they can be offered at checkout.
+    public string AccountId { get; set; } = "";
+    public string SubscriptionId { get; set; } = "";
+    public string BillingPeriod { get; set; } = "";
 
     public PortalOrderState State { get; set; } = PortalOrderState.AwaitingPayment;
 
@@ -98,6 +113,7 @@ public sealed class PortalOrderStore(PortalOptions options)
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 var connection = new SQLiteAsyncConnection(path);
                 await connection.CreateTableAsync<PortalOrder>();
+                await connection.CreateTableAsync<PortalSubscriptionPeriod>();
                 _connection = connection;
             }
         }
@@ -107,8 +123,15 @@ public sealed class PortalOrderStore(PortalOptions options)
 
     /// <summary>Creates the order row, retrying when a generated reference or provider code collides.</summary>
     public async Task<PortalOrder> CreateAsync(PortalPlan plan, string buyerName, string buyerPhone, string buyerEmail,
-        string organizationName, string paymentProvider, string? checkoutUrl)
+        string organizationName, string paymentProvider, string? checkoutUrl,
+        string accountId = "", string subscriptionId = "", string billingPeriod = "", int? periodAmountVnd = null)
     {
+        var tagged = !string.IsNullOrWhiteSpace(accountId) || !string.IsNullOrWhiteSpace(subscriptionId)
+            || !string.IsNullOrWhiteSpace(billingPeriod) || periodAmountVnd is not null;
+        if (tagged && (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(subscriptionId)
+            || billingPeriod is not ("monthly" or "yearly") || periodAmountVnd is null or <= 0
+            || paymentProvider != PortalOptions.PayOsProvider))
+            throw new InvalidOperationException("Thiếu thông tin kỳ thanh toán thuê bao/PayOS.");
         var connection = await ConnectionAsync();
         var now = DateTimeOffset.UtcNow.ToString("O");
         for (var attempt = 0; attempt < 4; attempt++)
@@ -119,7 +142,10 @@ public sealed class PortalOrderStore(PortalOptions options)
                 ProviderOrderCode = NewProviderOrderCode(),
                 PlanCode = plan.Code,
                 PlanName = plan.Name,
-                AmountVnd = plan.OneTimePriceVnd,
+                AmountVnd = periodAmountVnd ?? plan.OneTimePriceVnd,
+                AccountId = accountId,
+                SubscriptionId = subscriptionId,
+                BillingPeriod = billingPeriod,
                 BuyerName = buyerName,
                 BuyerPhone = buyerPhone,
                 BuyerEmail = buyerEmail,
@@ -134,7 +160,17 @@ public sealed class PortalOrderStore(PortalOptions options)
             };
             try
             {
-                await connection.InsertAsync(order);
+                if (!string.IsNullOrWhiteSpace(subscriptionId))
+                {
+                    await connection.RunInTransactionAsync(db =>
+                    {
+                        if (db.Table<PortalOrder>().Any(existing => existing.SubscriptionId == subscriptionId
+                            && existing.State == PortalOrderState.AwaitingPayment))
+                            throw new InvalidOperationException("Thuê bao đã có đơn chờ thanh toán; kiểm tra đơn hiện tại trước khi tạo link mới.");
+                        db.Insert(order);
+                    });
+                }
+                else await connection.InsertAsync(order);
                 return order;
             }
             catch (SQLiteException exception) when (exception.Result is SQLite3.Result.Constraint && attempt < 3)
@@ -143,6 +179,92 @@ public sealed class PortalOrderStore(PortalOptions options)
             }
         }
         throw new InvalidOperationException("Không tạo được mã đơn hàng, vui lòng thử lại.");
+    }
+
+    /// <summary>Returns true only for a subscription with a committed period owned by this account.</summary>
+    public async Task<bool> IsSubscriptionOwnedByAsync(string subscriptionId, string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionId)) return false;
+        var db = await ConnectionAsync();
+        var first = await db.Table<PortalSubscriptionPeriod>()
+            .Where(p => p.SubscriptionId == subscriptionId).FirstOrDefaultAsync();
+        return first is not null && first.AccountId == accountId;
+    }
+
+    /// <summary>Persist a paid period exactly once in the same transaction as the order.
+    /// Never trust the browser redirect or a previously fetched licence for renewal ordering.</summary>
+    public async Task<PortalSubscriptionPeriod> CommitPaidPeriodAsync(long providerOrderCode, int amount,
+        string? paymentLinkId, string? transactionReference, PortalLicenseSigner signer)
+    {
+        var connection = await ConnectionAsync();
+        PortalSubscriptionPeriod? result = null;
+        await connection.RunInTransactionAsync(db =>
+        {
+            var order = db.Table<PortalOrder>().FirstOrDefault(o => o.ProviderOrderCode == providerOrderCode)
+                ?? throw new InvalidOperationException("Không tìm thấy đơn thuê bao.");
+            if (string.IsNullOrWhiteSpace(order.AccountId) || string.IsNullOrWhiteSpace(order.SubscriptionId)
+                || string.IsNullOrWhiteSpace(order.BillingPeriod))
+                throw new InvalidOperationException("Đơn không thuộc thuê bao.");
+            if (order.AmountVnd != amount)
+                throw new InvalidOperationException("Sai số tiền thuê bao.");
+            var existing = db.Table<PortalSubscriptionPeriod>().FirstOrDefault(p => p.OrderReference == order.Reference);
+            if (existing is not null)
+            {
+                result = existing;
+                return;
+            }
+            if (!order.PaymentPending)
+                throw new InvalidOperationException("Đơn thuê bao không còn chờ thanh toán.");
+            var previous = db.Table<PortalSubscriptionPeriod>().Where(p => p.SubscriptionId == order.SubscriptionId)
+                .OrderByDescending(p => p.Id).FirstOrDefault();
+            if (previous is not null && previous.AccountId != order.AccountId)
+                throw new InvalidOperationException("Thuê bao không thuộc tài khoản này.");
+            order.State = PortalOrderState.Paid;
+            order.PaidAt = DateTimeOffset.UtcNow.ToString("O");
+            order.UpdatedAt = order.PaidAt;
+            order.ProviderPaymentLinkId = paymentLinkId;
+            order.ProviderTransactionReference = transactionReference;
+            PortalSignedEnvelope? previousSigned = previous is null ? null
+                : System.Text.Json.JsonSerializer.Deserialize<PortalSignedEnvelope>(previous.LicenseJson)
+                    ?? throw new InvalidDataException("Licence kỳ trước không hợp lệ.");
+            var entitlement = signer.BuildPaidSubscriptionPeriod(order, previousSigned);
+            var licenseJson = signer.CreateLicenseFile(signer.Sign(entitlement));
+            var period = new PortalSubscriptionPeriod
+            {
+                AccountId = order.AccountId, SubscriptionId = order.SubscriptionId,
+                OrderReference = order.Reference, LicenseJson = licenseJson,
+                StartsAt = (previous is not null && DateTimeOffset.Parse(previous.ExpiresAt) > order.PaidAtUtc
+                    ? previous.ExpiresAt : order.PaidAt!),
+                ExpiresAt = entitlement.ExpiresAt.ToString("O"),
+            };
+            order.LicenseJson = licenseJson;
+            order.LicenseIssuedAt = order.PaidAt;
+            db.Update(order);
+            db.Insert(period);
+            result = period;
+        });
+        return result!;
+    }
+
+    /// <summary>Retrieve only a committed period belonging to the verified session's account.
+    /// Never select by reference alone at an account download boundary.</summary>
+    public async Task<IReadOnlyList<PortalOrder>> ListAccountOrdersAsync(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return [];
+        var db = await ConnectionAsync();
+        return await db.Table<PortalOrder>().Where(o => o.AccountId == accountId)
+            .OrderByDescending(o => o.CreatedAt).Take(50).ToListAsync();
+    }
+
+    public async Task<PortalSubscriptionPeriod?> FindOwnedPeriodAsync(string accountId, string reference)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return null;
+        var normalized = NormalizeReference(reference);
+        if (string.IsNullOrWhiteSpace(normalized)) return null;
+        var db = await ConnectionAsync();
+        return await db.Table<PortalSubscriptionPeriod>()
+            .Where(p => p.AccountId == accountId && p.OrderReference == normalized)
+            .FirstOrDefaultAsync();
     }
 
     public async Task<PortalOrder?> FindByReferenceAsync(string reference)
@@ -186,6 +308,8 @@ public sealed class PortalOrderStore(PortalOptions options)
             UPDATE orders
                SET State = ?, PaidAt = ?, UpdatedAt = ?, ProviderPaymentLinkId = ?, ProviderTransactionReference = ?
              WHERE ProviderOrderCode = ? AND State = ?
+               AND (SubscriptionId IS NULL OR SubscriptionId = '')
+               AND (BillingPeriod IS NULL OR BillingPeriod = '')
             """,
             (int)PortalOrderState.Paid, now, now, paymentLinkId, transactionReference, providerOrderCode,
             (int)PortalOrderState.AwaitingPayment);
@@ -201,6 +325,16 @@ public sealed class PortalOrderStore(PortalOptions options)
             "UPDATE orders SET State = ?, UpdatedAt = ?, OperatorNote = ? WHERE ProviderOrderCode = ? AND State = ?",
             (int)PortalOrderState.AmountMismatch, now, note, providerOrderCode, (int)PortalOrderState.AwaitingPayment);
         return affected == 1;
+    }
+
+    /// <summary>Only persist the provider URL; a full stale order update after a fast webhook
+    /// would overwrite Paid/LicenseJson and lose the committed period.</summary>
+    public async Task SetCheckoutUrlAsync(long providerOrderCode, string checkoutUrl)
+    {
+        var connection = await ConnectionAsync();
+        await connection.ExecuteAsync(
+            "UPDATE orders SET ProviderCheckoutUrl = ?, UpdatedAt = ? WHERE ProviderOrderCode = ?",
+            checkoutUrl, DateTimeOffset.UtcNow.ToString("O"), providerOrderCode);
     }
 
     public async Task UpdateAsync(PortalOrder order)

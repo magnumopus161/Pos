@@ -17,18 +17,14 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await ObserveAsync("Đơn đã sẵn sàng tại checkout; chuẩn bị chọn thanh toán QR PayOS.");
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
         var qr = Page.Locator("[data-payment-qr]");
         await Expect(qr).ToHaveAttributeAsync("data-value", new Regex(@"^E2E-QR\|REF=.*\|AMT=54000$"));
         await Expect(qr.Locator("canvas")).ToHaveCountAsync(1);
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await ObserveAsync("QR đang chờ; xác nhận thanh toán bị khóa cho tới khi PayOS xác minh.");
 
-        await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
-        await ObserveAsync("POS tự kiểm tra PayOS, nhận bằng chứng hợp lệ và mở nút xác nhận mà không cần bấm Kiểm tra lại.");
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await ObserveAsync("POS xác minh PayOS và tự lưu đơn, không cần nhấn xác nhận thêm.");
         await ObserveAsync("Đơn đã thanh toán đúng một lần và trở về màn hình bán hàng.");
 
         await Navigate("/payment-reconciliation");
@@ -97,7 +93,7 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         await Button("Xóa thông tin kết nối").ClickAsync();
         await Expect(Page.GetByText("Chưa cấu hình PayOS", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(Page.Locator("#payment-QrTransfer")).Not.ToBeCheckedAsync();
-        await Expect(Page.Locator("#split-enabled")).Not.ToBeCheckedAsync();
+        await Expect(Page.Locator("#split-enabled")).ToHaveCountAsync(0);
         await ObserveAsync("Xóa thông tin kết nối có xác nhận mật khẩu hoàn tất và trạng thái trở về chưa cấu hình.");
     }
 
@@ -108,7 +104,6 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         await ArrangePayOs(scenario);
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
         var providerMessage = scenario == "mismatch"
             ? "Số tiền provider trả về không khớp khoản thanh toán."
             : "PayOS E2E tạm thời không khả dụng.";
@@ -126,17 +121,14 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Two_immediate_confirm_clicks_on_verified_payos_create_only_one_paid_order()
+    public async Task Automatically_verified_payos_creates_only_one_paid_order()
     {
         await ArrangePayOs("matched");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
-        await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
-        // Dispatch both click events in the same browser task, before the UI can rerender.
-        await Button("Xác nhận thanh toán").EvaluateAsync("button => { button.click(); button.click(); }");
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        // Automatic commit replaces cashier double-click. Repeated provider refresh must
+        // remain one order, one settlement and one reconciliation row.
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Navigate("/history");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
         await Navigate("/payment-reconciliation");
@@ -153,10 +145,7 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         await ArrangePayOs("duplicate");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
-        await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
         await Navigate("/payment-reconciliation");
         await Button("Lấy dữ liệu PayOS").ClickAsync();
@@ -175,7 +164,6 @@ public sealed class WebViewPaymentReconciliationTests : WebViewFeatureFixture
         await ArrangePayOs("missing");
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("QR").ClickAsync();
-        await Button("Tạo QR").ClickAsync();
         await Navigate("/payment-reconciliation");
         await Button("Lấy dữ liệu PayOS").ClickAsync();
 
