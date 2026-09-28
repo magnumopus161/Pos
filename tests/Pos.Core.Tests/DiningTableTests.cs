@@ -62,6 +62,72 @@ public sealed class DiningTableTests
     }
 
     [Fact]
+    public async Task Stale_management_save_cannot_erase_a_concurrent_order_or_table_revision()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-revision-{Guid.NewGuid():N}.db3");
+        var first = new SqliteDiningTableStore(path);
+        var second = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await first.SaveAreaAsync(area);
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await first.SaveTableAsync(table);
+        var stale = Assert.Single(await first.TablesAsync());
+        await second.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, "PAID-1");
+        var current = Assert.Single(await second.TablesAsync());
+        Assert.NotEqual(stale.UpdatedAt, current.UpdatedAt);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SaveTableAsync(stale with { Name = "Ghi đè" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SaveTableAsync(current with
+        {
+            Status = DiningTableStatus.Available
+        }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.ArchiveTableAsync(table.Id));
+        var saved = Assert.Single(await second.TablesAsync());
+        Assert.Equal("PAID-1", saved.CurrentOrderCode);
+        Assert.Equal(DiningTableStatus.NeedsCleaning, saved.Status);
+        Assert.Equal("Bàn 01", saved.Name);
+        await first.SaveTableAsync(saved with { Name = "Bàn mới" });
+        var edited = Assert.Single(await second.TablesAsync());
+        Assert.Equal("PAID-1", edited.CurrentOrderCode);
+        Assert.Equal(DiningTableStatus.NeedsCleaning, edited.Status);
+        Assert.NotEqual(saved.UpdatedAt, edited.UpdatedAt);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SaveTableAsync(saved with { Name = "Cũ" }));
+    }
+
+    [Fact]
+    public async Task Uncommitted_cart_switch_is_atomic_and_rejects_stale_or_order_linked_tables()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-cart-switch-{Guid.NewGuid():N}.db3");
+        var first = new SqliteDiningTableStore(path);
+        var second = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await first.SaveAreaAsync(area);
+        var source = DiningTable.Create(area.Id, "Nguồn");
+        var target = DiningTable.Create(area.Id, "Đích");
+        await first.SaveTableAsync(source);
+        await first.SaveTableAsync(target);
+        await first.SetTableStatusAsync(source.Id, DiningTableStatus.Occupied);
+        var observed = await first.TablesAsync();
+        var sourceRevision = observed.Single(t => t.Id == source.Id).UpdatedAt!.Value;
+        var targetRevision = observed.Single(t => t.Id == target.Id).UpdatedAt!.Value;
+        await second.SetTableStatusAsync(target.Id, DiningTableStatus.Occupied, "OTHER", targetRevision);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SwitchUncommittedCartTableAsync(source.Id, sourceRevision, target.Id, targetRevision));
+        Assert.Equal(DiningTableStatus.Occupied, (await second.TablesAsync()).Single(t => t.Id == source.Id).Status);
+        var linkedRevision = (await second.TablesAsync()).Single(t => t.Id == target.Id).UpdatedAt;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.SetTableStatusAsync(target.Id, DiningTableStatus.Available,
+            expectedRevision: linkedRevision));
+        // An order-linked target cannot be cleared by this cart-only operation; use a fresh target instead.
+        var free = DiningTable.Create(area.Id, "Trống");
+        await second.SaveTableAsync(free);
+        var freeRevision = (await second.TablesAsync()).Single(t => t.Id == free.Id).UpdatedAt!.Value;
+        await first.SwitchUncommittedCartTableAsync(source.Id, sourceRevision, free.Id, freeRevision);
+        var after = await second.TablesAsync();
+        Assert.Equal(DiningTableStatus.Available, after.Single(t => t.Id == source.Id).Status);
+        Assert.Equal(DiningTableStatus.Occupied, after.Single(t => t.Id == free.Id).Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SwitchUncommittedCartTableAsync(source.Id, sourceRevision, target.Id, targetRevision));
+        Assert.Equal("OTHER", (await second.TablesAsync()).Single(t => t.Id == target.Id).CurrentOrderCode);
+    }
+
+    [Fact]
     public async Task Transfer_table_moves_status_and_writes_audit_event()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-table-transfer-{Guid.NewGuid():N}.db3");
@@ -87,6 +153,119 @@ public sealed class DiningTableTests
         Assert.Equal(target.Id, audit.TargetTableId);
         Assert.Equal("cashier-1", audit.ActorId);
         Assert.Equal("shift-1", audit.WorkSessionId);
+    }
+
+    [Fact]
+    public async Task Status_writer_rejects_stale_expected_revision_across_two_connections()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-status-cas-{Guid.NewGuid():N}.db3");
+        var first = new SqliteDiningTableStore(path);
+        var second = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await first.SaveAreaAsync(area);
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await first.SaveTableAsync(table);
+        var observed = Assert.Single(await second.TablesAsync()).UpdatedAt;
+        Assert.NotNull(observed);
+        await first.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied, "ORDER-1", observed);
+        var changed = Assert.Single(await first.TablesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.SetTableStatusAsync(
+            table.Id, DiningTableStatus.Available, expectedRevision: observed));
+        Assert.Equal(changed, Assert.Single(await second.TablesAsync()));
+        await second.SetTableStatusAsync(table.Id, DiningTableStatus.AwaitingPayment, "ORDER-1", changed.UpdatedAt);
+        Assert.Equal(DiningTableStatus.AwaitingPayment, Assert.Single(await first.TablesAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(DiningTableStatus.Occupied)]
+    [InlineData(DiningTableStatus.AwaitingPayment)]
+    public async Task Stale_local_status_write_cannot_steal_an_active_order(DiningTableStatus status)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-active-code-{Guid.NewGuid():N}.db3");
+        var checkout = new SqliteDiningTableStore(path);
+        var staleScreen = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await checkout.SaveAreaAsync(area);
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await checkout.SaveTableAsync(table);
+        await checkout.SetTableStatusAsync(table.Id, status, "ORD-ACTIVE");
+        var active = Assert.Single(await staleScreen.TablesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.Available));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.AwaitingPayment, "ORD-OTHER"));
+        Assert.Equal(active, Assert.Single(await checkout.TablesAsync()));
+        await checkout.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, "ORD-ACTIVE", active.UpdatedAt);
+        Assert.Equal("ORD-ACTIVE", Assert.Single(await staleScreen.TablesAsync()).CurrentOrderCode);
+    }
+
+    [Fact]
+    public async Task Stale_local_status_write_cannot_clear_a_paid_table_order_link()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-status-paid-{Guid.NewGuid():N}.db3");
+        var checkout = new SqliteDiningTableStore(path);
+        var staleScreen = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await checkout.SaveAreaAsync(area);
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await checkout.SaveTableAsync(table);
+        await checkout.SetTableStatusAsync(table.Id, DiningTableStatus.AwaitingPayment, "ORD-PAID");
+        await checkout.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, "ORD-PAID");
+        var paid = Assert.Single(await staleScreen.TablesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.Available));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied, "ORD-OTHER"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, "ORD-OTHER"));
+        Assert.Equal(paid, Assert.Single(await checkout.TablesAsync()));
+        await staleScreen.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, "ORD-PAID");
+        Assert.Equal("ORD-PAID", Assert.Single(await checkout.TablesAsync()).CurrentOrderCode);
+    }
+
+    [Fact]
+    public async Task Restore_rejects_active_table_and_advances_revision_after_archive()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-restore-race-{Guid.NewGuid():N}.db3");
+        var first = new SqliteDiningTableStore(path);
+        var second = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await first.SaveAreaAsync(area);
+        var table = DiningTable.Create(area.Id, "Bàn 01");
+        await first.SaveTableAsync(table);
+        var initial = Assert.Single(await second.TablesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.RestoreTableAsync(table.Id));
+        await first.ArchiveTableAsync(table.Id);
+        var archived = Assert.Single(await second.TablesAsync(true));
+        Assert.NotEqual(initial.UpdatedAt, archived.UpdatedAt);
+        await second.RestoreTableAsync(table.Id);
+        var restored = Assert.Single(await first.TablesAsync());
+        Assert.Equal(DiningTableStatus.Available, restored.Status);
+        Assert.NotEqual(archived.UpdatedAt, restored.UpdatedAt);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.SaveTableAsync(archived with { Name = "Bản cũ" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => first.DeleteTableAsync(table.Id));
+    }
+
+    [Fact]
+    public async Task Transfer_rejects_stale_order_code_without_moving_tables_or_writing_audit()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-transfer-stale-{Guid.NewGuid():N}.db3");
+        var first = new SqliteDiningTableStore(path);
+        var second = new SqliteDiningTableStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await first.SaveAreaAsync(area);
+        var source = DiningTable.Create(area.Id, "Bàn 01");
+        var target = DiningTable.Create(area.Id, "Bàn 02");
+        await first.SaveTableAsync(source);
+        await first.SaveTableAsync(target);
+        await first.SetTableStatusAsync(source.Id, DiningTableStatus.Occupied, "ORD-NEW");
+        var before = await second.TablesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second.TransferTableAsync(source.Id, target.Id, "ORD-OLD", "cashier"));
+        var after = await first.TablesAsync();
+        Assert.Equal(before, after);
+        Assert.Empty(await second.AuditEventsAsync());
+        await second.TransferTableAsync(source.Id, target.Id, "ORD-NEW", "cashier");
+        var moved = await first.TablesAsync();
+        Assert.Equal("ORD-NEW", moved.Single(x => x.Id == target.Id).CurrentOrderCode);
+        Assert.NotEqual(before.Single(x => x.Id == source.Id).UpdatedAt, moved.Single(x => x.Id == source.Id).UpdatedAt);
+        Assert.NotEqual(before.Single(x => x.Id == target.Id).UpdatedAt, moved.Single(x => x.Id == target.Id).UpdatedAt);
+        Assert.Single(await first.AuditEventsAsync());
     }
 
     [Fact]

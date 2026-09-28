@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\src\Pos.Core\Pos.Core.csproj" />
     <ProjectReference Include="..\..\src\Pos.Data\Pos.Data.csproj" />
     <ProjectReference Include="..\..\tools\Pos.UpgradeProbe\Pos.UpgradeProbe.csproj" />
+    <ProjectReference Include="..\..\tools\Pos.Handover\Pos.Handover.csproj" />
   </ItemGroup>
 
 </Project>

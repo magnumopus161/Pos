@@ -50,11 +50,12 @@ public sealed class WebViewApp : IAsyncDisposable
         catch { await app.DisposeAsync(); throw; }
     }
 
-    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory)
+    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory,
+        IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
             Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 for an existing live UAT profile.");
-        var app = new WebViewApp(existingDirectory);
+        var app = new WebViewApp(existingDirectory) { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(null, "/", null); return app; }
         catch { await app.DisposeAsync(); throw; }
     }
@@ -126,7 +127,18 @@ public sealed class WebViewApp : IAsyncDisposable
         Page.Console += (_, message) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} console.{message.Type}: {message.Text}");
         Page.PageError += (_, error) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
         Page.SetDefaultTimeout(15_000);
-        await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync();
+        try { await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync(new() { Timeout = 30_000 }); }
+        catch (TimeoutException)
+        {
+            TestContext.Progress.WriteLine($"WebView bootstrap content timeout. URL={Page.Url}; browser log={string.Join(" | ", _browserLog.TakeLast(8))}");
+            try
+            {
+                var snapshot = await Page.EvaluateAsync<string>("() => (document.body?.innerText || '<no body>').slice(0, 400)").WaitAsync(TimeSpan.FromSeconds(3));
+                TestContext.Progress.WriteLine($"WebView bootstrap body: {snapshot}");
+            }
+            catch (Exception ex) { TestContext.Progress.WriteLine($"WebView bootstrap snapshot unavailable: {ex.Message}"); }
+            throw;
+        }
     }
 
     public async Task CaptureAsync(string name)
@@ -149,7 +161,14 @@ public sealed class WebViewApp : IAsyncDisposable
         // Windows App SDK/WebView2 can keep process activation state briefly after the root
         // process exits. Starting immediately is intermittently terminated with 0xc000027b.
         await Task.Delay(750);
-        await StartCoreAsync(null, "/", null);
+        try { await StartCoreAsync(null, "/", null); }
+        catch (TimeoutException ex) when (ex.Message.Contains("CDP endpoint", StringComparison.Ordinal))
+        {
+            TestContext.Progress.WriteLine($"WebView2 restart endpoint timeout; retrying once with the same data profile: {ex.Message}");
+            await StopAsync();
+            await Task.Delay(2_000);
+            await StartCoreAsync(null, "/", null);
+        }
     }
 
     private async Task StopAsync()

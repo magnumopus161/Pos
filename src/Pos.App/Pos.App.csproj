@@ -2,6 +2,8 @@
 
     <PropertyGroup>
         <TargetFrameworks>net10.0-windows10.0.19041.0</TargetFrameworks>
+        <!-- Opt in to Android explicitly; default Windows builds/CI remain unchanged. -->
+        <TargetFrameworks Condition="'$(EnablePosAndroid)' == 'true'">net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>
 
         <!-- Note for MacCatalyst:
             The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
@@ -10,6 +12,9 @@
             either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
         <!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
 
+        <!-- A package role is immutable at build time. Only the existing local POS is
+             currently implemented; a LAN role must never silently ship local SQLite. -->
+        <PosDeploymentRole Condition="'$(PosDeploymentRole)' == ''">Local</PosDeploymentRole>
         <OutputType>Exe</OutputType>
         <RootNamespace>Pos.App</RootNamespace>
         <UseMaui>true</UseMaui>
@@ -69,22 +74,28 @@
         <!-- Referenced ONLY for the static asset _content/Unpoly.Blazor/unpoly.min.js, which is
              where `up.compiler` comes from. Its C# half — AddUnpoly, UpChrome, the middleware —
              is unused in a WebView. -->
-        <PackageReference Include="Unpoly.Blazor" Version="0.1.*" />
+        <PackageReference Include="Unpoly.Blazor" Version="0.1.*" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
         <!-- Unpoly.Blazor.Shadcn replaces Lumeo. Only the component layer is used; there is no
              Unpoly navigation and no server in a WebView, so Unpoly.Blazor (the nav half) is
              deliberately absent. The ECharts/Maps splits are referenced so their components and
              _content static assets resolve; the POS app may not use charts/maps, but the library
              ships them separately and a missing reference would surface as an unresolved type. -->
-        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
-        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.ECharts\Unpoly.Blazor.Shadcn.ECharts.csproj" />
-        <ProjectReference Include="..\..\..\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.Maps\Unpoly.Blazor.Shadcn.Maps.csproj" />
-        <ProjectReference Include="..\..\vendor\BlazorHybrid.TitleBarKit\src\BlazorHybrid.TitleBarKit\BlazorHybrid.TitleBarKit.csproj" />
+        <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
+        <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.ECharts\Unpoly.Blazor.Shadcn.ECharts.csproj" />
+        <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn.Maps\Unpoly.Blazor.Shadcn.Maps.csproj" />
+        <ProjectReference Include="..\..\vendor\BlazorHybrid.TitleBarKit\src\BlazorHybrid.TitleBarKit\BlazorHybrid.TitleBarKit.csproj" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
     </ItemGroup>
 
     <ItemGroup>
-      <FrameworkReference Include="Microsoft.AspNetCore.App" />
+      <FrameworkReference Include="Microsoft.AspNetCore.App" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
       <ProjectReference Include="..\Pos.Core\Pos.Core.csproj" />
       <ProjectReference Include="..\Pos.Data\Pos.Data.csproj" />
+    </ItemGroup>
+
+    <!-- Android cannot host the Windows Kestrel/ASP.NET Core implementation. The Android
+         placeholder fails closed until a supported protected LAN transport is built. -->
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+        <Compile Remove="SelfOrderLanHost.cs" />
     </ItemGroup>
 
     <!-- Do not propagate the executable's packaging/signing action to class libraries:
@@ -93,6 +104,13 @@
     <ItemGroup>
         <ProjectReference Update="@(ProjectReference)" GlobalPropertiesToRemove="GenerateAppxPackageOnBuild;AppxPackageSigningEnabled;PackageCertificateThumbprint;AppxPackageDir;AppxPackageVersion" />
     </ItemGroup>
+
+    <Target Name="ValidatePosDeploymentRole" BeforeTargets="PrepareForBuild">
+        <Error Condition="'$(PosDeploymentRole)' != 'Local' and '$(PosDeploymentRole)' != 'LanServer' and '$(PosDeploymentRole)' != 'LanClient'"
+               Text="Invalid PosDeploymentRole. Expected Local, LanServer or LanClient." />
+        <Error Condition="'$(PosDeploymentRole)' != 'Local'"
+               Text="LAN Server/Client composition is not implemented. Refusing to package a LAN role with local SQLite startup." />
+    </Target>
 
     <Target Name="ValidatePosControlFlowLab" BeforeTargets="_GenerateAppxPackageFile"
             Condition="'$(PosControlFlowCliPath)' != '' or '$(PosControlFlowCliSha256)' != ''">
@@ -114,6 +132,26 @@
         <Error Condition="'@(_PosCorePayload->Count())' != '1' or '@(_PosDataPayload->Count())' != '1'" Text="Expected exactly one Pos.Core.dll and Pos.Data.dll in the MSIX payload." />
         <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosCorePayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-core.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
         <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosDataPayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-data.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
+    </Target>
+
+    <!-- Tailwind v3 WebView host is the default; set PosTailwind3Preview=false for a v4 rollback build. -->
+    <PropertyGroup>
+        <PosTailwind3Preview Condition="'$(PosTailwind3Preview)' == ''">true</PosTailwind3Preview>
+        <DefineConstants Condition="'$(PosTailwind3Preview)' == 'true'">$(DefineConstants);POS_TAILWIND3_PREVIEW</DefineConstants>
+        <_PosPreviewMissing Condition="!Exists('wwwroot/index.v3.html') Or !Exists('wwwroot/app.v3.css') Or !Exists('wwwroot/brand.v3.css') Or !Exists('wwwroot/container-fallback.v3.js')">true</_PosPreviewMissing>
+    </PropertyGroup>
+    <Target Name="RemovePosTailwind3Preview" BeforeTargets="PrepareForBuild" Condition="'$(PosTailwind3Preview)' != 'true'">
+        <Delete Files="wwwroot/index.v3.html;wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/container-fallback.v3.js;$(OutDir)wwwroot/index.v3.html;$(OutDir)wwwroot/app.v3.css;$(OutDir)wwwroot/brand.v3.css;$(OutDir)wwwroot/container-fallback.v3.js" />
+    </Target>
+    <ItemGroup Condition="'$(PosTailwind3Preview)' != 'true'">
+        <Content Remove="wwwroot/index.v3.html;wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/container-fallback.v3.js" />
+    </ItemGroup>
+    <Target Name="BuildPosTailwind3Preview" BeforeTargets="PrepareForBuild" Condition="'$(PosTailwind3Preview)' == 'true'">
+        <Exec Command="npm ci --prefix ../../vendor/Unpoly.Blazor.Shadcn/tools" Condition="!Exists('../../vendor/Unpoly.Blazor.Shadcn/tools/node_modules')" />
+        <Exec Command="node ../../vendor/Unpoly.Blazor.Shadcn/tools/consumer-tailwind3-probe.cjs pos --preview" />
+        <ItemGroup Condition="'$(_PosPreviewMissing)' == 'true'">
+            <Content Include="wwwroot/index.v3.html;wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/container-fallback.v3.js" />
+        </ItemGroup>
     </Target>
 
     <!-- app.css sinh từ Styles/app.tailwind.css. Không sửa tay wwwroot/app.css.

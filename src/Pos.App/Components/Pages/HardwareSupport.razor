@@ -28,11 +28,14 @@
                 <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.LabelPrinter))" Disabled="@_busy"><Icon Name="bookmark" />In thử tem</Button></CardFooter>
             </Card>
 
-            <Card Size="sm" Class="gap-0 shadow-none">
-                <CardHeader Class="border-b border-border"><CardTitle>Két tiền</CardTitle><CardDescription>Yêu cầu quyền quản lý và một ca đang mở.</CardDescription></CardHeader>
-                <CardContent Class="pt-4"><p class="text-sm text-muted-foreground">Adapter chưa cấu hình sẽ trả về trạng thái rõ ràng thay vì giả lập thành công.</p></CardContent>
-                <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.CashDrawer))" Disabled="@_busy"><Icon Name="refresh-cw" />Thử mở két</Button></CardFooter>
-            </Card>
+            @if (CashDrawerFeature.Enabled)
+            {
+                <Card Size="sm" Class="gap-0 shadow-none">
+                    <CardHeader Class="border-b border-border"><CardTitle>Két tiền</CardTitle><CardDescription>Yêu cầu quyền quản lý và một ca đang mở.</CardDescription></CardHeader>
+                    <CardContent Class="pt-4"><p class="text-sm text-muted-foreground">Adapter chưa cấu hình sẽ trả về trạng thái rõ ràng thay vì giả lập thành công.</p></CardContent>
+                    <CardFooter Class="justify-end border-t pt-3"><Button OnClick="@(() => ProbeAsync(HardwareProbeKind.CashDrawer))" Disabled="@_busy"><Icon Name="refresh-cw" />Thử mở két</Button></CardFooter>
+                </Card>
+            }
 
             <Card Size="sm" Class="gap-0 shadow-none">
                 <CardHeader Class="border-b border-border"><CardTitle>Điểm mạng TCP</CardTitle><CardDescription>Chỉ kiểm tra khả năng kết nối; địa chỉ không được ghi vào log hoặc bundle.</CardDescription></CardHeader>

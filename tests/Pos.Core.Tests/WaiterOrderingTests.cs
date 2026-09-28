@@ -1,5 +1,6 @@
 using Pos.Core;
 using Pos.Data;
+using SQLite;
 
 namespace Pos.Core.Tests;
 
@@ -48,6 +49,30 @@ public sealed class WaiterOrderingTests : IDisposable
         await c.Bills.TransitionAsync(open.Id, open.Revision, OpenBillState.PaymentInProgress, c.Waiter.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() => c.Service.SaveBillAsync(token,
             new("locked", "table", first.BillId, first.Revision + 1, [new("product", 1, ["large"])])));
+    }
+
+    [Fact]
+    public async Task Reassigned_table_rejects_waiter_edit_without_bill_audit_receipt_or_journal_event()
+    {
+        var c = await CreateAsync();
+        var token = await PairAsync(c);
+        var first = await c.Service.SaveBillAsync(token,
+            new("first", "table", null, 0, [new("product", 1, ["large"])]));
+        var journal = new SqliteLanBillEventJournal(Database);
+        var before = await journal.ReadAsync(null, 0);
+        using (var db = new SQLiteConnection(Database))
+            db.Execute("UPDATE dining_tables SET CurrentOrderCode = ? WHERE Id = ?", "OTHER", "table");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => c.Service.SaveBillAsync(token,
+            new("stale-owner", "table", first.BillId, first.Revision, [new("product", 2, ["large"])])));
+        Assert.Equal(first.Revision, (await c.Bills.FindAsync(first.BillId))!.Revision);
+        Assert.Single(await c.Bills.AuditAsync(first.BillId));
+        Assert.Equal(before.HighWatermark, (await journal.ReadAsync(before.Epoch, before.HighWatermark)).HighWatermark);
+        using (var db = new SQLiteConnection(Database))
+            db.Execute("UPDATE dining_tables SET CurrentOrderCode = ? WHERE Id = ?", first.OrderCode, "table");
+        var retried = await c.Service.SaveBillAsync(token,
+            new("stale-owner", "table", first.BillId, first.Revision, [new("product", 2, ["large"])]));
+        Assert.True(retried.Revision > first.Revision);
     }
 
     [Fact]

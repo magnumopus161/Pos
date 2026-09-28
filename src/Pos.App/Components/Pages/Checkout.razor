@@ -250,6 +250,7 @@
     private CancellationTokenSource? _providerPollingCts;
     private string? _paymentError;
     private string? _printWarning;
+    private bool _requiresTableReconciliation;
     private string? _paymentStatus;
     private string? _invoiceStatus;
     private string? _cartValidationError;
@@ -375,7 +376,16 @@
         }
         await ReserveCouponsAsync();
         if (Order.DiningTable is not null && DiningTables is not null)
-            await DiningTables.SetTableStatusAsync(Order.DiningTable.TableId, DiningTableStatus.AwaitingPayment, _code);
+        {
+            var table = (await DiningTables.TablesAsync()).FirstOrDefault(row => row.Id == Order.DiningTable.TableId)
+                ?? throw new InvalidOperationException("Không tìm thấy bàn của giỏ hàng.");
+            if (table.UpdatedAt is null ||
+                table.Status is not (DiningTableStatus.Occupied or DiningTableStatus.AwaitingPayment) ||
+                (!string.IsNullOrWhiteSpace(table.CurrentOrderCode) && table.CurrentOrderCode != _code) ||
+                (table.Status == DiningTableStatus.AwaitingPayment && table.CurrentOrderCode != _code))
+                throw new InvalidOperationException("Bàn đã thay đổi hoặc thuộc đơn khác. Tải lại bàn trước khi thanh toán.");
+            await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.AwaitingPayment, _code, table.UpdatedAt);
+        }
         if (Order.OpenBillId is not null && Services.GetService(typeof(IOpenBillStore)) is IOpenBillStore bills
             && await bills.FindAsync(Order.OpenBillId) is { } locked) Order.TrackBill(locked);
         _initialized = true;
@@ -630,7 +640,12 @@
     {
         await ValidateCartAsync();
         if (!CanConfirm) return;
-        _saving = true; _paymentError = null; _printWarning = null;
+        _saving = true; _paymentError = null;
+        if (_savedOrder is null)
+        {
+            _printWarning = null;
+            _requiresTableReconciliation = false;
+        }
         if (_savedOrder is null)
         {
             try
@@ -656,17 +671,27 @@
                 await Store.SavePaidAsync(_savedOrder, session);
                 if (_savedOrder.DiningTableSnapshot is not null && DiningTables is not null)
                 {
-                    try { await DiningTables.SetTableStatusAsync(_savedOrder.DiningTableSnapshot.TableId, DiningTableStatus.NeedsCleaning, _savedOrder.Code); }
+                    try
+                    {
+                        var table = (await DiningTables.TablesAsync()).FirstOrDefault(row => row.Id == _savedOrder.DiningTableSnapshot.TableId)
+                            ?? throw new InvalidOperationException("Không tìm thấy bàn đã thanh toán.");
+                        if (table.UpdatedAt is null || table.CurrentOrderCode != _savedOrder.Code ||
+                            table.Status is not (DiningTableStatus.AwaitingPayment or DiningTableStatus.NeedsCleaning))
+                            throw new InvalidOperationException("Bàn đã thay đổi sau thanh toán.");
+                        if (table.Status != DiningTableStatus.NeedsCleaning)
+                            await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.NeedsCleaning, _savedOrder.Code, table.UpdatedAt);
+                    }
                     catch (Exception)
                     {
                         // A post-commit table update cannot make a paid order unpaid (including
                         // when its signed table entitlement has expired). Reconcile the table manually.
+                        _requiresTableReconciliation = true;
                         _printWarning = "Đã lưu thanh toán; không cập nhật được trạng thái bàn. Cần kiểm tra bàn thủ công.";
                     }
                 }
                 _paymentStatus = $"Đã thanh toán đơn {_savedOrder.Code}.";
                 _paymentSession = session;
-                if (_settings.AutoOpenCashDrawer && session.Lines.Any(line => line.IsCash))
+                if (CashDrawerFeature.Enabled && _settings.AutoOpenCashDrawer && session.Lines.Any(line => line.IsCash))
                 {
                     try
                     {
@@ -693,13 +718,13 @@
             }
             catch (Exception ex)
             {
-                _printWarning = $"Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}";
+                _printWarning = $"{_printWarning} Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}".Trim();
                 _saving = false;
                 return;
             }
             Order.Clear();
             _saving = false;
-            Nav.NavigateTo("/");
+            if (!_requiresTableReconciliation) Nav.NavigateTo("/");
             return;
         }
 
@@ -716,7 +741,7 @@
         Order.Clear();
         _saving = false;
 
-        if (completion.PrintJob?.State == PrintJobState.Printed && completion.InvoiceRequest is null)
+        if (!_requiresTableReconciliation && completion.PrintJob?.State == PrintJobState.Printed && completion.InvoiceRequest is null)
             Nav.NavigateTo("/");
     }
 

@@ -123,62 +123,120 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
     public async Task SaveTableAsync(DiningTable table)
     {
         await ReadyAsync();
-        var area = await _db.FindAsync<DiningAreaRow>(table.AreaId);
-        if (area is null || area.IsArchived) throw new InvalidOperationException("Khu vực của bàn không tồn tại hoặc đã lưu trữ.");
         var normalizedName = NormalizeName(table.Name);
-        var duplicate = (await _db.Table<DiningTableRow>().ToListAsync())
-            .Any(row => row.Id != table.Id && row.AreaId == table.AreaId && NormalizeName(row.Name) == normalizedName);
-        if (duplicate) throw new InvalidOperationException("Tên bàn đã tồn tại trong khu vực.");
-        await _db.InsertOrReplaceAsync(ToRow(table with { UpdatedAt = table.UpdatedAt ?? DateTimeOffset.Now }));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var area = connection.Find<DiningAreaRow>(table.AreaId);
+            if (area is null || area.IsArchived) throw new InvalidOperationException("Khu vực của bàn không tồn tại hoặc đã lưu trữ.");
+            if (connection.Table<DiningTableRow>().ToList().Any(row => row.Id != table.Id && row.AreaId == table.AreaId && NormalizeName(row.Name) == normalizedName))
+                throw new InvalidOperationException("Tên bàn đã tồn tại trong khu vực.");
+            var existing = connection.Find<DiningTableRow>(table.Id);
+            if (existing is null)
+            {
+                connection.Insert(ToRow(table with { UpdatedAt = DateTimeOffset.UtcNow }));
+                return;
+            }
+            if (table.UpdatedAt is null || existing.UpdatedAt != table.UpdatedAt.Value.ToString("O") ||
+                existing.IsArchived != table.IsArchived || existing.CurrentOrderCode != table.CurrentOrderCode)
+                throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
+            if (table.Status == DiningTableStatus.Available && !string.IsNullOrWhiteSpace(existing.CurrentOrderCode))
+                throw new InvalidOperationException("Bàn còn mã đơn. Hãy xác minh thanh toán trước khi dọn bàn.");
+            var updated = ToRow(table with { UpdatedAt = NextRevision(existing.UpdatedAt) });
+            connection.Update(updated);
+        });
     }
 
     public async Task ArchiveTableAsync(string tableId)
     {
         await ReadyAsync();
-        var table = await _db.FindAsync<DiningTableRow>(tableId);
-        if (table is null) return;
-        if ((DiningTableStatus)table.Status is DiningTableStatus.Occupied or DiningTableStatus.AwaitingPayment)
-            throw new InvalidOperationException("Không thể lưu trữ bàn đang phục vụ.");
-        table.IsArchived = true;
-        table.Status = (int)DiningTableStatus.Disabled;
-        table.CurrentOrderCode = null;
-        table.UpdatedAt = DateTimeOffset.Now.ToString("O");
-        await _db.UpdateAsync(table);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var table = connection.Find<DiningTableRow>(tableId);
+            if (table is null) return;
+            if ((DiningTableStatus)table.Status is DiningTableStatus.Occupied or DiningTableStatus.AwaitingPayment ||
+                !string.IsNullOrWhiteSpace(table.CurrentOrderCode))
+                throw new InvalidOperationException("Không thể lưu trữ bàn còn đơn đang phục vụ hoặc chờ dọn.");
+            table.IsArchived = true;
+            table.Status = (int)DiningTableStatus.Disabled;
+            table.CurrentOrderCode = null;
+            table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
+            connection.Update(table);
+        });
     }
 
     public async Task RestoreTableAsync(string tableId)
     {
         await ReadyAsync();
-        var table = await _db.FindAsync<DiningTableRow>(tableId);
-        if (table is null) throw new InvalidOperationException("Không tìm thấy bàn.");
-        var area = await _db.FindAsync<DiningAreaRow>(table.AreaId);
-        if (area is null || area.IsArchived) throw new InvalidOperationException("Hãy khôi phục khu vực của bàn trước.");
-        table.IsArchived = false;
-        table.Status = (int)DiningTableStatus.Available;
-        table.CurrentOrderCode = null;
-        table.UpdatedAt = DateTimeOffset.Now.ToString("O");
-        await _db.UpdateAsync(table);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var table = connection.Find<DiningTableRow>(tableId) ?? throw new InvalidOperationException("Không tìm thấy bàn.");
+            if (!table.IsArchived) throw new InvalidOperationException("Bàn không còn ở trạng thái lưu trữ.");
+            if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw new InvalidOperationException("Không thể khôi phục bàn còn mã đơn.");
+            var area = connection.Find<DiningAreaRow>(table.AreaId);
+            if (area is null || area.IsArchived) throw new InvalidOperationException("Hãy khôi phục khu vực của bàn trước.");
+            table.IsArchived = false;
+            table.Status = (int)DiningTableStatus.Available;
+            table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
+            connection.Update(table);
+        });
     }
 
     public async Task DeleteTableAsync(string tableId)
     {
         await ReadyAsync();
-        var table = await _db.FindAsync<DiningTableRow>(tableId);
-        if (table is null) return;
-        if (!table.IsArchived) throw new InvalidOperationException("Chỉ xóa được bàn đã lưu trữ.");
-        if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw new InvalidOperationException("Không thể xóa bàn còn đơn đang phục vụ.");
-        await _db.DeleteAsync(table);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var table = connection.Find<DiningTableRow>(tableId);
+            if (table is null) return;
+            if (!table.IsArchived) throw new InvalidOperationException("Chỉ xóa được bàn đã lưu trữ.");
+            if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw new InvalidOperationException("Không thể xóa bàn còn đơn đang phục vụ.");
+            connection.Delete(table);
+        });
     }
 
-    public async Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null)
+    public async Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null, DateTimeOffset? expectedRevision = null)
     {
         await ReadyAsync();
-        var table = await _db.FindAsync<DiningTableRow>(tableId) ?? throw new InvalidOperationException("Không tìm thấy bàn.");
-        if (table.IsArchived) throw new InvalidOperationException("Bàn đã lưu trữ.");
-        table.Status = (int)status;
-        table.CurrentOrderCode = string.IsNullOrWhiteSpace(currentOrderCode) ? null : currentOrderCode.Trim();
-        table.UpdatedAt = DateTimeOffset.Now.ToString("O");
-        await _db.UpdateAsync(table);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var table = connection.Find<DiningTableRow>(tableId) ?? throw new InvalidOperationException("Không tìm thấy bàn.");
+            if (table.IsArchived) throw new InvalidOperationException("Bàn đã lưu trữ.");
+            if (expectedRevision is not null && table.UpdatedAt != expectedRevision.Value.ToString("O"))
+                throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
+            var requestedCode = string.IsNullOrWhiteSpace(currentOrderCode) ? null : currentOrderCode.Trim();
+            if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode) &&
+                (status == DiningTableStatus.Available || requestedCode != table.CurrentOrderCode))
+                throw new InvalidOperationException("Bàn còn mã đơn. Hãy xác minh đơn và tải lại danh sách bàn trước khi đổi trạng thái.");
+            table.Status = (int)status;
+            table.CurrentOrderCode = requestedCode;
+            table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
+            connection.Update(table);
+        });
+    }
+
+    public async Task SwitchUncommittedCartTableAsync(string sourceTableId, DateTimeOffset sourceRevision, string targetTableId, DateTimeOffset targetRevision)
+    {
+        await ReadyAsync();
+        if (string.Equals(sourceTableId, targetTableId, StringComparison.Ordinal))
+            throw new InvalidOperationException("Bàn nguồn và bàn đích phải khác nhau.");
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var source = connection.Find<DiningTableRow>(sourceTableId) ?? throw new InvalidOperationException("Không tìm thấy bàn nguồn.");
+            var target = connection.Find<DiningTableRow>(targetTableId) ?? throw new InvalidOperationException("Không tìm thấy bàn đích.");
+            if (source.IsArchived || target.IsArchived ||
+                source.UpdatedAt != sourceRevision.ToString("O") || target.UpdatedAt != targetRevision.ToString("O"))
+                throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
+            if ((DiningTableStatus)source.Status != DiningTableStatus.Occupied ||
+                (DiningTableStatus)target.Status != DiningTableStatus.Available ||
+                !string.IsNullOrWhiteSpace(source.CurrentOrderCode) || !string.IsNullOrWhiteSpace(target.CurrentOrderCode))
+                throw new InvalidOperationException("Bàn còn đơn hoặc không còn trống. Tải lại danh sách bàn.");
+            source.Status = (int)DiningTableStatus.Available;
+            target.Status = (int)DiningTableStatus.Occupied;
+            source.UpdatedAt = NextRevision(source.UpdatedAt).ToString("O");
+            target.UpdatedAt = NextRevision(target.UpdatedAt).ToString("O");
+            connection.Update(source);
+            connection.Update(target);
+        });
     }
 
     public async Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null)
@@ -199,15 +257,19 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             if ((DiningTableStatus)target.Status is not DiningTableStatus.Available)
                 throw new InvalidOperationException("Bàn đích phải đang trống. Gộp bàn sẽ được xử lý bằng thao tác riêng.");
 
+            if (string.IsNullOrWhiteSpace(source.CurrentOrderCode) ||
+                (sourceOrderCode is not null && sourceOrderCode != source.CurrentOrderCode))
+                throw new InvalidOperationException("Mã đơn bàn nguồn đã thay đổi. Tải lại danh sách bàn.");
+            if (!string.IsNullOrWhiteSpace(target.CurrentOrderCode))
+                throw new InvalidOperationException("Bàn đích còn mã đơn. Tải lại danh sách bàn.");
             var movedStatus = (DiningTableStatus)source.Status;
-            var movedOrderCode = sourceOrderCode ?? source.CurrentOrderCode;
-            var now = DateTimeOffset.Now.ToString("O");
+            var movedOrderCode = source.CurrentOrderCode;
             source.Status = (int)DiningTableStatus.Available;
             source.CurrentOrderCode = null;
-            source.UpdatedAt = now;
+            source.UpdatedAt = NextRevision(source.UpdatedAt).ToString("O");
             target.Status = (int)movedStatus;
             target.CurrentOrderCode = movedOrderCode;
-            target.UpdatedAt = now;
+            target.UpdatedAt = NextRevision(target.UpdatedAt).ToString("O");
             connection.Update(source);
             connection.Update(target);
             connection.Insert(ToRow(audit with { SourceOrderCode = movedOrderCode }));
@@ -240,6 +302,14 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         row.TargetTableId,
         row.TargetOrderCode,
         row.Details);
+
+    internal static DateTimeOffset NextRevision(string previous)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (DateTimeOffset.TryParse(previous, out var earlier) && now <= earlier)
+            return earlier.ToUniversalTime().AddTicks(1);
+        return now;
+    }
 
     private static string NormalizeName(string value) =>
         string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();

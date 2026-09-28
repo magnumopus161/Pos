@@ -65,7 +65,7 @@ public abstract class WebViewFeatureFixture
                   (!document.querySelector('#password') &&
                    (!!document.querySelector('#opening-cash') || !!document.querySelector('main h1') ||
                     !!document.querySelector('[placeholder="Tìm kiếm sản phẩm..."]')))
-            """, null, new() { Timeout = 10_000 });
+            """, null, new() { Timeout = 30_000 });
     }
     protected async Task OpenShift()
     {

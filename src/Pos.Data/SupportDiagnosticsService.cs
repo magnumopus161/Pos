@@ -130,6 +130,7 @@ public sealed class SupportDiagnosticsService(
         HardwareTestKind.CashDrawer,
         async (id, token) =>
         {
+            if (!CashDrawerFeature.Enabled) throw new NotSupportedException("Chức năng két tiền chưa được hỗ trợ.");
             var user = auth.User ?? throw new UnauthorizedAccessException("Chưa đăng nhập.");
             var session = auth.WorkSession ?? throw new InvalidOperationException("Cần mở ca để kiểm tra két tiền.");
             var result = await cashDrawer.OpenAsync("TEST-" + id[^8..], user.Id, session.Id, CashDrawerReason.Test, token);

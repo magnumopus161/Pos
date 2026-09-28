@@ -47,7 +47,7 @@ public static class EscPos
         bytes.AddRange(PartialCut);
 
         // Chỉ mở ngăn kéo khi tầng gọi đã xác nhận giao dịch có thành phần tiền mặt.
-        if (openDrawer)
+        if (CashDrawerFeature.Enabled && openDrawer)
             bytes.AddRange(OpenDrawer);
 
         return [.. bytes];

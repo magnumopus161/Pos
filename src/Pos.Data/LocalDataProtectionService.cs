@@ -8,7 +8,7 @@ using SQLite;
 
 namespace Pos.Data;
 
-public sealed class LocalDataProtectionService(string dataDirectory, string databasePath, AuthSession auth) : IDataProtectionService
+public sealed class LocalDataProtectionService(string dataDirectory, string databasePath, AuthSession? auth) : IDataProtectionService
 {
     public const int CurrentFormatVersion = 1;
     public const int CurrentSchemaVersion = 1;
@@ -265,7 +265,7 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         source.Backup(destination, "main");
         ValidateSqlite(destination);
     }
-    private static void ValidateSqlite(string path)
+    internal static void ValidateSqlite(string path)
     {
         if (!File.Exists(path) || new FileInfo(path).Length < 100) throw new InvalidDataException("Database backup không đọc được.");
         using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
@@ -291,7 +291,9 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
         var path = Path.Combine(directory, name + extension);
         return File.Exists(path) ? Path.Combine(directory, $"{name}-{Guid.NewGuid():N}" + extension) : path;
     }
-    private bool HasUnresolvedPayment()
+    private bool HasUnresolvedPayment() => HasUnresolvedPayment(databasePath);
+
+    internal static bool HasUnresolvedPayment(string databasePath)
     {
         if (!File.Exists(databasePath)) return false;
         using var connection = new SQLiteConnection(databasePath, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.SharedCache);
@@ -305,7 +307,7 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
                  session.Lines.Any(line => line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown)));
     }
 
-    private void RequireManage() { if (!auth.HasPermission(PosPermission.DataBackupManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền sao lưu/khôi phục dữ liệu."); }
+    private void RequireManage() { if (auth is null || !auth.HasPermission(PosPermission.DataBackupManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền sao lưu/khôi phục dữ liệu."); }
     private static string PendingPath(string directory) => Path.Combine(directory, "restore.pending.json");
     private static string SafeError(Exception ex) => ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
     private static string Invariant(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);

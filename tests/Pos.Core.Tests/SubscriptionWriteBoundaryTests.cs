@@ -27,6 +27,10 @@ public sealed class SubscriptionWriteBoundaryTests
             var inventory = new AuthorizedInventoryStore(new SqliteInventoryStore(path), auth, access);
             var group = new IngredientGroup("sub-group", "Test");
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.SaveIngredientGroupAsync(group));
+            // Both automatic sale deduction and refund/reversal must use the same live
+            // inventory gate as direct stock edits, before invoking the backing store.
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.RecordSaleAsync(null!, null!));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ReverseSaleAsync("ORD-1", "test", auth.User!.Id));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => pricing.SavePriceBookAsync(null!, auth.User!, "test"));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => promotions.SaveAsync(null!));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => coupons.SaveAsync(null!));
@@ -40,6 +44,8 @@ public sealed class SubscriptionWriteBoundaryTests
             Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(), x => x.Id == group.Id);
             status = status with { State = LicenseState.Expired };
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ArchiveIngredientGroupAsync(group.Id));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.RecordSaleAsync(null!, null!));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ReverseSaleAsync("ORD-1", "test", auth.User!.Id));
             Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(), x => x.Id == group.Id && !x.IsArchived);
         }
         finally { try { File.Delete(path); } catch { } }

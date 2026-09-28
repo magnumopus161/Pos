@@ -130,6 +130,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<OpenBillRow>();
         await _db.CreateTableAsync<OpenBillAuditRow>();
+        await SqliteLanBillEventJournal.PrepareAsync(_db);
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
         await BackfillPaymentAttemptProviderIndexAsync();
         await _db.CreateTableAsync<CouponRow>();

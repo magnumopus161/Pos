@@ -164,7 +164,7 @@
     [
         new(HardwareTestKind.ReceiptPrinter, "Máy in hóa đơn", "Gửi phiếu TEST theo profile đang lưu.", "receipt"),
         new(HardwareTestKind.LabelPrinter, "Máy in tem", "Gửi một tem TEST theo TSPL/file preview đang lưu.", "file-text"),
-        new(HardwareTestKind.CashDrawer, "Két tiền", "Mở thử két trong ca hiện tại; không tạo thanh toán.", "folder"),
+        // Restore the drawer probe only after CashDrawerFeature and a certified adapter are enabled.
         new(HardwareTestKind.NetworkEndpoint, "Network endpoint", "Kiểm tra TCP connect mà không gửi credential hay dữ liệu bán hàng.", "globe"),
     ];
     private readonly Dictionary<HardwareTestKind, HardwareTestResult> _results = [];

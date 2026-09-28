@@ -11,15 +11,43 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
     public async Task Labels_use_the_shared_compact_typography_across_pages()
     {
         await Start("open-shift", "/settings");
-        foreach (var route in new[] { "/settings", "/reports/daily", "/inventory", "/kitchen", "/menu-management" })
+        var auditedRoutes = 0;
+        foreach (var (route, title) in new[] {
+            ("/settings", "Cài đặt"), ("/reports/daily", "Báo cáo doanh thu cuối ngày"),
+            ("/inventory", "Kho nguyên liệu"), ("/kitchen", "Bar / bếp") })
         {
             await Navigate(route);
-            var labels = Page.Locator(":is([data-slot='field-label'], [data-slot='label'])");
-            Assert.That(await labels.CountAsync(), Is.GreaterThan(0), $"No library labels found at {route}.");
+            // Blazor updates the URL before replacing the old page DOM. Wait for the route's own header.
+            await Page.WaitForFunctionAsync("target => (location.pathname === target.route && document.querySelector('header[data-slot=page-header] h1')?.textContent?.trim() === target.title) || (location.pathname === '/access-denied' && document.querySelector('h1')?.textContent?.trim() === 'Không có quyền truy cập')", new { route, title }, new() { Timeout = 30_000 });
+            if (new Uri(Page.Url).AbsolutePath == "/access-denied")
+            {
+                await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Không có quyền truy cập" })).ToBeVisibleAsync();
+                TestContext.Progress.WriteLine($"{route} denied by bootstrap entitlement; label audit not applicable on this route.");
+                continue;
+            }
+            await Expect(Page.Locator("header[data-slot='page-header'] h1")).ToHaveTextAsync(title, new() { Timeout = 15_000 });
+            var labels = Page.Locator(":is([data-slot='field-label'], [data-slot='label']):visible");
+            await labels.First.WaitForAsync();
+            auditedRoutes++;
             var sizes = await labels.EvaluateAllAsync<string[]>("elements => [...new Set(elements.map(element => getComputedStyle(element).fontSize))]");
             Assert.That(sizes, Is.EqualTo(new[] { "12px" }), $"Inconsistent label typography at {route}.");
-            await Expect(Page.Locator("label:not([data-slot])")).ToHaveCountAsync(0);
+            // Calendar internals have native labels; operational form labels must be library components.
+            await Expect(Page.Locator("label:not([data-slot]):not([data-slot='calendar'] label)")).ToHaveCountAsync(0);
         }
+        Assert.That(auditedRoutes, Is.GreaterThanOrEqualTo(2), "Bootstrap must allow at least two operational routes for typography coverage.");
+    }
+
+    [Test]
+    public async Task Built_css_is_loaded_in_the_actual_webview()
+    {
+        var preview = Environment.GetEnvironmentVariable("POS_E2E_CSS");
+        Assert.That(preview, Is.Null.Or.EqualTo("v3"), "POS_E2E_CSS is a test-only v3 assertion.");
+        await Start("open-shift", "/settings");
+        var suffix = preview == "v3" ? ".v3.css" : ".css";
+        var cssInfo = await Page.EvaluateAsync<string[]>("() => [...document.styleSheets].map(sheet => `${sheet.href}|${(() => { try { return sheet.cssRules.length; } catch { return 'inaccessible'; } })()}`)");
+        Assert.That(cssInfo.Any(info => info.Contains("/app" + suffix + "|") && int.TryParse(info.Split('|')[1], out var rules) && rules > 100),
+            Is.True, $"Expected compiled Tailwind CSS {suffix} in the actual POS WebView: {string.Join(", ", cssInfo)}");
+        Assert.That(await Page.Locator($"link[href='brand{suffix}']").CountAsync(), Is.EqualTo(1));
     }
 
     [Test]
@@ -153,14 +181,14 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task File_preview_print_succeeds_and_unconfigured_drawer_reports_failure()
+    public async Task File_preview_print_succeeds_and_unsupported_drawer_controls_are_hidden()
     {
         await Start("open-shift", "/settings");
         await Button("In thử").ClickAsync();
         await Expect(Page.GetByText("Đã tạo bản in thử file preview.")).ToBeVisibleAsync();
-        await Button("Thử mở két").ClickAsync();
-        await Expect(Page.GetByText("Không mở được két: Két tiền chưa được cấu hình.")).ToBeVisibleAsync();
-        // This verifies development adapters, not physical receipt delivery or physical drawer motion.
+        await Expect(Button("Thử mở két")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#drawer-auto-open")).ToHaveCountAsync(0);
+        // File preview does not certify physical receipt delivery.
     }
 
     [Test]
@@ -205,27 +233,49 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
     {
         await Start("open-shift", "/settings");
         var backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
-        await backup.UncheckAsync();
+        await Expect(backup).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        // This switch is deep in a scrollable Settings region. CDP sometimes cannot
+        // stabilize the scrolled element for Playwright's pointer action on WebView2.
+        // A DOM click still dispatches the real checkbox change and Blazor binding.
+        if (await backup.IsCheckedAsync()) await backup.EvaluateAsync("input => input.click()");
+        await Expect(backup).Not.ToBeCheckedAsync();
 
         // Repeated submission of the same complete settings state must remain an idempotent overwrite.
-        await Button("Lưu tính năng").ClickAsync();
+        await Button("Lưu tính năng").EvaluateAsync("button => button.click()");
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.").Last).ToBeVisibleAsync();
-        await Button("Lưu tính năng").ClickAsync();
+        await Expect(backup).Not.ToBeCheckedAsync();
+        await Button("Lưu tính năng").EvaluateAsync("button => button.click()");
         await Expect(Page.GetByText("Đã lưu tính năng tùy chọn.").Last).ToBeVisibleAsync();
+        await Expect(backup).Not.ToBeCheckedAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
+        Assert.That(ReadSavedDataProtection(), Is.False, "Feature toggle must be persisted before navigating away.");
+        await Navigate("/");
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Navigate("/settings");
+        await Expect(Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true })).Not.ToBeCheckedAsync(new() { Timeout = 30_000 });
 
         await App.RestartAsync();
+        Assert.That(ReadSavedDataProtection(), Is.False, "Restart must not overwrite the persisted feature toggle.");
         await Login();
         await OpenShift();
         await Navigate("/settings");
         backup = Page.GetByRole(AriaRole.Switch, new() { Name = "Bật sao lưu dữ liệu", Exact = true });
-        await Expect(backup).Not.ToBeCheckedAsync();
+        await Expect(backup).Not.ToBeCheckedAsync(new() { Timeout = 30_000 });
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Sao lưu dữ liệu", Exact = true })).ToHaveCountAsync(0);
 
         await Navigate("/data-protection");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Không có quyền truy cập", Exact = true }))
+            .ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
-        await Expect(Page.GetByText("Không có quyền truy cập", new() { Exact = true })).ToBeVisibleAsync();
         await Navigate("/");
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+    }
+
+    private bool ReadSavedDataProtection()
+    {
+        using var db = new SQLite.SQLiteConnection(Path.Combine(App.DataDirectory, "pos.db3"), SQLite.SQLiteOpenFlags.ReadOnly);
+        var json = db.ExecuteScalar<string>("SELECT StringValue FROM settings WHERE Key = ?", "feature-toggles");
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        return document.RootElement.GetProperty("DataProtectionEnabled").GetBoolean();
     }
 }

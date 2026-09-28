@@ -82,6 +82,8 @@ public sealed class LocalHardwareSupportService : IHardwareSupportService
         HardwareProbeKind.CashDrawer,
         async token =>
         {
+            if (!CashDrawerFeature.Enabled)
+                return (HardwareProbeStatus.Unsupported, "Chức năng két tiền chưa được hỗ trợ.");
             if (_auth.User is null || _auth.WorkSession is null)
                 return (HardwareProbeStatus.NotConfigured, "Cần đăng nhập và mở ca trước khi thử két tiền.");
             var result = await _cashDrawer.OpenAsync("", _auth.User.Id, _auth.WorkSession.Id, CashDrawerReason.Test, token);

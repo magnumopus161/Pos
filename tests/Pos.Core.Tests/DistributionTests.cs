@@ -22,6 +22,58 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
+    public async Task Navigation_license_source_preserves_status_and_import_notifications()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var http = new HttpClient(new EnvelopeHandler(null));
+        var service = new LocalDistributionService(_root, _dbPath, http, "1.0.0", 1, 1,
+            licensePublicKeyPem: signer.ExportSubjectPublicKeyInfoPem(),
+            stateProtector: new TestPlatformStateProtector());
+        ILicenseStatusSource source = service;
+        var notifications = 0;
+        void Changed() => notifications++;
+        source.LicenseChanged += Changed;
+        Assert.Equal((await service.GetStatusAsync()).License.State, (await source.GetLicenseStatusAsync()).State);
+        var now = DateTimeOffset.UtcNow;
+        var envelope = TestSignedEnvelopeSigner.Sign(
+            new LicenseEntitlement("navigation-test", "Standard", now.AddMinutes(-1), now.AddMonths(1)), signer);
+        var imported = await service.ImportLicenseAsync(envelope);
+        Assert.Equal(1, notifications);
+        Assert.Equal(imported.State, (await source.GetLicenseStatusAsync()).State);
+        Assert.Equal(imported.CanStartSale, (await source.GetLicenseStatusAsync()).CanStartSale);
+        source.LicenseChanged -= Changed;
+        await service.ImportLicenseAsync(envelope);
+        Assert.Equal(1, notifications);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.GetLicenseStatusAsync(cancelled.Token));
+    }
+
+    [Fact]
+    public async Task Shell_license_read_does_not_open_payment_database_or_relax_handover_gate()
+    {
+        // An invalid database makes the full update-status path fail. A shell licence
+        // read must not touch it or manufacture a fresh trial after handover.
+        await File.WriteAllTextAsync(_dbPath, "not a SQLite database");
+        await File.WriteAllTextAsync(Path.Combine(_root, "handover-import.json"), "receipt");
+        await File.WriteAllTextAsync(Path.Combine(_root, ".distribution-state-initialized"), "v1");
+        await File.WriteAllTextAsync(Path.Combine(_root, ".handover-entitlement-pending"), "pending");
+        var original = await File.ReadAllBytesAsync(_dbPath);
+        using var http = new HttpClient(new EnvelopeHandler(null));
+        var service = new LocalDistributionService(_root, _dbPath, http, "1.0.0", 1, 1,
+            stateProtector: new TestPlatformStateProtector());
+        ILicenseStatusSource source = service;
+        var license = await source.GetLicenseStatusAsync();
+        Assert.Equal(LicenseState.Expired, license.State);
+        Assert.False(license.CanStartSale);
+        await Assert.ThrowsAsync<SQLiteException>(() => service.GetStatusAsync());
+        Assert.Equal(original, await File.ReadAllBytesAsync(_dbPath));
+        Assert.False(File.Exists(Path.Combine(_root, ".handover-entitlement-pending")));
+        Assert.True(File.Exists(Path.Combine(_root, "distribution-state.json")));
+        Assert.False((await source.GetLicenseStatusAsync()).CanStartSale);
+    }
+
+    [Fact]
     public void Shipped_verifier_has_no_test_signing_method() =>
         Assert.Null(typeof(SignedEnvelopeVerifier).GetMethod("SignForTesting"));
 
@@ -65,6 +117,95 @@ public sealed class DistributionTests : IDisposable
         Assert.True(File.Exists(status.BackupPath));
         using var backup = new SQLiteConnection(status.BackupPath!, SQLiteOpenFlags.ReadOnly);
         Assert.Equal("retained-order", backup.ExecuteScalar<string>("SELECT Value FROM proof LIMIT 1"));
+    }
+
+    [Fact]
+    public async Task Platform_protector_is_used_for_distribution_state_and_missing_key_fails_closed()
+    {
+        var directory = Path.Combine(_root, "device-state");
+        using var http = new HttpClient(new HttpClientHandler());
+        var protector = new TestPlatformStateProtector();
+        LocalDistributionService Create(IDistributionStateProtector selected) =>
+            new(directory, _dbPath, http, "1.0.0", 1, 1, stateProtector: selected);
+        await Create(protector).GetStatusAsync();
+        var path = Path.Combine(directory, "distribution-state.json");
+        Assert.True(File.Exists(path));
+        Assert.DoesNotContain("TrialStartedAt", File.ReadAllText(path));
+        Assert.NotNull((await Create(protector).GetStatusAsync()).License);
+        protector.LoseKey();
+        await Assert.ThrowsAsync<InvalidDataException>(() => Create(protector).GetStatusAsync());
+        Assert.True(File.Exists(path)); // never reset trial/licence after key loss
+    }
+
+    [Fact]
+    public async Task Imported_profile_cannot_restart_trial_but_accepts_fresh_signed_entitlement()
+    {
+        var directory = Path.Combine(_root, "imported-shop");
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "handover-import.json"), "receipt");
+        await File.WriteAllTextAsync(Path.Combine(directory, ".distribution-state-initialized"), "v1");
+        await File.WriteAllTextAsync(Path.Combine(directory, ".handover-entitlement-pending"), "receipt-id");
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var http = new HttpClient();
+        var protector = new TestPlatformStateProtector();
+        LocalDistributionService Create() => new(directory, _dbPath, http, "1.0.0", 1, 1,
+            licensePublicKeyPem: signer.ExportSubjectPublicKeyInfoPem(), stateProtector: protector);
+        var initial = await Create().GetStatusAsync();
+        Assert.Equal(LicenseState.Expired, initial.License.State);
+        Assert.False(initial.License.CanStartSale);
+        Assert.False(File.Exists(Path.Combine(directory, ".handover-entitlement-pending")));
+        Assert.Equal(LicenseState.Expired, (await Create().GetStatusAsync()).License.State);
+        var now = DateTimeOffset.UtcNow;
+        using var untrusted = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var foreign = TestSignedEnvelopeSigner.Sign(
+            new LicenseEntitlement("untrusted", "Standard", now.AddMinutes(-1), now.AddMonths(1)), untrusted);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Create().ImportLicenseAsync(foreign));
+        Assert.Equal(LicenseState.Expired, (await Create().GetStatusAsync()).License.State);
+        var expired = TestSignedEnvelopeSigner.Sign(
+            new LicenseEntitlement("expired", "Standard", now.AddMonths(-2), now.AddMonths(-1)), signer);
+        Assert.False((await Create().ImportLicenseAsync(expired)).CanStartSale);
+        var envelope = TestSignedEnvelopeSigner.Sign(
+            new LicenseEntitlement("replacement", "Standard", now.AddMinutes(-1), now.AddMonths(1)), signer);
+        Assert.True((await Create().ImportLicenseAsync(envelope)).CanStartSale);
+        File.Delete(Path.Combine(directory, "distribution-state.json"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Create().GetStatusAsync());
+    }
+
+    private sealed class TestPlatformStateProtector : IDistributionStateProtector
+    {
+        private byte[]? _key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        public Task<byte[]> ProtectAsync(byte[] payload, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Transform(payload));
+        public Task<byte[]> UnprotectAsync(byte[] payload, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Transform(payload));
+        public void LoseKey() => _key = null;
+        private byte[] Transform(byte[] payload)
+        {
+            var key = _key ?? throw new System.Security.Cryptography.CryptographicException("Missing test key");
+            return payload.Select((value, index) => (byte)(value ^ key[index % key.Length])).ToArray();
+        }
+    }
+
+    [Fact]
+    public void Startup_migration_uses_supplied_data_mount_free_space_and_still_blocks_full_mount()
+    {
+        var data = Path.Combine(_root, "mount-preflight");
+        Directory.CreateDirectory(data);
+        var database = Path.Combine(data, "pos.db3");
+        using (var connection = new SQLiteConnection(database))
+            connection.Execute("CREATE TABLE proof (Id INTEGER PRIMARY KEY)");
+        Assert.Equal(StartupSafetyState.Blocked,
+            StartupSafetyGuard.Prepare(data, database, 1, _ => 0).State);
+        Assert.False(Directory.Exists(Path.Combine(data, "backups")));
+        var suppliedPath = "";
+        var ready = StartupSafetyGuard.Prepare(data, database, 1, path =>
+        {
+            suppliedPath = path;
+            return 512L * 1024 * 1024;
+        });
+        Assert.Equal(data, suppliedPath);
+        Assert.Equal(StartupSafetyState.Ready, ready.State);
+        Assert.True(File.Exists(ready.BackupPath));
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 # US-04 — In tem ly
 
+> 2026-09-26: label-profile/reprint Windows WebView rerun 1/1 ([evidence](NOT-RUN-AUTOMATION-20260926.md)); no label-specific no-SettingsManage/no-SalesAccess denial scenario was selected. **US04-04 remains NOT RUN**; physical printer output and restricted-role UAT still required.
+
 > **2026-09-25 E2E rerun:** MilkTea 10/10 (`us-retest-01-02-04-06-07-20260925.trx`). FnB label profile rerun class 28/29 due WebView restart bootstrap timeout; riêng label test 1/1 (`us-retest-fnb-label-isolated-20260925.trx`), không tính aggregate 29/29. Xem [ma trận retest](RETEST-E2E-20260925.md). Máy in tem thật, profile vật lý và manual US04 vẫn RETEST REQUIRED/NOT RUN tương ứng.
 
 **Capability:** US-04 — In tem ly · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Automated 2026-09-20; physical UAT pending

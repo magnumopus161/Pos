@@ -1,5 +1,7 @@
 # US-19 — Hóa đơn điện tử production
 
+> 2026-09-26: selected Xinvoice sandbox/settings Windows WebView 2/2 plus focused Core selection 39/39 ([evidence](NOT-RUN-AUTOMATION-20260926.md)); these do **not** issue legal invoices. US19-01/02/03/05/06 remain NOT RUN for approved live issuer/tenant, failure/recovery and independent legal UAT.
+
 > **2026-09-25 E2E rerun:** EInvoice 2/2 (`us-retest-19-20-23-24-25-20260925.trx`), mock/sandbox only; [chi tiết](RETEST-E2E-20260925.md). Live Xinvoice/tax/legal và manual US19 RETEST REQUIRED/NOT RUN, không phát hành hóa đơn pháp lý dựa trên test này.
 
 > **RETEST REQUIRED — 2026-09-25 Debug draft-only candidate:** Bản Debug chỉ POST `/invoices/draft` khi chọn Xinvoice; không cấp `xinvoice:invoice:issue` cho Custom App dùng thử. Chỉ cấp `xinvoice:invoice:draft` và `xinvoice:invoice:read`, xoay vòng secret đã lộ và nhập secret mới trực tiếp trên máy test. Bản Release vẫn gọi `/invoices/issue`: **KHÔNG test bằng credentials thật khi chưa có bên bán hợp lệ, người duyệt và nghiệp vụ thuế xác nhận**. Dùng profile UAT riêng, sao lưu, thanh toán đơn không thuế/chiết khấu/phí bằng dữ liệu được chủ tenant cho phép; xác minh đúng một nháp trên Xinvoice, nháp chưa gửi CQT, POS báo “chờ duyệt”, không có số hóa đơn/record issued; tra trạng thái, khởi động lại, thử quyền thiếu, timeout và không gửi trùng. Nếu API trả lỗi/thiếu metadata, giữ Unknown và đối soát thủ công; không tự phát hành. Mock Core không thay live/independent UAT; kiểm thử hợp pháp và điều chỉnh vẫn NOT RUN. Owner Product QA, schema 1.

@@ -96,7 +96,16 @@ public sealed class PortalBrowserLicenseTests
                 await noJs.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
             }
 
-            await page.GotoAsync(baseUrl + "/");
+            var previewCss = Environment.GetEnvironmentVariable("POS_PORTAL_E2E_CSS");
+            Assert.True(previewCss is null or "v3" or "v4", "POS_PORTAL_E2E_CSS must be unset, v3 or v4 (test-only).");
+            await page.GotoAsync(baseUrl + (previewCss is "v3" or "v4" ? "/?portal-css=" + previewCss : "/"));
+            if (previewCss is "v3" or "v4")
+            {
+                var suffix = previewCss == "v3" ? ".v3.css" : ".css";
+                Assert.Equal("app" + suffix, await page.Locator("#portal-app-css").GetAttributeAsync("href"));
+                Assert.Equal("brand" + suffix, await page.Locator("#portal-brand-css").GetAttributeAsync("href"));
+                Assert.Equal("portal-site" + suffix, await page.Locator("#portal-site-css").GetAttributeAsync("href"));
+            }
             await page.GetByRole(AriaRole.Heading, new() { Name = "Bạn lo cho quán. ORKOI lo cho đơn." }).WaitForAsync();
             await page.Locator(".portal-terminal-order-head strong").GetByText("Đơn hàng mẫu").WaitForAsync();
             Assert.True(await page.Locator(".portal-terminal").IsVisibleAsync());
@@ -240,6 +249,7 @@ public sealed class PortalBrowserLicenseTests
             await page.GetByText("Link không hợp lệ", new() { Exact = false }).WaitForAsync();
             Assert.Equal(401, (await page.APIRequest.GetAsync(baseUrl + "/account/license/POS-NOORDER")).Status);
             await page.GotoAsync(baseUrl + "/pricing");
+            if (previewCss is "v3" or "v4") Assert.Equal(previewCss == "v3" ? "app.v3.css" : "app.css", await page.Locator("#portal-app-css").GetAttributeAsync("href"));
             await page.GetByText(PortalCopy.FormatVnd(750_000), new() { Exact = false }).First.WaitForAsync();
             await page.GetByRole(AriaRole.Heading, new() { Name = "Bảng giá rõ ràng." }).WaitForAsync();
             await page.GotoAsync(baseUrl + "/portal");

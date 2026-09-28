@@ -42,7 +42,7 @@
 
     <!-- Unpoly is loaded for exactly one thing: up.compiler, which is the whole API surface
          ui.js uses. Navigation is NOT wanted — Blazor's router owns that. -->
-    <script src="_content/Unpoly.Blazor/unpoly.min.js"></script>
+    <script src="unpoly.min.js"></script>
     <script>
         // The WebView's Blazor renderer mutates the DOM directly, so Unpoly never sees an
         // insertion and its compilers never run on it. up.hello(doc) compiles the first paint;

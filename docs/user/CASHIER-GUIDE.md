@@ -2,6 +2,10 @@
 
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
 
+## Sau bản cập nhật thư viện giao diện (2026-09-28)
+
+Không đổi thao tác thu ngân hoặc cấu hình. Bản build Windows mới lấy thư viện giao diện từ nguồn vendor của dự án, vẫn dùng CSS Tailwind v4. Sau khi cập nhật và mở lại ứng dụng, kiểm tra tìm món/danh mục, thêm vào giỏ, chọn bàn, nhãn và trạng thái nút bị khóa trước khi bán; nếu hiển thị sai thì ngừng thao tác, giữ nguyên dữ liệu và báo quản lý để kiểm tra bộ DLL/CSS/JS cùng phiên bản. Không lặp thanh toán khi chưa xác minh trạng thái đơn. Kiểm thử WebView tự động 3/3 chỉ bao phủ giỏ hàng, nhãn cài đặt, chọn bàn và khởi động lại; kiểm thử thủ công/thiết bị cài đặt chưa chạy. Owner Product Operations, schema 1; xác minh độc lập: chưa.
+
 ## Khi nào dùng và quyền
 
 Dành cho **Thu ngân**. Quyền tối thiểu điển hình: `SalesAccess / SalesCheckout`; quản lý phải cấp theo nhiệm vụ, đăng xuất/đăng nhập lại sau khi đổi role. Action bị ẩn hoặc **Không có quyền truy cập** là fail-closed, không phải lỗi cần lách.

@@ -1,5 +1,9 @@
 # US-13 — QR tự gọi món tại bàn
 
+> **RETEST REQUIRED — 2026-09-27 active order code (Product QA/schema 1):** Bàn Occupied/AwaitingPayment gắn mã đơn không cho ghi trạng thái cũ xóa/thay mã. Guest QR→staff open bill WebView 1/1 (`lan-active-code-guest-20260927.trx`), Core 27/27; chưa chạy toàn bộ guest/thiết bị/checkout/hủy/khôi phục sau thay đổi này. Thử invalid QR, quyền, đơn/ca đồng thời, retry/restart, audit/báo cáo, cleanup bằng UAT độc lập. Không đổi schema/config/backup, cần binary mới/restart.
+
+> **RETEST REQUIRED — 2026-09-27 (Product QA/schema 1):** Store từ chối đổi trạng thái nếu bàn Cần dọn đang giữ mã đơn đã thanh toán, để thao tác cũ không ghi đè mã đơn. Self-order đang dùng cùng `SetTableStatusAsync`; kiểm tra lại tạo yêu cầu, retry, chọn bàn còn đơn, thanh toán rồi dọn, quyền, restart, history/audit và thiết bị LAN. Core bàn/đơn 24/24 (`lan-status-paid-core-20260927.trx`), WebView checkout + transfer 2/2 (`lan-status-paid-webview-20260927.trx`); SelfOrder + DynamicQr synthetic WebView đã chạy lại 7/7 (`lan-status-selforder-qr-20260927.trx`), UAT điện thoại LAN chưa chạy. Không đổi cấu hình/schema/backup; binary mới/restart. Manual US13-01..06 chưa được ký PASS.
+
 > **2026-09-25 E2E rerun:** SelfOrder 3/3 (`us-retest-10-11-13-14-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Chưa kiểm điện thoại/firewall LAN thật hoặc independent UAT; manual US13 RETEST REQUIRED.
 
 **Capability:** US-13 — QR tự gọi món tại bàn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last manual evidence:** 2026-09-14 (superseded) · **Latest regression:** 2026-09-25 — Windows waiter/self-order 7/7 · **Current manual status:** US13-01..06 RETEST REQUIRED

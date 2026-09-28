@@ -4,6 +4,8 @@
 
 > Chỉ đánh dấu `PASS` sau khi thực hiện đúng từng bước và ghi evidence. Dùng database/profile UAT riêng, không dùng dữ liệu cửa hàng thật.
 >
+> **2026-09-28 — entitlement side-effects RETEST REQUIRED (US08 sale/refund integration, plus US01/US02/US33):** `AuthorizedInventoryStore.RecordSaleAsync` and `ReverseSaleAsync` now check current signed Inventory module before calling SQLite, like manual inventory writes. On an isolated subscription without Inventory, test paid sale and refund/reversal with inventory toggle on: no unauthorized stock movement or duplicated ledger; check whether the parent sale/refund completes or clearly fails/reconciles, across restart. Repeat with Pro F&B Inventory enabled; verify single deduction/reversal, report/audit and permission denial. Automated focused wrapper boundary 2/2 only; no manual or WebView confirmation. No config/schema/backup/installer impact; updated binary requires restart.
+>
 > **2026-09-25 — US08-01/02 RETEST REQUIRED:** bỏ hai icon X rời trong nhóm nút tạo/sửa nhóm và nguyên liệu. So sánh chưa sửa/đang sửa, tạo/hủy sửa/lưu trên desktop và màn hẹp, bàn phím; không có icon riêng khi nút **Hủy sửa** ẩn. Static App contract 20/20; WebView quản lý nhóm qua 1/1 trước khi thêm assert icon, rerun có assert icon qua bước kiểm icon nhưng lỗi unhandled khi lưu nhóm (test 0/1), không tính cả test là PASS. Manual trên bản cài chưa xác nhận. Owner Product QA, dev/schema 1; không đổi kho/SQLite/config/backup; cập nhật desktop và restart.
 
 ## Cách dùng checklist

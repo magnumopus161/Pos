@@ -113,7 +113,7 @@
 
     private FeatureToggleSettings _features = new();
     private LicenseStatus? _license;
-    private Pos.Data.LocalDistributionService? _distribution;
+    private ILicenseStatusSource? _distribution;
 
     private string HomeHref => Items.FirstOrDefault(item => item.Href == Auth.HomePath && CanSee(item))?.Href
         ?? Items.FirstOrDefault(CanSee)?.Href ?? "/access-denied";
@@ -165,7 +165,7 @@
     {
         Navigation.LocationChanged += OnLocationChanged;
         Auth.Changed += OnAuthChanged;
-        _distribution = Services.GetService<Pos.Data.LocalDistributionService>();
+        _distribution = Services.GetService<ILicenseStatusSource>();
         if (_distribution is not null) _distribution.LicenseChanged += OnLicenseChanged;
         await LoadFeatureTogglesAsync();
     }
@@ -176,7 +176,7 @@
         _license = null;
         try
         {
-            if (_distribution is not null) _license = (await _distribution.GetStatusAsync()).License;
+            if (_distribution is not null) _license = await _distribution.GetLicenseStatusAsync();
         }
         catch (Exception) { /* Fail closed for paid links; recovery pages remain visible. */ }
         try

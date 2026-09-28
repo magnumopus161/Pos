@@ -321,8 +321,9 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task ArchiveTableAsync(string tableId) => Task.CompletedTask;
         public Task RestoreTableAsync(string tableId) => Task.CompletedTask;
         public Task DeleteTableAsync(string tableId) => Task.CompletedTask;
-        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null) => Task.CompletedTask;
+        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null, DateTimeOffset? expectedRevision = null) => Task.CompletedTask;
         public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null) => Task.CompletedTask;
+ public Task SwitchUncommittedCartTableAsync(string sourceTableId, DateTimeOffset sourceRevision, string targetTableId, DateTimeOffset targetRevision) => Task.CompletedTask;
         public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<DiningTableAuditEvent>>([]);
     }
 

@@ -135,7 +135,8 @@ public interface IDiningTableStore
     Task ArchiveTableAsync(string tableId);
     Task RestoreTableAsync(string tableId);
     Task DeleteTableAsync(string tableId);
-    Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null);
+    Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null, DateTimeOffset? expectedRevision = null);
     Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null);
+    Task SwitchUncommittedCartTableAsync(string sourceTableId, DateTimeOffset sourceRevision, string targetTableId, DateTimeOffset targetRevision);
     Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100);
 }

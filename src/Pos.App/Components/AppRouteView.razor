@@ -150,7 +150,7 @@ else
         if (module is null) return true;
         try
         {
-            var status = (await Services.GetRequiredService<Pos.Data.LocalDistributionService>().GetStatusAsync()).License;
+            var status = await Services.GetRequiredService<ILicenseStatusSource>().GetLicenseStatusAsync();
             return SubscriptionAccess.AllowsExistingOrSubscription(status, module);
         }
         catch (UnauthorizedAccessException) { return false; }
