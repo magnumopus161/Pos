@@ -6,12 +6,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <base href="/" />
     <link rel="stylesheet" href="fonts.css" />
     <link id="portal-app-css" rel="stylesheet" href="@(PortalV3Preview ? "app.v3.css" : "app.css")" />
     <link id="portal-brand-css" rel="stylesheet" href="@(PortalV3Preview ? "brand.v3.css" : "brand.css")" />
     <link rel="stylesheet" href="compact.css" />
     <link id="portal-site-css" rel="stylesheet" href="@(PortalV3Preview ? "portal-site.v3.css" : "portal-site.css")" />
+    <link rel="stylesheet" href="design-samples.css" />
+    <link rel="stylesheet" href="portal-flat.css" />
     @if (PortalV3Preview)
     {
         @* Only opt-in builds carry the v3 files and load this parser-blocking selector. *@

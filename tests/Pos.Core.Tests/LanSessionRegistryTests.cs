@@ -23,16 +23,26 @@ public sealed class LanSessionRegistryTests
             var managerToken = Assert.IsType<string>(await sessions.LoginAsync("manager", "password"));
             Assert.NotEqual(cashierToken, managerToken);
             Assert.Null(await sessions.LoginAsync("cashier", "wrong"));
+            var preShift = Assert.IsType<LanSessionSnapshot>(await sessions.CurrentAsync(cashierToken));
+            Assert.Equal("cashier", preShift.UserId);
+            Assert.Equal(AccessPolicy.CashierRoleId, preShift.RoleId);
+            Assert.Contains(PosPermission.SalesAccess, preShift.Permissions);
+            Assert.False(preShift.HasOpenShift);
+            Assert.Null(preShift.WorkSessionId);
             Assert.Null(await sessions.AuthorizeAsync(cashierToken, PosPermission.SalesAccess)); // no shift
             await shifts.SaveAsync(new WorkSession("shift", "cashier", "cashier", UserRole.Cashier,
                 DateOnly.FromDateTime(DateTime.Today), WorkShift.Morning, 0, now));
             var actor = await sessions.AuthorizeAsync(cashierToken, PosPermission.SalesAccess);
             Assert.Equal("cashier", actor?.UserId);
             Assert.Equal("shift", actor?.WorkSessionId);
+            var active = Assert.IsType<LanSessionSnapshot>(await sessions.CurrentAsync(cashierToken));
+            Assert.True(active.HasOpenShift);
+            Assert.Equal("shift", active.WorkSessionId);
             Assert.Equal("manager", (await sessions.AuthorizeAsync(managerToken, PosPermission.ReportsHistory, false))?.UserId);
             Assert.Null(await sessions.AuthorizeAsync(cashierToken, PosPermission.ReportsHistory));
             var cashier = (await ((IUserStore)users).FindByIdAsync("cashier"))!;
             await users.SaveAsync(cashier with { IsActive = false });
+            Assert.Null(await sessions.CurrentAsync(cashierToken));
             Assert.Null(await sessions.AuthorizeAsync(cashierToken, PosPermission.SalesAccess));
             sessions.Revoke(managerToken);
             Assert.Null(await sessions.AuthorizeAsync(managerToken, PosPermission.ReportsHistory, false));

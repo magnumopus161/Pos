@@ -128,6 +128,76 @@ public sealed class DiningTableTests
     }
 
     [Fact]
+    public async Task Lan_cart_reservation_is_actor_shift_scoped_moves_atomically_and_is_consumed_by_bill_create()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-reservation-{Guid.NewGuid():N}.db3");
+        var tables = new SqliteDiningTableStore(path);
+        var reservations = new SqliteLanTableReservationStore(path);
+        var bills = new SqliteOpenBillStore(path);
+        var products = new SqliteProductStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await tables.SaveAreaAsync(area);
+        await tables.SaveTableAsync(DiningTable.Create(area.Id, "Bàn 1"));
+        await tables.SaveTableAsync(DiningTable.Create(area.Id, "Bàn 2"));
+        await products.SaveAsync(new Product("tea", "Trà", 20_000m, "Đồ uống"));
+        var observed = await tables.TablesAsync();
+        var first = observed.Single(table => table.Name == "Bàn 1");
+        var second = observed.Single(table => table.Name == "Bàn 2");
+        var id = Guid.NewGuid();
+
+        var reserved = await reservations.ReserveAsync(
+            new(id, first.Id, first.UpdatedAt!.Value.ToString("O")), "cashier", "shift");
+        Assert.Equal(LanTableReservationOutcome.Applied, reserved.Outcome);
+        Assert.Equal(LanTableReservationOutcome.Replayed,
+            (await reservations.ReserveAsync(new(id, first.Id, first.UpdatedAt.Value.ToString("O")), "cashier", "shift")).Outcome);
+        Assert.Equal(LanTableReservationOutcome.Conflict,
+            (await reservations.ReserveAsync(new(Guid.NewGuid(), first.Id, reserved.TableRevision!), "other", "shift")).Outcome);
+        Assert.Null(await reservations.FindAsync(id, "other", "shift"));
+
+        var moved = await reservations.MoveAsync(new(id, first.Id, reserved.TableRevision!, second.Id,
+            second.UpdatedAt!.Value.ToString("O")), "cashier", "shift");
+        Assert.Equal(LanTableReservationOutcome.Applied, moved.Outcome);
+        var afterMove = await tables.TablesAsync();
+        Assert.Equal(DiningTableStatus.Available, afterMove.Single(table => table.Id == first.Id).Status);
+        Assert.Equal(DiningTableStatus.Occupied, afterMove.Single(table => table.Id == second.Id).Status);
+
+        var created = await bills.CreatePlainBillAsync(new(Guid.NewGuid(), second.Id, moved.TableRevision!,
+            [new("tea", 1)], id), "cashier", "shift");
+        Assert.Equal(LanCreateBillOutcome.Applied, created.Outcome);
+        Assert.Null(await reservations.FindAsync(id, "cashier", "shift"));
+        var committedTable = (await tables.TablesAsync()).Single(table => table.Id == second.Id);
+        Assert.Equal(created.OrderCode, committedTable.CurrentOrderCode);
+        Assert.Equal(DiningTableStatus.Occupied, committedTable.Status);
+    }
+
+    [Fact]
+    public async Task Lan_cart_reservation_release_requires_owner_revision_and_leaves_no_false_receipt()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pos-table-reservation-release-{Guid.NewGuid():N}.db3");
+        var tables = new SqliteDiningTableStore(path);
+        var reservations = new SqliteLanTableReservationStore(path);
+        var area = DiningArea.Create("Sảnh");
+        await tables.SaveAreaAsync(area);
+        await tables.SaveTableAsync(DiningTable.Create(area.Id, "Bàn 1"));
+        var table = Assert.Single(await tables.TablesAsync());
+        var id = Guid.NewGuid();
+        var reserved = await reservations.ReserveAsync(new(id, table.Id, table.UpdatedAt!.Value.ToString("O")), "cashier", "shift");
+
+        Assert.Equal(LanTableReservationOutcome.Conflict,
+            (await reservations.ReleaseAsync(new(id, table.Id, table.UpdatedAt.Value.ToString("O")), "cashier", "shift")).Outcome);
+        Assert.Equal(LanTableReservationOutcome.Conflict,
+            (await reservations.ReleaseAsync(new(id, table.Id, reserved.TableRevision!), "other", "shift")).Outcome);
+        Assert.NotNull(await reservations.FindAsync(id, "cashier", "shift"));
+        Assert.Equal(LanTableReservationOutcome.Applied,
+            (await reservations.ReleaseAsync(new(id, table.Id, reserved.TableRevision!), "cashier", "shift")).Outcome);
+        var releaseReceipt = Assert.IsType<LanTableReservationResult>(
+            await reservations.FindAsync(id, "cashier", "shift"));
+        Assert.Equal(LanTableReservationOutcome.Replayed, releaseReceipt.Outcome);
+        Assert.Equal(DiningTableStatus.Available, releaseReceipt.TableStatus);
+        Assert.Equal(DiningTableStatus.Available, Assert.Single(await tables.TablesAsync()).Status);
+    }
+
+    [Fact]
     public async Task Transfer_table_moves_status_and_writes_audit_event()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"pos-table-transfer-{Guid.NewGuid():N}.db3");

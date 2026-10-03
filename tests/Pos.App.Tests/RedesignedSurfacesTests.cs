@@ -343,13 +343,16 @@ public sealed class MenuManagementTests : BunitContext
         var cut = Render<MenuManagement>();
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Nhóm tùy chọn")).Click();
-        cut.Find("#option-group-order").Change("không-hợp-lệ");
+        // Group ordering now uses reorder controls rather than a numeric editor. Validate the
+        // editable Multiple selection bound instead of a removed control.
+        cut.Find("#option-mode-multiple").Change(true);
+        cut.Find("#option-group-max").Change("không-hợp-lệ");
         cut.FindAll("input[placeholder='Ví dụ: L']").Single().Change("");
         cut.Find("input[id^='option-value-price-']").Change("abc");
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Lưu nhóm").Click();
 
         AssertInvalidField(cut.Find("#option-group-label"), "Nhập tên nhóm tùy chọn.");
-        AssertInvalidField(cut.Find("#option-group-order"), "Thứ tự phải là số nguyên từ 0.");
+        AssertInvalidField(cut.Find("#option-group-max"), "Nhập số lựa chọn tối đa hợp lệ.");
         AssertInvalidField(cut.Find("input[id^='option-value-label-']"), "Nhập tên giá trị tùy chọn.");
         AssertInvalidField(cut.Find("input[id^='option-value-price-']"), "Nhập mức điều chỉnh giá hợp lệ.");
     }
@@ -678,6 +681,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
     public OrderScreenConfiguratorTests()
     {
         Services.AddSingleton<IOrderStore>(new OrderStoreFake());
+        Services.AddSingleton<ISalesOrderCodeIssuer>(new OrderStoreCodeIssuer(new OrderStoreFake()));
         JSInterop.SetupVoid("pos.closeDialog", _ => true);
         JSInterop.SetupVoid("toast.warning", _ => true);
     }
@@ -832,6 +836,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         await auth.SetupAdministratorAsync("Quản lý", "admin", "StrongPass!1");
         await auth.LoginAsync("admin", "StrongPass!1");
         Services.AddSingleton(auth);
+        Services.AddSingleton<IPosSession>(auth);
 
         var cut = Render<OrderScreen>();
         cut.Find("#customer-phone-search").Input("5678");
@@ -840,7 +845,8 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Assert.Contains("42 điểm", cut.Markup);
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Gắn").Click();
 
-        Assert.NotNull(cart.CustomerSnapshot);
+        // Attach awaits the lookup service; wait for the asynchronous handler instead of racing it under load.
+        cut.WaitForAssertion(() => Assert.NotNull(cart.CustomerSnapshot), TimeSpan.FromSeconds(5));
         Assert.Equal("An Nguyễn", cart.CustomerSnapshot!.DisplayName);
     }
 
@@ -863,6 +869,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         var auth = new AuthSession(users, new WorkSessionStoreFake(), new PasswordHasherFake());
         Assert.True((await auth.LoginAsync("cashier", "StrongPass!1")).Success);
         Services.AddSingleton(auth);
+        Services.AddSingleton<IPosSession>(auth);
         Services.AddSingleton(new ManagerApprovalService(users, new PasswordHasherFake()));
 
         var cut = Render<OrderScreen>();
@@ -916,6 +923,7 @@ public sealed class TransactionHistoryTests : BunitContext
         var cancelled = HistoryOrder("CANCELLED", today, OrderStatus.Cancelled);
         var yesterday = HistoryOrder("YESTERDAY", today.AddDays(-1), OrderStatus.Paid);
         Services.AddSingleton<IOrderStore>(new OrderStoreFake(paid, cancelled, yesterday));
+        Services.AddSingleton<ISalesOrderCodeIssuer>(new OrderStoreCodeIssuer(new OrderStoreFake(paid, cancelled, yesterday)));
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake());
         Services.AddSingleton<IReceiptPrinter>(new PrinterFake());
         var cut = Render<TransactionHistory>();
@@ -1010,6 +1018,7 @@ public sealed class CheckoutTests : BunitContext
     {
         Services.AddSingleton(cart);
         Services.AddSingleton<IOrderStore>(orders);
+        Services.AddSingleton<ISalesOrderCodeIssuer>(new OrderStoreCodeIssuer(orders));
         Services.AddSingleton<IProductStore>(new ProductStoreFake(cart.Lines.Select(line => line.Product).ToArray()));
         Services.AddSingleton<IOptionGroupStore>(new OptionGroupStoreFake());
         Services.AddSingleton<IProductOptionAssignmentStore>(new ProductOptionAssignmentStoreFake());
@@ -1017,7 +1026,9 @@ public sealed class CheckoutTests : BunitContext
         Services.AddSingleton<IReceiptPrinter>(printer);
         Services.AddSingleton<ICashDrawer>(new DisabledCashDrawer());
         Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
-        Services.AddSingleton(new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake()));
+        var auth = new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake());
+        Services.AddSingleton(auth);
+        Services.AddSingleton<IPosSession>(auth);
     }
 
     private static AngleSharp.Dom.IElement ConfirmButton(IRenderedComponent<Checkout> cut) =>

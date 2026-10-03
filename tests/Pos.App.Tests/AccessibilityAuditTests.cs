@@ -121,6 +121,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
         Services.AddSingleton<IOrderStore>(orderStore);
+        Services.AddSingleton<ISalesOrderCodeIssuer>(new OrderStoreCodeIssuer(orderStore));
         Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
@@ -141,6 +142,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IBranchReportService>(new AccessibilityBranchReportService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
         Services.AddSingleton(new UserAdministration(userStore, roleStore, hasher, auth));
         Services.AddSingleton(new RoleAdministration(roleStore, auth));

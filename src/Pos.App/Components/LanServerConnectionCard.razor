@@ -1,0 +1,68 @@
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* Only the LAN Server build registers ILanServerInfo. Local and Client builds render nothing. *@
+@if (Info is { } info)
+{
+    <Card Size="sm" Class="gap-0 shadow-none" id="lan-server-connection">
+        <CardHeader Class="border-b border-border">
+            <div>
+                <CardTitle>Kết nối thiết bị phụ (LAN)</CardTitle>
+                <CardDescription>Nhập địa chỉ và mã chứng chỉ này trên máy Client để ghép với máy chủ. Mã chứng chỉ là dấu vân tay công khai, không phải mật khẩu.</CardDescription>
+            </div>
+            <CardAction>
+                <Badge Variant="@(info.IsRunning ? "default" : "outline")">@(info.IsRunning ? "Đang chạy" : "Chưa chạy")</Badge>
+            </CardAction>
+        </CardHeader>
+        <CardContent Class="grid gap-4 pt-4">
+            @if (!info.IsRunning)
+            {
+                <Alert Variant="destructive" role="alert">
+                    <AlertDescription>Máy chủ LAN chưa chạy. Kiểm tra kết nối mạng riêng của thiết bị rồi mở lại ứng dụng.</AlertDescription>
+                </Alert>
+            }
+            else
+            {
+                <Field>
+                    <FieldLabel For="lan-server-endpoint">Địa chỉ máy chủ</FieldLabel>
+                    <div class="flex gap-2">
+                        <Input id="lan-server-endpoint" readonly="readonly" Value="@info.Endpoint" Class="font-mono" />
+                        <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.Endpoint, "Đã sao chép địa chỉ."))" aria-label="Sao chép địa chỉ máy chủ"><Icon Name="copy" />Sao chép</Button>
+                    </div>
+                </Field>
+                <Field>
+                    <FieldLabel For="lan-server-pin">Mã chứng chỉ (SHA-256)</FieldLabel>
+                    <div class="flex gap-2">
+                        <Input id="lan-server-pin" readonly="readonly" Value="@info.CertificateSha256" Class="font-mono" />
+                        <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.CertificateSha256, "Đã sao chép mã chứng chỉ."))" aria-label="Sao chép mã chứng chỉ"><Icon Name="copy" />Sao chép</Button>
+                    </div>
+                </Field>
+                @if (_notice is not null)
+                {
+                    <p class="text-xs text-muted-foreground" role="status" aria-live="polite">@_notice</p>
+                }
+            }
+        </CardContent>
+    </Card>
+}
+
+@code {
+    private string? _notice;
+
+    private ILanServerInfo? Info => Services.GetService(typeof(ILanServerInfo)) as ILanServerInfo;
+
+    private async Task CopyAsync(string? value, string success)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            _notice = success;
+        }
+        catch (JSException)
+        {
+            // Clipboard can be denied by the WebView; the value stays selectable in the field.
+            _notice = "Không thể sao chép tự động. Hãy chọn và sao chép nội dung trong ô.";
+        }
+    }
+}

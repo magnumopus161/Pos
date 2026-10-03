@@ -18,6 +18,22 @@ internal static class LanClientServiceBoundary
         "Pos.Core.IDistributionService"
     };
 
+    private static readonly HashSet<string> ConfiguredLanClientAliasContracts = new(StringComparer.Ordinal)
+    {
+        "Pos.Core.ILanSessionClient",
+        "Pos.Core.ILanSessionReadClient",
+        "Pos.Core.ILanLicenseClient",
+        "Pos.Core.ILanBusinessClient",
+        "Pos.Core.ILanQrPaymentIntentStore",
+        "Pos.Core.ILanCashPaymentIntentStore",
+        "Pos.Core.ILanCheckoutPaymentIntentStore",
+        "Pos.Core.ILanReleasePaymentIntentStore",
+        "Pos.Core.ILanBillEditIntentStore",
+        "Pos.Core.ILanDraftBillIntentStore",
+        "Pos.App.ILanClientEnrollment",
+        "Pos.Core.ILanUnauthorizedNotifier"
+    };
+
     internal static void Validate(IServiceCollection services)
     {
         foreach (var registration in services)
@@ -27,10 +43,14 @@ internal static class LanClientServiceBoundary
                 (registration.ImplementationInstance is not null && ContainsAuthorityType(registration.ImplementationInstance.GetType())))
                 throw new InvalidOperationException($"LAN Client cannot register local POS authority: {registration.ServiceType.FullName}.");
             if (registration.ImplementationFactory is not null &&
-                ContainsPosCoreInterface(registration.ServiceType))
+                ContainsPosCoreInterface(registration.ServiceType) && !IsConfiguredLanClientAlias(registration))
                 throw new InvalidOperationException($"LAN Client cannot hide a POS authority behind a factory: {registration.ServiceType.FullName}.");
         }
     }
+
+    private static bool IsConfiguredLanClientAlias(ServiceDescriptor registration) =>
+        registration.Lifetime == ServiceLifetime.Singleton &&
+        ConfiguredLanClientAliasContracts.Contains(registration.ServiceType.FullName ?? "");
 
     private static bool ContainsPosCoreInterface(Type type) =>
         (type.Namespace == "Pos.Core" && type.IsInterface) ||

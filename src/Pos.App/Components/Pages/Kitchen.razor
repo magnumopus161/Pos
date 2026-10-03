@@ -1,7 +1,7 @@
 @page "/kitchen"
 @attribute [RequireAnyPermission(PosPermission.SalesAccess, PosPermission.KitchenManage)]
 @inject IKitchenTicketStore Tickets
-@inject AuthSession Auth
+@inject IPosSession Auth
 
 <div class="ui-page-shell">
     <PosPageHeader Title="Bar / bếp" Description="Phiếu local · Phiếu bổ sung/hủy giữ nguyên lịch sử. Kiểm tra phiếu hủy trước khi chế biến.">

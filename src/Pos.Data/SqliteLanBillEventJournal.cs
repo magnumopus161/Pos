@@ -34,6 +34,8 @@ public sealed class SqliteLanBillEventJournal(string databasePath) : ILanBillEve
     {
         await db.CreateTableAsync<LanBillEventEpochRow>();
         await db.CreateTableAsync<LanBillEventRow>();
+        await db.CreateTableAsync<LanWorkspaceEventEpochRow>();
+        await db.CreateTableAsync<LanWorkspaceEventRow>();
     }
 
     // Must be called inside the same SQLite transaction as the bill, audit and command receipt.
@@ -42,6 +44,21 @@ public sealed class SqliteLanBillEventJournal(string databasePath) : ILanBillEve
         if (db.Find<LanBillEventEpochRow>(1) is null)
             db.Insert(new LanBillEventEpochRow { Id = 1, Epoch = Guid.NewGuid().ToString("N") });
         db.Insert(new LanBillEventRow { BillId = billId, Revision = revision, Kind = kind });
+        SqliteLanWorkspaceStore.Append(db, "bill", billId, revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            kind switch
+            {
+                "created" => "bill.created",
+                "quantity" or "quantity_changed" => "bill.quantity_changed",
+                "note" or "note_changed" => "bill.note_changed",
+                "lock" or "locked" => "bill.locked",
+                "unlock" or "unlocked" => "bill.unlocked",
+                "transferred" => "bill.transferred",
+                "split" => "bill.split",
+                "merged" => "bill.merged",
+                "voided" => "bill.voided",
+                "paid" => "bill.paid",
+                _ => "bill." + kind.Replace('_', '-')
+            });
     }
 
     /// <summary>

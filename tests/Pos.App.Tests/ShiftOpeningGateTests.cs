@@ -9,6 +9,11 @@ namespace Pos.App.Tests;
 
 public sealed class ShiftOpeningGateTests : BunitContext
 {
+    public ShiftOpeningGateTests()
+    {
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
+    }
+
     [Fact]
     public async Task Authenticated_user_without_work_session_is_redirected_to_open_shift_for_protected_route()
     {

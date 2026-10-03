@@ -77,7 +77,27 @@ internal sealed class PaymentAttemptIndexRow
     [Indexed] public string SessionId { get; set; } = "";
 }
 
-public sealed class SqliteOrderStore : IOrderStore
+[Table("lan_cash_payment_commands")]
+internal sealed class LanCashPaymentRow
+{
+    [PrimaryKey] public string CommandId { get; set; } = "";
+    public string CommandJson { get; set; } = "";
+    public string ActorId { get; set; } = "";
+    public string ShiftId { get; set; } = "";
+    public string OrderCode { get; set; } = "";
+    public string PaymentSessionId { get; set; } = "";
+    public string BillId { get; set; } = "";
+    public int ExpectedBillRevision { get; set; }
+    public int ResultBillRevision { get; set; }
+    public string TableId { get; set; } = "";
+    public string ResultTableRevision { get; set; } = "";
+    public decimal Total { get; set; }
+    public decimal Tendered { get; set; }
+    public decimal Change { get; set; }
+    public string PaidAt { get; set; } = "";
+}
+
+public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore, ILanCheckoutPaymentStore, ILanQrPaymentStore
 {
     private readonly string _databasePath;
     private readonly SQLiteAsyncConnection _db;
@@ -133,6 +153,8 @@ public sealed class SqliteOrderStore : IOrderStore
         await SqliteLanBillEventJournal.PrepareAsync(_db);
         await _db.CreateTableAsync<PaymentAttemptIndexRow>();
         await BackfillPaymentAttemptProviderIndexAsync();
+        await _db.CreateTableAsync<ProductOptionAssignmentRow>();
+        await _db.CreateTableAsync<CategoryRow>();
         await _db.CreateTableAsync<CouponRow>();
         await _db.CreateTableAsync<CouponReservationRow>();
         await _db.CreateTableAsync<CouponConsumptionRow>();
@@ -141,6 +163,7 @@ public sealed class SqliteOrderStore : IOrderStore
         await _db.CreateTableAsync<PricingAuditRow>();
         await SqliteCashLedgerStore.EnsureSchemaAsync(_db);
         await SqliteReservationStore.EnsureSchemaAsync(_db);
+        await _db.CreateTableAsync<LanCashPaymentRow>();
         _ready = true;
     }
 
@@ -239,6 +262,149 @@ public sealed class SqliteOrderStore : IOrderStore
         });
     }
 
+    public Task<LanCashPaymentResult> PayCashAsync(LanCashPaymentCommand command, string actorId, string actorName, string shiftId)
+    {
+        return PayCheckoutCoreAsync(command, null, actorId, actorName, shiftId);
+    }
+
+    public Task<LanCashPaymentResult> PayCheckoutAsync(LanCheckoutPaymentCommand command,
+        string actorId, string actorName, string shiftId)
+    {
+        var normalized = NormalizeCheckoutCommand(command);
+        if (normalized is null) return Task.FromResult(new LanCashPaymentResult(LanCashPaymentOutcome.Invalid));
+        return PayCheckoutCoreAsync(new(normalized.CommandId, normalized.BillId, normalized.ExpectedBillRevision,
+            normalized.Tender.CashTendered, normalized.CustomerName, normalized.Note), normalized, actorId, actorName, shiftId);
+    }
+
+    private async Task<LanCashPaymentResult> PayCheckoutCoreAsync(LanCashPaymentCommand command,
+        LanCheckoutPaymentCommand? checkout, string actorId, string actorName, string shiftId)
+    {
+        var normalized = NormalizeCashCommand(command);
+        if (normalized is null || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(shiftId))
+            return new(LanCashPaymentOutcome.Invalid);
+        await ReadyAsync();
+        var settingsStore = new SqliteSettingsStore(_databasePath);
+        var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
+        var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
+        var license = _licenseStatus is null ? null : await _licenseStatus();
+        var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
+        if (license is not null && !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory))
+            featureToggles = featureToggles with { InventoryEnabled = false, RecipeEnabled = false };
+        var inventory = new SqliteInventoryStore(_databasePath);
+        if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
+            await inventory.ReadyForSharedTransactionAsync();
+
+        var result = new LanCashPaymentResult(LanCashPaymentOutcome.Conflict);
+        await _commitPipeline.ExecuteAsync(async _ =>
+        {
+            _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.BeforeTransaction);
+            await _db.RunInTransactionAsync(connection =>
+            {
+                var key = normalized.CommandId.ToString("D");
+                var commandJson = checkout is null ? JsonSerializer.Serialize(normalized, LanCashJsonOptions)
+                    : CheckoutCommandJson(checkout);
+                var existingReceipt = connection.Find<LanCashPaymentRow>(key);
+                if (existingReceipt is not null)
+                {
+                    result = existingReceipt.ActorId == actorId && existingReceipt.ShiftId == shiftId &&
+                        existingReceipt.CommandJson == commandJson
+                        ? ToCashResult(existingReceipt, LanCashPaymentOutcome.Replayed)
+                        : new(LanCashPaymentOutcome.ChangedIntent);
+                    return;
+                }
+
+                if (connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lan_qr_preparation_commands'") != 0
+                    && connection.Find<LanQrPreparationRow>(key) is not null)
+                { result = new(LanCashPaymentOutcome.ChangedIntent); return; }
+
+                var row = connection.Find<OpenBillRow>(normalized.BillId);
+                if (row is null) { result = new(LanCashPaymentOutcome.Missing); return; }
+                if (row.Revision != normalized.ExpectedBillRevision || row.State != (int)OpenBillState.PaymentInProgress)
+                { result = new(LanCashPaymentOutcome.Conflict, BillId: row.Id, BillRevision: row.Revision); return; }
+                if (connection.Find<OrderRow>(row.OrderCode) is not null ||
+                    connection.Table<PaymentSessionRow>().Any(sessionRow => sessionRow.OrderCode == row.OrderCode))
+                { result = new(LanCashPaymentOutcome.Conflict, BillId: row.Id, BillRevision: row.Revision); return; }
+
+                var bill = SqliteOpenBillStore.FromRow(row);
+                var cart = bill.RestoreCart();
+                if (!CashBillIsSupported(connection, cart, row.OrderCode))
+                { result = new(LanCashPaymentOutcome.Conflict, BillId: row.Id, BillRevision: row.Revision); return; }
+                if (checkout is null && normalized.Tendered < cart.Total)
+                { result = new(LanCashPaymentOutcome.Invalid, BillId: row.Id, BillRevision: row.Revision, Total: cart.Total, Tendered: normalized.Tendered); return; }
+
+                var paidAt = DateTimeOffset.Now;
+                PaymentSession session;
+                try
+                {
+                    session = LanCheckoutTenderResolver.Resolve(
+                        checkout?.Tender ?? new LanCheckoutTender(cart.Total, normalized.Tendered, 0m, null),
+                        cart.Total, row.OrderCode, actorId, actorName, shiftId,
+                        cart.PaymentSnapshotKey(), paidAt);
+                }
+                catch (InvalidOperationException)
+                { result = new(LanCashPaymentOutcome.Invalid, BillId: row.Id, BillRevision: row.Revision); return; }
+                catch (ArgumentException)
+                { result = new(LanCashPaymentOutcome.Invalid, BillId: row.Id, BillRevision: row.Revision); return; }
+                var order = Order.FromPaymentSession(cart, row.OrderCode, paidAt, session,
+                    normalized.CustomerName ?? "", normalized.Note ?? "");
+                if (IsAlreadyCommitted(connection, order, session))
+                {
+                    result = new(LanCashPaymentOutcome.Conflict, row.OrderCode, session.Id, row.Id, row.Revision,
+                        cart.DiningTable?.TableId, null, cart.Total, normalized.Tendered, session.Lines.Sum(line => line.Change), paidAt);
+                    return;
+                }
+
+                connection.Insert(ToRow(order));
+                SaveSession(connection, session, committingOrder: true);
+                FinalizeDiscountSideEffects(connection, order, session, paidAt, loyaltyPolicy, allowLoyaltyEarn);
+                RecordManagerOverrides(connection, order, paidAt);
+                SqliteReservationStore.ApplyDeposits(connection, order, session, paidAt);
+                SqliteCashLedgerStore.RecordPayment(connection, order);
+                SqliteInventoryStore.RecordSale(connection, order, featureToggles);
+
+                var paidBill = connection.Find<OpenBillRow>(row.Id) ?? throw new InvalidOperationException("Bill missing during payment commit.");
+                if (paidBill.State != (int)OpenBillState.Paid || paidBill.Revision != row.Revision + 1)
+                    throw new InvalidOperationException("Bill payment state was not committed atomically.");
+                var tableRevision = SettleTableAfterLanCash(connection, cart.DiningTable, row.OrderCode, actorId, shiftId, paidAt);
+                SqliteLanWorkspaceStore.Append(connection, "payment", session.Id, session.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), checkout is null ? "payment.cash.applied" : "payment.checkout.applied");
+                var receipt = new LanCashPaymentRow
+                {
+                    CommandId = key,
+                    CommandJson = commandJson,
+                    ActorId = actorId,
+                    ShiftId = shiftId,
+                    OrderCode = order.Code,
+                    PaymentSessionId = session.Id,
+                    BillId = row.Id,
+                    ExpectedBillRevision = normalized.ExpectedBillRevision,
+                    ResultBillRevision = paidBill.Revision,
+                    TableId = cart.DiningTable?.TableId ?? "",
+                    ResultTableRevision = tableRevision ?? "",
+                    Total = cart.Total,
+                    Tendered = normalized.Tendered,
+                    Change = session.Lines.Sum(line => line.Change),
+                    PaidAt = paidAt.ToString("O")
+                };
+                connection.Insert(receipt);
+                result = ToCashResult(receipt, LanCashPaymentOutcome.Applied);
+                _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.WithinTransaction);
+            });
+            _faultInjector?.ThrowIfRequested(OrderCommitFaultPoint.AfterCommit);
+        });
+        return result;
+    }
+
+    public async Task<LanCashPaymentResult?> FindCashPaymentAsync(LanCashPaymentCommand command, string actorId, string shiftId)
+    {
+        var normalized = NormalizeCashCommand(command);
+        if (normalized is null || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(shiftId)) return null;
+        await ReadyAsync();
+        var row = await _db.FindAsync<LanCashPaymentRow>(normalized.CommandId.ToString("D"));
+        return row is not null && row.ActorId == actorId && row.ShiftId == shiftId &&
+            row.CommandJson == JsonSerializer.Serialize(normalized, LanCashJsonOptions)
+            ? ToCashResult(row, LanCashPaymentOutcome.Replayed) : null;
+    }
+
     public async Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date)
     {
         await ReadyAsync();
@@ -277,7 +443,7 @@ public sealed class SqliteOrderStore : IOrderStore
             .OrderByDescending(row => row.PlacedAt).Take(take).Select(FromRow).ToArray();
     }
 
-    private static bool IsAlreadyCommitted(SQLiteConnection connection, Order order, PaymentSession session)
+    internal static bool IsAlreadyCommitted(SQLiteConnection connection, Order order, PaymentSession session)
     {
         var orderRow = connection.Find<OrderRow>(order.Code);
         var sessionRow = connection.Table<PaymentSessionRow>().FirstOrDefault(row => row.OrderCode == order.Code);
@@ -321,7 +487,7 @@ public sealed class SqliteOrderStore : IOrderStore
             paid.OrderByDescending(order => order.PlacedAt).FirstOrDefault()?.PlacedAt);
     }
 
-    private static OrderRow ToRow(Order o) => new()
+    internal static OrderRow ToRow(Order o) => new()
     {
         Code = o.Code,
         PlacedAt = o.PlacedAt.ToString("O"),
@@ -401,7 +567,7 @@ public sealed class SqliteOrderStore : IOrderStore
             DateTimeOffset.Parse(row.PlacedAt), row.CashierId ?? "legacy")];
     }
 
-    private static void RecordManagerOverrides(SQLiteConnection connection, Order order, DateTimeOffset now)
+    internal static void RecordManagerOverrides(SQLiteConnection connection, Order order, DateTimeOffset now)
     {
         foreach (var item in order.Items.Where(x => x.PriceOverride is not null))
         {
@@ -435,7 +601,7 @@ public sealed class SqliteOrderStore : IOrderStore
         }
     }
 
-    private static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy, bool allowLoyaltyEarn)
+    internal static void FinalizeDiscountSideEffects(SQLiteConnection connection, Order order, PaymentSession session, DateTimeOffset now, LoyaltyPolicy loyaltyPolicy, bool allowLoyaltyEarn)
     {
         foreach (var adjustment in order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Coupon))
             ConsumeCouponReservation(connection, order, session, adjustment, now);
@@ -573,6 +739,140 @@ public sealed class SqliteOrderStore : IOrderStore
             SafeReference = safeReference,
         });
     }
+
+    private static readonly JsonSerializerOptions LanCashJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static LanCashPaymentCommand? NormalizeCashCommand(LanCashPaymentCommand command)
+    {
+        if (command.CommandId == Guid.Empty || string.IsNullOrWhiteSpace(command.BillId) || command.BillId.Length > 128 ||
+            command.ExpectedBillRevision < 1 || command.Tendered < 0 || command.Tendered > 1_000_000_000m ||
+            decimal.Truncate(command.Tendered) != command.Tendered)
+            return null;
+        var customer = NormalizeOptionalText(command.CustomerName, 128);
+        var note = NormalizeOptionalText(command.Note, 500);
+        if (customer == InvalidText || note == InvalidText) return null;
+        return command with { BillId = command.BillId.Trim(), CustomerName = customer, Note = note };
+    }
+
+    private static string CheckoutCommandJson(LanCheckoutPaymentCommand command) =>
+        "checkout.v1:" + JsonSerializer.Serialize(command, LanCashJsonOptions);
+
+    private static LanCheckoutPaymentCommand? NormalizeCheckoutCommand(LanCheckoutPaymentCommand command)
+    {
+        if (command is null || command.Tender is null || !command.ConfirmedIndependentEdc) return null;
+        var tender = command.Tender;
+        if (tender.CashAmount < 0 || tender.CardAmount <= 0 || tender.CashTendered < 0 ||
+            tender.CashAmount > 1_000_000_000m || tender.CardAmount > 1_000_000_000m ||
+            decimal.Truncate(tender.CashAmount) != tender.CashAmount || decimal.Truncate(tender.CardAmount) != tender.CardAmount)
+            return null;
+        var envelope = NormalizeCashCommand(new(command.CommandId, command.BillId,
+            command.ExpectedBillRevision, tender.CashTendered, command.CustomerName, command.Note));
+        var reference = NormalizeOptionalText(tender.CardReference, LanCheckoutTenderResolver.MaximumReferenceLength);
+        if (envelope is null || reference is null || reference == InvalidText) return null;
+        return command with { BillId = envelope.BillId, CustomerName = envelope.CustomerName, Note = envelope.Note,
+            Tender = tender with { CardReference = reference } };
+    }
+
+    public async Task<LanCashPaymentResult?> FindCheckoutPaymentAsync(LanCheckoutPaymentCommand command,
+        string actorId, string shiftId)
+    {
+        var normalized = NormalizeCheckoutCommand(command);
+        if (normalized is null || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(shiftId)) return null;
+        await ReadyAsync();
+        var row = await _db.FindAsync<LanCashPaymentRow>(normalized.CommandId.ToString("D"));
+        return row is not null && row.ActorId == actorId && row.ShiftId == shiftId &&
+            row.CommandJson == CheckoutCommandJson(normalized)
+            ? ToCashResult(row, LanCashPaymentOutcome.Replayed) : null;
+    }
+
+    private const string InvalidText = "\u0000INVALID";
+
+    private static string? NormalizeOptionalText(string? value, int max)
+    {
+        if (value is null) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0) return null;
+        if (trimmed.Length > max || trimmed.Any(char.IsControl)) return InvalidText;
+        return trimmed;
+    }
+
+    private static bool CashBillIsSupported(SQLiteConnection connection, Cart cart, string orderCode)
+    {
+        if (cart.Total <= 0 || cart.Adjustments.Count != 0 || cart.AppliedPrices.Count != 0 ||
+            cart.AppliedServiceCharges.Count != 0 || cart.PriceOverrides.Count != 0)
+            return false;
+        if (!TableReadyForLanCash(connection, cart.DiningTable, orderCode, out _)) return false;
+        foreach (var line in cart.Lines)
+        {
+            if (line.SelectedOptions.Count != 0 || line.IsCombo || line.InventoryOverride is not null ||
+                line.OverrideUnitPrice is not null || line.ScheduledUnitPrice is not null ||
+                line.PreparationStatus != PreparationLineStatus.New || !string.IsNullOrEmpty(line.Note))
+                return false;
+            if (connection.Find<ProductRow>(line.Product.Id) is not { IsAvailable: true, IsArchived: false } product ||
+                product.Price != line.Product.Price ||
+                connection.Table<ProductOptionAssignmentRow>().Any(option => option.ProductId == line.Product.Id))
+                return false;
+            if (!string.IsNullOrWhiteSpace(product.CategoryId))
+            {
+                var category = connection.Find<CategoryRow>(product.CategoryId);
+                if (category is null || category.IsArchived) return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool TableReadyForLanCash(SQLiteConnection connection, DiningTableSnapshot? table, string orderCode,
+        out DiningTableRow? tableRow)
+    {
+        tableRow = null;
+        if (table is null) return true;
+        tableRow = connection.Find<DiningTableRow>(table.TableId);
+        if (tableRow is null || tableRow.IsArchived || tableRow.CurrentOrderCode != orderCode ||
+            tableRow.Status is not ((int)DiningTableStatus.Occupied or (int)DiningTableStatus.AwaitingPayment))
+            return false;
+        var area = connection.Find<DiningAreaRow>(tableRow.AreaId);
+        return area is not null && !area.IsArchived && area.Id == table.AreaId;
+    }
+
+    private static string? SettleTableAfterLanCash(SQLiteConnection connection, DiningTableSnapshot? table, string orderCode,
+        string actorId, string shiftId, DateTimeOffset now)
+    {
+        if (table is null) return null;
+        if (!TableReadyForLanCash(connection, table, orderCode, out var row) || row is null)
+            throw new InvalidOperationException("Bàn đã đổi trạng thái trước khi thanh toán.");
+        row.Status = (int)DiningTableStatus.NeedsCleaning;
+        row.CurrentOrderCode = orderCode;
+        row.UpdatedAt = SqliteDiningTableStore.NextRevision(row.UpdatedAt).ToString("O");
+        connection.Update(row);
+        SqliteLanWorkspaceStore.Append(connection, "table", row.Id, row.UpdatedAt, "table.status_changed");
+        connection.Insert(new DiningTableAuditEventRow
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Action = (int)DiningTableAuditAction.StatusChanged,
+            OccurredAt = now.ToString("O"),
+            ActorId = actorId,
+            WorkSessionId = shiftId,
+            SourceTableId = row.Id,
+            SourceOrderCode = orderCode,
+            TargetTableId = row.Id,
+            TargetOrderCode = orderCode,
+            Details = "LAN cash payment settled table to cleaning"
+        });
+        return row.UpdatedAt;
+    }
+
+    private static LanCashPaymentResult ToCashResult(LanCashPaymentRow row, LanCashPaymentOutcome outcome) => new(
+        outcome,
+        row.OrderCode,
+        row.PaymentSessionId,
+        row.BillId,
+        row.ResultBillRevision,
+        string.IsNullOrWhiteSpace(row.TableId) ? null : row.TableId,
+        string.IsNullOrWhiteSpace(row.ResultTableRevision) ? null : row.ResultTableRevision,
+        row.Total,
+        row.Tendered,
+        row.Change,
+        DateTimeOffset.Parse(row.PaidAt));
 
     private async Task BackfillPaymentAttemptProviderIndexAsync()
     {

@@ -399,6 +399,25 @@ public sealed class Cart
         NotifyChanged();
     }
 
+    /// <summary>Replace options without merging line identity. Caller validates catalogue and pricing.</summary>
+    public bool ReplaceLineOptions(CartLine line, IReadOnlyList<CartSelectedOption> options)
+    {
+        var index = _lines.IndexOf(line);
+        if (index < 0 || line.IsCombo || line.InventoryOverride is not null || line.OverrideUnitPrice is not null ||
+            line.ScheduledUnitPrice is not null || line.PriceOverride is not null ||
+            line.PreparationStatus != PreparationLineStatus.New) return false;
+        var normalized = NormalizeOptions(options);
+        if (_lines.Any(other => !ReferenceEquals(other, line) && other.Product.Id == line.Product.Id &&
+            other.Note == line.Note && SameOptions(other.SelectedOptions, normalized))) return false;
+        _lines[index] = new CartLine
+        {
+            Product = line.Product, Quantity = line.Quantity, Note = line.Note,
+            SelectedOptions = normalized, PreparationStatus = line.PreparationStatus
+        };
+        NotifyChanged();
+        return true;
+    }
+
     public void SetNote(CartLine line, string note)
     {
         if (!_lines.Contains(line)) return;

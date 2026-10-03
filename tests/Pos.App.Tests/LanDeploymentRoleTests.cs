@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Pos.App.Components;
+using Pos.App.Components.Pages;
 using Pos.Core;
 using Pos.Data;
 using System.Text.RegularExpressions;
@@ -10,8 +14,8 @@ public sealed class LanDeploymentRoleTests
 {
     [Theory]
     [InlineData("Local", true)]
-    [InlineData("LanServer", false)]
-    [InlineData("LanClient", false)]
+    [InlineData("LanServer", true)]
+    [InlineData("LanClient", true)]
     [InlineData("Unknown", false)]
     public async Task Build_role_gate_fails_closed_until_composition_exists(string role, bool allowed)
     {
@@ -43,7 +47,7 @@ public sealed class LanDeploymentRoleTests
         }
         var diagnostic = await output + await error;
         Assert.Equal(allowed, process.ExitCode == 0);
-        if (!allowed) Assert.Contains(role == "Unknown" ? "Invalid PosDeploymentRole" : "LAN Server/Client composition is not implemented", diagnostic);
+        if (!allowed) Assert.Contains("Invalid PosDeploymentRole", diagnostic);
     }
 
     [Fact]
@@ -66,19 +70,45 @@ public sealed class LanDeploymentRoleTests
     }
 
     [Fact]
-    public void Router_and_navigation_depend_only_on_read_only_license_contract()
+    public void Lan_client_composition_is_selected_at_build_time_and_contains_no_local_authority_registration()
+    {
+        var app = Path.Combine(FindRepositoryRoot(), "src", "Pos.App");
+        var bootstrap = File.ReadAllText(Path.Combine(app, "MauiProgram.cs"));
+        var client = File.ReadAllText(Path.Combine(app, "MauiProgram.LanClient.cs"));
+        Assert.Contains("#if POS_LAN_CLIENT", bootstrap);
+        Assert.Contains("RegisterLanClient(builder)", bootstrap);
+        Assert.Contains("LanClientServiceBoundary.Validate", client);
+        Assert.DoesNotContain("RegisterLocalAuthority", client);
+        Assert.DoesNotContain("Sqlite", client, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("LocalDatabaseAuthorityLease", client);
+        Assert.DoesNotContain("IDataProtectionService", client);
+        Assert.DoesNotContain("IDataOnboardingService", client);
+        Assert.DoesNotContain("IProtectedCredentialStore", client);
+        var appLifetime = File.ReadAllText(Path.Combine(app, "App.xaml.cs"));
+        Assert.Contains("IPosAppRuntime", appLifetime);
+        Assert.DoesNotContain("BackupScheduler", appLifetime);
+        Assert.DoesNotContain("SelfOrderLanHost", appLifetime);
+        Assert.DoesNotContain("CloudSyncCoordinator", appLifetime);
+    }
+
+    [Fact]
+    public void Router_and_navigation_use_role_neutral_session_and_read_only_license_contracts()
     {
         var app = Path.Combine(FindRepositoryRoot(), "src", "Pos.App");
         foreach (var relative in new[] { "Components/AppRouteView.razor", "Components/Layout/NavMenu.razor" })
         {
             var source = File.ReadAllText(Path.Combine(app, relative));
             Assert.DoesNotContain("LocalDistributionService", source);
+            Assert.DoesNotContain("@inject AuthSession", source);
+            Assert.Contains("IPosSession", source);
             Assert.Contains("ILicenseStatusSource", source);
             Assert.Contains("GetLicenseStatusAsync", source);
         }
         var contract = typeof(ILicenseStatusSource);
         Assert.DoesNotContain(contract.GetMethods(), method => method.Name.Contains("Import") || method.Name.Contains("Settings"));
-        Assert.Contains("AddSingleton<ILicenseStatusSource>", File.ReadAllText(Path.Combine(app, "MauiProgram.LocalAuthority.cs")));
+        var composition = File.ReadAllText(Path.Combine(app, "MauiProgram.LocalAuthority.cs"));
+        Assert.Contains("AddSingleton<ILicenseStatusSource>", composition);
+        Assert.Contains("AddSingleton<IPosSession>", composition);
     }
 
     [Fact]
@@ -240,6 +270,175 @@ public sealed class LanDeploymentRoleTests
         registrations.Clear();
         registrations.AddSingleton<Cart>();
         LanClientServiceBoundary.Validate(registrations);
+    }
+
+    [Fact]
+    public void Lan_client_boundary_allows_only_configured_lan_client_alias_factories()
+    {
+        var registrations = new ServiceCollection();
+        registrations.AddSingleton(_ => new ConfiguredLanClient([]));
+        registrations.AddSingleton<ILanSessionClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanSessionReadClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanLicenseClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanBusinessClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanClientEnrollment>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanUnauthorizedNotifier>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanCheckoutPaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanCashPaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanReleasePaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        registrations.AddSingleton<ILanBillEditIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+
+        LanClientServiceBoundary.Validate(registrations);
+    }
+
+    [Fact]
+    public void Actual_lan_client_composition_passes_authority_boundary_with_all_current_aliases()
+    {
+        var builder = MauiApp.CreateBuilder();
+        var method = typeof(MauiProgram).GetMethod("RegisterLanClient", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        using var registration = (IDisposable)method.Invoke(null, [builder])!;
+        LanClientServiceBoundary.Validate(builder.Services);
+        Assert.Contains(builder.Services, descriptor => descriptor.ServiceType == typeof(ILanCheckoutPaymentIntentStore));
+    }
+
+    [Theory]
+    [InlineData("/checkout", typeof(Checkout))]
+    [InlineData("/settings", typeof(Settings))]
+    [InlineData("/tables", typeof(DiningManagement))]
+    [InlineData("/bills", typeof(OpenBills))]
+    [InlineData("/data-protection", typeof(DataProtection))]
+    public async Task Lan_client_direct_deep_links_fail_closed_before_local_pages_render(string route, Type page)
+    {
+        using var context = new BunitContext();
+        var session = await SignedInLanClientSession(hasOpenShift: true);
+        context.Services.AddSingleton<IPosSession>(session);
+        context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
+        context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
+        context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
+        var nav = context.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(route);
+
+        context.Render<AppRouteView>(parameters => parameters.Add(
+            component => component.RouteData,
+            new RouteData(page, new Dictionary<string, object?>())));
+
+        Assert.EndsWith("/access-denied", nav.Uri);
+    }
+
+    [Fact]
+    public async Task Lan_client_fails_closed_when_feature_policy_cannot_be_read()
+    {
+        using var context = new BunitContext();
+        var session = await SignedInLanClientSession(hasOpenShift: true);
+        context.Services.AddSingleton<IPosSession>(session);
+        context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
+        context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
+        context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
+        var nav = context.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("/");
+
+        context.Render<AppRouteView>(parameters => parameters.Add(
+            component => component.RouteData,
+            new RouteData(typeof(OrderScreen), new Dictionary<string, object?>())));
+
+        Assert.EndsWith("/access-denied", nav.Uri);
+    }
+
+    [Fact]
+    public async Task Lan_client_shell_session_uses_only_server_snapshots_and_fails_closed_on_revocation()
+    {
+        var remote = new FakeLanSessionClient
+        {
+            Snapshot = new LanSessionSnapshot("cashier", "Thu ngân", AccessPolicy.CashierRoleId, "Thu ngân",
+                [PosPermission.SalesAccess], null, false, DateTimeOffset.UtcNow.AddMinutes(30))
+        };
+        var session = new LanClientPosSession(remote);
+        Assert.False(await session.NeedsSetupAsync());
+        Assert.False((await session.SetupAdministratorAsync("x", "user", "password")).Success);
+        Assert.True((await session.LoginAsync("cashier", "password")).Success);
+        Assert.True(session.IsAuthenticated);
+        Assert.False(session.HasOpenShift);
+        Assert.True(session.HasPermission(PosPermission.SalesAccess));
+        Assert.False(session.HasPermission(PosPermission.SettingsManage));
+        Assert.Equal("/", session.HomePath);
+        Assert.False((await session.OpenShiftAsync(WorkShift.Morning, 0)).Success);
+
+        session.RememberRequestedPath("/tables");
+        var changed = 0;
+        session.Changed += () => changed++;
+        remote.RaiseUnauthorized();
+        Assert.False(session.IsAuthenticated);
+        Assert.False(session.HasOpenShift);
+        Assert.Null(session.RequestedPath);
+        Assert.True(changed > 0);
+
+        Assert.True((await session.LoginAsync("cashier", "password")).Success);
+        session.Dispose();
+        remote.RaiseUnauthorized();
+        Assert.True(session.IsAuthenticated);
+
+        remote.Snapshot = null;
+        await session.RefreshAsync();
+        Assert.False(session.IsAuthenticated);
+        Assert.False(session.HasOpenShift);
+
+        var expectedLicense = new LicenseStatus(LicenseState.Active, DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow.AddDays(1), 7, "test", LicensedModules: [LicenseModules.Sales]);
+        var licenseSource = new LanClientLicenseStatusSource(new FakeLanLicenseClient(expectedLicense));
+        Assert.Equal(expectedLicense, await licenseSource.GetLicenseStatusAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            new LanClientLicenseStatusSource(new FakeLanLicenseClient(null)).GetLicenseStatusAsync());
+    }
+
+    private static async Task<LanClientPosSession> SignedInLanClientSession(bool hasOpenShift)
+    {
+        var remote = new FakeLanSessionClient
+        {
+            Snapshot = new LanSessionSnapshot("admin", "Quản trị", AccessPolicy.AdministratorRoleId, "Quản trị",
+                AccessPolicy.Defaults(UserRole.Administrator).ToArray(), hasOpenShift ? "shift-1" : null,
+                hasOpenShift, DateTimeOffset.UtcNow.AddMinutes(30))
+        };
+        var session = new LanClientPosSession(remote);
+        Assert.True((await session.LoginAsync("cashier", "password")).Success);
+        return session;
+    }
+
+    private sealed class TestRuntime(PosAppRole role) : IPosAppRuntime
+    {
+        public PosAppRole Role => role;
+        public void Start() { }
+    }
+
+    private sealed class StaticLicenseStatusSource : ILicenseStatusSource
+    {
+        public event Action? LicenseChanged;
+        public Task<LicenseStatus> GetLicenseStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult(
+            new LicenseStatus(LicenseState.Active, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1), 7, "test",
+                LicensedModules: LicensePlans.ProFnb.IncludedModules.ToArray()));
+    }
+
+    private sealed class ThrowingFeatureSettingsStore : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
+        public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() => throw new UnauthorizedAccessException("remote policy unavailable");
+    }
+
+    private sealed class FakeLanSessionClient : ILanSessionClient, ILanUnauthorizedNotifier
+    {
+        public LanSessionSnapshot? Snapshot { get; set; }
+        public event Action? Unauthorized;
+        public void RaiseUnauthorized() => Unauthorized?.Invoke();
+        public Task<bool> HealthAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> LoginAsync(string username, string password, CancellationToken cancellationToken = default) =>
+            Task.FromResult(username == "cashier" && password == "password");
+        public Task<LanSessionSnapshot?> SessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(Snapshot);
+        public Task LogoutAsync(CancellationToken cancellationToken = default) { Snapshot = null; return Task.CompletedTask; }
+    }
+
+    private sealed class FakeLanLicenseClient(LicenseStatus? status) : ILanLicenseClient
+    {
+        public Task<LicenseStatus?> LicenseAsync(CancellationToken cancellationToken = default) => Task.FromResult(status);
     }
 
     private static string FindRepositoryRoot()

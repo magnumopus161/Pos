@@ -8,7 +8,7 @@
 @inject ICashDrawer CashDrawer
 @inject ISettingsStore SettingsStore
 @inject IServiceProvider Services
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
@@ -333,7 +333,7 @@
         if (Order.IsEmpty) { Nav.NavigateTo("/"); return; }
         try
         {
-        var workspace = Services.GetService(typeof(OpenBillWorkspace)) as OpenBillWorkspace;
+        var workspace = Services.GetService(typeof(ISalesBillWorkspace)) as ISalesBillWorkspace;
         if (workspace is not null) await workspace.SaveCurrentAsync();
         await ValidateCartAsync();
         _settings = await SettingsStore.GetPaymentSettingsAsync();

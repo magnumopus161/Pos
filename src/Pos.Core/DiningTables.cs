@@ -69,7 +69,8 @@ public sealed record DiningTableSnapshot(
     string TableId,
     string TableName,
     string AreaId,
-    string AreaName);
+    string AreaName,
+    string? ReservationId = null);
 
 public enum DiningTableAuditAction
 {

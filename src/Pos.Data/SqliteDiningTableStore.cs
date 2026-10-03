@@ -38,6 +38,9 @@ internal sealed class DiningTableRow
     [Indexed] public int SortOrder { get; set; }
     [Indexed] public bool IsArchived { get; set; }
     public string? CurrentOrderCode { get; set; }
+    [Indexed] public string? ReservationId { get; set; }
+    [Indexed] public string? ReservationActorId { get; set; }
+    [Indexed] public string? ReservationShiftId { get; set; }
     public string UpdatedAt { get; set; } = "";
 }
 
@@ -58,6 +61,8 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         await _db.CreateTableAsync<DiningAreaRow>();
         await _db.CreateTableAsync<DiningTableRow>();
         await _db.CreateTableAsync<DiningTableAuditEventRow>();
+        await PrepareReservationColumnsAsync(_db);
+        await SqliteLanWorkspaceStore.PrepareAsync(_db);
         _ready = true;
     }
 
@@ -83,41 +88,58 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
     {
         await ReadyAsync();
         var normalizedName = NormalizeName(area.Name);
-        var duplicate = (await _db.Table<DiningAreaRow>().ToListAsync())
-            .Any(row => row.Id != area.Id && NormalizeName(row.Name) == normalizedName);
-        if (duplicate) throw new InvalidOperationException("Tên khu vực đã tồn tại.");
-        await _db.InsertOrReplaceAsync(ToRow(area));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var duplicate = connection.Table<DiningAreaRow>().ToList()
+                .Any(row => row.Id != area.Id && NormalizeName(row.Name) == normalizedName);
+            if (duplicate) throw new InvalidOperationException("Tên khu vực đã tồn tại.");
+            var row = ToRow(area);
+            connection.InsertOrReplace(row);
+            SqliteLanWorkspaceStore.Append(connection, "area", row.Id, row.Name, "area.upserted");
+        });
     }
 
     public async Task ArchiveAreaAsync(string areaId)
     {
         await ReadyAsync();
-        var area = await _db.FindAsync<DiningAreaRow>(areaId);
-        if (area is null) return;
-        var activeTables = await _db.Table<DiningTableRow>().Where(row => row.AreaId == areaId && !row.IsArchived).CountAsync();
-        if (activeTables > 0) throw new InvalidOperationException("Không thể lưu trữ khu vực còn bàn đang hoạt động.");
-        area.IsArchived = true;
-        await _db.UpdateAsync(area);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var area = connection.Find<DiningAreaRow>(areaId);
+            if (area is null) return;
+            var activeTables = connection.Table<DiningTableRow>().Where(row => row.AreaId == areaId && !row.IsArchived).Count();
+            if (activeTables > 0) throw new InvalidOperationException("Không thể lưu trữ khu vực còn bàn đang hoạt động.");
+            area.IsArchived = true;
+            connection.Update(area);
+            SqliteLanWorkspaceStore.Append(connection, "area", area.Id, area.Name, "area.archived");
+        });
     }
 
     public async Task RestoreAreaAsync(string areaId)
     {
         await ReadyAsync();
-        var area = await _db.FindAsync<DiningAreaRow>(areaId);
-        if (area is null) throw new InvalidOperationException("Không tìm thấy khu vực.");
-        area.IsArchived = false;
-        await _db.UpdateAsync(area);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var area = connection.Find<DiningAreaRow>(areaId);
+            if (area is null) throw new InvalidOperationException("Không tìm thấy khu vực.");
+            area.IsArchived = false;
+            connection.Update(area);
+            SqliteLanWorkspaceStore.Append(connection, "area", area.Id, area.Name, "area.upserted");
+        });
     }
 
     public async Task DeleteAreaAsync(string areaId)
     {
         await ReadyAsync();
-        var area = await _db.FindAsync<DiningAreaRow>(areaId);
-        if (area is null) return;
-        if (!area.IsArchived) throw new InvalidOperationException("Chỉ xóa được khu vực đã lưu trữ.");
-        var referencedTables = await _db.Table<DiningTableRow>().Where(row => row.AreaId == areaId).CountAsync();
-        if (referencedTables > 0) throw new InvalidOperationException("Không thể xóa khu vực còn bàn. Hãy xóa hoặc chuyển các bàn trước.");
-        await _db.DeleteAsync(area);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var area = connection.Find<DiningAreaRow>(areaId);
+            if (area is null) return;
+            if (!area.IsArchived) throw new InvalidOperationException("Chỉ xóa được khu vực đã lưu trữ.");
+            var referencedTables = connection.Table<DiningTableRow>().Where(row => row.AreaId == areaId).Count();
+            if (referencedTables > 0) throw new InvalidOperationException("Không thể xóa khu vực còn bàn. Hãy xóa hoặc chuyển các bàn trước.");
+            connection.Delete(area);
+            SqliteLanWorkspaceStore.Append(connection, "area", area.Id, "deleted", "area.archived");
+        });
     }
 
     public async Task SaveTableAsync(DiningTable table)
@@ -133,7 +155,9 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             var existing = connection.Find<DiningTableRow>(table.Id);
             if (existing is null)
             {
-                connection.Insert(ToRow(table with { UpdatedAt = DateTimeOffset.UtcNow }));
+                var inserted = ToRow(table with { UpdatedAt = DateTimeOffset.UtcNow });
+                connection.Insert(inserted);
+                SqliteLanWorkspaceStore.Append(connection, "table", inserted.Id, inserted.UpdatedAt, "table.upserted");
                 return;
             }
             if (table.UpdatedAt is null || existing.UpdatedAt != table.UpdatedAt.Value.ToString("O") ||
@@ -142,7 +166,11 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             if (table.Status == DiningTableStatus.Available && !string.IsNullOrWhiteSpace(existing.CurrentOrderCode))
                 throw new InvalidOperationException("Bàn còn mã đơn. Hãy xác minh thanh toán trước khi dọn bàn.");
             var updated = ToRow(table with { UpdatedAt = NextRevision(existing.UpdatedAt) });
+            updated.ReservationId = existing.ReservationId;
+            updated.ReservationActorId = existing.ReservationActorId;
+            updated.ReservationShiftId = existing.ReservationShiftId;
             connection.Update(updated);
+            SqliteLanWorkspaceStore.Append(connection, "table", updated.Id, updated.UpdatedAt, "table.upserted");
         });
     }
 
@@ -161,6 +189,7 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             table.CurrentOrderCode = null;
             table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
             connection.Update(table);
+            SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.archived");
         });
     }
 
@@ -178,6 +207,7 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             table.Status = (int)DiningTableStatus.Available;
             table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
             connection.Update(table);
+            SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.upserted");
         });
     }
 
@@ -191,6 +221,7 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             if (!table.IsArchived) throw new InvalidOperationException("Chỉ xóa được bàn đã lưu trữ.");
             if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode)) throw new InvalidOperationException("Không thể xóa bàn còn đơn đang phục vụ.");
             connection.Delete(table);
+            SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.archived");
         });
     }
 
@@ -204,6 +235,8 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             if (expectedRevision is not null && table.UpdatedAt != expectedRevision.Value.ToString("O"))
                 throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
             var requestedCode = string.IsNullOrWhiteSpace(currentOrderCode) ? null : currentOrderCode.Trim();
+            if (!string.IsNullOrWhiteSpace(table.ReservationId))
+                throw new InvalidOperationException("Bàn đang được giữ bởi một giỏ chưa lưu. Hãy hoàn tất hoặc hủy giỏ đó trước.");
             if (!string.IsNullOrWhiteSpace(table.CurrentOrderCode) &&
                 (status == DiningTableStatus.Available || requestedCode != table.CurrentOrderCode))
                 throw new InvalidOperationException("Bàn còn mã đơn. Hãy xác minh đơn và tải lại danh sách bàn trước khi đổi trạng thái.");
@@ -211,6 +244,7 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             table.CurrentOrderCode = requestedCode;
             table.UpdatedAt = NextRevision(table.UpdatedAt).ToString("O");
             connection.Update(table);
+            SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.status_changed");
         });
     }
 
@@ -236,6 +270,8 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             target.UpdatedAt = NextRevision(target.UpdatedAt).ToString("O");
             connection.Update(source);
             connection.Update(target);
+            SqliteLanWorkspaceStore.Append(connection, "table", source.Id, source.UpdatedAt, "table.status_changed");
+            SqliteLanWorkspaceStore.Append(connection, "table", target.Id, target.UpdatedAt, "table.status_changed");
         });
     }
 
@@ -272,6 +308,8 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
             target.UpdatedAt = NextRevision(target.UpdatedAt).ToString("O");
             connection.Update(source);
             connection.Update(target);
+            SqliteLanWorkspaceStore.Append(connection, "table", source.Id, source.UpdatedAt, "table.status_changed");
+            SqliteLanWorkspaceStore.Append(connection, "table", target.Id, target.UpdatedAt, "table.status_changed");
             connection.Insert(ToRow(audit with { SourceOrderCode = movedOrderCode }));
         });
     }
@@ -311,6 +349,20 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         return now;
     }
 
+    internal static async Task PrepareReservationColumnsAsync(SQLiteAsyncConnection db)
+    {
+        foreach (var (column, definition) in new[]
+        {
+            ("ReservationId", "TEXT NULL"),
+            ("ReservationActorId", "TEXT NULL"),
+            ("ReservationShiftId", "TEXT NULL"),
+        })
+        {
+            try { await db.ExecuteAsync($"ALTER TABLE dining_tables ADD COLUMN {column} {definition}"); }
+            catch (SQLiteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        }
+    }
+
     private static string NormalizeName(string value) =>
         string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
 
@@ -332,6 +384,9 @@ public sealed class SqliteDiningTableStore : IDiningTableStore
         SortOrder = table.SortOrder,
         IsArchived = table.IsArchived,
         CurrentOrderCode = table.CurrentOrderCode,
+        ReservationId = null,
+        ReservationActorId = null,
+        ReservationShiftId = null,
         UpdatedAt = (table.UpdatedAt ?? DateTimeOffset.Now).ToString("O"),
     };
 

@@ -1,6 +1,6 @@
 @implements IDisposable
 @inject NavigationManager Navigation
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject ISettingsStore Settings
 @inject IServiceProvider Services
 
@@ -119,6 +119,7 @@
         ?? Items.FirstOrDefault(CanSee)?.Href ?? "/access-denied";
 
     private bool CanSee(NavItem item) =>
+        (Services.GetService<IPosAppRuntime>()?.Role != PosAppRole.LanClient || item.Href == "/") &&
         SubscriptionEnabled(item.Href) && FeatureEnabled(item.Href) &&
         (Auth.HasPermission(item.Permission) ||
         (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
@@ -183,8 +184,11 @@
         {
             _features = await Settings.GetFeatureToggleSettingsAsync();
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is UnauthorizedAccessException ||
+            (error is InvalidOperationException && Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient))
         {
+            // Unauthorized settings or an unavailable remote projection keep shell defaults (fail closed
+            // for optional modules); the operational routes still enforce their own server checks.
             _features = new FeatureToggleSettings();
         }
     }

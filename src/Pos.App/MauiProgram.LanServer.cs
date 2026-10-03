@@ -1,0 +1,85 @@
+using Pos.Core;
+using Pos.Data;
+
+namespace Pos.App;
+
+public static partial class MauiProgram
+{
+    private static void RegisterLanServer(MauiAppBuilder builder)
+    {
+        var dataDirectory = ResolveDataDirectory();
+        var databasePath = Path.Combine(dataDirectory, "pos.db3");
+        builder.Services.AddSingleton<ILanTableCommandStore>(_ => new SqliteLanTableCommandStore(databasePath));
+        builder.Services.AddSingleton<ILanTableReservationStore>(_ => new SqliteLanTableReservationStore(databasePath));
+        builder.Services.AddSingleton<ILanBillEventJournal>(_ => new SqliteLanBillEventJournal(databasePath));
+        builder.Services.AddSingleton<SqliteLanWorkspaceStore>(_ => new SqliteLanWorkspaceStore(databasePath));
+        builder.Services.AddSingleton<ILanWorkspaceSnapshotStore>(sp => sp.GetRequiredService<SqliteLanWorkspaceStore>());
+        builder.Services.AddSingleton<ILanWorkspaceEventJournal>(sp => sp.GetRequiredService<SqliteLanWorkspaceStore>());
+        builder.Services.AddSingleton<LanSessionRegistry>(sp => new LanSessionRegistry(
+            sp.GetRequiredService<IUserStore>(),
+            sp.GetRequiredService<IWorkSessionStore>(),
+            sp.GetRequiredService<IPasswordHasher>()));
+        // HTTP handlers authorize the remote actor on each request; never bind their reads
+        // to Authorized* wrappers that consult the Server UI's process-local AuthSession.
+        builder.Services.AddSingleton<ILanSalesCatalogReader>(sp => new SqliteLanSalesCatalogReader(
+            databasePath, sp.GetRequiredService<SqliteProductStore>(),
+            sp.GetRequiredService<SqliteCategoryStore>(),
+            sp.GetRequiredService<SqliteOptionGroupStore>(),
+            sp.GetRequiredService<SqliteProductOptionAssignmentStore>(),
+            sp.GetRequiredService<SqliteComboStore>(),
+            sp.GetRequiredService<SqliteSettingsStore>()));
+        builder.Services.AddSingleton(sp => new LanServerHost(
+            sp.GetRequiredService<LanSessionRegistry>(),
+            sp.GetRequiredService<ILicenseStatusSource>(),
+            dataDirectory,
+            Environment.GetCommandLineArgs(),
+            sp.GetRequiredService<SqliteDiningTableStore>(),
+            sp.GetRequiredService<SqliteProductStore>(),
+            sp.GetRequiredService<SqliteOpenBillStore>(),
+            sp.GetRequiredService<ILanBillEventJournal>(),
+            sp.GetRequiredService<SqliteOpenBillStore>(),
+            sp.GetRequiredService<SqliteOpenBillStore>(),
+            sp.GetRequiredService<SqliteOpenBillStore>(),
+            sp.GetRequiredService<SqliteOrderStore>(),
+            sp.GetRequiredService<ILanTableCommandStore>(),
+            sp.GetRequiredService<ILanWorkspaceSnapshotStore>(),
+            sp.GetRequiredService<ILanWorkspaceEventJournal>(),
+            sp.GetRequiredService<SqliteOpenBillStore>(),
+            sp.GetRequiredService<ILanTableReservationStore>(),
+            salesCatalog: sp.GetRequiredService<ILanSalesCatalogReader>(),
+            draftBills: sp.GetRequiredService<SqliteOpenBillStore>()
+#if DEBUG
+            , qrPayments: E2eLanQrSettlement.IsEnabled(Environment.GetCommandLineArgs())
+                ? sp.GetRequiredService<SqliteOrderStore>() : null
+#endif
+            ));
+        builder.Services.AddSingleton<ILanServerInfo>(sp => sp.GetRequiredService<LanServerHost>());
+        builder.Services.AddSingleton<IPosAppRuntime>(sp => new LanServerPosAppRuntime(
+            sp.GetRequiredService<BackupScheduler>(),
+            sp.GetRequiredService<SelfOrderLanHost>(),
+            sp.GetRequiredService<CloudSyncCoordinator>(),
+            sp.GetRequiredService<LanServerHost>()));
+    }
+}
+
+internal sealed class LanServerPosAppRuntime(
+    BackupScheduler backupScheduler,
+    SelfOrderLanHost selfOrderLanHost,
+    CloudSyncCoordinator cloudSync,
+    LanServerHost server) : IPosAppRuntime
+{
+    public PosAppRole Role => PosAppRole.LanServer;
+
+    public void Start()
+    {
+        _ = selfOrderLanHost.StartAsync();
+        cloudSync.Start();
+        GC.KeepAlive(backupScheduler);
+#if ANDROID
+        // Android rejects socket operations on the UI thread; start (and fail closed) off-thread.
+        Task.Run(() => server.StartAsync()).GetAwaiter().GetResult();
+#else
+        server.StartAsync().GetAwaiter().GetResult();
+#endif
+    }
+}

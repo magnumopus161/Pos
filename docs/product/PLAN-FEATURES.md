@@ -1,3 +1,5 @@
+
+> **2026-09-30 LAN cash-only payment prototype:** Feature matrix status remains Development / not GA. The LAN Client–Server slice now includes cash-only payment for locked `PaymentInProgress` bills with server-calculated total/change and exact receipt recovery, but QR/EDC/split/refund/printing/drawer, persisted client unknown-intent recovery after restart, physical two-device UAT, signed packages and operator sign-off remain open. Do not market as available until LAN gates close.
 # Ma trận gói POS — đề xuất chuyển sang thuê bao định kỳ (2026-09-24)
 
 Đối chiếu từng nhóm với test/route và chỗ mâu thuẫn bar/bếp: [kiểm kê tính năng](PLAN-FEATURE-AUDIT.md). Catalogue thuê bao **chưa phải** quyền đang thực thi trong POS.

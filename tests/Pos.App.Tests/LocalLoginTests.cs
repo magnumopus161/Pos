@@ -10,7 +10,7 @@ public sealed class LocalLoginTests : BunitContext
     [Fact]
     public void Login_form_shows_missing_username_below_invalid_input()
     {
-        Services.AddSingleton<AuthSession>(Session(new LoginUserStore()));
+        RegisterLocalSession(new LoginUserStore());
         var cut = Render<Login>();
 
         Assert.Empty(cut.FindAll("#remember-account"));
@@ -30,7 +30,7 @@ public sealed class LocalLoginTests : BunitContext
     [Fact]
     public void Login_form_shows_missing_password_below_invalid_input()
     {
-        Services.AddSingleton<AuthSession>(Session(new LoginUserStore()));
+        RegisterLocalSession(new LoginUserStore());
         var cut = Render<Login>();
 
         cut.Find("#username").Change("admin");
@@ -48,7 +48,7 @@ public sealed class LocalLoginTests : BunitContext
     [Fact]
     public void Login_form_shows_generic_error_for_invalid_credentials_and_clears_password()
     {
-        Services.AddSingleton<AuthSession>(Session(new LoginUserStore(OneUser())));
+        RegisterLocalSession(new LoginUserStore(OneUser()));
         var cut = Render<Login>();
 
         cut.Find("#username").Change("admin");
@@ -63,7 +63,7 @@ public sealed class LocalLoginTests : BunitContext
     [Fact]
     public void Login_form_explains_deactivated_account_after_valid_credentials_and_clears_password()
     {
-        Services.AddSingleton<AuthSession>(Session(new LoginUserStore(OneUser(active: false))));
+        RegisterLocalSession(new LoginUserStore(OneUser(active: false)));
         var cut = Render<Login>();
 
         cut.Find("#username").Change("admin");
@@ -74,6 +74,38 @@ public sealed class LocalLoginTests : BunitContext
         Assert.Contains(AuthSession.InactiveLoginFailure, alert.TextContent);
         Assert.Contains("vô hiệu hóa", alert.TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(string.Empty, cut.Find("#password").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Lan_login_with_open_server_shift_navigates_home_not_open_shift()
+    {
+        var client = new LoginLanClient
+        {
+            ReadResult = LanSessionReadResult.Authenticated(new LanSessionSnapshot("cashier", "Thu ngân",
+                AccessPolicy.CashierRoleId, "Thu ngân", [PosPermission.SalesAccess], "shift-1", true,
+                DateTimeOffset.UtcNow.AddHours(1)))
+        };
+        Services.AddSingleton<ILanSessionClient>(client);
+        Services.AddSingleton<IPosSession, LanClientPosSession>();
+        Services.AddSingleton<IPosAppRuntime>(new LoginLanRuntime());
+        Services.AddSingleton<ILanClientEnrollment>(new LoginLanEnrollment());
+        var cut = Render<Login>();
+
+        cut.Find("#username").Change("cashier");
+        cut.Find("#password").Change("server-password");
+        cut.Find("form").Submit();
+
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        Assert.Equal("http://localhost/", nav.Uri);
+        Assert.False(nav.Uri.EndsWith("/open-shift", StringComparison.Ordinal));
+    }
+
+    // The shell depends on the role-neutral session, so every login test must register both the
+    // concrete Local-role session and the IPosSession alias production composition provides.
+    private void RegisterLocalSession(LoginUserStore users)
+    {
+        Services.AddSingleton<AuthSession>(Session(users));
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
     }
 
     private static AuthSession Session(LoginUserStore users) =>
@@ -106,6 +138,30 @@ public sealed class LocalLoginTests : BunitContext
             _values.Add(user);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class LoginLanRuntime : IPosAppRuntime
+    {
+        public PosAppRole Role => PosAppRole.LanClient;
+        public void Start() { }
+    }
+
+    private sealed class LoginLanEnrollment : ILanClientEnrollment
+    {
+        public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<(bool Success, string? Error)> ConfigureAsync(string endpoint, string certificateSha256,
+            CancellationToken cancellationToken = default) => Task.FromResult<(bool, string?)>((true, null));
+    }
+
+    private sealed class LoginLanClient : ILanSessionClient, ILanSessionReadClient
+    {
+        public LanSessionReadResult ReadResult { get; init; } = LanSessionReadResult.Unavailable();
+        public Task<bool> HealthAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> LoginAsync(string username, string password, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<LanSessionReadResult> ReadSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(ReadResult);
+        public Task<LanSessionSnapshot?> SessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReadResult.Status == LanSessionReadStatus.Authenticated ? ReadResult.Snapshot : null);
+        public Task LogoutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class LoginWorkSessionStore : IWorkSessionStore

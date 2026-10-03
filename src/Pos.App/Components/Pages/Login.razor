@@ -1,8 +1,8 @@
 @page "/login"
 @layout CheckoutLayout
 @implements IDisposable
-@inject AuthSession Auth
-@inject IDataOnboardingService Onboarding
+@inject IPosSession Auth
+@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
@@ -10,11 +10,11 @@
         <div class="flex min-w-0 items-center gap-3">
             <Badge Variant="outline" Class="gap-2 border-positive/25 bg-positive-light text-positive-text">
                 <span class="size-1.5 rounded-full bg-positive"></span>
-                Hệ thống sẵn sàng
+                @(IsLanClient ? (_lanConfigured ? "Đã ghim máy chủ" : "Chưa kết nối máy chủ") : "Hệ thống sẵn sàng")
             </Badge>
             <Separator Orientation="vertical" Class="hidden h-4 sm:block" />
             <span class="hidden truncate text-xs font-medium text-muted-foreground sm:block">
-                Máy POS #01 · Quầy thu ngân chính
+                @(IsLanClient ? "Máy khách LAN" : "Máy POS #01 · Quầy thu ngân chính")
             </span>
         </div>
         <div class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -86,8 +86,31 @@
                             </AvatarFallback>
                         </Avatar>
                         <CardTitle Class="font-display text-2xl"><h1>Đăng nhập</h1></CardTitle>
-                        <CardDescription>Đăng nhập để bắt đầu ca làm việc tại Beans &amp; Bills.</CardDescription>
+                        <CardDescription>@(IsLanClient ? "Kết nối máy chủ trong cửa hàng rồi đăng nhập." : "Đăng nhập để bắt đầu ca làm việc tại Beans & Bills.")</CardDescription>
                     </CardHeader>
+
+                    @if (IsLanClient && !_lanConfigured)
+                    {
+                        <div class="mt-6 space-y-4" data-lan-enrollment>
+                            <Field Invalid="@(_enrollmentError is not null)">
+                                <FieldLabel For="lan-server-endpoint">Địa chỉ máy chủ</FieldLabel>
+                                <Input id="lan-server-endpoint" @bind-Value="_serverEndpoint" placeholder="https://192.168.1.10:8443" autocomplete="off" aria-invalid="@(_enrollmentError is not null ? "true" : null)" />
+                            </Field>
+                            <Field Invalid="@(_enrollmentError is not null)">
+                                <FieldLabel For="lan-server-pin">Mã xác nhận máy chủ</FieldLabel>
+                                <Input id="lan-server-pin" @bind-Value="_serverPin" placeholder="64 ký tự SHA-256" autocomplete="off" spellcheck="false" aria-invalid="@(_enrollmentError is not null ? "true" : null)" />
+                                @if (_enrollmentError is not null)
+                                {
+                                    <FieldError role="alert">@_enrollmentError</FieldError>
+                                }
+                            </Field>
+                            <Button Type="button" Class="w-full" OnClick="ConfigureServerAsync" disabled="@(_enrolling ? "disabled" : null)">
+                                @if (_enrolling) { <Spinner AriaLabel="Đang xác nhận máy chủ" /> }
+                                else { <Icon Name="globe" /> }
+                                Kết nối máy chủ
+                            </Button>
+                        </div>
+                    }
 
                     <EditForm Model="_model" OnSubmit="Submit" Class="mt-6">
                         <CardContent Class="space-y-4 px-0">
@@ -138,7 +161,7 @@
                         </CardContent>
 
                         <CardFooter Class="mt-5 flex-col gap-3 px-0">
-                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@_busy">
+                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@(_busy || (IsLanClient && !_lanConfigured))">
                                 @if (_busy)
                                 {
                                     <Spinner />
@@ -151,7 +174,7 @@
                                 }
                             </Button>
                             <p class="text-center text-[11px] leading-relaxed text-muted-foreground">
-                                Tài khoản và dữ liệu được xác thực an toàn ngay trên thiết bị POS này.
+                                @(IsLanClient ? "Tài khoản và dữ liệu được máy chủ trong cửa hàng xác thực." : "Tài khoản và dữ liệu được xác thực an toàn ngay trên thiết bị POS này.")
                             </p>
                         </CardFooter>
                     </EditForm>
@@ -174,6 +197,20 @@
     private string? _usernameError;
     private string? _passwordError;
     private string? _formError;
+    private bool IsLanClient => Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient;
+    private bool _lanConfigured;
+    private bool _enrolling;
+    private string _serverEndpoint = "";
+    private string _serverPin = "";
+    private string? _enrollmentError;
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Runtime is available after property injection; constructor state is intentionally ignored.
+        if (IsLanClient)
+            _lanConfigured = await (Services.GetService<ILanClientEnrollment>()?.IsConfiguredAsync() ?? Task.FromResult(false));
+    }
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -190,6 +227,24 @@
         }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
+    private async Task ConfigureServerAsync()
+    {
+        if (_enrolling) return;
+        _enrolling = true;
+        _enrollmentError = null;
+        try
+        {
+            var enrollment = Services.GetService<ILanClientEnrollment>();
+            var result = enrollment is null
+                ? (false, "Bản cài đặt này không hỗ trợ kết nối máy chủ.")
+                : await enrollment.ConfigureAsync(_serverEndpoint.Trim(), _serverPin.Trim());
+            _lanConfigured = result.Item1;
+            _enrollmentError = result.Item2;
+            if (_lanConfigured) _serverPin = "";
+        }
+        finally { _enrolling = false; }
+    }
+
     private void TogglePassword() => _showPassword = !_showPassword;
     private void ClearUsernameError() => _usernameError = null;
     private void ClearPasswordError() => _passwordError = null;
@@ -197,6 +252,11 @@
     private async Task Submit()
     {
         if (_busy) return;
+        if (IsLanClient && !_lanConfigured)
+        {
+            _formError = "Kết nối và xác nhận máy chủ trước khi đăng nhập.";
+            return;
+        }
         _usernameError = string.IsNullOrWhiteSpace(_model.Username)
             ? "Vui lòng nhập tên đăng nhập."
             : AccessPolicy.CleanUsername(_model.Username).Length < 3
@@ -222,7 +282,8 @@
         {
             try
             {
-                if (await Onboarding.FirstRunPendingAsync()) Auth.RememberRequestedPath("/store-setup");
+                var onboarding = Services.GetService<IDataOnboardingService>();
+                if (onboarding is not null && await onboarding.FirstRunPendingAsync()) Auth.RememberRequestedPath("/store-setup");
             }
             catch
             {
@@ -230,7 +291,7 @@
             }
         }
 
-        Navigation.NavigateTo("/open-shift", true);
+        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift", true);
     }
 
     public void Dispose()

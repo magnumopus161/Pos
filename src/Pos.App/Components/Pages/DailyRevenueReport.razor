@@ -1,7 +1,7 @@
 @page "/reports/daily"
 @attribute [RequirePermission(PosPermission.ReportsOrders)]
 @inject IDailyRevenueReportService Reports
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">

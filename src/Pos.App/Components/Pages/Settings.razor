@@ -2,7 +2,7 @@
 @attribute [RequirePermission(PosPermission.SettingsManage)]
 @inject ISettingsStore SettingsStore
 @inject ICashDrawer CashDrawer
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject IReceiptPrinter Printer
 @inject IEInvoiceProvider EInvoiceProvider
 @inject IProtectedCredentialStore CredentialStore
@@ -16,6 +16,7 @@
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung cài đặt">
         <div class="ui-page-content gap-3">
+            <LanServerConnectionCard />
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <div>

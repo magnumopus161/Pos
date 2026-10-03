@@ -1,12 +1,22 @@
-@inject AuthSession Auth
+@using Pos.App.Components.Pages
+@inject IPosSession Auth
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
 @inject ISettingsStore Settings
 
-@if (_allowed && RenderAuthorizedRoute)
+@if (_admitted is { } admitted && RenderAuthorizedRoute)
 {
-    <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
-    <FocusOnNavigate RouteData="RouteData" Selector="h1" />
+    @if (admitted.RenderLanClientSales)
+    {
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <LanClientSales />
+        </LayoutView>
+    }
+    else
+    {
+        <RouteView RouteData="admitted.RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
+    }
+    <FocusOnNavigate RouteData="admitted.RouteData" Selector="h1" />
 }
 else
 {
@@ -19,25 +29,39 @@ else
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
     [Parameter] public bool RenderAuthorizedRoute { get; set; } = true;
 
-    private bool _allowed;
+    private sealed record Admission(RouteData RouteData, bool RenderLanClientSales);
+    private Admission? _admitted;
+    private long _generation;
 
-    // Keep the existing authorized page/layout mounted during asynchronous checks.
-    // Rendering an intermediate spinner disposes the whole shell on every route.
-    // The destination is rendered only after its access checks complete.
+    // Preserve the committed page/layout while a new destination is checked. Admission
+    // and its route snapshot must never be mixed with live parameters from another check.
     private bool _checking;
     protected override bool ShouldRender() => !_checking;
 
     protected override async Task OnParametersSetAsync()
     {
+        var generation = ++_generation;
+        var route = new RouteData(RouteData.PageType, new Dictionary<string, object?>(RouteData.RouteValues));
+        var uri = Navigation.Uri;
+        bool IsCurrent() => generation == _generation && string.Equals(uri, Navigation.Uri, StringComparison.Ordinal);
         _checking = true;
-        try { await CheckAccessAsync(); }
-        finally { _checking = false; }
+        try
+        {
+            var admission = await CheckAccessAsync(route, uri, IsCurrent);
+            if (IsCurrent()) _admitted = admission;
+        }
+        finally
+        {
+            // A superseded lifecycle completion must not release a newer render gate.
+            if (generation == _generation) _checking = false;
+        }
     }
 
-    private async Task CheckAccessAsync()
+    private async Task<Admission?> CheckAccessAsync(RouteData route, string uri, Func<bool> isCurrent)
     {
-        _allowed = false;
-        var page = RouteData.PageType;
+        Admission Allow(bool lanSales = false) => new(route, lanSales);
+        void Navigate(string target) { if (isCurrent()) Navigation.NavigateTo(target); }
+        var page = route.PageType;
         var isSetup = page == typeof(Pages.Setup);
         var isLogin = page == typeof(Pages.Login);
         var isOpenShift = page == typeof(Pages.OpenShift);
@@ -48,75 +72,91 @@ else
         if (e2e?.Enabled == true && !e2e.Applied)
         {
             await e2e.ApplyAsync(Auth);
+            if (!isCurrent()) return null;
             var target = string.IsNullOrWhiteSpace(e2e.Route) ? "/" : e2e.Route;
-            var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).TrimStart('/');
+            var current = "/" + Navigation.ToBaseRelativePath(uri).TrimStart('/');
             if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
             {
-                Navigation.NavigateTo(target);
-                return;
+                Navigate(target);
+                return null;
             }
         }
 
         var needsSetup = await Auth.NeedsSetupAsync();
+        if (!isCurrent()) return null;
         Services.GetService<StartupReadinessMarker>()?.MarkReady();
 
         if (needsSetup)
         {
-            if (!isSetup) Navigation.NavigateTo("/setup");
-            else _allowed = true;
-            return;
+            if (!isSetup) Navigate("/setup");
+            else return Allow();
+            return null;
         }
 
         if (isSetup)
         {
-            Navigation.NavigateTo(Auth.IsAuthenticated ? "/open-shift" : "/login");
-            return;
+            Navigate(Auth.IsAuthenticated ? "/open-shift" : "/login");
+            return null;
         }
 
         if (!Auth.IsAuthenticated)
         {
-            if (isLogin) _allowed = true;
-            else if (isLogout) Navigation.NavigateTo("/login");
+            if (isLogin) return Allow();
+            else if (isLogout) Navigate("/login");
             else
             {
-                var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+                var relative = Navigation.ToBaseRelativePath(uri);
                 var requestedPath = '/' + relative;
                 Auth.RememberRequestedPath(requestedPath);
                 var returnUrl = Uri.EscapeDataString(requestedPath);
-                Navigation.NavigateTo($"/login?returnUrl={returnUrl}");
+                Navigate($"/login?returnUrl={returnUrl}");
             }
-            return;
+            return null;
         }
 
         if (isLogout)
         {
-            _allowed = true;
-            return;
+            return Allow();
         }
 
         await Auth.RefreshAsync();
+        if (!isCurrent()) return null;
         if (!Auth.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
-            return;
+            Navigate("/login");
+            return null;
+        }
+
+        var isLanClient = Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient;
+        if (isLanClient && !IsLanClientRoute(page))
+        {
+            if (isDenied) return Allow();
+            else Navigate("/access-denied");
+            return null;
         }
 
         if (!Auth.HasOpenShift)
         {
             // An administrator must be able to recover when every shift template was
             // disabled. Settings remains permission-protected; all operational routes
-            // still require an open shift.
-            if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
-                _allowed = true;
-            else if (isOpenShift) _allowed = true;
-            else Navigation.NavigateTo("/open-shift");
-            return;
+            // still require an open shift. LAN Clients cannot open shifts locally, so
+            // fail closed instead of routing to the local open-shift workflow.
+            if (isLanClient)
+            {
+                if (isDenied) return Allow();
+                else Navigate("/access-denied");
+            }
+            else if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
+                return Allow();
+            else if (isOpenShift) return Allow();
+            else Navigate("/open-shift");
+            return null;
         }
 
         if (isLogin || isOpenShift)
         {
-            Navigation.NavigateTo(Auth.HomePath);
-            return;
+            Navigate(Auth.HomePath);
+            return null;
         }
 
         var requirements = page.GetCustomAttributes(typeof(RequirePermissionAttribute), true)
@@ -126,26 +166,37 @@ else
         if (!requirements.All(x => Auth.HasPermission(x.Permission)) ||
             !anyRequirements.All(group => group.Permissions.Any(Auth.HasPermission)))
         {
-            if (isDenied) _allowed = true;
-            else Navigation.NavigateTo("/access-denied");
-            return;
+            if (isDenied) return Allow();
+            else Navigate("/access-denied");
+            return null;
         }
 
-        if (!await IsSubscriptionRouteAllowedAsync() || !await IsFeatureEnabledAsync(page))
+        var subscriptionAllowed = await IsSubscriptionRouteAllowedAsync(uri);
+        if (!isCurrent()) return null;
+        var featureEnabled = subscriptionAllowed && await IsFeatureEnabledAsync(page);
+        if (!isCurrent()) return null;
+        if (!subscriptionAllowed || !featureEnabled)
         {
-            if (isDenied) _allowed = true;
-            else Navigation.NavigateTo("/access-denied");
-            return;
+            if (isDenied) return Allow();
+            else Navigate("/access-denied");
+            return null;
         }
 
-        _allowed = true;
+        return Allow(isLanClient && page == typeof(Pages.OrderScreen));
     }
 
-    private async Task<bool> IsSubscriptionRouteAllowedAsync()
+    private static bool IsLanClientRoute(Type page) =>
+        page == typeof(Pages.Login) ||
+        page == typeof(Pages.Logout) ||
+        page == typeof(Pages.AccessDenied) ||
+        page == typeof(Pages.NotFound) ||
+        page == typeof(Pages.OrderScreen);
+
+    private async Task<bool> IsSubscriptionRouteAllowedAsync(string uri)
     {
         // Keep settings/support/backup accessible for renewal and data recovery.
         // Use the same mapping as the sidebar; stores/services still enforce writes.
-        var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        var path = "/" + Navigation.ToBaseRelativePath(uri).Split('?', '#')[0].Trim('/');
         var module = SubscriptionAccess.RequiredModuleForPath(path);
         if (module is null) return true;
         try
@@ -155,13 +206,26 @@ else
         }
         catch (UnauthorizedAccessException) { return false; }
         catch (InvalidDataException) { return false; }
+        catch (Exception) when (Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient)
+        {
+            return false;
+        }
     }
 
     private async Task<bool> IsFeatureEnabledAsync(Type page)
     {
         FeatureToggleSettings features;
         try { features = await Settings.GetFeatureToggleSettingsAsync(); }
-        catch (UnauthorizedAccessException) { return true; }
+        catch (UnauthorizedAccessException)
+        {
+            return Services.GetService<IPosAppRuntime>()?.Role != PosAppRole.LanClient;
+        }
+        catch (InvalidOperationException) when (Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient)
+        {
+            // The authoritative operational settings are unavailable: fail closed instead of
+            // admitting a route against guessed local defaults.
+            return false;
+        }
 
         if (page == typeof(Pages.Reservations)) return features.ReservationsEnabled;
         if (page == typeof(Pages.SelfOrders)) return features.SelfOrderEnabled;

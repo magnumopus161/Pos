@@ -1,3 +1,7 @@
+
+> **LAN cash prototype note — 2026-09-30:** On a LAN Client, cash checkout is available only after a bill is locked and shows `Đang thanh toán`. Enter the cash tendered; the server, not the client, calculates total and change. If the result is unknown, stop and use **Kiểm tra kết quả thanh toán** for the same intent; do not collect again or change the tender until a manager/server reconciliation is complete. Printing, drawer, QR, EDC, split and refund are not part of this LAN slice. Manual UAT remains RETEST REQUIRED.
+> **2026-10-03 — Kiểm tra lại điều hướng multi-device:** Sau cập nhật router, QA cần kiểm tra chuyển nhanh trang hợp lệ/bị từ chối, đóng ca/thu hồi quyền từ Server, logout/login lại, Server mất kết nối và restart. Client không được mở nhầm trang nghiệp vụ local; nếu có lỗi Blazor, dừng thao tác, giữ nguyên profile/lệnh đang Unknown và gọi hỗ trợ, không tạo bill hoặc thu tiền lần hai để vượt lỗi. Hướng dẫn thao tác nghiệp vụ hiện có: **No impact**; chưa được đào tạo workflow prototype riêng thành sản phẩm hoàn tất. Manual US00/01/02/25/33/34 RETEST REQUIRED; [ma trận kiểm thử](../testing/LAN-INTERACTION-REGRESSION.md). Owner Product Operations/QA.
+
 # Hướng dẫn Nhân viên phục vụ
 
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập

@@ -1,6 +1,6 @@
 namespace Pos.Core;
 
-public sealed class OpenBillWorkspace(Cart cart, IOpenBillStore bills, IOrderStore orders)
+public sealed class OpenBillWorkspace(Cart cart, IOpenBillStore bills, IOrderStore orders) : ISalesBillWorkspace
 {
     public async Task<OpenBill?> SaveCurrentAsync()
     {

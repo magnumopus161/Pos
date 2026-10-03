@@ -12,9 +12,11 @@
             either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
         <!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
 
-        <!-- A package role is immutable at build time. Only the existing local POS is
-             currently implemented; a LAN role must never silently ship local SQLite. -->
+        <!-- Package role is immutable at build time. LanClient compiles a no-SQLite shell;
+             LanServer owns local SQLite and starts the protected LAN listener. -->
         <PosDeploymentRole Condition="'$(PosDeploymentRole)' == ''">Local</PosDeploymentRole>
+        <DefineConstants Condition="'$(PosDeploymentRole)' == 'LanClient'">$(DefineConstants);POS_LAN_CLIENT</DefineConstants>
+        <DefineConstants Condition="'$(PosDeploymentRole)' == 'LanServer'">$(DefineConstants);POS_LAN_SERVER</DefineConstants>
         <OutputType>Exe</OutputType>
         <RootNamespace>Pos.App</RootNamespace>
         <UseMaui>true</UseMaui>
@@ -71,6 +73,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.20" />
+        <PackageReference Include="Watson" Version="7.2.0" />
         <!-- Referenced ONLY for the static asset _content/Unpoly.Blazor/unpoly.min.js, which is
              where `up.compiler` comes from. Its C# half — AddUnpoly, UpChrome, the middleware —
              is unused in a WebView. -->
@@ -108,8 +111,7 @@
     <Target Name="ValidatePosDeploymentRole" BeforeTargets="PrepareForBuild">
         <Error Condition="'$(PosDeploymentRole)' != 'Local' and '$(PosDeploymentRole)' != 'LanServer' and '$(PosDeploymentRole)' != 'LanClient'"
                Text="Invalid PosDeploymentRole. Expected Local, LanServer or LanClient." />
-        <Error Condition="'$(PosDeploymentRole)' != 'Local'"
-               Text="LAN Server/Client composition is not implemented. Refusing to package a LAN role with local SQLite startup." />
+
     </Target>
 
     <Target Name="ValidatePosControlFlowLab" BeforeTargets="_GenerateAppxPackageFile"

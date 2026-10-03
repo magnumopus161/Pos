@@ -309,7 +309,7 @@ public sealed class BillOperationTests
         using (var db = new SQLite.SQLiteConnection(path))
             db.Execute("UPDATE dining_tables SET CurrentOrderCode = ? WHERE Id = ?", "B", "t1");
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            bills.ReleasePaymentAsync(new(saved.Id, locked.Revision), "cashier", "shift"));
+            bills.ReleasePaymentAsync(new BillRevision(saved.Id, locked.Revision), "cashier", "shift"));
         Assert.Equal(locked, await bills.FindAsync(saved.Id));
         Assert.NotNull(await orders.FindPaymentSessionAsync("A"));
         Assert.Equal(auditsBefore, (await bills.AuditAsync(saved.Id)).Count);
@@ -318,7 +318,7 @@ public sealed class BillOperationTests
             db.Execute("UPDATE dining_tables SET CurrentOrderCode = ?, Status = ? WHERE Id = ?",
                 "A", (int)DiningTableStatus.NeedsCleaning, "t1");
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            bills.ReleasePaymentAsync(new(saved.Id, locked.Revision), "cashier", "shift"));
+            bills.ReleasePaymentAsync(new BillRevision(saved.Id, locked.Revision), "cashier", "shift"));
         Assert.Equal(locked, await bills.FindAsync(saved.Id));
         Assert.NotNull(await orders.FindPaymentSessionAsync("A"));
         Assert.Equal(auditsBefore, (await bills.AuditAsync(saved.Id)).Count);
@@ -331,7 +331,7 @@ public sealed class BillOperationTests
             db.Execute("UPDATE dining_areas SET IsArchived = 1 WHERE Id = ?", "area");
         }
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            bills.ReleasePaymentAsync(new(saved.Id, locked.Revision), "cashier", "shift"));
+            bills.ReleasePaymentAsync(new BillRevision(saved.Id, locked.Revision), "cashier", "shift"));
         Assert.Equal(locked, await bills.FindAsync(saved.Id));
         Assert.NotNull(await orders.FindPaymentSessionAsync("A"));
         Assert.Equal(auditsBefore, (await bills.AuditAsync(saved.Id)).Count);
@@ -340,7 +340,7 @@ public sealed class BillOperationTests
         using (var db = new SQLite.SQLiteConnection(path))
             db.Execute("UPDATE dining_areas SET IsArchived = 0 WHERE Id = ?", "area");
         var before = (await tables.TablesAsync()).Single().UpdatedAt;
-        var reopened = await bills.ReleasePaymentAsync(new(saved.Id, locked.Revision), "cashier", "shift");
+        var reopened = await bills.ReleasePaymentAsync(new BillRevision(saved.Id, locked.Revision), "cashier", "shift");
         Assert.Equal(OpenBillState.Open, reopened.State);
         Assert.Null(await orders.FindPaymentSessionAsync("A"));
         var table = (await tables.TablesAsync()).Single();

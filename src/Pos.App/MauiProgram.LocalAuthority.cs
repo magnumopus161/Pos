@@ -70,6 +70,7 @@ public static partial class MauiProgram
 		builder.Services.AddSingleton<IDataOnboardingService>(sp => new SqliteDataOnboardingService(
 			databasePath, dataDir, sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<SqliteSettingsStore>()));
 		builder.Services.AddSingleton<BackupScheduler>();
+builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<ISubscriptionWriteAccess>(sp => new SubscriptionWriteAccess(async ct =>
 			(await sp.GetRequiredService<LocalDistributionService>().GetStatusAsync(ct)).License));
 		builder.Services.AddSingleton<ICustomerStore>(sp =>
@@ -94,6 +95,10 @@ public static partial class MauiProgram
 		builder.Services.AddSingleton<IRoleStore>(sp => sp.GetRequiredService<SqliteUserStore>());
 		builder.Services.AddSingleton(_ => new SqliteWorkSessionStore(databasePath));
 		builder.Services.AddSingleton(_ => new SqliteDiningTableStore(databasePath));
+		builder.Services.AddSingleton<ILanTableReservationStore>(_ => new SqliteLanTableReservationStore(databasePath));
+		builder.Services.AddSingleton<ITableReservationClient>(sp => new AuthorizedTableReservationClient(
+			sp.GetRequiredService<ILanTableReservationStore>(), sp.GetRequiredService<IPosSession>(),
+			sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton(_ => new SqliteSelfOrderStore(databasePath));
 		builder.Services.AddSingleton<ISelfOrderStore>(sp => sp.GetRequiredService<SqliteSelfOrderStore>());
 		builder.Services.AddSingleton(_ => new SqliteOnlineOrderStore(databasePath));
@@ -105,6 +110,8 @@ public static partial class MauiProgram
 		builder.Services.AddSingleton(_ => new SqliteOpenBillStore(databasePath));
 		builder.Services.AddSingleton<IOpenBillStore>(sp => new AuthorizedOpenBillStore(sp.GetRequiredService<SqliteOpenBillStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<OpenBillWorkspace>();
+		builder.Services.AddSingleton<ISalesBillWorkspace>(sp => sp.GetRequiredService<OpenBillWorkspace>());
+		builder.Services.AddSingleton<ISalesOrderCodeIssuer>(sp => new OrderStoreCodeIssuer(sp.GetRequiredService<IOrderStore>()));
 		builder.Services.AddSingleton(_ => new SqliteKitchenTicketStore(databasePath));
 		builder.Services.AddSingleton(sp => new SelfOrderService(
 			sp.GetRequiredService<SqliteSelfOrderStore>(), sp.GetRequiredService<SqliteDiningTableStore>(),
@@ -147,6 +154,7 @@ public static partial class MauiProgram
 		builder.Services.AddSingleton<ICloseShiftService, CloseShiftService>();
 		builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 		builder.Services.AddSingleton<AuthSession>();
+		builder.Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
 		builder.Services.AddSingleton<CartRecoveryCoordinator>();
 		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();

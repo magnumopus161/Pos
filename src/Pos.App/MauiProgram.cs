@@ -43,7 +43,14 @@ public static partial class MauiProgram
 		// dùng chung giữa màn bán hàng và màn thanh toán.
 		builder.Services.AddSingleton<Cart>();
 
+#if POS_LAN_CLIENT
+		var authorityLease = RegisterLanClient(builder);
+#else
 		var authorityLease = RegisterLocalAuthority(builder);
+#if POS_LAN_SERVER
+		RegisterLanServer(builder);
+#endif
+#endif
 
 #if DEBUG && WINDOWS
 		// Keep debug logging, but do not register BlazorWebView developer tools by default.

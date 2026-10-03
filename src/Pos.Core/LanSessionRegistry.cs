@@ -45,8 +45,8 @@ public sealed class LanSessionRegistry(
         }
     }
 
-    /// <summary>Returns a fresh actor from persistent stores; never borrows the server UI's AuthSession.</summary>
-    public async Task<LanActor?> AuthorizeAsync(string? token, PosPermission permission, bool requireOpenShift = true)
+    /// <summary>Returns a fresh redacted session snapshot without requiring a business permission or open shift.</summary>
+    public async Task<LanSessionSnapshot?> CurrentAsync(string? token)
     {
         if (token is null || token.Length != 43 || !IsBase64Url(token) ||
             !_sessions.TryGetValue(Fingerprint(token), out var session)) return null;
@@ -56,7 +56,7 @@ public sealed class LanSessionRegistry(
             return null;
         }
         var user = await users.FindByIdAsync(session.UserId);
-        if (user is null || !user.IsActive || !user.RoleIsActive || !user.Permissions.Contains(permission) ||
+        if (user is null || !user.IsActive || !user.RoleIsActive ||
             !CryptographicOperations.FixedTimeEquals(
                 Convert.FromHexString(session.CredentialsFingerprint), Convert.FromHexString(Fingerprint(user.PasswordHash))))
         {
@@ -64,8 +64,23 @@ public sealed class LanSessionRegistry(
             return null;
         }
         var shift = await shifts.FindOpenForUserAsync(user.Id);
-        if (requireOpenShift && shift?.Status != WorkSessionStatus.Open) return null;
-        return new LanActor(user.Id, user.DisplayName, shift?.Id);
+        return new LanSessionSnapshot(user.Id, user.DisplayName, user.RoleId, user.RoleName,
+            user.Permissions.OrderBy(PermissionClaimCatalog.Key).ToArray(),
+            shift?.Id, shift?.Status == WorkSessionStatus.Open, session.ExpiresAt);
+    }
+
+    /// <summary>Returns a fresh actor from persistent stores; never borrows the server UI's AuthSession.</summary>
+    public async Task<LanActor?> AuthorizeAsync(string? token, PosPermission permission, bool requireOpenShift = true)
+    {
+        var current = await CurrentAsync(token);
+        if (current is null) return null;
+        if (!current.Permissions.Contains(permission))
+        {
+            Revoke(token);
+            return null;
+        }
+        if (requireOpenShift && !current.HasOpenShift) return null;
+        return new LanActor(current.UserId, current.DisplayName, current.WorkSessionId);
     }
 
     public void Revoke(string? token)
@@ -90,3 +105,13 @@ public sealed class LanSessionRegistry(
 }
 
 public sealed record LanActor(string UserId, string DisplayName, string? WorkSessionId);
+
+public sealed record LanSessionSnapshot(
+    string UserId,
+    string DisplayName,
+    string RoleId,
+    string RoleName,
+    IReadOnlyList<PosPermission> Permissions,
+    string? WorkSessionId,
+    bool HasOpenShift,
+    DateTimeOffset ExpiresAt);

@@ -13,6 +13,88 @@ namespace Pos.App.Tests;
 public sealed class LanApiTransportProbeTests
 {
     [Fact]
+    public void Pinned_client_unauthorized_response_clears_only_the_token_used_by_that_request()
+    {
+        using var client = new LanPinnedClient(new Uri("https://127.0.0.1:443/"), new string('0', 64));
+        var tokenField = typeof(LanPinnedClient).GetField("_token",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var clear = typeof(LanPinnedClient).GetMethod("ClearTokenOnUnauthorized",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var stale = new string('a', 43);
+        var current = new string('b', 43);
+        tokenField.SetValue(client, stale);
+        var events = 0;
+        client.Unauthorized += () => events++;
+
+        tokenField.SetValue(client, current);
+        using var unauthorized = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        clear.Invoke(client, [unauthorized, stale]);
+        Assert.Equal(current, tokenField.GetValue(client));
+        Assert.Equal(0, events);
+
+        clear.Invoke(client, [unauthorized, current]);
+        Assert.Null(tokenField.GetValue(client));
+        Assert.Equal(1, events);
+    }
+
+    [Fact]
+    public async Task Pinned_client_propagates_caller_cancellation_for_reads_session_license_and_writes()
+    {
+        using var client = new LanPinnedClient(new Uri("https://127.0.0.1:443/"), new string('0', 64));
+        SetPinnedToken(client, new string('a', 43));
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        var token = canceled.Token;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.CreatePlainBillAsync(new LanCreatePlainBillCommand(Guid.NewGuid(), "table", "rev", [new("tea", 1)]), token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.FindCommittedBillQuantityAsync(new LanChangeBillQuantityCommand(Guid.NewGuid(), "bill", 1, "tea", 1), token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ReadSessionAsync(token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SessionAsync(token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.LicenseAsync(token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.TablesAsync(token));
+    }
+
+    [Fact]
+    public async Task Pinned_client_transport_failure_remains_unknown_and_does_not_clear_bearer()
+    {
+        using var client = new LanPinnedClient(new Uri("https://127.0.0.1:1/"), new string('0', 64));
+        var token = new string('b', 43);
+        SetPinnedToken(client, token);
+
+        Assert.False(await client.HealthAsync());
+        Assert.Null(await client.CreatePlainBillAsync(new LanCreatePlainBillCommand(Guid.NewGuid(), "table", "rev", [new("tea", 1)])));
+        Assert.Null(await client.FindCommittedPlainBillAsync(new LanCreatePlainBillCommand(Guid.NewGuid(), "table", "rev", [new("tea", 1)])));
+        Assert.Equal(LanSessionReadStatus.Unavailable, (await client.ReadSessionAsync()).Status);
+        Assert.Equal(token, GetPinnedToken(client));
+    }
+
+    [Fact]
+    public async Task Pinned_client_logout_is_fail_safe_token_local_and_still_propagates_cancellation()
+    {
+        using var client = new LanPinnedClient(new Uri("https://127.0.0.1:1/"), new string('0', 64));
+        var original = new string('c', 43);
+        SetPinnedToken(client, original);
+        await client.LogoutAsync();
+        Assert.Null(GetPinnedToken(client));
+
+        SetPinnedToken(client, original);
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.LogoutAsync(canceled.Token));
+        Assert.Equal(original, GetPinnedToken(client));
+
+        SetPinnedToken(client, original);
+        var clear = typeof(LanPinnedClient).GetMethod("ClearTokenOnUnauthorized",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        SetPinnedToken(client, new string('d', 43));
+        using var unauthorized = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        clear.Invoke(client, [unauthorized, original]);
+        Assert.Equal(new string('d', 43), GetPinnedToken(client));
+    }
+
+    [Fact]
     public async Task Https_loopback_login_checks_current_actor_shift_permission_and_revocation()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-probe-" + Guid.NewGuid().ToString("N") + ".db3");
@@ -68,14 +150,18 @@ public sealed class LanApiTransportProbeTests
                 using (var privateClient = new LanPinnedClient(new Uri(origin), pin)) { /* explicit pin, no request */ }
             using (var wrongPin = new LanPinnedClient(host.BaseAddress, new string('0', 64)))
             {
-                await Assert.ThrowsAsync<HttpRequestException>(() => wrongPin.HealthAsync());
-                await Assert.ThrowsAsync<HttpRequestException>(() => wrongPin.LoginAsync("admin", "password"));
+                Assert.False(await wrongPin.HealthAsync());
+                Assert.False(await wrongPin.LoginAsync("admin", "password"));
             }
             using (var probeClient = new LanPinnedClient(host.BaseAddress, pin))
             {
                 Assert.True(await probeClient.HealthAsync());
                 Assert.Null(await probeClient.MeAsync());
                 Assert.True(await probeClient.LoginAsync("admin", "password"));
+                var session = Assert.IsType<LanSessionSnapshot>(await probeClient.SessionAsync());
+                Assert.Equal("admin", session.UserId);
+                Assert.True(session.HasOpenShift);
+                Assert.Contains(PosPermission.SalesAccess, session.Permissions);
                 Assert.Equal("admin", (await probeClient.MeAsync())?.UserId);
                 await probeClient.LogoutAsync();
                 Assert.Null(await probeClient.MeAsync());
@@ -119,7 +205,7 @@ public sealed class LanApiTransportProbeTests
                 ServerCertificateCustomValidationCallback = (_, peer, _, _) =>
                     peer is not null && peer.Thumbprint == certificate.Thumbprint };
             using var client = new HttpClient(handler) { BaseAddress = host.BaseAddress };
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("api/v1/bills/plain", command)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("api/v1/bills/plain", command)).StatusCode);
             var login = await client.PostAsJsonAsync("api/v1/login", new { username = "admin", password = "password" });
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
                 (await login.Content.ReadFromJsonAsync<LanLoginResponse>())!.Token);
@@ -193,6 +279,9 @@ public sealed class LanApiTransportProbeTests
             using var client = new LanPinnedClient(host.BaseAddress!, Convert.ToHexString(SHA256.HashData(certificate.RawData)));
             Assert.Null(await client.TablesAsync());
             Assert.True(await client.LoginAsync("admin", "password"));
+            var clientLicense = Assert.IsType<LicenseStatus>(await client.LicenseAsync());
+            Assert.Equal(LicenseState.Active, clientLicense.State);
+            Assert.Contains(LicenseModules.Tables, clientLicense.LicensedModules);
             Assert.Null(await client.TablesAsync()); // open shift required
             await shifts.SaveAsync(new WorkSession("shift", "admin", "admin", UserRole.Administrator,
                 DateOnly.FromDateTime(DateTime.Today), WorkShift.Morning, 0, now));
@@ -336,7 +425,10 @@ public sealed class LanApiTransportProbeTests
             Assert.Equal(10_000m, detail.Lines[0].DisplayUnitPrice);
             var detailJson = System.Text.Json.JsonSerializer.Serialize(detail);
             Assert.DoesNotContain("CartJson", detailJson);
-            Assert.DoesNotContain("PRIVATE-CUSTOMER-NOTE", detailJson);
+            // The 2026-09-30 saved-line note feature intentionally exposes the line note to this
+            // freshly authorised Sales actor only (needed to edit/clear it); anonymous/unlicensed/no-shift
+            // requests above and below remain null.
+            Assert.Equal("PRIVATE-CUSTOMER-NOTE", detail.Lines[0].Note);
             Assert.Null(await client.BillDetailAsync("missing"));
             Assert.Null(await client.BillDetailAsync(new string('x', 129)));
             var locked = await bills.TransitionAsync(saved.Id, saved.Revision, OpenBillState.PaymentInProgress, "admin", "shift");
@@ -702,6 +794,13 @@ public sealed class LanApiTransportProbeTests
         }
         finally { try { File.Delete(path); } catch (IOException) { } }
     }
+
+    private static void SetPinnedToken(LanPinnedClient client, string? token) => TokenField.SetValue(client, token);
+
+    private static string? GetPinnedToken(LanPinnedClient client) => (string?)TokenField.GetValue(client);
+
+    private static readonly System.Reflection.FieldInfo TokenField = typeof(LanPinnedClient).GetField("_token",
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
 
     private static X509Certificate2 CreateCertificate()
     {

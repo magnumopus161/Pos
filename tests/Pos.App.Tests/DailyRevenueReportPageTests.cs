@@ -24,7 +24,9 @@ public sealed class DailyRevenueReportPageTests : BunitContext
             [new PaymentMethodRow(PaymentMethod.Cash, 110_000m, 2, 100m, false)],
             [new DiscountSourceRow(PriceAdjustmentSource.Coupon, 10_000m, 1, 100m)]);
         Services.AddSingleton<IDailyRevenueReportService>(new ReportServiceFake(report));
-        Services.AddSingleton(new AuthSession(new EmptyUsers(), new EmptySessions(), new NoopHasher()));
+        var auth = new AuthSession(new EmptyUsers(), new EmptySessions(), new NoopHasher());
+        Services.AddSingleton(auth);
+        Services.AddSingleton<IPosSession>(auth);
 
         var cut = Render<Pos.App.Components.Pages.DailyRevenueReport>();
 

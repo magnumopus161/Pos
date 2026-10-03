@@ -428,8 +428,32 @@ public static class AccessPolicy
     public static string NormalizeRoleName(string value) => CleanRoleName(value).ToUpperInvariant();
 }
 
+/// <summary>
+/// Role-neutral session contract consumed by the application shell. A LAN client implementation
+/// must obtain every identity, shift and permission snapshot from the server and fail closed when stale.
+/// </summary>
+public interface IPosSession
+{
+    UserAccount? User { get; }
+    WorkSession? WorkSession { get; }
+    bool IsAuthenticated { get; }
+    bool HasOpenShift { get; }
+    string HomePath { get; }
+    event Action? Changed;
+    Task<bool> NeedsSetupAsync();
+    Task<(bool Success, string? Error)> SetupAdministratorAsync(string displayName, string username, string password);
+    Task<(bool Success, string? Error)> LoginAsync(string username, string password);
+    Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash, DateOnly? businessDate = null);
+    Task<(bool Success, string? Error)> OpenShiftAsync(WorkShiftTemplate template, long openingCash, DateOnly? businessDate = null);
+    bool HasPermission(PosPermission permission);
+    void RememberRequestedPath(string path);
+    string TakeDestination();
+    void Logout();
+    Task RefreshAsync();
+}
+
 /// <summary>Danh tính trong bộ nhớ của một tiến trình; mở lại ứng dụng luôn yêu cầu đăng nhập.</summary>
-public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions, IPasswordHasher passwords, ILoginThrottle? loginThrottle = null)
+public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions, IPasswordHasher passwords, ILoginThrottle? loginThrottle = null) : IPosSession
 {
     public const long MaxOpeningCash = 999_999_999_999;
     public const string GenericLoginFailure = "Tên đăng nhập hoặc mật khẩu không đúng.";

@@ -1,7 +1,7 @@
 @page "/close-shift"
 @attribute [RequirePermission(PosPermission.ShiftsClose)]
 @inject ICloseShiftService CloseShifts
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IDataProtectionService Protection

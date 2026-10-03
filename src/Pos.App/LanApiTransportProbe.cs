@@ -69,6 +69,18 @@ internal sealed class LanApiTransportProbe(
             var token = await sessions.LoginAsync(request.Username ?? "", request.Password ?? "");
             return token is null ? Results.Unauthorized() : Results.Ok(new LanLoginResponse(token));
         });
+        app.MapGet("/api/v1/session", async (HttpContext context) =>
+        {
+            var session = await sessions.CurrentAsync(Bearer(context));
+            return session is null ? Results.Unauthorized() : Results.Ok(session);
+        });
+        if (currentLicense is not null)
+            app.MapGet("/api/v1/license", async (HttpContext context) =>
+            {
+                var session = await sessions.CurrentAsync(Bearer(context));
+                if (session is null) return Results.Unauthorized();
+                return Results.Ok(await currentLicense(context.RequestAborted));
+            });
         app.MapGet("/api/v1/me", async (HttpContext context) =>
         {
             var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
@@ -79,13 +91,29 @@ internal sealed class LanApiTransportProbe(
             sessions.Revoke(Bearer(context));
             return Results.NoContent();
         });
+
+        async Task<(IResult? Denial, LanActor? Actor)> AuthorizeBusinessAsync(HttpContext context,
+            PosPermission permission, bool requireOpenShift = true)
+        {
+            var token = Bearer(context);
+            var session = await sessions.CurrentAsync(token);
+            if (session is null) return (Results.Unauthorized(), null);
+            if (!session.Permissions.Contains(permission))
+            {
+                sessions.Revoke(token);
+                return (Results.Unauthorized(), null);
+            }
+            if (requireOpenShift && !session.HasOpenShift)
+                return (Results.StatusCode(StatusCodes.Status403Forbidden), null);
+            return (null, new LanActor(session.UserId, session.DisplayName, session.WorkSessionId));
+        }
         // Mounted only when BOTH server-owned dependencies are supplied. No client-supplied
         // actor, entitlement, archived selector, raw entity or order code crosses this boundary.
         if (tables is not null && currentLicense is not null)
             app.MapGet("/api/v1/tables", async (HttpContext context) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales) ||
@@ -101,13 +129,35 @@ internal sealed class LanApiTransportProbe(
                     .ToArray();
                 return Results.Ok(new LanTablesSnapshot(visibleAreas, visibleTables));
             });
+        // Current pinned `TablesAsync` is a projection of the v2 workspace snapshot. Keep the
+        // probe's authorization/redaction guard identical and expose only the tables part.
+        if (tables is not null && currentLicense is not null)
+            app.MapGet("/api/v2/workspace/snapshot", async (HttpContext context) =>
+            {
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
+                var license = await currentLicense(context.RequestAborted);
+                if (!license.CanStartSale ||
+                    !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales) ||
+                    !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Tables))
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                var areas = (await tables.AreasAsync()).Where(area => !area.IsArchived)
+                    .Select(area => new LanAreaSummary(area.Id, area.Name, area.SortOrder)).ToArray();
+                var visibleTables = (await tables.TablesAsync())
+                    .Where(table => !table.IsArchived && areas.Any(area => area.Id == table.AreaId))
+                    .Select(table => new LanTableSummary(table.Id, table.AreaId, table.Name, table.Status, table.Seats,
+                        table.UpdatedAt?.ToString("O") ?? "")).ToArray();
+                return Results.Ok(new LanWorkspaceSnapshot(LanProtocol.Version, 1, null, 0, DateTimeOffset.UtcNow,
+                    new LanWorkspaceCapabilities([], [], [], 64, 0, true, [], true, true, actor!.WorkSessionId is not null),
+                    new LanMenuSnapshot([]), new LanTablesSnapshot(areas, visibleTables), [], []));
+            });
         // A display-only menu is never an authority for bill prices. Future writes must
         // read current server products, pricing, role, shift and licence again.
         if (products is not null && currentLicense is not null)
             app.MapGet("/api/v1/menu", async (HttpContext context) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
@@ -121,8 +171,8 @@ internal sealed class LanApiTransportProbe(
         if (openBills is not null && currentLicense is not null)
             app.MapGet("/api/v1/bills/active", async (HttpContext context) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
@@ -135,8 +185,8 @@ internal sealed class LanApiTransportProbe(
             app.MapGet("/api/v1/bills/detail", async (HttpContext context, string id) =>
             {
                 if (string.IsNullOrWhiteSpace(id) || id.Length > 128) return Results.BadRequest();
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
@@ -146,8 +196,7 @@ internal sealed class LanApiTransportProbe(
                     return Results.NotFound();
                 var cart = bill.RestoreCart();
                 return Results.Ok(new LanBillDetail(new LanBillSummary(bill.Id, bill.OrderCode, bill.Revision, bill.State),
-                    cart.Lines.Select(line => new LanBillLine(line.Product.Id, line.Product.Name,
-                        line.Quantity, line.UnitPrice)).ToArray()));
+                    LanBillLine.FromCart(cart)));
             });
         // Bounded revision wait catches commits made by every local bill writer, even another
         // SQLite connection. A reconnecting client sends its last observed revision; it never
@@ -167,8 +216,8 @@ internal sealed class LanApiTransportProbe(
                     var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
                     do
                     {
-                    var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                    if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                    var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                    if (denial is not null) return denial;
                     var license = await currentLicense(context.RequestAborted);
                     if (!license.CanStartSale ||
                         !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
@@ -187,20 +236,21 @@ internal sealed class LanApiTransportProbe(
         // entitlement for both mutation and original-intent lookup, even after commit.
         if (plainBillCreates is not null && currentLicense is not null)
         {
-            async Task<LanActor?> AllowedPlainBillActor(HttpContext context)
+            async Task<(IResult? Denial, LanActor? Actor)> AllowedPlainBillActor(HttpContext context)
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return null;
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return (denial, null);
                 var license = await currentLicense(context.RequestAborted);
                 return license.CanStartSale &&
                     SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales) &&
-                    SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Tables) ? actor : null;
+                    SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Tables)
+                    ? (null, actor) : (Results.StatusCode(StatusCodes.Status403Forbidden), null);
             }
             app.MapPost("/api/v1/bills/plain", async (HttpContext context, LanCreatePlainBillCommand command) =>
             {
-                var actor = await AllowedPlainBillActor(context);
-                if (actor is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var result = await plainBillCreates.CreatePlainBillAsync(command, actor.UserId, actor.WorkSessionId!);
+                var (denial, actor) = await AllowedPlainBillActor(context);
+                if (denial is not null) return denial;
+                var result = await plainBillCreates.CreatePlainBillAsync(command, actor!.UserId, actor.WorkSessionId!);
                 return result.Outcome switch
                 {
                     LanCreateBillOutcome.Invalid => Results.BadRequest(),
@@ -210,9 +260,9 @@ internal sealed class LanApiTransportProbe(
             });
             app.MapPost("/api/v1/bills/plain/receipt", async (HttpContext context, LanCreatePlainBillCommand command) =>
             {
-                var actor = await AllowedPlainBillActor(context);
-                if (actor is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var receipt = await plainBillCreates.FindCommittedPlainBillAsync(command, actor.UserId, actor.WorkSessionId!);
+                var (denial, actor) = await AllowedPlainBillActor(context);
+                if (denial is not null) return denial;
+                var receipt = await plainBillCreates.FindCommittedPlainBillAsync(command, actor!.UserId, actor.WorkSessionId!);
                 return receipt is null ? Results.NotFound() : Results.Ok(receipt);
             });
         }
@@ -220,13 +270,13 @@ internal sealed class LanApiTransportProbe(
         {
             app.MapPost("/api/v1/bills/quantity", async (HttpContext context, LanChangeBillQuantityCommand command) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var result = await billEdits.ChangeQuantityAsync(command, actor.UserId, actor.WorkSessionId);
+                var result = await billEdits.ChangeQuantityAsync(command, actor!.UserId, actor.WorkSessionId!);
                 return result.Outcome switch
                 {
                     LanBillEditOutcome.Invalid => Results.BadRequest(),
@@ -237,13 +287,13 @@ internal sealed class LanApiTransportProbe(
             });
             app.MapGet("/api/v1/bills/quantity/{commandId:guid}", async (HttpContext context, Guid commandId) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesAccess);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var receipt = await billEdits.FindQuantityReceiptAsync(commandId, actor.UserId, actor.WorkSessionId);
+                var receipt = await billEdits.FindQuantityReceiptAsync(commandId, actor!.UserId, actor.WorkSessionId!);
                 return receipt is null ? Results.NotFound() : Results.Ok(receipt);
             });
         }
@@ -251,13 +301,13 @@ internal sealed class LanApiTransportProbe(
         {
             app.MapPost("/api/v1/bills/lock", async (HttpContext context, LanLockBillCommand command) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesCheckout);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var result = await billLocks.LockAsync(command, actor.UserId, actor.WorkSessionId);
+                var result = await billLocks.LockAsync(command, actor!.UserId, actor.WorkSessionId!);
                 return result.Outcome switch
                 {
                     LanBillLockOutcome.Invalid => Results.BadRequest(),
@@ -268,13 +318,13 @@ internal sealed class LanApiTransportProbe(
             });
             app.MapGet("/api/v1/bills/lock/{commandId:guid}", async (HttpContext context, Guid commandId) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.SalesCheckout);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var receipt = await billLocks.FindCommittedAsync(commandId, actor.UserId, actor.WorkSessionId);
+                var receipt = await billLocks.FindCommittedAsync(commandId, actor!.UserId, actor.WorkSessionId!);
                 return receipt is null ? Results.NotFound() : Results.Ok(receipt);
             });
         }
@@ -283,14 +333,14 @@ internal sealed class LanApiTransportProbe(
         if (tables is not null && currentLicense is not null && tableCommands is not null)
             app.MapPost("/api/v1/tables/mark-clean", async (HttpContext context, LanCleanTableCommand command) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.DiningManage);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales) ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Tables))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var result = await tableCommands.MarkCleanAsync(command, actor.UserId, actor.WorkSessionId);
+                var result = await tableCommands.MarkCleanAsync(command, actor!.UserId, actor.WorkSessionId!);
                 return result.Outcome switch
                 {
                     LanCommandOutcome.Invalid => Results.BadRequest(),
@@ -302,14 +352,14 @@ internal sealed class LanApiTransportProbe(
         if (tables is not null && currentLicense is not null && tableCommands is not null)
             app.MapGet("/api/v1/tables/mark-clean/{commandId:guid}", async (HttpContext context, Guid commandId) =>
             {
-                var actor = await sessions.AuthorizeAsync(Bearer(context), PosPermission.SalesAccess);
-                if (actor?.WorkSessionId is null) return Results.Unauthorized();
+                var (denial, actor) = await AuthorizeBusinessAsync(context, PosPermission.DiningManage);
+                if (denial is not null) return denial;
                 var license = await currentLicense(context.RequestAborted);
                 if (!license.CanStartSale ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales) ||
                     !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Tables))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var receipt = await tableCommands.FindCommittedAsync(commandId, actor.UserId, actor.WorkSessionId);
+                var receipt = await tableCommands.FindCommittedAsync(commandId, actor!.UserId, actor.WorkSessionId!);
                 return receipt is null ? Results.NotFound() : Results.Ok(receipt);
             });
         try
