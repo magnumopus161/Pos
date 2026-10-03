@@ -93,6 +93,25 @@ public sealed class LanServerListenSelectorTests
         Assert.Contains("cùng loại", error);
     }
 
+    [Theory]
+    [InlineData("enterprise-vpn")]
+    [InlineData("apple-tunnel")]
+    [InlineData("wlan0vpn")]
+    [InlineData("eth-tunnel")]
+    public void Unknown_interfaces_require_an_exact_numbered_lan_name(string name)
+    {
+        Assert.False(LanServerListenSelector.TrySelect([On(name, "10.0.0.5")], out var selected, out _));
+        Assert.Null(selected);
+    }
+
+    [Fact]
+    public void Tunnel_type_cannot_be_overridden_by_a_wifi_like_name()
+    {
+        var tunnel = new LanListenCandidate(Ip("10.0.0.5"), "wlan0", System.Net.NetworkInformation.NetworkInterfaceType.Tunnel);
+        Assert.False(LanServerListenSelector.TrySelect([tunnel], out var selected, out _));
+        Assert.Null(selected);
+    }
+
     [Fact]
     public void Empty_candidate_list_fails_closed()
     {

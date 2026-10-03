@@ -13,8 +13,8 @@ using AndroidX.Core.App;
 namespace Pos.App;
 
 /// <summary>
-/// Keeps the Android LAN Server process at foreground priority so the OS does not suspend the
-/// HTTPS listener while the screen is off or another app is in front. The notification is the
+/// Requests foreground priority for the Android LAN Server process. This does not guarantee
+/// survival under Doze, OEM battery restrictions, force-stop or reboot. The notification is the
 /// visible, user-controllable signal that this device is serving the shop network. It carries no
 /// business data, address or pin.
 /// </summary>
@@ -30,17 +30,21 @@ public sealed class LanServerForegroundService : Service
     {
         EnsureChannel();
         var notification = new NotificationCompat.Builder(this, ChannelId)
-            .SetContentTitle("Máy chủ POS đang chạy")
-            .SetContentText("Thiết bị này đang phục vụ các máy bán hàng trong mạng LAN.")
+            .SetContentTitle("Dịch vụ máy chủ POS")
+            .SetContentText("Kiểm tra Cài đặt để xem trạng thái kết nối máy chủ LAN.")
             .SetSmallIcon(Android.Resource.Drawable.IcDialogInfo)
             .SetOngoing(true)
             .SetPriority(NotificationCompat.PriorityLow)
             .Build();
-        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        if (OperatingSystem.IsAndroidVersionAtLeast(34))
             StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
+        else if (OperatingSystem.IsAndroidVersionAtLeast(29))
+            StartForeground(NotificationId, notification, ForegroundService.TypeNone);
         else
             StartForeground(NotificationId, notification);
-        return StartCommandResult.Sticky;
+        // Do not silently resurrect the process/listener after an OS kill without its UI lifecycle.
+        // The operator explicitly reopens the app; retained identity is always reused.
+        return StartCommandResult.NotSticky;
     }
 
     private void EnsureChannel()

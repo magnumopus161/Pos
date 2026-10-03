@@ -34,8 +34,17 @@ public sealed class OpenBillWorkspace(Cart cart, IOpenBillStore bills, IOrderSto
             BillOperations.RequireOpen(existing);
         }
         if (string.IsNullOrWhiteSpace(cart.OrderCode)) cart.AssignOrderCode(await orders.NextCodeAsync());
-        var saved = await bills.SaveAsync(OpenBill.Capture(cart.OpenBillId ?? cart.OrderCode!, cart, cart.OpenBillRevision), "session");
-        cart.TrackBill(saved);
+        var captured = OpenBill.Capture(cart.OpenBillId ?? cart.OrderCode!, cart, cart.OpenBillRevision);
+        // Any mutation while the write is in flight (a logout clears the cart, the next actor fills it) means
+        // the cart no longer is the one that was saved. The bill stays committed for the actor who started
+        // it, but it must not be tracked by whatever the cart has become.
+        var cartChanged = false;
+        void OnCartChanged() => cartChanged = true;
+        cart.Changed += OnCartChanged;
+        OpenBill saved;
+        try { saved = await bills.SaveAsync(captured, "session"); }
+        finally { cart.Changed -= OnCartChanged; }
+        if (!cartChanged) cart.TrackBill(saved);
         return saved;
     }
 }

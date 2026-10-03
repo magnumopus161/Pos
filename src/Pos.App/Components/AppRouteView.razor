@@ -63,7 +63,34 @@ else
         void Navigate(string target) { if (isCurrent()) Navigation.NavigateTo(target); }
         var page = route.PageType;
         var isSetup = page == typeof(Pages.Setup);
+        var isConnectServer = page == typeof(Pages.ConnectServer);
         var isLogin = page == typeof(Pages.Login);
+        var isClientRole = Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient;
+
+        // Pairing is a device lifecycle step, not an account login form. Do not ask an
+        // unenrolled client for credentials or allow it to resolve local business stores.
+        if (isClientRole)
+        {
+            var enrolled = await (Services.GetService<ILanClientEnrollment>()?.IsConfiguredAsync() ?? Task.FromResult(false));
+            if (!isCurrent()) return null;
+            if (!enrolled)
+            {
+                if (isConnectServer) return Allow();
+                var requested = '/' + Navigation.ToBaseRelativePath(uri);
+                Navigate("/connect-server?returnUrl=" + Uri.EscapeDataString(requested));
+                return null;
+            }
+            if (isConnectServer)
+            {
+                Navigate("/login");
+                return null;
+            }
+        }
+        else if (isConnectServer)
+        {
+            Navigate("/login");
+            return null;
+        }
         var isOpenShift = page == typeof(Pages.OpenShift);
         var isLogout = page == typeof(Pages.Logout);
         var isDenied = page == typeof(Pages.AccessDenied);

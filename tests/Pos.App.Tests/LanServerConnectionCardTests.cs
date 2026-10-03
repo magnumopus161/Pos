@@ -8,11 +8,12 @@ public sealed class LanServerConnectionCardTests : BunitContext
 {
     private const string Pin = "A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90";
 
-    private sealed class FakeInfo(bool running, string? endpoint, string? pin) : ILanServerInfo
+    private sealed class FakeInfo(bool running, string? endpoint, string? pin, string? error = null) : ILanServerInfo
     {
         public bool IsRunning => running;
         public string? Endpoint => endpoint;
         public string? CertificateSha256 => pin;
+        public string? StartupError => error;
     }
 
     [Fact]
@@ -47,6 +48,16 @@ public sealed class LanServerConnectionCardTests : BunitContext
         Assert.Contains("Máy chủ LAN chưa chạy", cut.Markup);
         Assert.Empty(cut.FindAll("#lan-server-endpoint"));
         Assert.Empty(cut.FindAll("#lan-server-pin"));
+    }
+
+    [Fact]
+    public void Startup_failure_message_is_shown_instead_of_the_generic_hint()
+    {
+        Services.AddSingleton<ILanServerInfo>(new FakeInfo(false, null, null, "Không thể mở máy chủ LAN. Kiểm tra Wi-Fi/LAN."));
+        var cut = Render<LanServerConnectionCard>();
+
+        Assert.Contains("Không thể mở máy chủ LAN", cut.Find("#lan-server-not-running").TextContent);
+        Assert.DoesNotContain("Máy chủ LAN chưa chạy", cut.Markup);
     }
 
     [Fact]

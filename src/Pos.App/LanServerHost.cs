@@ -16,7 +16,7 @@ namespace Pos.App;
 /// deliberately exposes only session and licence reads; business routes are added only when
 /// their transactional command contracts are registered.
 /// </summary>
-internal sealed class LanServerHost : IDisposable, ILanServerInfo
+internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
 {
     private const string PasswordKey = "pos.lan.server-certificate-password.v1";
     private readonly LanSessionRegistry _sessions;
@@ -116,6 +116,31 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
     string? ILanServerInfo.CertificateSha256 => CertificateSha256;
     bool ILanServerInfo.IsRunning => _server is not null && CertificateSha256 is not null;
     string? ILanServerInfo.Endpoint => _server is null ? null : Origin.GetLeftPart(UriPartial.Authority);
+    bool ILanServerBootstrap.IdentityRequiresRotation => IdentityRequiresRotation;
+    Task ILanServerBootstrap.RotateIdentityAsync(CancellationToken cancellationToken) => RotateIdentityAsync(cancellationToken);
+
+    /// <summary>
+    /// True when a retained server identity exists but cannot serve the address this device must use
+    /// (moved network, expired certificate, or an unreadable key). Rotation is the only recovery and it
+    /// invalidates every enrolled Client pin, so it is never automatic.
+    /// </summary>
+    internal bool IdentityRequiresRotation { get; private set; }
+
+    /// <summary>
+    /// Replaces the retained server identity. Every Client must re-enrol afterwards, so callers must
+    /// obtain an explicit operator confirmation and must never run this as a silent retry.
+    /// </summary>
+    internal async Task RotateIdentityAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_server is not null || !IdentityRequiresRotation)
+            throw new InvalidOperationException("The LAN identity can only be rotated after a retained-identity failure, while the listener is stopped.");
+        var directory = Path.Combine(_dataDirectory, "lan");
+        var identityPath = Path.Combine(directory, "server-identity.pfx");
+        if (File.Exists(identityPath)) File.Delete(identityPath);
+        await DeletePasswordAsync(directory, cancellationToken).ConfigureAwait(false);
+        IdentityRequiresRotation = false;
+    }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -901,8 +926,9 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
                 await JsonAsync(context, receipt?.Command == intent ? 200 : 404, receipt);
             });
         }
+        RegisterPairingRoutes(server);
         _server = server;
-        try { server.Start(); }
+        try { server.Start(); StartDiscovery(); }
         catch
         {
             _server = null;
@@ -914,6 +940,7 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
 
     public void Dispose()
     {
+        StopPairingDiscovery();
         var server = Interlocked.Exchange(ref _server, null);
         server?.Dispose();
     }
@@ -985,7 +1012,10 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
         var path = Path.Combine(directory, "server-identity.pfx");
         var password = await LoadPasswordAsync(directory, cancellationToken).ConfigureAwait(false);
         if (File.Exists(path) && string.IsNullOrWhiteSpace(password))
+        {
+            IdentityRequiresRotation = true;
             throw new InvalidOperationException("LAN certificate key is unavailable; do not silently replace an enrolled server identity.");
+        }
         if (File.Exists(path))
         {
             var existing = X509CertificateLoader.LoadPkcs12FromFile(path, password!, X509KeyStorageFlags.Exportable);
@@ -993,6 +1023,7 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
                 existing.NotAfter.ToUniversalTime() > DateTime.UtcNow.AddDays(14) && CertificateContainsAddress(existing, _address))
                 return existing;
             existing.Dispose();
+            IdentityRequiresRotation = true;
             throw new InvalidOperationException("LAN certificate expired or does not match the configured address; supervised rotation is required.");
         }
 
@@ -1051,6 +1082,20 @@ internal sealed class LanServerHost : IDisposable, ILanServerInfo
 #else
         cancellationToken.ThrowIfCancellationRequested();
         await SecureStorage.Default.SetAsync(PasswordKey, password).ConfigureAwait(false);
+#endif
+    }
+
+    /// <summary>Removes the stored PFX password; the identity is unusable until a new one is created.</summary>
+    private static Task DeletePasswordAsync(string directory, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+#if WINDOWS
+        var path = Path.Combine(directory, ".server-identity-key");
+        if (File.Exists(path)) File.Delete(path);
+        return Task.CompletedTask;
+#else
+        SecureStorage.Default.Remove(PasswordKey);
+        return Task.CompletedTask;
 #endif
     }
 

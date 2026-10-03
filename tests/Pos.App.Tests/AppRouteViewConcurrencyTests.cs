@@ -20,6 +20,8 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
         Services.AddSingleton<IPosSession>(_session);
         Services.AddSingleton<ISettingsStore>(_settings);
         Services.AddSingleton<IPosAppRuntime>(new ClientRuntime());
+        // These races concern an already-enrolled Client; an unenrolled one is routed to pairing first.
+        Services.AddSingleton<ILanClientEnrollment>(new EnrolledClient());
         Services.AddSingleton<ILicenseStatusSource>(new LicenseSource());
         // Keep real AccessDenied and deliberately leave OrderScreen unstubbed and
         // IOrderStore unregistered: any accidental local sales render must fail.
@@ -136,6 +138,13 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
     {
         public PosAppRole Role => PosAppRole.LanClient;
         public void Start() { }
+    }
+
+    private sealed class EnrolledClient : ILanClientEnrollment
+    {
+        public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<(bool Success, string? Error)> ConfigureAsync(string endpoint, string certificateSha256,
+            CancellationToken cancellationToken = default) => Task.FromResult<(bool, string?)>((true, null));
     }
 
     private sealed class LicenseSource : ILicenseStatusSource

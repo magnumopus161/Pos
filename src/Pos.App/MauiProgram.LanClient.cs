@@ -13,6 +13,7 @@ public static partial class MauiProgram
         builder.Services.AddSingleton<ILanLicenseClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanBusinessClient>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanClientEnrollment>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        builder.Services.AddSingleton<ILanClientEnrollmentReset>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanUnauthorizedNotifier>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanCheckoutPaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanQrPaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
@@ -82,6 +83,12 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
 #if DEBUG
         if (args.Any(argument => argument.Equals("--e2e-reset-lan-cash-intent", StringComparison.OrdinalIgnoreCase)))
             SecureStorage.Default.Remove(CashIntentKey);
+        // Test-only: lets a native run start from an unenrolled device. Never exposed in Release builds.
+        if (args.Contains("--e2e-reset-lan-enrollment"))
+        {
+            (_billEditStorage ?? SecureStorage.Default).Remove(EndpointKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(PinKey);
+        }
         if (args.Contains("--e2e-reset-lan-checkout-intent"))
             (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutIntentKey);
         if (args.Contains("--e2e-reset-lan-bill-edit-intent"))

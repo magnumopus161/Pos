@@ -44,8 +44,10 @@ public sealed partial class WebViewLanTwoDeviceTests
         var clientExe = Environment.GetEnvironmentVariable("POS_E2E_LAN_CLIENT_APP_PATH");
         if (string.IsNullOrWhiteSpace(clientExe) || !File.Exists(clientExe)) Assert.Ignore("Set POS_E2E_LAN_CLIENT_APP_PATH.");
         var port = FreePort();
-        await using var client = await WebViewApp.StartAsync(childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={port}"], executablePath: clientExe);
-        await client.Page.Locator("[data-login-input='start']").WaitForAsync(new() { Timeout = 30_000 });
+        await using var client = await WebViewApp.StartAsync(childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={port}", "--e2e-reset-lan-enrollment"], executablePath: clientExe);
+        // An unenrolled Client first shows the separate pairing screen; account login only follows pairing.
+        await client.Page.Locator("#lan-pairing-code").WaitForAsync(new() { Timeout = 30_000 });
+        Assert.That(await client.Page.Locator("[data-login-input='start']").CountAsync(), Is.Zero);
         await AssertNothingListensAsync(port);
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }

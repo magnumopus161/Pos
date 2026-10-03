@@ -53,14 +53,48 @@ public static partial class MauiProgram
                 ? sp.GetRequiredService<SqliteOrderStore>() : null
 #endif
             ));
+#if ANDROID
+        builder.Services.AddSingleton(sp => new LanServerStartupState(sp.GetRequiredService<LanServerHost>, async () =>
+        {
+            var session = sp.GetRequiredService<IPosSession>();
+            await session.RefreshAsync().ConfigureAwait(false);
+            return session.IsAuthenticated && session.HasPermission(PosPermission.SettingsManage);
+        }));
+        builder.Services.AddSingleton<ILanServerInfo>(sp => sp.GetRequiredService<LanServerStartupState>());
+        builder.Services.AddSingleton<IPosAppRuntime>(sp => new AndroidLanServerPosAppRuntime(
+            sp.GetRequiredService<BackupScheduler>(),
+            sp.GetRequiredService<SelfOrderLanHost>(),
+            sp.GetRequiredService<CloudSyncCoordinator>(),
+            sp.GetRequiredService<LanServerStartupState>()));
+#else
         builder.Services.AddSingleton<ILanServerInfo>(sp => sp.GetRequiredService<LanServerHost>());
         builder.Services.AddSingleton<IPosAppRuntime>(sp => new LanServerPosAppRuntime(
             sp.GetRequiredService<BackupScheduler>(),
             sp.GetRequiredService<SelfOrderLanHost>(),
             sp.GetRequiredService<CloudSyncCoordinator>(),
             sp.GetRequiredService<LanServerHost>()));
+#endif
     }
 }
+
+#if ANDROID
+internal sealed class AndroidLanServerPosAppRuntime(
+    BackupScheduler backupScheduler,
+    SelfOrderLanHost selfOrderLanHost,
+    CloudSyncCoordinator cloudSync,
+    LanServerStartupState startup) : IPosAppRuntime
+{
+    public PosAppRole Role => PosAppRole.LanServer;
+
+    public void Start()
+    {
+        _ = selfOrderLanHost.StartAsync();
+        cloudSync.Start();
+        GC.KeepAlive(backupScheduler);
+        _ = startup.StartAsync(); // Observes all failures; no UI-thread blocking or false readiness.
+    }
+}
+#endif
 
 internal sealed class LanServerPosAppRuntime(
     BackupScheduler backupScheduler,
@@ -75,11 +109,6 @@ internal sealed class LanServerPosAppRuntime(
         _ = selfOrderLanHost.StartAsync();
         cloudSync.Start();
         GC.KeepAlive(backupScheduler);
-#if ANDROID
-        // Android rejects socket operations on the UI thread; start (and fail closed) off-thread.
-        Task.Run(() => server.StartAsync()).GetAwaiter().GetResult();
-#else
         server.StartAsync().GetAwaiter().GetResult();
-#endif
     }
 }

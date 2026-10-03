@@ -14,6 +14,22 @@ internal interface ILanServerInfo
     bool IsRunning { get; }
     string? Endpoint { get; }
     string? CertificateSha256 { get; }
+    string? StartupError => null;
+
+    /// <summary>True when a retained identity cannot serve the current address and the operator may
+    /// explicitly regenerate it. Regeneration forces every enrolled Client to enrol again.</summary>
+    bool RotationOffered => false;
+}
+
+/// <summary>
+/// The listen lifecycle the Android bootstrap drives. Kept narrow so the bootstrap can be tested
+/// without constructing a real listener.
+/// </summary>
+internal interface ILanServerBootstrap : ILanServerInfo
+{
+    bool IdentityRequiresRotation { get; }
+    Task StartAsync(CancellationToken cancellationToken = default);
+    Task RotateIdentityAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>An IPv4 address together with the network interface that reports it.</summary>
@@ -35,11 +51,19 @@ internal static class LanServerListenSelector
     internal static int? Tier(LanListenCandidate candidate)
     {
         var name = candidate.InterfaceName.ToLowerInvariant();
-        if (candidate.InterfaceType == NetworkInterfaceType.Wireless80211 || WifiPrefixes.Any(name.StartsWith)) return 0;
-        if (candidate.InterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet ||
-            EthernetPrefixes.Any(name.StartsWith)) return 1;
+        // Explicit interface types override names. Only Unknown may use Android's stable naming
+        // fallback; a Tunnel called "wlan0" must never become an allowed Wi-Fi interface.
+        if (candidate.InterfaceType == NetworkInterfaceType.Wireless80211) return 0;
+        if (candidate.InterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet) return 1;
+        if (candidate.InterfaceType != NetworkInterfaceType.Unknown) return null;
+        if (WifiPrefixes.Any(prefix => MatchesInterfaceName(name, prefix))) return 0;
+        if (EthernetPrefixes.Any(prefix => MatchesInterfaceName(name, prefix))) return 1;
         return null;
     }
+
+    private static bool MatchesInterfaceName(string name, string prefix) =>
+        name.StartsWith(prefix, StringComparison.Ordinal) && name.Length > prefix.Length &&
+        name.AsSpan(prefix.Length).IndexOfAnyExceptInRange('0', '9') < 0;
 
     internal static bool TrySelect(IEnumerable<LanListenCandidate> candidates, out IPAddress? address, out string? error)
     {

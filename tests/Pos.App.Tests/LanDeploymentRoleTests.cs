@@ -134,7 +134,7 @@ public sealed class LanDeploymentRoleTests
         // Authentication and recovery shell routes intentionally use AppRouteView's special checks.
         var shell = new HashSet<string>(StringComparer.Ordinal)
         {
-            "/setup", "/login", "/logout", "/open-shift", "/access-denied", "/not-found"
+            "/setup", "/login", "/connect-server", "/logout", "/open-shift", "/access-denied", "/not-found"
         };
         foreach (var file in Directory.GetFiles(pages, "*.razor", SearchOption.AllDirectories))
         {
@@ -199,7 +199,7 @@ public sealed class LanDeploymentRoleTests
         {
             "/access-denied", "/cash-ledger", "/checkout", "/close-shift",
             "/data-onboarding", "/store-setup", "/data-protection", "/einvoices",
-            "/financial-corrections", "/hardware-support", "/login", "/logout",
+            "/financial-corrections", "/hardware-support", "/login", "/connect-server", "/logout",
             "/not-found", "/open-shift", "/payment-reconciliation", "/settings", "/setup",
             "/support", "/users"
         };
@@ -315,6 +315,7 @@ public sealed class LanDeploymentRoleTests
         context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
         context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
         context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
+        context.Services.AddSingleton<ILanClientEnrollment>(new FakeEnrollment(true));
         var nav = context.Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo(route);
 
@@ -334,6 +335,7 @@ public sealed class LanDeploymentRoleTests
         context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
         context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
         context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
+        context.Services.AddSingleton<ILanClientEnrollment>(new FakeEnrollment(true));
         var nav = context.Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/");
 
@@ -401,6 +403,57 @@ public sealed class LanDeploymentRoleTests
         var session = new LanClientPosSession(remote);
         Assert.True((await session.LoginAsync("cashier", "password")).Success);
         return session;
+    }
+
+    private sealed class FakeEnrollment(bool configured) : ILanClientEnrollment
+    {
+        public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) => Task.FromResult(configured);
+        public Task<(bool Success, string? Error)> ConfigureAsync(string endpoint, string certificateSha256,
+            CancellationToken cancellationToken = default) => Task.FromResult((true, (string?)null));
+    }
+
+    [Theory]
+    [InlineData("/checkout", "/connect-server?returnUrl=%2Fcheckout")]
+    [InlineData("/", "/connect-server?returnUrl=%2F")]
+    [InlineData("/login", "/connect-server?returnUrl=%2Flogin")]
+    public void Unenrolled_lan_client_is_sent_to_the_separate_pairing_screen_before_any_login_or_page(string route, string expectedEnd)
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton<IPosSession>(new LanClientPosSession(new FakeLanSessionClient()));
+        context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
+        context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
+        context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
+        context.Services.AddSingleton<ILanClientEnrollment>(new FakeEnrollment(false));
+        var nav = context.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(route);
+
+        context.Render<AppRouteView>(parameters => parameters.Add(
+            component => component.RouteData,
+            new RouteData(typeof(Login), new Dictionary<string, object?>())));
+
+        Assert.EndsWith(expectedEnd, nav.Uri);
+    }
+
+    [Fact]
+    public void Enrolled_lan_client_and_other_roles_cannot_open_the_pairing_screen()
+    {
+        foreach (var (role, enrolled) in new[] { (PosAppRole.LanClient, true), (PosAppRole.LanServer, false), (PosAppRole.Local, false) })
+        {
+            using var context = new BunitContext();
+            context.Services.AddSingleton<IPosSession>(new LanClientPosSession(new FakeLanSessionClient()));
+            context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
+            context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
+            context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(role));
+            context.Services.AddSingleton<ILanClientEnrollment>(new FakeEnrollment(enrolled));
+            var nav = context.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("/connect-server");
+
+            context.Render<AppRouteView>(parameters => parameters.Add(
+                component => component.RouteData,
+                new RouteData(typeof(ConnectServer), new Dictionary<string, object?>())));
+
+            Assert.EndsWith("/login", nav.Uri);
+        }
     }
 
     private sealed class TestRuntime(PosAppRole role) : IPosAppRuntime

@@ -49,11 +49,11 @@ public sealed class LanRouteContractTests
     [Fact]
     public void Every_host_endpoint_is_classified_and_business_mutations_have_receipt_recovery()
     {
-        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "Pos.App", "LanServerHost.cs"));
+        var source = string.Join("\n", Directory.GetFiles(Path.Combine(FindRepositoryRoot(), "src", "Pos.App"), "LanServerHost*.cs").Select(File.ReadAllText));
         var endpoints = Regex.Matches(source,
             "Static\\.Add\\(WatsonHttpMethod\\.(GET|POST), \\\"([^\\\"]+)\\\"")
             .Select(m => (Method: m.Groups[1].Value, Path: m.Groups[2].Value)).ToArray();
-        var reads = new[] { "/api/v1/health", "/api/v1/session", "/api/v1/license",
+        var reads = new[] { "/api/v1/pairing/hint", "/api/v1/health", "/api/v1/session", "/api/v1/license",
             "/api/v2/workspace/snapshot", "/api/v1/tables", "/api/v1/menu", "/api/v1/catalog", "/api/v1/bills/active",
             "/api/v1/bills/events/snapshot", "/api/v1/tables/reservations/current" };
         var queries = new[] { "/api/v2/workspace/events", "/api/v1/bills/detail", "/api/v1/bills/sales-snapshot", "/api/v1/bills/events" };
@@ -70,7 +70,7 @@ public sealed class LanRouteContractTests
         var expected = reads.Select(p => (Method: "GET", Path: p))
             .Concat(queries.Concat(optionalRecovery).Concat(mutations).Concat(reservations)
                 .Concat(mutations.Select(p => p + "/receipt"))
-                .Concat(new[] { "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
+                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove", "/api/v1/pairing/qr", "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
                 .Select(p => (Method: "POST", Path: p))).ToArray();
         Assert.NotEmpty(endpoints);
         Assert.Equal(endpoints.Length, endpoints.Distinct().Count());
@@ -93,7 +93,8 @@ public sealed class LanRouteContractTests
     private static IReadOnlyDictionary<string, LanRouteContract> Contracts() => new Dictionary<string, LanRouteContract>(StringComparer.Ordinal)
     {
         ["/"] = new(LanRouteClassification.SupportedRemote, "workspace.sales", PosPermission.SalesAccess, "Sales+Tables", "GET /api/v2/workspace/snapshot + POST /api/v2/workspace/events; commands revalidate", "LanClientSalesPageTests; LanServerHostTests; US-33 RETEST REQUIRED"),
-        ["/login"] = Shell("client-local login/enrolment"),
+        ["/login"] = Shell("account login after device pairing"),
+        ["/connect-server"] = Shell("client-local discovery + OTP/QR device pairing, no account credentials"),
         ["/logout"] = Shell("client-local token clear"),
         ["/access-denied"] = Shell("client-local denial"),
         ["/not-found"] = Shell("client-local not found"),

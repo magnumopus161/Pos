@@ -467,6 +467,12 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public bool HasOpenShift => WorkSession?.Status == WorkSessionStatus.Open;
     public event Action? Changed;
 
+    // Bumped on every identity change (login, logout). Async work started for one identity compares it
+    // after each await so a late reply cannot write into, or sign out, whoever is current by then.
+    private long _identityGeneration;
+    public long IdentityGeneration => Interlocked.Read(ref _identityGeneration);
+    private void AdvanceIdentity() => Interlocked.Increment(ref _identityGeneration);
+
     public async Task<bool> NeedsSetupAsync() => await users.CountAsync() == 0;
 
     public async Task<(bool Success, string? Error)> SetupAdministratorAsync(string displayName, string username, string password)
@@ -487,7 +493,11 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         if (validation is not null) return (false, validation);
         var normalized = AccessPolicy.NormalizeUsername(username);
         if (_loginThrottle.GetState(normalized).IsLocked) return (false, GenericLoginFailure);
+        // Reserve ownership before the first await. The latest login invocation (or logout)
+        // invalidates earlier lookups, including password-rehash and shift-store replies.
+        var generation = Interlocked.Increment(ref _identityGeneration);
         var account = await users.FindByUsernameAsync(normalized);
+        if (generation != IdentityGeneration) return (false, GenericLoginFailure);
         if (account is null || !passwords.Verify(password, account.PasswordHash))
         {
             _loginThrottle.RecordFailure(normalized);
@@ -500,9 +510,14 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         {
             account = account with { PasswordHash = passwords.Hash(password), UpdatedAt = DateTimeOffset.Now };
             await users.SaveAsync(account);
+            if (generation != IdentityGeneration) return (false, GenericLoginFailure);
         }
         SetIdentity(account);
-        WorkSession = await workSessions.FindOpenForUserAsync(account.Id);
+        WorkSession = null;
+        var openShift = await workSessions.FindOpenForUserAsync(account.Id);
+        // Another logout/login ran while the shift was being read; this attempt no longer owns the session.
+        if (generation != IdentityGeneration) return (false, GenericLoginFailure);
+        WorkSession = openShift;
         Changed?.Invoke();
         return (true, null);
     }
@@ -557,17 +572,22 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 
     public void Logout()
     {
+        AdvanceIdentity();
         User = null; WorkSession = null; RequestedPath = null; Principal = new(new ClaimsIdentity()); Changed?.Invoke();
     }
 
     public async Task RefreshAsync()
     {
-        if (User is null) return;
-        var current = await users.FindByIdAsync(User.Id);
+        var signedIn = User;
+        if (signedIn is null) return;
+        var generation = IdentityGeneration;
+        var current = await users.FindByIdAsync(signedIn.Id);
+        // The reply belongs to the identity that asked; a logout or different actor invalidates it.
+        if (generation != IdentityGeneration || User is null) return;
         if (current?.IsActive != true || !current.RoleIsActive) { Logout(); return; }
         // Quyền được snapshot tới lần đăng nhập sau. Thông tin nhận diện phải cập nhật ngay
         // để shell/sidebar không giữ tên cũ sau khi người dùng sửa chính tài khoản đang đăng nhập.
-        var refreshed = User with
+        var refreshed = signedIn with
         {
             Username = current.Username,
             NormalizedUsername = current.NormalizedUsername,

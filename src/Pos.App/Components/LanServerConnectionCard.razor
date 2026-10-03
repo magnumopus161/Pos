@@ -17,9 +17,19 @@
         <CardContent Class="grid gap-4 pt-4">
             @if (!info.IsRunning)
             {
-                <Alert Variant="destructive" role="alert">
-                    <AlertDescription>Máy chủ LAN chưa chạy. Kiểm tra kết nối mạng riêng của thiết bị rồi mở lại ứng dụng.</AlertDescription>
+                <Alert Variant="destructive" role="alert" id="lan-server-not-running">
+                    <AlertDescription>@(info.StartupError ?? "Máy chủ LAN chưa chạy. Kiểm tra kết nối mạng riêng của thiết bị rồi mở lại ứng dụng.")</AlertDescription>
                 </Alert>
+                @if (info.RotationOffered)
+                {
+                    <div class="flex flex-wrap items-center gap-2">
+                        <AlertDialogTrigger Target="lan-rotate-identity" Variant="destructive" Size="sm" id="lan-rotate-identity-trigger"><Icon Name="refresh-cw" />Tạo lại chứng chỉ máy chủ</AlertDialogTrigger>
+                        @if (_notice is not null)
+                        {
+                            <p class="text-xs text-muted-foreground" role="status" aria-live="polite">@_notice</p>
+                        }
+                    </div>
+                }
             }
             else
             {
@@ -44,12 +54,53 @@
             }
         </CardContent>
     </Card>
+
+    <AlertDialog Id="lan-rotate-identity" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+        <AlertDialogHeader Class="px-5 pb-3 pt-5">
+            <AlertDialogTitle>Tạo lại chứng chỉ máy chủ?</AlertDialogTitle>
+            <AlertDialogDescription>
+                Chỉ dùng khi địa chỉ mạng của máy chủ đã thay đổi. Mọi máy Client đã ghép sẽ mất kết nối và phải ghép lại bằng địa chỉ cùng mã chứng chỉ mới. Dữ liệu bán hàng không bị xóa.
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+            <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+            <AlertDialogAction Type="button" Variant="destructive" Size="sm" disabled="@_rotating" @onclick="RotateAsync">@(_rotating ? "Đang tạo lại..." : "Tạo lại chứng chỉ")</AlertDialogAction>
+        </AlertDialogFooter>
+    </AlertDialog>
 }
 
 @code {
     private string? _notice;
+    private bool _rotating;
 
     private ILanServerInfo? Info => Services.GetService(typeof(ILanServerInfo)) as ILanServerInfo;
+
+    private async Task RotateAsync()
+    {
+        // Only the Android LAN Server registers the rotatable bootstrap state.
+        if (_rotating || Services.GetService(typeof(LanServerStartupState)) is not LanServerStartupState state) return;
+        _rotating = true;
+        _notice = null;
+        try
+        {
+            await state.RotateIdentityAsync();
+            _notice = state.IsRunning
+                ? "Đã tạo lại chứng chỉ. Hãy ghép lại các máy Client bằng địa chỉ và mã mới bên dưới."
+                : state.StartupError;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _notice = "Không có quyền tạo lại chứng chỉ máy chủ. Hãy đăng nhập lại bằng tài khoản được cấp quyền.";
+        }
+        catch (InvalidOperationException)
+        {
+            _notice = "Không thể tạo lại chứng chỉ trong trạng thái hiện tại. Hãy kiểm tra lại trạng thái máy chủ.";
+        }
+        finally
+        {
+            _rotating = false;
+        }
+    }
 
     private async Task CopyAsync(string? value, string success)
     {

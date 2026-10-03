@@ -236,6 +236,59 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=?", bill.Id, "admin-e2e"), Is.Zero);
     }
 
+    /// <summary>
+    /// Measurement for the intermittent "There is no browser renderer with ID N" seen after a force-load
+    /// logout/login (lan-interaction-final2.trx). It repeats A→B→A through the real UI and reports how many
+    /// rounds completed, so a change to the navigation can be judged on rate rather than on one green run.
+    /// Not part of the default LanSession set (slow); run with Category=LanSessionSoak.
+    /// </summary>
+    [Test]
+    [Category("LanSessionSoak")]
+    public async Task Windows_client_repeated_logout_and_actor_switch_keeps_the_renderer_healthy()
+    {
+        var rounds = int.TryParse(Environment.GetEnvironmentVariable("POS_E2E_SOAK_ROUNDS"), out var configured) && configured is > 0 and <= 50
+            ? configured : 6;
+        await using var f = await PairFixture.CreateAsync();
+        await f.AddStaffAsync("staff-b");
+        var client = await f.StartClientAsync("admin-e2e");
+        var actors = new[] { "staff-b", "admin-e2e" };
+        var completed = 0;
+        try
+        {
+            for (var round = 1; round <= rounds; round++)
+            {
+                var next = actors[round % 2];
+                await client.Page.EvaluateAsync("() => Blazor.navigateTo('/logout')");
+                await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 30_000 });
+                Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, $"Round {round}: logged-out Client kept the sales workspace.");
+                await PairFixture.LoginClientUiAsync(client, next);
+                Assert.That(await client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False, $"Round {round}: Blazor error UI after login as {next}.");
+                completed = round;
+            }
+        }
+        finally
+        {
+            TestContext.Progress.WriteLine($"SOAK logout/login rounds completed {completed}/{rounds}");
+            TestContext.AddTestAttachment(WriteSoakSummary(completed, rounds));
+        }
+        Assert.That(completed, Is.EqualTo(rounds));
+        // A write after the final round is attributed to the actor who is signed in now.
+        var finalActor = actors[rounds % 2];
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true }).ClickAsync();
+        await client.Page.Locator("#lan-client-table").ClickAsync();
+        await client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true }).ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
+        var bill = await f.WaitForActiveBillsAsync(1);
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=?", bill.Id, finalActor), Is.GreaterThanOrEqualTo(1));
+    }
+
+    private static string WriteSoakSummary(int completed, int rounds)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"lan-soak-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path, $"logout/login rounds completed {completed}/{rounds}{Environment.NewLine}");
+        return path;
+    }
+
     [Test]
     [Category("LanSession")]
     public async Task Windows_every_business_route_rejects_anonymous_callers_and_health_stays_public()
