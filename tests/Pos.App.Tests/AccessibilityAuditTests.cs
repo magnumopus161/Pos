@@ -142,6 +142,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IBranchReportService>(new AccessibilityBranchReportService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
+        Services.AddSingleton<ICheckoutGateway>(new LocalCheckoutGateway(orderStore, settingsStore, auth, Services));
         Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
         Services.AddScoped<Pos.App.Components.Layout.PosNavigationState>();
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));

@@ -18,6 +18,21 @@ public abstract class WebViewFeatureFixture
     protected ILocator Dialog(string id) => Page.Locator("dialog#" + id);
     protected static ILocator Button(ILocator scope, string name) => scope.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
     protected async Task Navigate(string route) => await Page.EvaluateAsync("route => Blazor.navigateTo(route)", route);
+    protected async Task AwaitSalesAsync()
+    {
+        // Native diagnostics showed route admission/render finishing after the old 5s assertion.
+        // Wait for the actual destination, not network idle or a fixed sleep, and never retry a payment.
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"^https://0\.0\.0\.1/$"), new() { Timeout = 30_000 });
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Bán hàng", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+    }
+    protected async Task NavigateToHistoryAsync()
+    {
+        await Navigate("/history");
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/history$"), new() { Timeout = 30_000 });
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Lịch sử giao dịch", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+    }
     protected async Task ChooseCombobox(string id, string label)
     {
         await Page.Locator("#" + id).ClickAsync();
@@ -140,7 +155,12 @@ public abstract class WebViewFeatureFixture
             }
             else
             {
-                try { await App.CaptureAsync("result"); }
+                try
+                {
+                    TestContext.Out.WriteLine("Final URL: " + Page.Url);
+                    TestContext.Out.WriteLine("Final main: " + await Page.Locator("main").First.AriaSnapshotAsync());
+                    await App.CaptureAsync("result");
+                }
                 catch (Exception ex) { TestContext.Progress.WriteLine("Capture unavailable: " + ex.Message); }
             }
         }

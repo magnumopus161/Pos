@@ -241,6 +241,22 @@ public sealed class MobileNavigationComponentTests : BunitContext
     }
 
     [Fact]
+    public async Task A_late_viewport_event_does_not_redirect_a_new_destination_before_launcher_disposal()
+    {
+        Arrange(PosAppRole.Local, null, Cashier);
+        await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
+        JSInterop.SetupModule("./nav-viewport.js").Mode = JSRuntimeMode.Loose;
+        var nav = Assert.IsType<Bunit.TestDoubles.BunitNavigationManager>(Services.GetRequiredService<NavigationManager>());
+        nav.NavigateTo("/functions");
+        var cut = Render<Functions>();
+        // Router authorization may keep the old page alive while admitting the new URL.
+        nav.NavigateTo("/bills");
+        await cut.InvokeAsync(() => cut.Instance.OnWide());
+        Assert.EndsWith("/bills", nav.Uri);
+        Assert.DoesNotContain(nav.History, h => h.Uri == "/" && h.Options.ReplaceHistoryEntry);
+    }
+
+    [Fact]
     public async Task Launcher_stops_navigating_after_it_is_disposed()
     {
         Arrange(PosAppRole.Local, null, Cashier);

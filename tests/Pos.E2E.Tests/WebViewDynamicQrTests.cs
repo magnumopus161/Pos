@@ -86,10 +86,10 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Login();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await AwaitSalesAsync();
         var recovered = await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3")).FindPaymentSessionAsync(code);
         Assert.That(recovered!.Lines.Single().Reference, Is.EqualTo(reference));
-        await Navigate("/history");
+        await NavigateToHistoryAsync();
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
     }
 
@@ -129,7 +129,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
         await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
 
         var order = (await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today)))
             .Single(item => item.Code == code);

@@ -23,8 +23,8 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Button("000").ClickAsync();
         var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
         await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
-        await Navigate("/history");
+        await AwaitSalesAsync();
+        await NavigateToHistoryAsync();
         await Expect(Page.Locator("tbody tr").Filter(new() { HasText = code })).ToContainTextAsync("108.000 ₫");
     }
 
@@ -33,7 +33,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
     {
         await ArrangeCheckout();
         await Button("Quay lại bán hàng").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
         await Navigate("/menu-management");
         if (change == "unavailable")
         {
@@ -54,7 +54,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Button("000").ClickAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Button("Quay lại bán hàng").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
         await Navigate("/orders");
         await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
     }
@@ -67,8 +67,8 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Button("54.000 ₫").ClickAsync();
         // Dispatch both clicks before Blazor can render the disabled state.
         await Button("Xác nhận thanh toán").EvaluateAsync("e => { e.click(); e.click(); }");
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
-        await Navigate("/history");
+        await AwaitSalesAsync();
+        await NavigateToHistoryAsync();
         var rows = Page.Locator("tbody tr").Filter(new() { Has = Page.Locator("button[data-target^='history-']") });
         await Expect(rows).ToHaveCountAsync(1);
         await Expect(rows).ToContainTextAsync(code);
@@ -76,7 +76,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await App.RestartAsync();
         await Login();
         await OpenShift();
-        await Navigate("/history");
+        await NavigateToHistoryAsync();
         await Expect(Page.Locator("tbody tr").Filter(new() { Has = Page.Locator("button[data-target^='history-']") })).ToHaveCountAsync(1);
         await Expect(Page.Locator("tbody tr").Filter(new() { HasText = code })).ToContainTextAsync("54.000 ₫");
     }
@@ -124,7 +124,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Button("Tiền mặt").ClickAsync();
         await Button("54.000 ₫").ClickAsync();
         await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
         var orders = await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3"))
             .ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
         var paid = orders.Single(order => order.Code == code);

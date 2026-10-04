@@ -98,10 +98,17 @@
     [JSInvokable]
     public Task OnWide()
     {
-        if (_left || _disposed) return Task.CompletedTask;
-        _left = true;
-        // replace: true so Back does not return to a page that immediately leaves again.
-        return InvokeAsync(() => Navigation.NavigateTo(Auth.HomePath, replace: true));
+        return InvokeAsync(() =>
+        {
+            if (_left || _disposed) return;
+            // Authorization preserves the old page while admitting a new destination. A late
+            // viewport event belongs to this launcher only while its URL is still current.
+            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+            if (!string.Equals(path, "functions", StringComparison.OrdinalIgnoreCase)) return;
+            _left = true;
+            // Replace so Back does not return to a page that immediately leaves again.
+            Navigation.NavigateTo(Auth.HomePath, replace: true);
+        });
     }
 
     private void OnNavigationChanged() => InvokeAsync(StateHasChanged);

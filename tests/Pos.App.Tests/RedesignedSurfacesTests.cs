@@ -951,12 +951,12 @@ public sealed class TransactionHistoryTests : BunitContext
 public sealed class CheckoutTests : BunitContext
 {
     [Fact]
-    public void Summary_displays_configured_options_and_per_item_note()
+    public async Task Summary_displays_configured_options_and_per_item_note()
     {
         var cart = new Cart();
         var tea = new Product("tea", "Trà sữa", 50_000m, "Trà sữa");
         cart.AddConfigured(tea, [new CartSelectedOption("size", "Size", "l", "L", 10_000m)], "ít đá");
-        RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
+        await RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
 
         var cut = Render<Checkout>();
 
@@ -965,10 +965,10 @@ public sealed class CheckoutTests : BunitContext
     }
 
     [Fact]
-    public void Cash_checkout_blocks_underpayment_and_shows_change_for_overpayment()
+    public async Task Cash_checkout_blocks_underpayment_and_shows_change_for_overpayment()
     {
         var cart = CartWithCoffee();
-        RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
+        await RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
 
         var cut = Render<Checkout>();
         var confirm = ConfirmButton(cut);
@@ -985,11 +985,11 @@ public sealed class CheckoutTests : BunitContext
     }
 
     [Fact]
-    public void Non_cash_checkout_persists_the_method_without_cash_tender()
+    public async Task Non_cash_checkout_persists_the_method_without_cash_tender()
     {
         var cart = CartWithCoffee();
         var orders = new OrderStoreFake();
-        RegisterCheckoutServices(cart, orders, new PrinterFake());
+        await RegisterCheckoutServices(cart, orders, new PrinterFake());
         var cut = Render<Checkout>();
 
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Thẻ").Click();
@@ -1014,7 +1014,7 @@ public sealed class CheckoutTests : BunitContext
         return cart;
     }
 
-    private void RegisterCheckoutServices(Cart cart, OrderStoreFake orders, PrinterFake printer)
+    private async Task RegisterCheckoutServices(Cart cart, OrderStoreFake orders, PrinterFake printer)
     {
         Services.AddSingleton(cart);
         Services.AddSingleton<IOrderStore>(orders);
@@ -1026,9 +1026,13 @@ public sealed class CheckoutTests : BunitContext
         Services.AddSingleton<IReceiptPrinter>(printer);
         Services.AddSingleton<ICashDrawer>(new DisabledCashDrawer());
         Services.AddSingleton<ISettingsStore>(new SettingsStoreFake());
-        var auth = new AuthSession(new UserStoreFake(), new WorkSessionStoreFake(), new PasswordHasherFake());
+        var user = TestUserFactory.Create("checkout-cashier", "Thu ngân", new HashSet<PosPermission> { PosPermission.SalesCheckout });
+        var auth = new AuthSession(new ApprovalUserStore([user]), new WorkSessionStoreFake(), new PasswordHasherFake());
+        Assert.True((await auth.LoginAsync(user.Username, "StrongPass!1")).Success);
+        Assert.True((await auth.OpenShiftAsync(WorkShift.Morning, 0)).Success);
         Services.AddSingleton(auth);
         Services.AddSingleton<IPosSession>(auth);
+        Services.AddSingleton<ICheckoutGateway>(new LocalCheckoutGateway(orders, new SettingsStoreFake(), auth, Services));
     }
 
     private static AngleSharp.Dom.IElement ConfirmButton(IRenderedComponent<Checkout> cut) =>
@@ -1240,6 +1244,21 @@ internal sealed class ProductOptionAssignmentStoreFake(params ProductOptionAssig
 
 internal sealed class OrderStoreFake(params Order[] orders) : IOrderStore
 {
+    private readonly Dictionary<string, PaymentSession> _sessions = new(StringComparer.Ordinal);
+    public Task SavePaymentSessionAsync(PaymentSession session)
+    {
+        _sessions[session.OrderCode] = session;
+        return Task.CompletedTask;
+    }
+    public Task<PaymentSession?> FindPaymentSessionAsync(string orderCode) => Task.FromResult(_sessions.GetValueOrDefault(orderCode));
+    public Task<PaymentSession?> FindOpenPaymentSessionAsync(string cashierId, string workSessionId) =>
+        Task.FromResult(_sessions.Values.FirstOrDefault(session => session.CashierId == cashierId
+            && session.WorkSessionId == workSessionId && session.Status != PaymentSessionStatus.Paid));
+    public async Task SavePaidAsync(Order order, PaymentSession session)
+    {
+        await SavePaymentSessionAsync(session);
+        await SaveAsync(order);
+    }
     public List<Order> Saved { get; } = [.. orders];
     public Task<string> NextCodeAsync() => Task.FromResult("ORD-TEST");
     public Task SaveAsync(Order order) { Saved.Add(order); return Task.CompletedTask; }

@@ -44,6 +44,16 @@ Năm lỗi còn lại: every-tile giữ heading Chức năng tại Báo cáo chi
 
 `nav-toggle-logout-license.trx`: **3/3 PASS, 0 skipped**, 2m03s, cùng bản publish: tắt quản lý bàn loại tab rồi backfill đúng thứ tự và giữ sau restart; logout từ account launcher xóa navigation; signed subscription tiers đồng nhất launcher/sidebar và URL denial. Không thay thế năm lỗi còn lại của lượt đầy đủ.
 
+## Callback viewport đến muộn
+
+Test deterministic mới: launcher còn mounted khi URI đã chuyển `/bills`; `OnWide` cũ điều hướng về `/` sai (**1/1 FAIL**, `nav-late-wide-red.trx`). Đây là trạng thái router giữ trang cũ trong admission, không phải bằng chứng mọi listener đều bị leak. Fix kiểm tra current path bên trong dispatcher callback trước khi navigate; component/state/catalog/router **37/37 PASS**, `nav-late-wide-green.trx`. Native verification trên publish không có probe: **3/3 PASS, 0 skipped**, `nav-late-wide-native.trx` (leave launcher, widen/history replace, direct wide launch). Full-group acceptance vẫn chưa đạt.
+
+Probe admission riêng (không đưa vào sản phẩm) cho thấy case Reservations đã admit/render, screenshot cuối có trang Reservations trong khi assert heading timeout. Cần đo/render-readiness trước khi kết luận bridge mất event hoặc tăng timeout; bằng chứng này không đổi failed thành pass.
+
+## Đo readiness, không nghiệm thu bằng tăng timeout
+
+Sau guard viewport, recheck bốn case còn lỗi trước đó: **3/4 PASS, 1 lỗi**, `nav-heading-recheck.trx`; every-tile vẫn giữ heading launcher ở lúc assert. Diagnostic riêng (không merge test timeout) đo từ bắt đầu click tới đúng URL+heading với heading budget 15s: root 6405ms, Reservations 13555ms, History 7471ms, CashLedger 6715ms, EInvoices 8827ms, DailyReports 12080ms, BranchReports 9474ms, Promotions 29942ms (bao gồm click/actionability). Cuối cùng every-tile vẫn **FAILED** sau 2m59s, `nav-route-readiness-timing.trx`. Các số này bao gồm automation, không phải benchmark sản phẩm; cũng không chứng minh nguyên nhân storage/CPU/renderer. Không merge tăng timeout để biến bằng chứng này thành acceptance. Cần phân tích admission/load/DOM-ready latency và fix có regression test trước khi chạy lại toàn nhóm.
+
 ## Checklist UAT — owner Product QA/Operations
 
 Dùng profile test, không có dữ liệu/credential thật; ghi app version, role, viewport và bằng chứng đã che PII. US34-01/02 và navigation US00/01/02/33 **RETEST REQUIRED**:

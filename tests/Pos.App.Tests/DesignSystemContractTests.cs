@@ -90,7 +90,7 @@ public sealed partial class DesignSystemContractTests
     {
         var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "AccessDenied.razor", "Checkout.razor", "Login.razor", "Logout.razor",
+            "AccessDenied.razor", "Checkout.razor", "ConnectServer.razor", "Login.razor", "Logout.razor",
             "NotFound.razor", "OpenShift.razor", "OrderScreen.razor", "Setup.razor"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)

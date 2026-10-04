@@ -112,6 +112,11 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<OpenBillWorkspace>();
 		builder.Services.AddSingleton<ISalesBillWorkspace>(sp => sp.GetRequiredService<OpenBillWorkspace>());
 		builder.Services.AddSingleton<ISalesOrderCodeIssuer>(sp => new OrderStoreCodeIssuer(sp.GetRequiredService<IOrderStore>()));
+		// One checkout boundary for the shared page: the Server/Local build runs the stores in-process.
+		// Checkout state belongs to its component lifetime, never to the process or a later actor.
+		builder.Services.AddTransient<ICheckoutGateway>(sp => new LocalCheckoutGateway(
+			sp.GetRequiredService<IOrderStore>(), sp.GetRequiredService<ISettingsStore>(),
+			sp.GetRequiredService<IPosSession>(), sp));
 		builder.Services.AddSingleton(_ => new SqliteKitchenTicketStore(databasePath));
 		builder.Services.AddSingleton(sp => new SelfOrderService(
 			sp.GetRequiredService<SqliteSelfOrderStore>(), sp.GetRequiredService<SqliteDiningTableStore>(),
