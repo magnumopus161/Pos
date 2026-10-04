@@ -4,7 +4,10 @@ internal sealed partial class ConfiguredLanClient : ILanClientEnrollmentReset
 {
     private static readonly string[] PendingIntentKeys =
     [
-        CashIntentKey, ReleaseIntentKey, BillEditIntentKey, CheckoutIntentKey, QrIntentKey, DraftIntentKey
+        CashIntentKey, ReleaseIntentKey, BillEditIntentKey, CheckoutIntentKey, QrIntentKey, DraftIntentKey,
+        // Two-step shared checkout: an unresolved prepare may have locked a bill/table, an unresolved settle may be a
+        // committed payment. Either strands state bound to the old endpoint/pin if the pairing is discarded.
+        CheckoutPrepareIntentKey, CheckoutSettleIntentKey
     ];
 
     /// <summary>

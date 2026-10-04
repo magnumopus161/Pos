@@ -41,12 +41,15 @@ internal sealed partial class LanServerHost
             return;
         }
         if (result is null) { await EmptyAsync(context, 404); return; }
-        await JsonAsync(context, result.Outcome switch
+        var status = result.Outcome switch
         {
             LanCheckoutPreparationOutcome.Invalid => 400,
             LanCheckoutPreparationOutcome.Missing => 404,
             LanCheckoutPreparationOutcome.Conflict or LanCheckoutPreparationOutcome.ChangedIntent => 409,
             _ => 200
-        }, result);
+        };
+        // Non-success projections are outcome-only: do not disclose bill/table revisions for a stale intent.
+        var response = status == 200 ? result : new LanCheckoutPreparationResult(result.Outcome);
+        await JsonAsync(context, status, response);
     }
 }

@@ -65,6 +65,19 @@ public interface ILanBusinessClient
         Task.FromResult<LanCashPaymentResult?>(null);
     Task<LanCashPaymentResult?> FindCommittedCheckoutPaymentAsync(LanCheckoutPaymentCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanCashPaymentResult?>(null);
+    /// <summary>Prepares a saved bill for payment. Null is Unknown (transport, 401/403/501/503, malformed or oversized reply):
+    /// never rejection and never permission to send a new command ID; look up the ORIGINAL command first.</summary>
+    Task<LanCheckoutPreparationResult?> PrepareCheckoutAsync(LanPrepareCheckoutCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanCheckoutPreparationResult?>(null);
+    /// <summary>Read-only exact receipt lookup of the original preparation; null remains unresolved (also for changed intent).</summary>
+    Task<LanCheckoutPreparationResult?> FindCheckoutPreparationReceiptAsync(LanPrepareCheckoutCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanCheckoutPreparationResult?>(null);
+    /// <summary>Settles the stored prepared session. A payment intent: Unknown requires exact receipt lookup before any resend.</summary>
+    Task<LanCashPaymentResult?> SettlePreparedCheckoutAsync(LanSettlePreparedCheckoutCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanCashPaymentResult?>(null);
+    /// <summary>Read-only exact receipt lookup of the original settlement; null is unresolved, never proof the POST failed.</summary>
+    Task<LanCashPaymentResult?> FindPreparedCheckoutSettlementAsync(LanSettlePreparedCheckoutCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanCashPaymentResult?>(null);
     Task<LanWorkspaceSnapshot?> WorkspaceSnapshotAsync(CancellationToken cancellationToken = default);
     Task<LanWorkspaceEventPage?> WorkspaceEventsAsync(string? epoch, long afterSequence, int limit = 64,
         CancellationToken cancellationToken = default);
@@ -155,7 +168,7 @@ public interface ILanBusinessClient
 /// neither Windows nor Android auto-discovers a host or trusts a new certificate.
 /// Not registered by MAUI or used for POS business operations.
 /// </summary>
-public sealed class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, IDisposable
+public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, IDisposable
 {
     private readonly HttpClient _http;
     private string? _token;

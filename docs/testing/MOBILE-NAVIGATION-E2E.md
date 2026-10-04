@@ -54,6 +54,34 @@ Probe admission riêng (không đưa vào sản phẩm) cho thấy case Reservat
 
 Sau guard viewport, recheck bốn case còn lỗi trước đó: **3/4 PASS, 1 lỗi**, `nav-heading-recheck.trx`; every-tile vẫn giữ heading launcher ở lúc assert. Diagnostic riêng (không merge test timeout) đo từ bắt đầu click tới đúng URL+heading với heading budget 15s: root 6405ms, Reservations 13555ms, History 7471ms, CashLedger 6715ms, EInvoices 8827ms, DailyReports 12080ms, BranchReports 9474ms, Promotions 29942ms (bao gồm click/actionability). Cuối cùng every-tile vẫn **FAILED** sau 2m59s, `nav-route-readiness-timing.trx`. Các số này bao gồm automation, không phải benchmark sản phẩm; cũng không chứng minh nguyên nhân storage/CPU/renderer. Không merge tăng timeout để biến bằng chứng này thành acceptance. Cần phân tích admission/load/DOM-ready latency và fix có regression test trước khi chạy lại toàn nhóm.
 
+2026-10-04 targeted Promotions rerun: route-stage browser diagnostics measured admission at **22 ms**, but the later diagnostic MutationObserver reported the heading **23.5 s** after the `/promotions` history update. That timestamp is observer delivery, not proof of the exact insertion instant: an earlier synchronous compiler observer can delay subsequent callbacks and painting. That disproves the earlier working theory that this particular delay was authorization/licence/settings admission. The promotion/coupon form dialogs (including their calendars/selectors) are now mounted only on first use; no assertion timeout was raised. Fresh-session tile plus feature-toggle and promotion/checkout affected group then passed **9/9, 0 skipped** (`promotion-nav-checkout-e2e-final.trx`). This narrows the rendering issue and verifies the focused flows, but no controlled before/after benchmark proves the dialog subtrees were the sole cause. The full mobile suite, Android touch/safe-area/keyboard checks and independent UAT remain incomplete.
+
+### Expanded clean-build verification (no diagnostic probes)
+
+`nav-promotions-clean-native-final.trx`: **36/39 PASS, 3 FAILED, 0 skipped**, 7m17s, selecting all `WebViewMobileNavigationTests`, `WebViewMobileNavigationStateTests` and `WebViewPromotionTests`. The isolated fresh-session Promotions tile passed. Failures: every-tile heading remained `Chức năng` while expecting `Bảng giá & phụ thu`; live coupon editor field did not become ready within 15s (teardown later showed the full editor); paid coupon/loyalty refund setup timed out returning to Sales after payment. These failures are unresolved: the earlier 9/9 focused result is not broad acceptance. No timeout increase or test retry was applied.
+
+Cleaned component/identity/checkout/design/accessibility regression suite: **124/124 PASS**, `nav-promotions-final-contracts2.trx`, including a gated initialization test proving the checkout Back button cannot release before opening and same-actor permission revocation notifying navigation. Android Local Debug APK publish succeeded (`android-local-navfix-publish.utf8.log`), with two duplicate SQLite native-library packaging warnings; it predates the final permission-fingerprint addition. `adb devices -l` listed no connected device. APK compilation is not Android interactive or physical/manual UAT evidence. No new configuration, secret, schema, installer identity or backup-format changes; rebuild/restart required. US27/US34 and downstream auth/checkout manual cases remain RETEST REQUIRED.
+
+## POS compiler bridge: overlapping subtree scans
+
+The POS host uses Unpoly compilers, not the library's standalone MutationObserver driver. Its old observer called `up.hello` for every added element in a batch, including a parent and all descendants. Date-picker Select compilers also inject option subtrees, amplifying repeated scans. The host now compiles only live topmost added roots, ignores additions already detached, and retains disconnected-node teardown and connected-move behavior. No library component, navigation permission, renderer bootstrap, or test deadline was changed.
+
+Deterministic actual-host-script regression: **3 failures/2 passes before, 5/5 after**, `compiler-bridge-red.log` / `compiler-bridge-green.log`. Native real-WebView regression against the old published app failed with **501 scans instead of 1** (`compiler-bridge-native-red.trx`). Prior failing every-tile, live coupon setup, paid coupon/loyalty refund setup and fresh-session Promotions then passed **4/4**, unchanged deadlines, `compiler-bridge-focused-native.trx`. These establish redundant scanning and its correction, not a universal latency benchmark or proof that no other cause exists.
+
+Reproduction command for script/lifecycle cases:
+
+```powershell
+node --test tests/Pos.E2E.Tests/pos-compiler-bridge.test.cjs
+```
+
+Expanded clean native/downstream selection (`WebViewMobileNavigationTests`, `WebViewMobileNavigationStateTests`, `WebViewPromotionTests`, `WebViewPricingTests`) passed **47/48, 1 FAILED, 0 skipped**, 6m38s, `compiler-bridge-expanded-native.trx`. The new real-WebView root-scan contract passed (1 scan); all three earlier failing flows and all eight Pricing tests passed. The remaining failure is different: `Cart_survives_tab_changes_and_checkout_has_no_bottom_bar` reached Checkout but no server order code, with explicit gateway error `Bill đã thay đổi hoặc bị khóa thanh toán. Hãy tải lại.` This is NOT a heading/renderer timeout. It remains unresolved; focused 4/4 does not override the expanded failure. Retained readable failure log: [compiler-bridge-expanded-native.utf8.log](../../artifacts/compiler-bridge-expanded-native.utf8.log).
+
+**Root cause and fix of that failure (2026-10-04):** `/bills` reloads by calling `SaveCurrentAsync` on the singleton cart and is not cancelled when the cashier switches back to Sales; Checkout's own `SaveCurrentAsync` then wrote the same revision-0 draft concurrently, and the SQLite optimistic-concurrency check rejected the loser with that conflict message. `OpenBillWorkspace` now serializes saves (as `LanSalesBillWorkspace` already did) so the later caller re-reads the committed bill. Red-first unit test `OpenBillWorkspaceConcurrencyTests`: 2 writes before the fix; after the fix the draft is written once and a failed save releases the gate. Related App group **182/182 PASS** (`bill-save-gate.trx`). Fresh publish, same expanded native selection: **48/48 PASS, 0 skipped**, 5m15s, `bill-gate-expanded-native.trx`. One clean pass is not a statistical flake-rate claim; the deterministic unit test is the causal evidence. No timeout/retry change. Broader nonselected editor/compiler interactions, payment flows, reports and hardware should be retested if preparing release; this scoped group is not a full WebView-suite acceptance. Android runtime checks predate this shared host change and need retest; independent manual US27/US34/navigation/checkout cases remain RETEST REQUIRED. Configuration, secrets, schema, installation identity, backup and rollback formats: **No impact**. Existing operator workflows are unchanged; rebuild/restart is required to deploy the corrected host asset. Support should retain original failed evidence, not enlarge deadlines or retry payment.
+
+## Android verification follow-up
+
+A subsequent isolated API35 emulator run verified actual bottom-tab touch, Functions→Promotions navigation and a native soft-keyboard input, with screenshots and DOM assertions. It also reproduced duplicate WebView bootstrap errors during document transitions and encountered an initial System UI ANR. **Partial automated evidence, not manual UAT or physical safe-area acceptance.** See [Android mobile navigation evidence](ANDROID-MOBILE-NAVIGATION.md) for exact scope, isolation, cleanup and remaining checks.
+
 ## Lượt cuối trên `e1f2ea7` và điều kiện máy
 
 `e1f2ea7` sửa 3 lỗi state có test đỏ-trước (sidebar/bar/launcher mỗi nơi tự tải: 3 lần đọc thay vì 1; active route chờ IO settings; link trả phí còn hiện sau khi licence bị vô hiệu). Component/state/catalog/router **40/40 PASS**.
@@ -63,6 +91,26 @@ Lượt E2E mobile đầy đủ cùng bản publish: `nav-final-full.trx`, **30/
 Đo riêng `/promotions` từ phiên mới, lấy mẫu mỗi giây: **lần đạt** URL đúng ở giây 1, heading đúng ở giây 2 (`nav-promotions-probe.trx`); **lần lỗi** (`nav-promotions-fresh`, và lần này) cùng binary/route. Cùng đầu vào cho hai kết quả nên đây là kết quả **không ổn định**, phù hợp độ trễ render dưới tải, nhưng nguyên nhân gốc chưa được chứng minh (chưa có lượt chạy trên máy rảnh). Các số thời gian cũ (6–30s) nhiễm tải này và không phải benchmark sản phẩm.
 
 Không tăng timeout, không retry toàn case. **Chưa nghiệm thu.** Bước tiếp: chạy lại đúng nhóm này trên máy rảnh (không `dotnet watch`/E2E khác song song) và so sánh; nếu vẫn lỗi trên máy rảnh thì đó là lỗi sản phẩm cần điều tra admission/render, không phải tải.
+
+## Chuỗi lượt chạy, quy kết và một regression đã bị bắt
+
+Cùng một nhóm 34 case, mỗi lượt một bản publish riêng, CPU lấy mẫu mỗi 10 giây:
+
+| Lượt | Mã | Kết quả | Thời gian | CPU (TB/max) |
+|---|---|---|---|---|
+| `nav-final-full` | `e1f2ea7` | 30/34 | 17m53s | 94,7% / 100% |
+| `nav-idle-full` | `e1f2ea7` | 32/34 | 6m19s | 70% / 100% |
+| `nav-final2` | `79c33dc` | 31/34 (+1 lỗi mới ở rapid-tab) | 14m20s | 54% / 100% |
+| `nav-final3` | `d7a7f9f` | 30/34, **2 lỗi do regression của tôi** | 7m18s | 58,6% / 100% |
+| `nav-final4` | `a5ffcba` | **33/34** | 7m36s | 42,7% / 88% |
+
+Lượt `nav-final4` là bản đã revert regression; case khó nhất (mở lần lượt **mọi** ô chức năng, kiểm URL **và** heading từng route) đã đạt. Lỗi duy nhất còn lại là `Promotions_tile_opens_promotions_from_a_fresh_session`. Ảnh chụp bằng chứng lấy ngay sau khi assert hỏng (`webview-artifacts/20261004-090400-.../result.png`) cho thấy trang **Khuyến mãi đã render đầy đủ** (tiêu đề, hai thẻ promotion/coupon). Vậy trang đích hiện ra chỉ muộn hơn cửa sổ 15 giây — đây là **race về thời điểm**, không phải điều hướng sai trang. Cùng route này từng đạt ở giây thứ 2 trong một lượt đo riêng (`nav-promotions-probe.trx`).
+
+`d7a7f9f` từng bỏ tải lại entitlement khi danh tính không đổi. Nhóm E2E thật bắt được: `Disabling_a_priority_feature_backfills_its_tab_and_survives_restart` và `A_disabled_module_leaves_sidebar_bar_and_launcher_together_and_its_url_is_denied` cùng báo một mục đã tắt vẫn còn (`But was: '1'`). Nguyên nhân: lưu feature toggle không đổi actor/ca, nên không còn tín hiệu nào làm mới menu. Đã revert trong `a5ffcba` và thay bằng test `A_saved_feature_toggle_hides_the_disabled_module_without_waiting_for_a_navigation`. Đây là lý do không được "tối ưu" đường tải lại mà không có test cho feature toggle.
+
+**Quy kết phần còn lại:** mọi lỗi còn lại đều cùng một dạng — URL đã đúng nhưng trang trước vẫn trên màn hình trong lúc `AppRouteView` kiểm quyền. Dạng lỗi này **không do tính năng mobile**: case điều hướng **sidebar desktop có sẵn** `WebViewNavigationTests.Page_navigation_preserves_shell_and_document` đã hỏng y hệt ngay ở lượt smoke đầu tiên trên bản publish (`Lịch sử giao dịch` mong đợi, `Đơn hàng` thực tế), trước mọi thay đổi điều hướng di động. Số lượt lỗi giảm khi máy rảnh (4 → 2) nhưng không về 0, nên **tải máy là yếu tố khuếch đại, chưa phải nguyên nhân gốc được chứng minh**. Cần một phép đo riêng cho độ trễ chuyển route (admission so với renderer) và không được gộp vào nghiệm thu tính năng này.
+
+Đã sửa và có test đỏ-trước trong chuỗi này: mỗi shell tự tải (3 → 1 lượt đọc), điều hướng đọc lại licence/settings vô ích (2 → 1), callback viewport muộn cướp route, watcher rò khi dispose, và `aria-current` bị Unpoly ghi đè. Hợp đồng bề mặt mới: `MobileNavigationSurfaceTests` (a11y, landmark, nhãn, icon trang trí, scroll region, lưới 2/3 cột, không `position: fixed`, không shadow, reduced-motion, forced-colors).
 
 ## Checklist UAT — owner Product QA/Operations
 

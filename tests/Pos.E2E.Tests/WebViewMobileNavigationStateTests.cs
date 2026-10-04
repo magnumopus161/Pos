@@ -18,6 +18,36 @@ public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Compiler_bridge_scans_one_live_root_for_a_nested_render_batch()
+    {
+        await Start("open-shift", "/orders");
+        await Expect(Page.Locator("h1")).ToHaveTextAsync("Đơn hàng");
+        var calls = await Page.EvaluateAsync<int>("""
+            async () => {
+                const root = document.createElement('div');
+                const original = up.hello;
+                let scans = 0;
+                // Observe the production bridge; never suppress or substitute a compiler call.
+                up.hello = function(node, ...args) {
+                    if (node === root || root.contains(node)) scans++;
+                    return original.call(this, node, ...args);
+                };
+                try {
+                    document.body.append(root);
+                    for (let i = 0; i < 500; i++) root.append(document.createElement('div'));
+                    await new Promise(requestAnimationFrame);
+                    return scans;
+                } finally {
+                    up.hello = original;
+                    root.remove();
+                }
+            }
+            """);
+        Assert.That(calls, Is.EqualTo(1), "An added ancestor must cover its entire live subtree.");
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+    }
+
+    [Test]
     public async Task Disabling_a_priority_feature_backfills_its_tab_and_survives_restart()
     {
         await Start("open-shift", "/settings");

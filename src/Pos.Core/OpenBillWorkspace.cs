@@ -2,7 +2,19 @@ namespace Pos.Core;
 
 public sealed class OpenBillWorkspace(Cart cart, IOpenBillStore bills, IOrderStore orders) : ISalesBillWorkspace
 {
+    // /bills reloads by saving this singleton cart and is not cancelled when the cashier navigates away; Checkout
+    // and other callers save the same cart. Overlapping revision-0 writes would reject one with a stale-bill conflict,
+    // so every save of the shared cart is serialized and re-reads the bill the previous caller committed.
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+
     public async Task<OpenBill?> SaveCurrentAsync()
+    {
+        await _saveGate.WaitAsync();
+        try { return await SaveCurrentCoreAsync(); }
+        finally { _saveGate.Release(); }
+    }
+
+    private async Task<OpenBill?> SaveCurrentCoreAsync()
     {
         if (cart.IsEmpty) return null;
         var trackedId = cart.OpenBillId ?? cart.OrderCode;

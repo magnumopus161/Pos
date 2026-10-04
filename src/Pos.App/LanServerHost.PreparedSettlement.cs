@@ -41,12 +41,16 @@ internal sealed partial class LanServerHost
         }
         // Receipt lookup: null (missing, changed intent, other actor/shift) is unresolved, never inferred.
         if (result is null) { await EmptyAsync(context, 404); return; }
-        await JsonAsync(context, result.Outcome switch
+        var status = result.Outcome switch
         {
             LanCashPaymentOutcome.Invalid => 400,
             LanCashPaymentOutcome.Missing => 404,
             LanCashPaymentOutcome.Conflict or LanCashPaymentOutcome.ChangedIntent => 409,
             _ => 200
-        }, result);
+        };
+        // Error responses carry only their typed outcome. The Client rejects projection data on a failure,
+        // and the Server must not disclose even partial bill/session state for stale or conflicting intents.
+        var response = status == 200 ? result : new LanCashPaymentResult(result.Outcome);
+        await JsonAsync(context, status, response);
     }
 }

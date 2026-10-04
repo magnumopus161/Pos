@@ -70,27 +70,27 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
                 if (row is null) { result = new(LanCashPaymentOutcome.Missing); return; }
                 if (row.Revision != normalized.ExpectedBillRevision || row.State != (int)OpenBillState.PaymentInProgress ||
                     connection.Find<OrderRow>(row.OrderCode) is not null)
-                { result = PreparedConflict(row); return; }
+                { result = PreparedConflict(); return; }
 
                 // 3. Stored session CAS: this settles the authoritative stored session, never a new one.
                 var sessionRow = connection.Table<PaymentSessionRow>().FirstOrDefault(item => item.OrderCode == row.OrderCode);
                 if (sessionRow is null || sessionRow.Id != normalized.SessionId ||
                     sessionRow.Status != (int)PaymentSessionStatus.AwaitingPayment)
-                { result = PreparedConflict(row); return; }
+                { result = PreparedConflict(); return; }
                 PaymentSession? stored;
                 try { stored = JsonSerializer.Deserialize<PaymentSession>(sessionRow.SessionJson); }
                 catch (JsonException) { stored = null; }
                 if (stored is null || stored.Id != sessionRow.Id || stored.OrderCode != row.OrderCode ||
                     stored.Status != PaymentSessionStatus.AwaitingPayment || stored.Version != normalized.ExpectedSessionVersion ||
                     stored.CashierId != actorId || stored.WorkSessionId != shiftId || stored.Lines.Count != 0)
-                { result = PreparedConflict(row); return; }
+                { result = PreparedConflict(); return; }
 
                 var bill = SqliteOpenBillStore.FromRow(row);
                 var cart = bill.RestoreCart();
                 if (string.IsNullOrEmpty(stored.SnapshotKey) || cart.PaymentSnapshotKey() != stored.SnapshotKey ||
                     cart.Total != stored.Total)
-                { result = PreparedConflict(row); return; }
-                if (!PreparedBillIsSupported(connection, bill, cart, row.OrderCode)) { result = PreparedConflict(row); return; }
+                { result = PreparedConflict(); return; }
+                if (!PreparedBillIsSupported(connection, bill, cart, row.OrderCode)) { result = PreparedConflict(); return; }
 
                 // 4. Server payment settings are authoritative for which tender parts may be used. Fail closed.
                 try
@@ -180,8 +180,9 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
             ? ToCashResult(row, LanCashPaymentOutcome.Replayed) : null);
     }
 
-    private static LanCashPaymentResult PreparedConflict(OpenBillRow row) =>
-        new(LanCashPaymentOutcome.Conflict, BillId: row.Id, BillRevision: row.Revision);
+    private static LanCashPaymentResult PreparedConflict() =>
+        // Conflict is outcome-only on the Client protocol; do not disclose bill identity/revision for a stale intent.
+        new(LanCashPaymentOutcome.Conflict);
 
     private static string PreparedSettleCommandJson(LanSettlePreparedCheckoutCommand command) =>
         PreparedSettleIntentPrefix + JsonSerializer.Serialize(command, LanCashJsonOptions);

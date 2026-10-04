@@ -30,6 +30,8 @@ internal static class LanClientServiceBoundary
         "Pos.Core.ILanReleasePaymentIntentStore",
         "Pos.Core.ILanBillEditIntentStore",
         "Pos.Core.ILanDraftBillIntentStore",
+        "Pos.Core.ILanCheckoutPreparationIntentStore",
+        "Pos.Core.ILanPreparedSettlementIntentStore",
         "Pos.App.ILanClientEnrollment",
         "Pos.Core.ILanUnauthorizedNotifier"
     };

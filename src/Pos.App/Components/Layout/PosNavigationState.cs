@@ -21,6 +21,7 @@ internal sealed class PosNavigationState : IDisposable
     private int _generation;
     private bool _disposed;
     private Task? _pendingLoad;
+    private string? _identity;
 
     // Snapshot is replaced atomically; readers never see a half-loaded mix.
     private Snapshot _snapshot = Snapshot.Unloaded;
@@ -32,6 +33,7 @@ internal sealed class PosNavigationState : IDisposable
         _services = services;
         _navigation = navigation;
         _licenseSource = services.GetService(typeof(ILicenseStatusSource)) as ILicenseStatusSource;
+        _identity = IdentityKey();
         _navigation.LocationChanged += OnLocationChanged;
         _auth.Changed += OnAuthChanged;
         if (_licenseSource is not null) _licenseSource.LicenseChanged += OnLicenseChanged;
@@ -77,7 +79,7 @@ internal sealed class PosNavigationState : IDisposable
     /// <summary>True when the current page is not one of the given items (so the launcher tab owns it).</summary>
     public bool IsOutside(IEnumerable<PosNavigationItem> items) => !items.Any(IsActive);
 
-    /// <summary>Loads once; later changes arrive through location, sign-in and licence events.</summary>
+    /// <summary>Loads once; later changes arrive through identity/licence events or explicit settings invalidation.</summary>
     public Task EnsureLoadedAsync()
     {
         lock (_gate)
@@ -87,6 +89,9 @@ internal sealed class PosNavigationState : IDisposable
             return IsLoaded ? Task.CompletedTask : ReloadAsync(failClosed: true);
         }
     }
+
+    /// <summary>Refreshes navigation after a successful feature-toggle save, which does not change the actor identity.</summary>
+    public Task RefreshFeatureVisibilityAsync() => ReloadAsync(failClosed: true);
 
     private Task ReloadAsync(bool failClosed)
     {
@@ -142,12 +147,21 @@ internal sealed class PosNavigationState : IDisposable
 
     private void OnAuthChanged()
     {
-        // Always re-read: this notification is also the only signal that feature toggles were saved,
-        // and those change the visible set without changing the actor or shift. ReloadAsync hides paid
-        // links synchronously, so the shell never briefly offers a module that was just switched off.
+        // AppRouteView refreshes the session on every route admission. An unchanged notification must not
+        // reload SQLite entitlements or rerender the 29-tile launcher; feature-toggle saves explicitly call
+        // RefreshFeatureVisibilityAsync because identity is unchanged.
+        var identity = IdentityKey();
+        if (string.Equals(identity, _identity, StringComparison.Ordinal)) return;
+        _identity = identity;
         _ = ReloadAsync(failClosed: true);
         Changed?.Invoke();
     }
+
+    private string IdentityKey() => string.Join('\u001f',
+        _auth.IsAuthenticated, _auth.HasOpenShift, _auth.User?.Id, _auth.User?.Username,
+        _auth.User?.DisplayName, _auth.User?.RoleId, _auth.User?.RoleName, _auth.User?.IsActive,
+        _auth.User?.RoleIsActive, _auth.User?.UpdatedAt.Ticks, _auth.WorkSession?.Id, _auth.WorkSession?.Status,
+        string.Join(',', PermissionClaimCatalog.EveryPermission.Where(_auth.HasPermission).Order()));
 
     private void OnLicenseChanged()
     {

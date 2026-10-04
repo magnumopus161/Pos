@@ -596,6 +596,9 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
             RoleIsActive = current.RoleIsActive,
             RoleName = current.RoleName
         };
+        // Routine route admission rereads the account. Preserve the actor snapshot and avoid a false
+        // identity change when nothing visible or authorization-relevant has actually changed.
+        if (refreshed == signedIn) return;
         SetIdentity(refreshed);
         Changed?.Invoke();
     }

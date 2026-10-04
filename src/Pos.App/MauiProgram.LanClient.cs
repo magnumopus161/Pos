@@ -21,7 +21,12 @@ public static partial class MauiProgram
         builder.Services.AddSingleton<ILanReleasePaymentIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanBillEditIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanDraftBillIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        builder.Services.AddSingleton<ILanCheckoutPreparationIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        builder.Services.AddSingleton<ILanPreparedSettlementIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<IPosSession, LanClientPosSession>();
+        // Client side of the shared checkout boundary. Registered (transient, like the local adapter) but NOT routed:
+        // AppRouteView / IsLanClientRoute and the Client '/' sales route are unchanged and still fail /checkout closed.
+        builder.Services.AddTransient<ICheckoutGateway, LanCheckoutGateway>();
         builder.Services.AddSingleton<LanDraftBillWorkflow>();
         builder.Services.AddSingleton<ISalesBillWorkspace, LanSalesBillWorkspace>();
         builder.Services.AddSingleton<ISalesOrderCodeIssuer, LanClientOrderCodeIssuer>();

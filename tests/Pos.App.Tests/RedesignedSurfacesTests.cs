@@ -55,6 +55,9 @@ public sealed class PromotionManagementTests : BunitContext
         var cut = Render<PromotionManagement>();
 
         Assert.Contains("Chưa có promotion nào", cut.Markup);
+        Assert.DoesNotContain("promotion-label", cut.Markup);
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm promotion")).Click();
+        Assert.Contains("promotion-label", cut.Markup);
         cut.Find("#promotion-label").Change("Happy hour sáng");
         cut.Find("#promotion-value").Change("15");
         cut.Find("#promotion-minimum").Change("50000");
@@ -80,6 +83,9 @@ public sealed class PromotionManagementTests : BunitContext
         Services.AddSingleton<ICouponStore>(coupons);
         var cut = Render<PromotionManagement>();
 
+        Assert.DoesNotContain("coupon-admin-code", cut.Markup);
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Thêm coupon")).Click();
+        Assert.Contains("coupon-admin-code", cut.Markup);
         cut.Find("#coupon-admin-code").Change("LIVE10");
         cut.Find("#coupon-admin-label").Change("Giảm tại quầy");
         cut.FindAll("button").Single(button => button.TextContent.Contains("Lưu coupon")).Click();
@@ -950,6 +956,31 @@ public sealed class TransactionHistoryTests : BunitContext
 
 public sealed class CheckoutTests : BunitContext
 {
+    [Fact]
+    public async Task Back_to_sales_is_disabled_until_checkout_initialization_completes()
+    {
+        await RegisterCheckoutServices(CartWithCoffee(), new OrderStoreFake(), new PrinterFake());
+        var workspace = new GatedCheckoutWorkspace();
+        Services.AddSingleton<ISalesBillWorkspace>(workspace);
+        var cut = Render<Checkout>();
+
+        Assert.Equal("saving-bill", cut.Find("[data-checkout-stage]").GetAttribute("data-checkout-stage"));
+        Assert.True(cut.Find("button[aria-label='Quay lại bán hàng']").HasAttribute("disabled"));
+
+        workspace.Completion.SetResult(null);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("ready", cut.Find("[data-checkout-stage]").GetAttribute("data-checkout-stage"));
+            Assert.False(cut.Find("button[aria-label='Quay lại bán hàng']").HasAttribute("disabled"));
+        });
+    }
+
+    private sealed class GatedCheckoutWorkspace : ISalesBillWorkspace
+    {
+        public TaskCompletionSource<OpenBill?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<OpenBill?> SaveCurrentAsync() => Completion.Task;
+    }
+
     [Fact]
     public async Task Summary_displays_configured_options_and_per_item_note()
     {

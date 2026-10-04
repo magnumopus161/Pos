@@ -243,17 +243,68 @@ public sealed class PosNavigationStateTests : BunitContext
     }
 
     [Fact]
-    public async Task A_saved_feature_toggle_hides_the_disabled_module_without_waiting_for_a_navigation()
+    public async Task Repeated_auth_notifications_for_the_same_identity_do_not_reload_entitlements()
+    {
+        var (state, session, settings, _) = Create();
+        await state.EnsureLoadedAsync();
+        var reads = settings.Reads;
+        var notices = 0;
+        state.Changed += () => notices++;
+
+        session.RaiseChanged();
+        session.RaiseChanged();
+        session.RaiseChanged();
+
+        Assert.Equal(reads, settings.Reads);
+        Assert.Equal(0, notices);
+    }
+
+    [Fact]
+    public async Task A_real_actor_or_shift_change_reloads_entitlements()
+    {
+        var (state, session, settings, _) = Create();
+        await state.EnsureLoadedAsync();
+        var reads = settings.Reads;
+        session.UserOverride = new UserAccount("u2", "cashier-e2e", "CASHIER-E2E", "Thu ngân E2E",
+            AccessPolicy.CashierRoleId, "Thu ngân", true, "hash", new HashSet<PosPermission> { PosPermission.SalesAccess },
+            true, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+
+        session.RaiseChanged();
+        await state.EnsureLoadedAsync();
+
+        Assert.True(settings.Reads > reads);
+    }
+
+    [Fact]
+    public async Task Permission_revocation_for_the_same_actor_notifies_navigation()
+    {
+        var (state, session, _, _) = Create();
+        session.Permissions.Add(PosPermission.SettingsManage);
+        session.RaiseChanged();
+        await state.EnsureLoadedAsync();
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/settings");
+        var notices = 0;
+        state.Changed += () => notices++;
+
+        session.Permissions.Remove(PosPermission.SettingsManage);
+        session.RaiseChanged();
+        await state.EnsureLoadedAsync();
+
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/settings");
+        Assert.True(notices > 0);
+    }
+
+    [Fact]
+    public async Task A_saved_feature_toggle_refreshes_navigation_without_waiting_for_a_navigation()
     {
         var (state, session, settings, _) = Create();
         session.Permissions.UnionWith([PosPermission.SalesAccess, PosPermission.DiningManage]);
         await state.EnsureLoadedAsync();
         Assert.Contains(state.VisibleItems(), item => item.Href == "/tables");
 
-        // Saving feature toggles notifies the shell but changes neither the actor nor the shift, so
-        // this notification is the only signal that the visible set moved.
+        // The settings page explicitly invalidates this snapshot after save; identity stays the same.
         settings.Features = new FeatureToggleSettings { DiningEnabled = false };
-        session.RaiseChanged();
+        await state.RefreshFeatureVisibilityAsync();
 
         Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/tables");
         Assert.DoesNotContain(state.FrequentItems(), item => item.Href == "/tables");

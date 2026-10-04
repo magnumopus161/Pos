@@ -3,6 +3,7 @@
 @inject ISettingsStore SettingsStore
 @inject ICashDrawer CashDrawer
 @inject IPosSession Auth
+@inject PosNavigationState NavigationState
 @inject IReceiptPrinter Printer
 @inject IEInvoiceProvider EInvoiceProvider
 @inject IProtectedCredentialStore CredentialStore
@@ -948,6 +949,7 @@
             await SettingsStore.SetFeatureToggleSettingsAsync(settings);
             LoadFeatureToggles(settings);
             await Auth.RefreshAsync();
+            await NavigationState.RefreshFeatureVisibilityAsync();
             await Services.GetRequiredService<SelfOrderLanHost>().ReloadSettingsAsync();
             _featureMessage = "Đã lưu tính năng tùy chọn.";
             await JS.InvokeVoidAsync("toast.success", _featureMessage);

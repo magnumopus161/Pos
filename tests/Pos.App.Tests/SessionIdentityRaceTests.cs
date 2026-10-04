@@ -66,6 +66,20 @@ public sealed class SessionIdentityRaceTests
     }
 
     [Fact]
+    public async Task Unchanged_refresh_preserves_the_session_actor_instance_without_identity_notifications()
+    {
+        var h = await Harness.SignInAsync("alice");
+        var signedInActor = h.Auth.User;
+        var changed = 0;
+        h.Auth.Changed += () => changed++;
+
+        await h.Auth.RefreshAsync();
+
+        Assert.Same(signedInActor, h.Auth.User);
+        Assert.Equal(0, changed);
+    }
+
+    [Fact]
     public async Task Current_actor_refresh_still_applies_renames_and_logs_out_when_deactivated()
     {
         var h = await Harness.SignInAsync("alice");

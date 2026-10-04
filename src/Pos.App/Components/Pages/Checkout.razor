@@ -14,7 +14,7 @@
 
 <main data-checkout-stage="@_initializationStage" class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
-        <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
+        <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" Disabled="@(!CanLeaveCheckout)" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
         <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
         <Button Variant="outline" Size="sm" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở</Button>
     </header>
@@ -323,6 +323,7 @@
     };
 
     private string _initializationStage = "starting";
+    private bool CanLeaveCheckout => _initialized || _initializationStage == "failed";
     private void SetInitializationStage(string stage)
     {
         _initializationStage = stage;
@@ -386,6 +387,14 @@
 
     private async Task BackToSalesAsync()
     {
+        // During initialization the page may be visible before the gateway opens. There is no
+        // actor/session to release yet; the button stays disabled until ready or failed.
+        if (!_initialized && _paymentSession is null)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
+
         try
         {
             await Gateway.ReleaseAsync(Order, string.IsNullOrEmpty(_code) ? null : _code);

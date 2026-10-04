@@ -50,10 +50,21 @@
         addEventListener('DOMContentLoaded', () => {
             up.hello(document.body)
             new MutationObserver(records => {
-                for (const r of records) {
-                    for (const n of r.addedNodes)   if (n.nodeType === 1) up.hello(n)
-                    for (const n of r.removedNodes) if (n.nodeType === 1 && !n.isConnected) up.destroy(n)
+                // Blazor reports a parent and its descendants in the same batch. One live
+                // ancestor scan covers the entire subtree; per-node scans multiply compiler
+                // work on calendar/select-heavy editors and also visit already detached nodes.
+                const added = new Set()
+                for (const r of records)
+                    for (const n of r.addedNodes) if (n.nodeType === 1 && n.isConnected) added.add(n)
+                for (const n of added) {
+                    let covered = false
+                    for (let parent = n.parentElement; parent; parent = parent.parentElement) {
+                        if (added.has(parent)) { covered = true; break }
+                    }
+                    if (!covered) up.hello(n)
                 }
+                for (const r of records)
+                    for (const n of r.removedNodes) if (n.nodeType === 1 && !n.isConnected) up.destroy(n)
             }).observe(document.body, { childList: true, subtree: true })
         })
     </script>
