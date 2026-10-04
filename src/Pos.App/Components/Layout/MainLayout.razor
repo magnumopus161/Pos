@@ -7,14 +7,17 @@
 
     <SidebarInset Class="ui-app-inset">
         <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4">
-            <span class="hidden md:inline-flex"><SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" /></span>
-            <SheetTrigger Target="mobile-navigation" Variant="ghost" Size="icon" Class="md:hidden" aria-label="Mở điều hướng"><Icon Name="menu" /></SheetTrigger>
-            <Separator Orientation="vertical" Class="h-4" />
+            <span class="hidden items-center gap-2 md:inline-flex">
+                <SidebarTrigger AriaLabel="Đóng hoặc mở thanh điều hướng" />
+                <Separator Orientation="vertical" Class="h-4" />
+            </span>
             <span class="text-sm font-semibold">Beans &amp; Bills</span>
         </header>
 
         <section class="ui-app-content-frame flex min-h-0 flex-1 flex-col">
             @Body
         </section>
+
+        <BottomNavBar />
     </SidebarInset>
 </SidebarProvider>

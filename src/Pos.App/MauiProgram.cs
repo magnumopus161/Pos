@@ -43,6 +43,9 @@ public static partial class MauiProgram
 		// dùng chung giữa màn bán hàng và màn thanh toán.
 		builder.Services.AddSingleton<Cart>();
 
+		// One loaded view of navigation visibility for the sidebar, the mobile bottom bar and the launcher.
+		builder.Services.AddScoped<Components.Layout.PosNavigationState>();
+
 #if POS_LAN_CLIENT
 		var authorityLease = RegisterLanClient(builder);
 #else

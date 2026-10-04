@@ -16,6 +16,12 @@
 > **LAN cash prototype note — 2026-09-30:** On a LAN Client, cash checkout is available only after a bill is locked and shows `Đang thanh toán`. Enter the cash tendered; the server, not the client, calculates total and change. If the result is unknown, stop and use **Kiểm tra kết quả thanh toán** for the same intent; do not collect again or change the tender until a manager/server reconciliation is complete. Printing, drawer, QR, EDC, split and refund are not part of this LAN slice. Manual UAT remains RETEST REQUIRED.
 # Hướng dẫn Thu ngân
 
+## Điều hướng màn hình nhỏ — Development 2026-10-04
+
+Dưới 768px, dùng thanh dưới để mở nhanh các chức năng được cấp quyền; nút **Chức năng** mở toàn bộ chức năng còn lại theo nhóm. Không còn nút hamburger. Mỗi ô là một liên kết; màn hình Chức năng cũng hiển thị tài khoản, vai trò/ca và **Đăng xuất**. Trên màn hình rộng từ 768px, tiếp tục dùng thanh bên; nếu đang ở Chức năng khi mở rộng cửa sổ, app về trang được phép. Checkout không có thanh dưới.
+
+Số tab phụ thuộc quyền, licence và tính năng được bật — không phải tài khoản nào cũng có bốn tab nghiệp vụ. Chức năng bị ẩn không thể mở bằng cách gõ URL để vượt quyền. Nếu thanh dưới hoặc tiêu đề không theo trang đang mở, dừng thao tác và báo hỗ trợ; không tạo lại bill hoặc thu tiền lần hai. Bản cập nhật này không đổi nghiệp vụ thanh toán, dữ liệu hay backup. Windows E2E đang nghiệm thu; Android/bàn phím mềm/UAT đào tạo độc lập chưa xác minh. US00/01/02/33/34 navigation: **RETEST REQUIRED**. Chi tiết: [nghiệm thu mobile navigation](../testing/MOBILE-NAVIGATION-E2E.md).
+
 > LAN options — bản phát triển/schema 1 (Development/Product QA): bill đang mở có nút **Sửa lựa chọn** cạnh dòng món. Chọn trong danh sách tìm kiếm; nhóm chọn nhiều cho phép thêm từng lựa chọn và bấm **Bỏ** để gỡ. Nhóm không bắt buộc có thể bỏ hết; nhóm bắt buộc phải chọn đủ. Lỗi hiển thị ngay dưới nhóm. Bấm **Lưu lựa chọn**, đợi kết quả máy chủ. Nếu chưa rõ kết quả, chỉ dùng **Kiểm tra và thử lại sửa đơn**; không tạo thao tác mới. Không coi cập nhật danh mục hay thông báo đồng bộ là xác nhận sửa đơn. Luôn chờ kết quả/receipt của máy chủ; không xóa dữ liệu máy khách khi còn yêu cầu chưa xác nhận. Chưa nghiệm thu thao tác options trên thiết bị thật.
 
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập

@@ -98,6 +98,7 @@ public sealed class LanRouteContractTests
         ["/logout"] = Shell("client-local token clear"),
         ["/access-denied"] = Shell("client-local denial"),
         ["/not-found"] = Shell("client-local not found"),
+        ["/functions"] = Shell("mobile launcher: account block + links the Client shell already allows, no business data"),
         ["/open-shift"] = Unsupported(),
         ["/setup"] = Unsupported(),
         ["/branch-reports"] = ServerOnly(), ["/cash-ledger"] = ServerOnly(), ["/checkout"] = Unsupported(),

@@ -1,6 +1,6 @@
 ---
 id: SPEC-mobile-app-navigation
-status: PLAN (chưa triển khai)
+status: IN PROGRESS (mobile UI committed; real-app E2E acceptance pending)
 owner: Development / Product QA
 date: 2026-10-03
 sources:
@@ -13,7 +13,7 @@ sources:
   - tests/Pos.E2E.Tests/WebViewNavigationTests.cs
 ---
 
-> **Trạng thái:** đây là plan/spec, chưa có thay đổi mã. Chưa có trạng thái manual PASS nào bị đổi; danh sách case phải `RETEST REQUIRED` khi bắt đầu code nằm ở mục 9.
+> **Trạng thái 2026-10-04:** UI đã commit `6793c5a` (bottom navbar và /functions), catalog/state dùng chung `2ffa548`/`32ecf48`; test E2E đã viết `92d8f1f`. Component/state/catalog 31/31 và shell/route/contracts 99/99 PASS. Lượt E2E đầu thất bại ở bootstrap; log đối chứng xác định module titlebar `_content` không có JS gốc trong Debug output. Chưa có bằng chứng process luồng khác gây lỗi. Đang xác minh bản publish trước khi chạy nhóm đầy đủ; xem `docs/testing/MOBILE-NAVIGATION-E2E.md`. US34 và các case hạ nguồn vẫn RETEST REQUIRED; chưa nghiệm thu mobile UI.
 
 # Điều hướng kiểu ứng dụng di động cho màn hình nhỏ
 

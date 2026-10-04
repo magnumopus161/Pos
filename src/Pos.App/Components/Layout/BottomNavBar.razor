@@ -1,0 +1,41 @@
+@implements IDisposable
+@inject PosNavigationState NavState
+
+@* Mobile app navigation (< 768px): the four most-used destinations this user may see, plus the
+   Chức năng launcher. Items come from the same PosNavigationState as the desktop sidebar, so
+   permission, licence, feature toggles and LAN Client limits cannot drift. It sits in the flex
+   flow (never position:fixed) so the soft keyboard shrinks the viewport instead of covering inputs.
+   Hidden from 768px up by CSS; the sidebar is the desktop model. *@
+@* Unpoly defaults to managing every <nav>, including aria-current. Its layer location does not
+   follow the native Blazor router; exclude this nav so only NavState owns active-tab semantics. *@
+<nav class="pos-bottom-nav" up-nav="false" aria-label="Thanh điều hướng dưới">
+    @foreach (var item in Tabs)
+    {
+        var active = NavState.IsActive(item);
+        <a href="@item.Href" class="pos-bottom-nav-item" aria-current="@(active ? "page" : null)" data-nav-tab="@item.Href">
+            <Icon Name="@item.Icon" />
+            <span>@PosNavigationCatalog.TabLabel(item)</span>
+        </a>
+    }
+    <a href="@PosNavigationCatalog.FunctionsPath" class="pos-bottom-nav-item" aria-current="@(FunctionsActive ? "page" : null)" data-nav-tab="@PosNavigationCatalog.FunctionsPath">
+        <Icon Name="menu" />
+        <span>Chức năng</span>
+    </a>
+</nav>
+
+@code {
+    private IReadOnlyList<PosNavigationItem> Tabs => NavState.FrequentItems();
+
+    // The launcher owns every page that is not one of the visible tabs (settings, reports, /functions itself...).
+    private bool FunctionsActive => NavState.IsOutside(Tabs);
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavState.Changed += OnNavigationChanged;
+        await NavState.EnsureLoadedAsync();
+    }
+
+    private void OnNavigationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => NavState.Changed -= OnNavigationChanged;
+}

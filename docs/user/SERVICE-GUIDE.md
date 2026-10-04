@@ -4,6 +4,12 @@
 
 # Hướng dẫn Nhân viên phục vụ
 
+## Điều hướng màn hình nhỏ — Development 2026-10-04
+
+Dưới 768px, chọn tab ở thanh dưới để đổi nhanh chức năng. Chọn **Chức năng** để xem tất cả ô được phép, tài khoản/ca và **Đăng xuất**; không dùng hamburger/drawer nữa. Dưới 360px lưới có hai cột; từ 360px tới 767px có ba cột. Mở rộng từ 768px dùng thanh bên; màn hình Chức năng sẽ về trang được phép. Tài khoản ít quyền có ít tab; LAN Client hiện chỉ có Bán hàng và Chức năng, không phải toàn bộ parity nghiệp vụ Server đã hoàn tất.
+
+Không thay đổi quy trình món/bill/bếp/thu tiền hay dữ liệu/backup. Không dùng đổi tab để vượt quyền hoặc lặp thao tác chưa rõ kết quả. Nếu tiêu đề/active tab lệch trang, giữ profile và báo hỗ trợ. Android, bàn phím mềm, safe-area và đào tạo độc lập còn cần xác minh; US00/01/02/33/34 navigation **RETEST REQUIRED**. [Bằng chứng và hạn chế](../testing/MOBILE-NAVIGATION-E2E.md).
+
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
 
 ## Khi nào dùng và quyền

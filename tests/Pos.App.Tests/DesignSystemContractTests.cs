@@ -282,7 +282,7 @@ public sealed partial class DesignSystemContractTests
     public void Branch_reports_page_uses_shared_shell_library_controls_and_offline_service()
     {
         var page = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/BranchReports.razor"));
-        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosNavigationCatalog.cs"));
 
         Assert.Contains("@page \"/branch-reports\"", page);
         Assert.Contains("[RequirePermission(PosPermission.ReportsOrders)]", page);
@@ -315,7 +315,7 @@ public sealed partial class DesignSystemContractTests
                 .Select(match => $"{Relative(path)} uses unsupported icon '{match.Groups[1].Value}', which renders an empty SVG."))
             .ToList();
 
-        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosNavigationCatalog.cs"));
         var navIcons = Regex.Matches(nav, "new\\(\"[^\"]+\",\\s*\"([^\"]+)\",\\s*\"/")
             .Select(match => match.Groups[1].Value)
             .ToList();

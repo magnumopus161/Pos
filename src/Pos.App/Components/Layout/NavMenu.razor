@@ -1,14 +1,12 @@
 @implements IDisposable
-@inject NavigationManager Navigation
 @inject IPosSession Auth
-@inject ISettingsStore Settings
-@inject IServiceProvider Services
+@inject PosNavigationState NavState
 
 <Sidebar Class="pos-desktop-sidebar" Collapsible="icon" Open="true" role="navigation" aria-label="Điều hướng chính">
     <SidebarHeader Class="p-4">
         <SidebarMenu>
             <SidebarMenuItem>
-                <SidebarMenuButton Href="@HomeHref" Size="lg" Tooltip="Beans & Bills">
+                <SidebarMenuButton Href="@NavState.HomeHref" Size="lg" Tooltip="Beans & Bills">
                     <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-none [&_svg]:size-4">
                         <Icon Name="coffee" />
                     </span>
@@ -26,7 +24,7 @@
             <SidebarGroupLabel>Điều hướng</SidebarGroupLabel>
             <SidebarGroupContent>
                 <SidebarMenu>
-                    @NavigationLinks(false)
+                    @NavigationLinks()
                 </SidebarMenu>
             </SidebarGroupContent>
         </SidebarGroup>
@@ -54,107 +52,17 @@
     <SidebarRail />
 </Sidebar>
 
-<Sheet Id="mobile-navigation" Side="left" CloseLabel="Đóng điều hướng" Class="pos-mobile-navigation">
-    <SheetHeader><SheetTitle>Beans &amp; Bills</SheetTitle><SheetDescription>Điều hướng</SheetDescription></SheetHeader>
-    <nav aria-label="Điều hướng di động" class="min-h-0 flex-1 overflow-y-auto p-2">
-        <SidebarMenu>
-            @NavigationLinks(true)
-            <SidebarMenuItem><SidebarMenuButton Href="/logout" data-dialog-close="true" @onclick="@(() => Navigation.NavigateTo("/logout"))"><Icon Name="log-out" /><span>Đăng xuất</span></SidebarMenuButton></SidebarMenuItem>
-        </SidebarMenu>
-    </nav>
-</Sheet>
-
 @code {
-    private RenderFragment NavigationLinks(bool mobile) => @<text>
-        @foreach (var item in Items.Where(CanSee))
+    private RenderFragment NavigationLinks() => @<text>
+        @foreach (var item in NavState.VisibleItems())
         {
             <SidebarMenuItem>
-                <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@IsActive(item.Route, item.Exact)"
-                                   data-dialog-close="@(mobile ? "true" : null)"
-                                   @onclick="@(mobile ? EventCallback.Factory.Create<MouseEventArgs>(this, () => Navigation.NavigateTo(item.Href)) : default)">
+                <SidebarMenuButton Href="@item.Href" Tooltip="@item.Label" Active="@NavState.IsActive(item)">
                     <Icon Name="@item.Icon" /><span>@item.Label</span>
                 </SidebarMenuButton>
             </SidebarMenuItem>
         }
     </text>;
-
-    private static readonly NavItem[] Items =
-    [
-        new("Bán hàng", "shopping-cart", "/", string.Empty, true, PosPermission.SalesAccess),
-        new("Bill đang mở", "bookmark", "/bills", "bills", false, PosPermission.SalesAccess),
-        new("Đặt bàn", "calendar", "/reservations", "reservations", false, PosPermission.ReservationsView),
-        new("QR tự gọi món", "qr-code", "/self-orders", "self-orders", false, PosPermission.SettingsManage),
-        new("Thiết bị phục vụ LAN", "send", "/waiter-devices", "waiter-devices", false, PosPermission.SettingsManage),
-        new("Đơn online", "globe", "/online-orders", "online-orders", false, PosPermission.OnlineOrdersManage),
-        new("Đơn hàng", "receipt", "/orders", "orders", false, PosPermission.ReportsOrders),
-        new("Lịch sử", "history", "/history", "history", false, PosPermission.ReportsHistory),
-        new("Sổ quỹ", "banknote", "/cash-ledger", "cash-ledger", false, PosPermission.CashLedgerView),
-        new("Kết ca", "clock", "/close-shift", "close-shift", false, PosPermission.ShiftsClose),
-        new("Nhân sự", "user-plus", "/workforce", "workforce", false, PosPermission.AttendanceClock),
-        new("Hủy / hoàn tiền", "repeat", "/financial-corrections", "financial-corrections", false, PosPermission.FinancialCorrectionsView),
-        new("Đối soát thanh toán", "wallet-cards", "/payment-reconciliation", "payment-reconciliation", false, PosPermission.PaymentReconciliationView),
-        new("Hóa đơn điện tử", "file-text", "/einvoices", "einvoices", false, PosPermission.InvoicesManage),
-        new("Báo cáo", "trending-up", "/reports/daily", "reports/daily", false, PosPermission.ReportsOrders),
-        new("Báo cáo chi nhánh", "git-branch", "/branch-reports", "branch-reports", false, PosPermission.ReportsOrders),
-        new("Khuyến mãi", "badge-check", "/promotions", "promotions", false, PosPermission.PromotionsManage),
-        new("Khách hàng", "heart", "/customers", "customers", false, PosPermission.CustomersManage),
-        new("Bảng giá", "credit-card", "/pricing", "pricing", false, PosPermission.PricingManage),
-        new("Quản lý món", "layout-grid", "/menu-management", "menu-management", false, PosPermission.CatalogManage),
-        new("Bar / bếp", "coffee", "/kitchen", "kitchen", false, PosPermission.KitchenManage),
-        new("Bàn", "circle", "/tables", "tables", false, PosPermission.DiningManage),
-        new("Kho", "folder", "/inventory", "inventory", false, PosPermission.SettingsManage),
-        new("Cài đặt", "settings", "/settings", "settings", false, PosPermission.SettingsManage),
-        new("Kiểm tra thiết bị", "telescope", "/hardware-support", "hardware-support", false, PosPermission.SettingsManage),
-        new("Sao lưu dữ liệu", "upload", "/data-protection", "data-protection", false, PosPermission.DataBackupManage),
-        new("Nhập dữ liệu", "download", "/data-onboarding", "data-onboarding", false, PosPermission.DataImportManage),
-        new("Hỗ trợ", "message-circle", "/support", "support", false, PosPermission.SupportDiagnostics),
-        new("Tài khoản", "user", "/users", "users", false, PosPermission.UsersManage),
-    ];
-
-    private FeatureToggleSettings _features = new();
-    private LicenseStatus? _license;
-    private ILicenseStatusSource? _distribution;
-
-    private string HomeHref => Items.FirstOrDefault(item => item.Href == Auth.HomePath && CanSee(item))?.Href
-        ?? Items.FirstOrDefault(CanSee)?.Href ?? "/access-denied";
-
-    private bool CanSee(NavItem item) =>
-        (Services.GetService<IPosAppRuntime>()?.Role != PosAppRole.LanClient || item.Href == "/") &&
-        SubscriptionEnabled(item.Href) && FeatureEnabled(item.Href) &&
-        (Auth.HasPermission(item.Permission) ||
-        (item.Href == "/kitchen" && Auth.HasPermission(PosPermission.SalesAccess)) ||
-        (item.Href == "/users" && Auth.HasPermission(PosPermission.RolesManage)));
-
-    private bool SubscriptionEnabled(string href)
-    {
-        var module = SubscriptionAccess.RequiredModuleForPath(href);
-        return module is null || (_license is not null && SubscriptionAccess.AllowsExistingOrSubscription(_license, module));
-    }
-
-    private bool FeatureEnabled(string href) => href switch
-    {
-        "/reservations" => _features.ReservationsEnabled,
-        "/self-orders" => _features.SelfOrderEnabled,
-        "/online-orders" => _features.OnlineOrdersEnabled,
-        "/orders" or "/history" or "/reports/daily" => _features.ReportsEnabled,
-        "/cash-ledger" => _features.CashLedgerEnabled,
-        "/close-shift" => _features.ShiftsEnabled,
-        "/workforce" => _features.WorkforceEnabled,
-        "/financial-corrections" => _features.FinancialCorrectionsEnabled,
-        "/payment-reconciliation" => _features.PaymentReconciliationEnabled,
-        "/einvoices" => _features.EInvoicesEnabled,
-        "/branch-reports" => _features.BranchReportsEnabled && _features.ReportsEnabled,
-        "/promotions" => _features.PromotionsEnabled,
-        "/customers" => _features.CustomersEnabled,
-        "/pricing" => _features.PricingEnabled,
-        "/tables" => _features.DiningEnabled,
-        "/inventory" => _features.InventoryEnabled,
-        "/hardware-support" => _features.HardwareSupportEnabled,
-        "/data-protection" => _features.DataProtectionEnabled,
-        "/data-onboarding" => _features.DataOnboardingEnabled,
-        "/support" => _features.SupportEnabled,
-        _ => true,
-    }; 
 
     private string Initials => string.Concat((Auth.User?.DisplayName ?? "?")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(2).Select(x => char.ToUpperInvariant(x[0])));
@@ -164,64 +72,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Navigation.LocationChanged += OnLocationChanged;
-        Auth.Changed += OnAuthChanged;
-        _distribution = Services.GetService<ILicenseStatusSource>();
-        if (_distribution is not null) _distribution.LicenseChanged += OnLicenseChanged;
-        await LoadFeatureTogglesAsync();
+        NavState.Changed += OnNavigationChanged;
+        await NavState.EnsureLoadedAsync();
     }
 
-    private async Task LoadFeatureTogglesAsync()
-    {
-        // Do not briefly show paid features while checking the signed local entitlement.
-        _license = null;
-        try
-        {
-            if (_distribution is not null) _license = await _distribution.GetLicenseStatusAsync();
-        }
-        catch (Exception) { /* Fail closed for paid links; recovery pages remain visible. */ }
-        try
-        {
-            _features = await Settings.GetFeatureToggleSettingsAsync();
-        }
-        catch (Exception error) when (error is UnauthorizedAccessException ||
-            (error is InvalidOperationException && Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient))
-        {
-            // Unauthorized settings or an unavailable remote projection keep shell defaults (fail closed
-            // for optional modules); the operational routes still enforce their own server checks.
-            _features = new FeatureToggleSettings();
-        }
-    }
+    private void OnNavigationChanged() => InvokeAsync(StateHasChanged);
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(async () =>
-    {
-        await LoadFeatureTogglesAsync();
-        StateHasChanged();
-    });
-    private void OnLicenseChanged() => InvokeAsync(async () =>
-    {
-        await LoadFeatureTogglesAsync();
-        StateHasChanged();
-    });
-    private void OnAuthChanged() => InvokeAsync(async () =>
-{
-    await LoadFeatureTogglesAsync();
-    StateHasChanged();
-});
-
-    private bool IsActive(string route, bool exact)
-    {
-        var current = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
-        return exact ? string.Equals(current, route, StringComparison.OrdinalIgnoreCase)
-            : string.Equals(current, route, StringComparison.OrdinalIgnoreCase) || current.StartsWith($"{route}/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    public void Dispose()
-    {
-        Navigation.LocationChanged -= OnLocationChanged;
-        Auth.Changed -= OnAuthChanged;
-        if (_distribution is not null) _distribution.LicenseChanged -= OnLicenseChanged;
-    }
-
-    private sealed record NavItem(string Label, string Icon, string Href, string Route, bool Exact, PosPermission Permission);
+    public void Dispose() => NavState.Changed -= OnNavigationChanged;
 }

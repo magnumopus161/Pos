@@ -93,12 +93,26 @@ public sealed class WebViewApp : IAsyncDisposable
         }
     }
 
+    internal static void ValidateTitleBarAssets(string executable)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(executable))!, "wwwroot", "_content", "BlazorHybrid.TitleBarKit");
+        foreach (var asset in new[] { "titlebar.js", "titlebar.css" })
+        {
+            var path = Path.Combine(root, asset);
+            if (!File.Exists(path))
+                throw new FileNotFoundException(
+                    "The app output is missing an uncompressed titlebar RCL asset. A root copy or .gz/.br file is not sufficient for BlazorWebView. " +
+                    "Publish the Windows app with -c Debug and set POS_E2E_APP_PATH to the published Pos.App.exe before running E2E.", path);
+        }
+    }
+
     private async Task StartCoreAsync(string? mode, string route, string? dialog)
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         var executable = _executablePath ?? Environment.GetEnvironmentVariable("POS_E2E_APP_PATH") ??
             Path.Combine(root, "src", "Pos.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Pos.App.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Build the Debug Windows app first.", executable);
+        ValidateTitleBarAssets(executable);
         Directory.CreateDirectory(_directory);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

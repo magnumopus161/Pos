@@ -95,7 +95,12 @@ public sealed class LanDeploymentRoleTests
     public void Router_and_navigation_use_role_neutral_session_and_read_only_license_contracts()
     {
         var app = Path.Combine(FindRepositoryRoot(), "src", "Pos.App");
-        foreach (var relative in new[] { "Components/AppRouteView.razor", "Components/Layout/NavMenu.razor" })
+        // NavMenu delegates visibility to the shared PosNavigationState; the contracts apply to the state itself.
+        var menu = File.ReadAllText(Path.Combine(app, "Components/Layout/NavMenu.razor"));
+        Assert.Contains("PosNavigationState", menu);
+        Assert.DoesNotContain("LocalDistributionService", menu);
+        Assert.DoesNotContain("@inject AuthSession", menu);
+        foreach (var relative in new[] { "Components/AppRouteView.razor", "Components/Layout/PosNavigationState.cs" })
         {
             var source = File.ReadAllText(Path.Combine(app, relative));
             Assert.DoesNotContain("LocalDistributionService", source);
@@ -134,7 +139,10 @@ public sealed class LanDeploymentRoleTests
         // Authentication and recovery shell routes intentionally use AppRouteView's special checks.
         var shell = new HashSet<string>(StringComparer.Ordinal)
         {
-            "/setup", "/login", "/connect-server", "/logout", "/open-shift", "/access-denied", "/not-found"
+            "/setup", "/login", "/connect-server", "/logout", "/open-shift", "/access-denied", "/not-found",
+            // Mobile launcher: only an account block and links filtered by the shared navigation state;
+            // AppRouteView still requires authentication and (for Server/Local) an open shift.
+            "/functions"
         };
         foreach (var file in Directory.GetFiles(pages, "*.razor", SearchOption.AllDirectories))
         {
@@ -158,7 +166,7 @@ public sealed class LanDeploymentRoleTests
             .SelectMany(path => Regex.Matches(File.ReadAllText(path), "(?m)^@page\\s+\"([^\"]+)\"")
                 .Select(match => match.Groups[1].Value))
             .ToHashSet(StringComparer.Ordinal);
-        var navigation = File.ReadAllText(Path.Combine(app, "Layout", "NavMenu.razor"));
+        var navigation = File.ReadAllText(Path.Combine(app, "Layout", "PosNavigationCatalog.cs"));
         var links = Regex.Matches(navigation, "(?m)^\\s*new\\(\"[^\"]+\",\\s*\"[^\"]+\",\\s*\"([^\"]+)\"")
             .Select(match => match.Groups[1].Value).ToArray();
         Assert.NotEmpty(links);
@@ -175,7 +183,7 @@ public sealed class LanDeploymentRoleTests
             .SelectMany(source => Regex.Matches(source, "(?m)^@page\\s+\"([^\"]+)\"")
                 .Select(match => (Route: match.Groups[1].Value, Source: source)))
             .ToDictionary(entry => entry.Route, entry => entry.Source, StringComparer.Ordinal);
-        var navigation = File.ReadAllText(Path.Combine(app, "Layout", "NavMenu.razor"));
+        var navigation = File.ReadAllText(Path.Combine(app, "Layout", "PosNavigationCatalog.cs"));
         var items = Regex.Matches(navigation,
             "(?m)^\\s*new\\(\"[^\"]+\",\\s*\"[^\"]+\",\\s*\"([^\"]+)\",[^\\r\\n]*?PosPermission\\.(\\w+)\\)");
         Assert.NotEmpty(items);
@@ -200,7 +208,7 @@ public sealed class LanDeploymentRoleTests
             "/access-denied", "/cash-ledger", "/checkout", "/close-shift",
             "/data-onboarding", "/store-setup", "/data-protection", "/einvoices",
             "/financial-corrections", "/hardware-support", "/login", "/connect-server", "/logout",
-            "/not-found", "/open-shift", "/payment-reconciliation", "/settings", "/setup",
+            "/not-found", "/open-shift", "/payment-reconciliation", "/settings", "/setup", "/functions",
             "/support", "/users"
         };
         var routes = Directory.GetFiles(pages, "*.razor", SearchOption.AllDirectories)

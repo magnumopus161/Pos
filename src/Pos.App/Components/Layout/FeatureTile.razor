@@ -1,0 +1,10 @@
+@* One square launcher tile. A real link (whole tile is the target), flat, no shadow. *@
+<a href="@Item.Href" class="pos-feature-tile" aria-current="@(Active ? "page" : null)" data-feature-tile="@Item.Href">
+    <span class="pos-feature-tile-icon"><Icon Name="@Item.Icon" /></span>
+    <span class="pos-feature-tile-label">@Item.Label</span>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public PosNavigationItem Item { get; set; } = default!;
+    [Parameter] public bool Active { get; set; }
+}

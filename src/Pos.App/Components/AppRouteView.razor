@@ -217,6 +217,8 @@ else
         page == typeof(Pages.Logout) ||
         page == typeof(Pages.AccessDenied) ||
         page == typeof(Pages.NotFound) ||
+        // Shell-only launcher: account block + links the Client navigation already allows. No business data.
+        page == typeof(Pages.Functions) ||
         page == typeof(Pages.OrderScreen);
 
     private async Task<bool> IsSubscriptionRouteAllowedAsync(string uri)
