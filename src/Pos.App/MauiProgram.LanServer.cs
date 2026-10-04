@@ -47,7 +47,9 @@ public static partial class MauiProgram
             sp.GetRequiredService<SqliteOpenBillStore>(),
             sp.GetRequiredService<ILanTableReservationStore>(),
             salesCatalog: sp.GetRequiredService<ILanSalesCatalogReader>(),
-            draftBills: sp.GetRequiredService<SqliteOpenBillStore>()
+            draftBills: sp.GetRequiredService<SqliteOpenBillStore>(),
+            checkoutPreparation: sp.GetRequiredService<SqliteOpenBillStore>(),
+            preparedSettlement: sp.GetRequiredService<SqliteOrderStore>()
 #if DEBUG
             , qrPayments: E2eLanQrSettlement.IsEnabled(Environment.GetCommandLineArgs())
                 ? sp.GetRequiredService<SqliteOrderStore>() : null

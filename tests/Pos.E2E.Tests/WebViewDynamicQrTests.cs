@@ -36,8 +36,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         Assert.That((await store.FindPaymentSessionAsync(code))!.Version, Is.GreaterThan(versionBeforeRestart));
         await Expect(Page.Locator("#payment-reference")).ToHaveCountAsync(0);
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
         await Navigate("/checkout");
         await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
     }
@@ -77,8 +76,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Không kết nối được PayOS khi tra cứu. Giữ nguyên yêu cầu và kiểm tra mạng/TLS.")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
 
         // Recover the same persisted reference using deterministic signed-provider simulation;
         // this proves local restart/retry, not a real PayOS/bank settlement.

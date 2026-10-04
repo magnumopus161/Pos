@@ -54,6 +54,16 @@ Probe admission riêng (không đưa vào sản phẩm) cho thấy case Reservat
 
 Sau guard viewport, recheck bốn case còn lỗi trước đó: **3/4 PASS, 1 lỗi**, `nav-heading-recheck.trx`; every-tile vẫn giữ heading launcher ở lúc assert. Diagnostic riêng (không merge test timeout) đo từ bắt đầu click tới đúng URL+heading với heading budget 15s: root 6405ms, Reservations 13555ms, History 7471ms, CashLedger 6715ms, EInvoices 8827ms, DailyReports 12080ms, BranchReports 9474ms, Promotions 29942ms (bao gồm click/actionability). Cuối cùng every-tile vẫn **FAILED** sau 2m59s, `nav-route-readiness-timing.trx`. Các số này bao gồm automation, không phải benchmark sản phẩm; cũng không chứng minh nguyên nhân storage/CPU/renderer. Không merge tăng timeout để biến bằng chứng này thành acceptance. Cần phân tích admission/load/DOM-ready latency và fix có regression test trước khi chạy lại toàn nhóm.
 
+## Lượt cuối trên `e1f2ea7` và điều kiện máy
+
+`e1f2ea7` sửa 3 lỗi state có test đỏ-trước (sidebar/bar/launcher mỗi nơi tự tải: 3 lần đọc thay vì 1; active route chờ IO settings; link trả phí còn hiện sau khi licence bị vô hiệu). Component/state/catalog/router **40/40 PASS**.
+
+Lượt E2E mobile đầy đủ cùng bản publish: `nav-final-full.trx`, **30/34 PASS, 4 lỗi, 0 skipped**, 17m53s. CPU lấy mẫu mỗi 10s trong lúc chạy: **trung bình 94,7%, tối đa 100%** (90 mẫu, `artifacts/nav-final-cpu.txt`); lúc rảnh trước đó 36%, có `dotnet watch` và một `dotnet test` E2E khác của luồng khác chạy cùng lúc. Cả bốn lỗi cùng kiểu: URL đúng nhưng heading còn "Chức năng" (every-tile, Promotions-isolated, Pages-outside-tabs) hoặc case toggle/restart.
+
+Đo riêng `/promotions` từ phiên mới, lấy mẫu mỗi giây: **lần đạt** URL đúng ở giây 1, heading đúng ở giây 2 (`nav-promotions-probe.trx`); **lần lỗi** (`nav-promotions-fresh`, và lần này) cùng binary/route. Cùng đầu vào cho hai kết quả nên đây là kết quả **không ổn định**, phù hợp độ trễ render dưới tải, nhưng nguyên nhân gốc chưa được chứng minh (chưa có lượt chạy trên máy rảnh). Các số thời gian cũ (6–30s) nhiễm tải này và không phải benchmark sản phẩm.
+
+Không tăng timeout, không retry toàn case. **Chưa nghiệm thu.** Bước tiếp: chạy lại đúng nhóm này trên máy rảnh (không `dotnet watch`/E2E khác song song) và so sánh; nếu vẫn lỗi trên máy rảnh thì đó là lỗi sản phẩm cần điều tra admission/render, không phải tải.
+
 ## Checklist UAT — owner Product QA/Operations
 
 Dùng profile test, không có dữ liệu/credential thật; ghi app version, role, viewport và bằng chứng đã che PII. US34-01/02 và navigation US00/01/02/33 **RETEST REQUIRED**:

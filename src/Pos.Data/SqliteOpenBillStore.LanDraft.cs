@@ -134,7 +134,7 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             row.CommandJson == JsonSerializer.Serialize(command) ? DraftReceipt(row) : null);
     }
 
-    private static bool DraftHasUnsupportedPolicy(SQLiteConnection connection)
+    internal static bool DraftHasUnsupportedPolicy(SQLiteConnection connection)
     {
         bool Exists(string table) => connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) != 0;
         if (Exists("pricing_rules") && connection.ExecuteScalar<int>("SELECT COUNT(*) FROM pricing_rules WHERE Status=?", (int)PricingRuleStatus.Published) != 0) return true;

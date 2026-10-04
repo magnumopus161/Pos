@@ -55,8 +55,7 @@ public sealed class WebViewCheckoutEdgeTests : WebViewFeatureFixture
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Button("Quay lại bán hàng").ClickAsync();
         await AwaitSalesAsync();
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
     }
 
     [Test]

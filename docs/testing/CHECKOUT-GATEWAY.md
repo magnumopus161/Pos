@@ -21,6 +21,26 @@ This extraction does not make the existing multi-step operations one SQLite tran
 - Route diagnostic **2/3 PASS, 1 failed** (`checkout-route-diagnostics.trx`): manual card assertion timed out at 5 seconds, but teardown recorded root URL and rendered sales workspace. This proves that particular render arrived after the assertion, not that every failure has the same cause.
 - Added bounded destination URL + heading readiness (30 seconds) for the affected sales/history transitions, no fixed sleeps, forced clicks or payment retries. Subsequent native selection **10/15 PASS, 5 FAILED, 0 skipped** (`checkout-gateway-native-readiness.trx`, 17m06s): four failed during checkout initialization with blank order code, one during product-button actionability, before their payment assertions. Still NOT acceptance; no further broad reruns until initialization evidence is analyzed.
 
+## Preparation foundation increment (not activated)
+
+Core command and atomic Data preparation store now implemented with 24 focused preparation cases; combined preparation/gateway/component **46/46 PASS**, zero skipped (`checkout-preparation-first.trx`). Receipt reads never initialize database, original receipt remains immutable after release/settings change, and failed receipt insertion rolls session/bill/table/audit/journal back. Exposed capabilities contain allowlisted flags only; all advancement/provider/completion flags remain false. Existing tender rejects saved sessions and has not been relaxed. HTTP/Client/native preparation acceptance pending.
+
+Checkout initialization now exposes a non-sensitive stage attribute to distinguish bill save, catalogue read, session open, ready and failed states. Bunit ready stage asserted. One isolated rapid-confirm native case passed (`checkout-initialization-stage.trx`); this does not resolve the previous 15-case failures or prove a root cause.
+
+Deployment change for this increment: additive lazy `lan_checkout_preparation_commands` receipt table (not a schema-version bump); normal database backup includes it, backup format unchanged. Do not delete its receipts or prepared payment sessions during recovery/rollback. Reconcile locks and intents before using older binaries. Operator/support: no new visible workflow or setting; preparation/funding never proves a committed paid order. Feature matrix remains Local extraction in development, LAN preparation foundation tested only, Client workflow not activated.
+
+### HTTPS exposure of preparation (optional routes, no Client activation)
+
+`POST /api/v1/payments/session/prepare` and `/prepare/receipt` are registered on the LAN Server when the raw `SqliteOpenBillStore` is supplied (501 otherwise). Auth-first on every call: SalesCheckout + open shift + Sales/Tables licence + CanStartSale; actor, name and shift come only from the bearer. 503 on authorization/store outage without leakage; exact receipt lookup returns 404 for missing **and** changed-intent (unresolved, never inferred), POST changed intent returns 409. Real pinned-HTTPS App tests 15/15 plus preparation 24, route-contract and role tests: **69/69 PASS, 0 skipped** (`checkout-preparation-https.trx`). Native two-process coverage and Client adapter are pending; existing tender still rejects prepared sessions. No new config/env/installer setting.
+
+### Prepared-session settlement store (not routed)
+
+`LanSettlePreparedCheckoutCommand` + `ILanPreparedSettlementStore` (Core) settle a **prepared** session through `SqliteOrderStore` in one transaction (order, stored session Paid, bill Paid, table NeedsCleaning, cash ledger, inventory/loyalty/coupon/deposit side effects, audit/journal, exact receipt). Preconditions: same actor+shift, `AwaitingPayment`, expected version, snapshot key and total equal, no lines, bill `PaymentInProgress` at expected revision, strict payment settings (independent EDC only, explicit confirmation + non-blank reference). Existing `PayCash/PayCheckout` are unchanged and still reject saved sessions. Receipt uses the shared `lan_cash_payment_commands` ledger with a `prepared-settle.v1:` intent prefix. Focused tests **65/65 PASS, 0 skipped** (`prepared-settlement-first.trx`). Limits: only a fresh empty session is settleable (no QR/deposit/coupon/partial/provider attempt), integrated EDC never, table audit text still says "LAN cash"; no route/Client/native acceptance yet.
+
+### Native checkout run with stage telemetry
+
+`checkout-native-stage-run.trx`: **14/15 PASS, 1 FAILED**, 0 skipped (13m30s). The remaining failure waited 5s for the empty-orders state after `/orders` navigation (route reached, asynchronous list not yet rendered). The assertion now waits up to 30s for the Orders heading and the empty state (still fails if an order exists). Rerun pending; earlier 8/15 and 10/15 runs remain historical, not acceptance.
+
 ## Required regression / manual retest
 
 All previously accepted checkout-dependent cases are **RETEST REQUIRED**, especially US00 session transitions, US01 table payment/cleanup, US02 payment lock/back, US25 cash/card/QR/reconciliation, US33 LAN and US34 route navigation. Do not restore manual PASS from unit tests.

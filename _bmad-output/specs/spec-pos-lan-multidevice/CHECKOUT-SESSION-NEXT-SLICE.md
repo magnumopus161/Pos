@@ -1,6 +1,8 @@
 # Authoritative checkout session — next implementation slice
 
-2026-10-04. Development/schema 1/protocol 2. Design only; no new route or Client capability is activated.
+2026-10-04. Development/schema 1/protocol 2. Core contract and atomic Data preparation store implemented, **not feature-accepted**. No Client capability activated. Optional HTTPS exposure is the next step; existing tender still rejects saved sessions.
+
+Evidence: preparation + gateway + checkout component **46/46 PASS**, 0 skipped (`checkout-preparation-first.trx`), including 24 preparation cases for exact replay, immutable read-only receipt, CAS/ownership, concurrency, raw settings/policy refusal and rollback. Initialization stage telemetry is non-sensitive (`starting`, bill-save, catalogue-validation, session-open, ready/error); isolated rapid-confirm native **1/1 PASS** (`checkout-initialization-stage.trx`), not a replacement for failed broader runs. Lazy additive `lan_checkout_preparation_commands` ledger is included by normal database backup; no schema-version bump or new customer setting.
 
 ## Preparation command
 

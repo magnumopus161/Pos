@@ -93,8 +93,7 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.")).ToHaveCountAsync(0);
         await Button("Quay lại bán hàng").ClickAsync();
         await AwaitSalesAsync();
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
     }
 
     [Test]

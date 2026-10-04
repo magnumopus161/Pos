@@ -12,7 +12,7 @@
 @inject IComboStore Combos
 @inject NavigationManager Nav
 
-<main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+<main data-checkout-stage="@_initializationStage" class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
         <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
@@ -322,14 +322,24 @@
         _ => "Nhập mã duyệt và xác nhận máy EDC đã báo thành công."
     };
 
+    private string _initializationStage = "starting";
+    private void SetInitializationStage(string stage)
+    {
+        _initializationStage = stage;
+        StateHasChanged();
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        if (Order.IsEmpty) { Nav.NavigateTo("/"); return; }
+        if (Order.IsEmpty) { SetInitializationStage("empty-redirect"); Nav.NavigateTo("/"); return; }
         try
         {
         var workspace = Services.GetService(typeof(ISalesBillWorkspace)) as ISalesBillWorkspace;
+        SetInitializationStage("saving-bill");
         if (workspace is not null) await workspace.SaveCurrentAsync();
+        SetInitializationStage("validating-catalogue");
         await ValidateCartAsync();
+        SetInitializationStage("opening-session");
         var opened = await Gateway.OpenAsync(Order);
         _settings = opened.Capabilities.Settings;
         _capabilities = opened.Capabilities;
@@ -356,6 +366,7 @@
             _recoveryMessage = opened.RecoveryMessage;
         }
         _initialized = true;
+        SetInitializationStage("ready");
         // A fully funded QR recovered after a process restart needs no cashier confirmation.
         // The same transactional save path remains available for manual retry if it fails.
         if (_mode == CheckoutMethod.Qr && _paymentSession?.Status == PaymentSessionStatus.Paid
@@ -366,8 +377,10 @@
         }
         catch (Exception ex)
         {
+            SetInitializationStage("releasing-after-error");
             try { await Gateway.ReleaseHoldsAsync(null); } catch { /* Preserve the initialization failure; reservation expires safely. */ }
             _paymentError = "Không mở được thanh toán: " + ex.Message;
+            SetInitializationStage("failed");
         }
     }
 

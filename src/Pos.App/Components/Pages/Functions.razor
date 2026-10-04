@@ -85,7 +85,11 @@
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./nav-viewport.js");
             if (_disposed) { await _module.DisposeAsync(); _module = null; return; }
             _self = DotNetObjectReference.Create(this);
-            _watch = await _module.InvokeAsync<IJSObjectReference>("watchWide", _self);
+            var watch = await _module.InvokeAsync<IJSObjectReference>("watchWide", _self);
+            // Disposal can land during either await; a watcher registered after that would leak its
+            // matchMedia listener and call an already-disposed .NET reference.
+            if (_disposed) { await watch.InvokeVoidAsync("dispose"); await watch.DisposeAsync(); return; }
+            _watch = watch;
         }
         catch (JSException)
         {

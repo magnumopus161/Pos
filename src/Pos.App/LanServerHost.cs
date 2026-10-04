@@ -41,6 +41,8 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     private readonly ILanTableReservationStore? _tableReservations;
     private readonly ILanSalesCatalogReader? _salesCatalog;
     private readonly ILanDraftBillStore? _draftBills;
+    private readonly ILanCheckoutPreparationStore? _checkoutPreparation;
+    private readonly ILanPreparedSettlementStore? _preparedSettlement;
     private Webserver? _server;
 
     internal LanServerHost(
@@ -64,8 +66,12 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         LanQrPaymentRecovery? qrRecovery = null,
         ILanQrPaymentStore? qrPayments = null,
         ILanSalesCatalogReader? salesCatalog = null,
-        ILanDraftBillStore? draftBills = null)
+        ILanDraftBillStore? draftBills = null,
+        ILanCheckoutPreparationStore? checkoutPreparation = null,
+        ILanPreparedSettlementStore? preparedSettlement = null)
     {
+        _checkoutPreparation = checkoutPreparation;
+        _preparedSettlement = preparedSettlement;
         _draftBills = draftBills;
         _salesCatalog = salesCatalog;
         _sessions = sessions;
@@ -926,6 +932,8 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
                 await JsonAsync(context, receipt?.Command == intent ? 200 : 404, receipt);
             });
         }
+        RegisterCheckoutPreparationRoutes(server);
+        RegisterPreparedSettlementRoutes(server);
         RegisterPairingRoutes(server);
         _server = server;
         try { server.Start(); StartDiscovery(); }

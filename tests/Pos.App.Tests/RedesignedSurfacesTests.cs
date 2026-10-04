@@ -962,6 +962,7 @@ public sealed class CheckoutTests : BunitContext
 
         Assert.Contains("L", cut.Markup);
         Assert.Contains("Ghi chú: ít đá", cut.Markup);
+        Assert.Equal("ready", cut.Find("[data-checkout-stage]").GetAttribute("data-checkout-stage"));
     }
 
     [Fact]

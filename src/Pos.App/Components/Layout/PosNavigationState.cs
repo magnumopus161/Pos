@@ -20,6 +20,7 @@ internal sealed class PosNavigationState : IDisposable
     private readonly object _gate = new();
     private int _generation;
     private bool _disposed;
+    private Task? _pendingLoad;
 
     // Snapshot is replaced atomically; readers never see a half-loaded mix.
     private Snapshot _snapshot = Snapshot.Unloaded;
@@ -77,7 +78,15 @@ internal sealed class PosNavigationState : IDisposable
     public bool IsOutside(IEnumerable<PosNavigationItem> items) => !items.Any(IsActive);
 
     /// <summary>Loads once; later changes arrive through location, sign-in and licence events.</summary>
-    public Task EnsureLoadedAsync() => IsLoaded ? Task.CompletedTask : ReloadAsync(failClosed: true);
+    public Task EnsureLoadedAsync()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return Task.CompletedTask;
+            if (_pendingLoad is { IsCompleted: false }) return _pendingLoad;
+            return IsLoaded ? Task.CompletedTask : ReloadAsync(failClosed: true);
+        }
+    }
 
     private Task ReloadAsync(bool failClosed)
     {
@@ -88,8 +97,10 @@ internal sealed class PosNavigationState : IDisposable
             generation = ++_generation;
             // Do not briefly show paid features while the signed entitlement is re-read.
             if (failClosed) Volatile.Write(ref _snapshot, Volatile.Read(ref _snapshot) with { License = null, Loaded = false });
+            // Sidebar, bottom bar and launcher join the latest load; auth/licence events still
+            // supersede older generations and may not reuse an obsolete entitlement request.
+            return _pendingLoad = LoadAsync(generation);
         }
-        return LoadAsync(generation);
     }
 
     private async Task LoadAsync(int generation)
@@ -122,12 +133,28 @@ internal sealed class PosNavigationState : IDisposable
         Changed?.Invoke();
     }
 
-    // Navigation does not change entitlement, so keep the last snapshot visible while re-reading it.
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = ReloadAsync(failClosed: false);
+    // Navigation does not change entitlement, and the active route is computed from the navigation
+    // manager itself. Re-reading the signed licence and settings on every route change would contend
+    // with the route admission that is reading the same storage: the new URL would be in the address
+    // bar while AppRouteView still held the previous page through its render gate. Only the
+    // active-route view is refreshed here; entitlement changes arrive through auth and licence events.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => Changed?.Invoke();
 
-    private void OnAuthChanged() { _ = ReloadAsync(failClosed: true); Changed?.Invoke(); }
+    private void OnAuthChanged()
+    {
+        // Always re-read: this notification is also the only signal that feature toggles were saved,
+        // and those change the visible set without changing the actor or shift. ReloadAsync hides paid
+        // links synchronously, so the shell never briefly offers a module that was just switched off.
+        _ = ReloadAsync(failClosed: true);
+        Changed?.Invoke();
+    }
 
-    private void OnLicenseChanged() => _ = ReloadAsync(failClosed: true);
+    private void OnLicenseChanged()
+    {
+        // ReloadAsync(failClosed) hides paid links synchronously; tell the shell now rather than after IO.
+        _ = ReloadAsync(failClosed: true);
+        Changed?.Invoke();
+    }
 
     public void Dispose()
     {

@@ -27,6 +27,13 @@ public abstract class WebViewFeatureFixture
         await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
         await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
     }
+    protected async Task AssertNoOrdersAsync()
+    {
+        // The list loads asynchronously; the empty state is still the assertion (an existing order never produces it).
+        await Navigate("/orders");
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Đơn hàng", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+    }
     protected async Task NavigateToHistoryAsync()
     {
         await Navigate("/history");
@@ -158,6 +165,7 @@ public abstract class WebViewFeatureFixture
                 try
                 {
                     TestContext.Out.WriteLine("Final URL: " + Page.Url);
+                    TestContext.Out.WriteLine("Checkout stage: " + await Page.Locator("[data-checkout-stage]").EvaluateAllAsync<string>("els => els.map(e => e.dataset.checkoutStage).join(',')"));
                     TestContext.Out.WriteLine("Final main: " + await Page.Locator("main").First.AriaSnapshotAsync());
                     await App.CaptureAsync("result");
                 }

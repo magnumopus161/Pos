@@ -13,7 +13,8 @@ public sealed class PosNavigationStateTests : BunitContext
     {
         public HashSet<PosPermission> Permissions { get; } = [];
         public string Home { get; set; } = "/";
-        public UserAccount? User => null;
+        public UserAccount? UserOverride { get; set; }
+        public UserAccount? User => UserOverride;
         public WorkSession? WorkSession => null;
         public bool IsAuthenticated => true;
         public bool HasOpenShift => true;
@@ -34,6 +35,7 @@ public sealed class PosNavigationStateTests : BunitContext
 
     private sealed class FakeSettings : ISettingsStore
     {
+        public int Reads { get; private set; }
         public FeatureToggleSettings Features { get; set; } = new();
         public Exception? Failure { get; set; }
         public TaskCompletionSource? Gate { get; set; }
@@ -41,6 +43,7 @@ public sealed class PosNavigationStateTests : BunitContext
         public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
         public async Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
         {
+            Reads++;
             if (Gate is not null) await Gate.Task;
             if (Failure is not null) throw Failure;
             return Features;
@@ -185,6 +188,75 @@ public sealed class PosNavigationStateTests : BunitContext
         await state.EnsureLoadedAsync();
 
         Assert.Equal(new[] { "/" }, state.VisibleItems().Select(item => item.Href));
+    }
+
+    [Fact]
+    public async Task Shell_consumers_join_one_pending_load()
+    {
+        var (state, session, settings, _) = Create();
+        session.Permissions.Add(PosPermission.SalesAccess);
+        settings.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = new[] { state.EnsureLoadedAsync(), state.EnsureLoadedAsync(), state.EnsureLoadedAsync() };
+        var reads = settings.Reads;
+        settings.Gate.SetResult();
+        await Task.WhenAll(loads);
+        Assert.Equal(1, reads);
+        Assert.True(state.IsLoaded);
+    }
+
+    [Fact]
+    public async Task License_invalidation_notifies_hidden_paid_links_before_reload_finishes()
+    {
+        var (state, session, settings, license) = Create();
+        session.Permissions.Add(PosPermission.SalesAccess);
+        await state.EnsureLoadedAsync();
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/");
+        settings.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var notifiedHidden = false;
+        state.Changed += () => notifiedHidden |= !state.VisibleItems().Any(item => item.Href == "/");
+        license.Status = new(LicenseState.Invalid, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, "invalid");
+        license.Raise();
+        var hiddenBeforeReloadFinished = notifiedHidden;
+        settings.Gate.SetResult();
+        await state.EnsureLoadedAsync();
+        Assert.True(hiddenBeforeReloadFinished, "Paid links must disappear immediately when entitlement is invalidated.");
+    }
+
+    [Fact]
+    public async Task Navigation_notifies_the_active_route_without_re_reading_entitlement()
+    {
+        var (state, session, settings, _) = Create();
+        session.Permissions.Add(PosPermission.SalesAccess);
+        await state.EnsureLoadedAsync();
+        var reads = settings.Reads;
+        var notices = new List<bool>();
+        state.Changed += () => notices.Add(state.IsActive("bills", exact: false));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/bills");
+
+        // Active route is computed from the navigation manager. Re-reading a signed licence and
+        // settings here would contend with the route admission checking the same storage, so the
+        // old page would stay on screen with the new URL while that read is queued.
+        Assert.Contains(true, notices);
+        Assert.Equal(reads, settings.Reads);
+        Assert.True(state.IsLoaded);
+    }
+
+    [Fact]
+    public async Task A_saved_feature_toggle_hides_the_disabled_module_without_waiting_for_a_navigation()
+    {
+        var (state, session, settings, _) = Create();
+        session.Permissions.UnionWith([PosPermission.SalesAccess, PosPermission.DiningManage]);
+        await state.EnsureLoadedAsync();
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/tables");
+
+        // Saving feature toggles notifies the shell but changes neither the actor nor the shift, so
+        // this notification is the only signal that the visible set moved.
+        settings.Features = new FeatureToggleSettings { DiningEnabled = false };
+        session.RaiseChanged();
+
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/tables");
+        Assert.DoesNotContain(state.FrequentItems(), item => item.Href == "/tables");
     }
 
     [Fact]

@@ -64,7 +64,8 @@ public sealed class LanRouteContractTests
             "/api/v1/bills/line-options", "/api/v1/bills/add-line", "/api/v1/bills/remove-line",
             "/api/v1/bills/void-final-line", "/api/v1/bills/transfer", "/api/v1/bills/merge",
             "/api/v1/bills/split", "/api/v1/bills/lock", "/api/v1/bills/release-payment",
-            "/api/v1/payments/cash", "/api/v1/payments/checkout", "/api/v1/payments/qr/settle", "/api/v1/tables/mark-clean" };
+            "/api/v1/payments/cash", "/api/v1/payments/checkout", "/api/v1/payments/qr/settle", "/api/v1/tables/mark-clean",
+            "/api/v1/payments/session/prepare", "/api/v1/payments/session/settle" };
         var reservations = new[] { "/api/v1/tables/reservations", "/api/v1/tables/reservations/move",
             "/api/v1/tables/reservations/release" };
         var expected = reads.Select(p => (Method: "GET", Path: p))

@@ -41,6 +41,19 @@ public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Promotions_tile_opens_promotions_from_a_fresh_session()
+    {
+        // Isolated: the same route was the slowest inside the long every-tile loop (~30s).
+        await Start("open-shift", "/orders");
+        await Page.SetViewportSizeAsync(390, 900);
+        await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+        await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
+        await Page.Locator("a[data-feature-tile='/promotions']").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/promotions$"), new() { Timeout = 15_000 });
+        await Expect(Page.Locator("h1")).ToHaveTextAsync("Khuyến mãi", new() { Timeout = 15_000 });
+    }
+
+    [Test]
     public async Task Launcher_sign_out_removes_the_authenticated_navigation()
     {
         await Start("open-shift", "/orders");
