@@ -346,7 +346,12 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
     public async Task SaveAsync(Category category)
     {
         await ReadyAsync();
-        await _db.InsertOrReplaceAsync(ToRow(category));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var row = ToRow(category);
+            connection.InsertOrReplace(row);
+            SqliteLanWorkspaceStore.Append(connection, "menu.category", row.Id, row.NormalizedName, "menu.category.upserted");
+        });
     }
 
     public async Task ArchiveAsync(string id)
@@ -356,13 +361,23 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
         if (row is null) return;
         row.IsArchived = true;
         row.IsActive = false;
-        await _db.UpdateAsync(row);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Update(row);
+            SqliteLanWorkspaceStore.Append(connection, "menu.category", row.Id, row.NormalizedName, "menu.category.archived");
+        });
     }
 
     public async Task DeleteAsync(string id)
     {
         await ReadyAsync();
-        await _db.DeleteAsync<CategoryRow>(id);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var row = connection.Find<CategoryRow>(id);
+            if (row is null) return;
+            connection.Delete(row);
+            SqliteLanWorkspaceStore.Append(connection, "menu.category", row.Id, "deleted", "menu.category.archived");
+        });
     }
 
     private async Task ReadyAsync()
@@ -370,6 +385,7 @@ public sealed class SqliteCategoryStore(string databasePath) : ICategoryStore
         if (_ready) return;
         await _db.CreateTableAsync<ProductRow>();
         await _db.CreateTableAsync<CategoryRow>();
+        await SqliteLanWorkspaceStore.PrepareAsync(_db);
         await SqliteCatalogMigrator.EnsureProductCategoryIdColumnAsync(_db);
         await SqliteCatalogMigrator.MigrateLegacyCategoriesAsync(_db);
         _ready = true;
@@ -427,6 +443,7 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
             {
                 connection.InsertOrReplace(ToRow(group.Id, value));
             }
+            SqliteLanWorkspaceStore.Append(connection, "menu.options", group.Id, "", "menu.refetch");
         });
     }
 
@@ -446,6 +463,7 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
                 value.IsAvailable = false;
                 connection.Update(value);
             }
+            SqliteLanWorkspaceStore.Append(connection, "menu.options", id, "", "menu.refetch");
         });
     }
 
@@ -457,15 +475,21 @@ public sealed class SqliteOptionGroupStore(string databasePath) : IOptionGroupSt
             connection.Delete<OptionGroupRow>(id);
             foreach (var value in connection.Table<OptionValueRow>().Where(value => value.GroupId == id).ToList())
                 connection.Delete(value);
+            SqliteLanWorkspaceStore.Append(connection, "menu.options", id, "", "menu.refetch");
         });
     }
 
     private async Task ReadyAsync()
     {
         if (_ready) return;
+        await SqliteLanWorkspaceStore.PrepareAsync(_db);
         await _db.CreateTableAsync<OptionGroupRow>();
         await _db.CreateTableAsync<OptionValueRow>();
-        await _db.ExecuteAsync("UPDATE option_groups SET MinSelections = 1, MaxSelections = 1 WHERE Mode = ?", nameof(OptionSelectionMode.Single));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var changed = connection.Execute("UPDATE option_groups SET MinSelections = 1, MaxSelections = 1 WHERE Mode = ? AND (MinSelections != 1 OR MaxSelections != 1)", nameof(OptionSelectionMode.Single));
+            if (changed > 0) SqliteLanWorkspaceStore.Append(connection, "menu.options", "migration", "", "menu.refetch");
+        });
         _ready = true;
     }
 
@@ -628,12 +652,14 @@ public sealed class SqliteProductOptionAssignmentStore(string databasePath) : IP
 
             foreach (var assignment in assignments.OrderBy(item => item.SortOrder))
                 connection.Insert(ToRow(assignment with { ProductId = productId }));
+            SqliteLanWorkspaceStore.Append(connection, "menu.options", productId, "", "menu.refetch");
         });
     }
 
     private async Task ReadyAsync()
     {
         if (_ready) return;
+        await SqliteLanWorkspaceStore.PrepareAsync(_db);
         await _db.CreateTableAsync<ProductOptionAssignmentRow>();
         _ready = true;
     }
@@ -675,7 +701,12 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
     public async Task SaveAsync(Product product)
     {
         await ReadyAsync();
-        await _db.InsertOrReplaceAsync(ToRow(product));
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var row = ToRow(product);
+            connection.InsertOrReplace(row);
+            SqliteLanWorkspaceStore.Append(connection, "menu.product", row.Id, row.Name, "menu.product.upserted");
+        });
     }
 
     public async Task ArchiveAsync(string id)
@@ -685,7 +716,11 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         if (row is null) return;
         row.IsArchived = true;
         row.IsAvailable = false;
-        await _db.UpdateAsync(row);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            connection.Update(row);
+            SqliteLanWorkspaceStore.Append(connection, "menu.product", row.Id, row.Name, "menu.product.archived");
+        });
     }
 
     public async Task DeleteAsync(string id)
@@ -696,6 +731,7 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
             connection.Delete<ProductRow>(id);
             foreach (var assignment in connection.Table<ProductOptionAssignmentRow>().Where(item => item.ProductId == id).ToList())
                 connection.Delete(assignment);
+            SqliteLanWorkspaceStore.Append(connection, "menu.product", id, "deleted", "menu.product.archived");
         });
     }
 
@@ -704,6 +740,7 @@ public sealed class SqliteProductStore(string databasePath) : IProductStore
         if (_ready) return;
         await _db.CreateTableAsync<ProductRow>();
         await _db.CreateTableAsync<CategoryRow>();
+        await SqliteLanWorkspaceStore.PrepareAsync(_db);
         await SqliteCatalogMigrator.EnsureProductCategoryIdColumnAsync(_db);
         foreach (var product in SeedProducts)
         {

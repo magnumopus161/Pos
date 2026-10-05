@@ -107,11 +107,11 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             await Expect(sidebar.Locator("a[href='/self-orders']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(0);
             await Page.SetViewportSizeAsync(390, 800);
-            await Button("Mở điều hướng").ClickAsync();
-            var mobile = Dialog("mobile-navigation");
-            await Expect(mobile.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(1);
-            await Expect(mobile.Locator("a[href='/inventory']")).ToHaveCountAsync(0);
-            await Page.Keyboard.PressAsync("Escape");
+            // Mobile navigation is the /functions launcher (bottom bar tab), which must follow the same entitlement.
+            await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+            await Expect(Page.Locator("a[data-feature-tile='/waiter-devices']")).ToHaveCountAsync(1);
+            await Expect(Page.Locator("a[data-feature-tile='/inventory']")).ToHaveCountAsync(0);
+            await Navigate("/support");
             await ImportAsync(SubscriptionPlans.ProFnb, 3);
             await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/branch-reports']")).ToHaveCountAsync(1);

@@ -3,21 +3,18 @@
 @attribute [RequirePermission(PosPermission.SalesCheckout)]
 @layout CheckoutLayout
 @inject Cart Order
-@inject IOrderStore Store
-@inject IReceiptPrinter Printer
-@inject ICashDrawer CashDrawer
-@inject ISettingsStore SettingsStore
+@inject ICheckoutGateway Gateway
 @inject IServiceProvider Services
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups
 @inject IProductOptionAssignmentStore ProductOptionAssignments
 @inject IComboStore Combos
 @inject NavigationManager Nav
 
-<main class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+<main data-checkout-stage="@_initializationStage" class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
-        <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
+        <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" Disabled="@(!CanLeaveCheckout)" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
         <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
         <Button Variant="outline" Size="sm" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở</Button>
     </header>
@@ -25,7 +22,7 @@
     <div class="ui-page-body flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
         @if (Order.Reservation is { DepositBalance: > 0m } reservation)
         {
-            <Alert><div class="flex flex-wrap items-center justify-between gap-3"><AlertDescription><span>Booking @reservation.CustomerName có <strong>@Money.Format(reservation.DepositBalance)</strong> tiền cọc khả dụng.</span></AlertDescription>@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <Button Type="button" Size="sm" Variant="outline" Disabled="@(!_initialized || _savedOrder is not null || _paymentSession?.Lines.Any(x => x.Method == PaymentMethod.DepositCredit) == true)" OnClick="@ApplyDepositAsync"><Icon Name="pencil" />Áp dụng tiền cọc</Button> }</div></Alert>
+            <Alert><div class="flex flex-wrap items-center justify-between gap-3"><AlertDescription><span>Booking @reservation.CustomerName có <strong>@Money.Format(reservation.DepositBalance)</strong> tiền cọc khả dụng.</span></AlertDescription>@if (Auth.HasPermission(PosPermission.ReservationsDeposits)) { <Button Type="button" Size="sm" Variant="outline" Disabled="@(!_initialized || _paid is not null || _paymentSession?.Lines.Any(x => x.Method == PaymentMethod.DepositCredit) == true)" OnClick="@ApplyDepositAsync"><Icon Name="pencil" />Áp dụng tiền cọc</Button> }</div></Alert>
         }
 
         <div>
@@ -34,13 +31,13 @@
                 @foreach (var option in EnabledMethods)
                 {
                     var current = option;
-                    <Button Type="button" Variant="@(current.Value == _mode ? "default" : "outline")" OnClick="@(() => SelectMethod(current.Value))" Disabled="@(_savedOrder is not null)"
+                    <Button Type="button" Variant="@(current.Value == _mode ? "default" : "outline")" OnClick="@(() => SelectMethod(current.Value))" Disabled="@(_paid is not null)"
                             aria-pressed="@(current.Value == _mode)" Class="ui-choice">
                         <Icon Name="@current.Icon" /><span>@current.Label</span>
                     </Button>
                 }
             </div>
-            @if (_settings.CardEnabled && _settings.CardMode == EdcMode.Integrated && ProviderRegistry.ResolveEdc(_settings) is null)
+            @if (_settings.CardEnabled && _settings.CardMode == EdcMode.Integrated && !_capabilities.IntegratedEdcAvailable)
             {
                 <Alert Class="mt-2"><AlertDescription>Thanh toán thẻ đang ở chế độ EDC tích hợp nhưng chưa có kết nối thiết bị. Chọn <strong>EDC độc lập</strong> trong Cài đặt → Thanh toán để dùng máy EDC tại quầy.</AlertDescription></Alert>
             }
@@ -57,16 +54,16 @@
                     @foreach (var suggestion in Payment.SuggestTendered(PaymentRemaining))
                     {
                         var amount = suggestion;
-                        <Button Variant="outline" Class="rounded-full tabular-nums" Disabled="@(_savedOrder is not null)" OnClick="@(() => _tendered = amount)"><Icon Name="check" />@Money.Format(amount)</Button>
+                        <Button Variant="outline" Class="rounded-full tabular-nums" Disabled="@(_paid is not null)" OnClick="@(() => _tendered = amount)"><Icon Name="check" />@Money.Format(amount)</Button>
                     }
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                     @foreach (var key in Keys)
                     {
                         var current = key;
-                        <Button Type="button" Variant="secondary" OnClick="@(() => Press(current))" Disabled="@(_savedOrder is not null)" Class="@NumKey">@current</Button>
+                        <Button Type="button" Variant="secondary" OnClick="@(() => Press(current))" Disabled="@(_paid is not null)" Class="@NumKey">@current</Button>
                     }
-                    <Button Type="button" Variant="secondary" OnClick="Backspace" Disabled="@(_savedOrder is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
+                    <Button Type="button" Variant="secondary" OnClick="Backspace" Disabled="@(_paid is not null)" Class="@NumKey" aria-label="Xóa một chữ số"><Icon Name="delete" /></Button>
                 </div>
             </Card>
         }
@@ -75,8 +72,8 @@
             <Card Size="sm" Class="ui-panel">
                 <CardHeader Class="p-0"><CardTitle>Tiền mặt + QR</CardTitle><CardDescription>Nhập phần tiền mặt; phần còn lại phải được xác nhận trên ứng dụng ngân hàng.</CardDescription></CardHeader>
                 <div class="grid gap-3 sm:grid-cols-2">
-                    <Field Invalid="@(_paymentError is not null)"><FieldLabel For="cash-allocation">Phần tiền mặt</FieldLabel><Input id="cash-allocation" type="number" min="1" step="1000" @bind-Value="_cashAllocationText" disabled="@(_savedOrder is not null)" /><FieldDescription>Phải nhỏ hơn @Money.Format(PaymentRemaining).</FieldDescription></Field>
-                    <Field><FieldLabel For="split-tendered">Tiền khách đưa</FieldLabel><Input id="split-tendered" type="number" min="0" step="1000" @bind-Value="_splitTenderedText" disabled="@(_savedOrder is not null)" /></Field>
+                    <Field Invalid="@(_paymentError is not null)"><FieldLabel For="cash-allocation">Phần tiền mặt</FieldLabel><Input id="cash-allocation" type="number" min="1" step="1000" @bind-Value="_cashAllocationText" disabled="@(_paid is not null)" /><FieldDescription>Phải nhỏ hơn @Money.Format(PaymentRemaining).</FieldDescription></Field>
+                    <Field><FieldLabel For="split-tendered">Tiền khách đưa</FieldLabel><Input id="split-tendered" type="number" min="0" step="1000" @bind-Value="_splitTenderedText" disabled="@(_paid is not null)" /></Field>
                 </div>
                 <div class="rounded-md border border-border bg-secondary/50 p-3 text-sm">
                     <div class="flex justify-between"><span class="text-muted-foreground">QR còn lại</span><strong class="tabular-nums">@Money.Format(SplitQrAmount)</strong></div>
@@ -87,7 +84,7 @@
                     <div class="space-y-3 rounded-md border border-border bg-secondary/40 p-3 text-sm">
                         <div class="flex items-center justify-between gap-3">
                             <div><p class="font-semibold">QR động cho phần còn lại</p><p class="text-xs text-muted-foreground">QR được tạo đúng số tiền còn lại sau phần tiền mặt.</p></div>
-                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || SplitQrAmount <= 0m || ProviderPendingAttempt is not null || _creatingQr)" OnClick="CreateDynamicQrAsync"><Icon Name="qr-code" />Tạo QR phần còn lại</Button>
+                            <Button Type="button" Variant="outline" Disabled="@(_paid is not null || SplitQrAmount <= 0m || ProviderPendingAttempt is not null || _creatingQr)" OnClick="CreateDynamicQrAsync"><Icon Name="qr-code" />Tạo QR phần còn lại</Button>
                         </div>
                         @if (ProviderPendingAttempt is not null)
                         {
@@ -100,7 +97,7 @@
                                 else { <p class="break-words rounded bg-secondary p-2 text-xs">Không thể hiển thị lại mã QR này. Hãy kiểm tra trạng thái giao dịch trước khi tiếp tục.</p> }
                                 <p class="text-xs text-warning-text">Nếu đổi phần tiền mặt, hãy hủy/giải quyết QR hiện tại trước khi tạo mã mới.</p>
                             </div>
-                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
+                            <Button Type="button" Variant="outline" Disabled="@(_paid is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
                         }
                     </div>
                 }
@@ -120,7 +117,7 @@
                     <div class="space-y-3 rounded-md border border-border bg-secondary/40 p-3 text-sm">
                         <div class="flex items-center justify-between gap-3">
                             <div><p class="font-semibold">EDC tích hợp</p><p class="text-xs text-muted-foreground">Số tiền gửi terminal: @Money.Format(_paymentSession?.Remaining ?? Order.Total)</p></div>
-                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || ProviderPendingAttempt is not null)" OnClick="CreateIntegratedEdcAsync"><Icon Name="credit-card" />Gửi sang EDC</Button>
+                            <Button Type="button" Variant="outline" Disabled="@(_paid is not null || ProviderPendingAttempt is not null)" OnClick="CreateIntegratedEdcAsync"><Icon Name="credit-card" />Gửi sang EDC</Button>
                         </div>
                         @if (ProviderPendingAttempt is not null)
                         {
@@ -128,7 +125,7 @@
                                 <div class="flex justify-between"><span class="text-muted-foreground">Tham chiếu terminal</span><strong class="tabular-nums">@ProviderPendingAttempt.ProviderReference</strong></div>
                                 <p class="text-xs text-warning-text">Không gửi lại khi đang chờ hoặc chưa rõ trạng thái.</p>
                             </div>
-                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
+                            <Button Type="button" Variant="outline" Disabled="@(_paid is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
                         }
                     </div>
                 }
@@ -154,7 +151,7 @@
                                 else { <p class="break-words rounded bg-secondary p-2 text-xs">Không thể hiển thị lại mã QR này. Hãy kiểm tra trạng thái giao dịch trước khi tiếp tục.</p> }
                                 <p class="text-xs text-warning-text">Không tạo lại khi trạng thái chưa rõ. Hãy kiểm tra tài khoản nhận tiền trước khi tiếp tục.</p>
                             </div>
-                            <Button Type="button" Variant="outline" Disabled="@(_savedOrder is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
+                            <Button Type="button" Variant="outline" Disabled="@(_paid is not null || _checkingProvider)" OnClick="CheckProviderStatusAsync"><Icon Name="refresh-cw" />@(_checkingProvider ? "Đang kiểm tra..." : "Kiểm tra lại")</Button>
                         }
                     </div>
                 }
@@ -169,7 +166,7 @@
 </main>
 
 <aside aria-label="Tóm tắt đơn hàng" class="ui-form-surface flex min-h-[28rem] w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:min-h-0 lg:w-96 lg:border-l lg:border-t-0">
-    <CardHeader Class="ui-page-header shrink-0"><CardTitle>Đơn hàng</CardTitle><CardAction class="flex items-center gap-2"><DialogTrigger Target="checkout-order-note" Variant="outline" Size="sm" Disabled="@(_savedOrder is not null)" @onclick="@(() => _noteDraft = _note)"><Icon Name="pencil" />@(!string.IsNullOrWhiteSpace(_note) ? "Sửa ghi chú" : "Ghi chú")</DialogTrigger><span class="text-xs text-muted-foreground">@Order.ItemCount món</span></CardAction></CardHeader>
+    <CardHeader Class="ui-page-header shrink-0"><CardTitle>Đơn hàng</CardTitle><CardAction class="flex items-center gap-2"><DialogTrigger Target="checkout-order-note" Variant="outline" Size="sm" Disabled="@(_paid is not null)" @onclick="@(() => _noteDraft = _note)"><Icon Name="pencil" />@(!string.IsNullOrWhiteSpace(_note) ? "Sửa ghi chú" : "Ghi chú")</DialogTrigger><span class="text-xs text-muted-foreground">@Order.ItemCount món</span></CardAction></CardHeader>
     <div class="min-h-0 flex-1 overflow-y-auto">
         @if (!string.IsNullOrWhiteSpace(_note)) { <p class="border-b border-border px-4 py-2 text-sm text-muted-foreground">Ghi chú: @_note</p> }
         @foreach (var line in Order.Lines)
@@ -209,8 +206,8 @@
         }
         @if (_recoveryMessage is not null) { <Alert><AlertDescription>@_recoveryMessage</AlertDescription></Alert> }
         @if (_cartValidationError is not null) { <Alert Variant="destructive"><AlertDescription>@_cartValidationError</AlertDescription></Alert> }
-        <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover" Disabled="@(!CanConfirm)" OnClick="Confirm"><Icon Name="check" />@(_saving ? "Đang xử lý..." : _savedOrder is null ? "Xác nhận thanh toán" : "In lại")</Button>
-        @if (!CanConfirm && !_saving && _savedOrder is null && _cartValidationError is null) { <p class="text-center text-xs text-muted-foreground">@ConfirmGuidance</p> }
+        <Button Size="lg" Class="w-full font-semibold hover:bg-primary-hover" Disabled="@(!CanConfirm)" OnClick="Confirm"><Icon Name="check" />@(_saving ? "Đang xử lý..." : _paid is null ? "Xác nhận thanh toán" : "In lại")</Button>
+        @if (!CanConfirm && !_saving && _paid is null && _cartValidationError is null) { <p class="text-center text-xs text-muted-foreground">@ConfirmGuidance</p> }
     </CardFooter>
 </aside>
 
@@ -239,7 +236,7 @@
     private string _noteDraft = "";
     private void SaveOrderNote()
     {
-        if (_savedOrder is null) _note = _noteDraft;
+        if (_paid is null) _note = _noteDraft;
     }
     private string _code = "";
     private bool _saving;
@@ -250,18 +247,16 @@
     private CancellationTokenSource? _providerPollingCts;
     private string? _paymentError;
     private string? _printWarning;
+    private bool _requiresTableReconciliation;
     private string? _paymentStatus;
     private string? _invoiceStatus;
     private string? _cartValidationError;
     private string? _recoveryMessage;
     private string _transientProviderQrPayload = "";
     private PaymentSession? _paymentSession;
-    private readonly List<CouponReservation> _couponReservations = [];
     private PaymentSettings _settings = new();
-    private Pos.Core.Order? _savedOrder;
-    private IDiningTableStore? DiningTables => (IDiningTableStore?)Services.GetService(typeof(IDiningTableStore));
-    private IPaymentProviderRegistry ProviderRegistry =>
-        (IPaymentProviderRegistry?)Services.GetService(typeof(IPaymentProviderRegistry)) ?? new LocalPaymentProviderRegistry();
+    private CheckoutCapabilities _capabilities = new(new PaymentSettings(), false, false, false);
+    private CheckoutPaid? _paid;
 
     private decimal PaymentRemaining => _paymentSession?.Remaining ?? Order.Total;
     private bool CashSettled => Payment.IsSettled(_tendered, PaymentRemaining);
@@ -283,18 +278,18 @@
     private bool RecoveringSplit => _paymentSession is { } session && session.Lines.Any(line =>
         line.Method == PaymentMethod.QrTransfer && line.Amount < session.Total
         || line.Method == PaymentMethod.Cash && session.Lines.Any(qr => qr.Method == PaymentMethod.QrTransfer));
-    private bool SplitAvailable => _settings.IsEnabled(PaymentMethod.Combined) && (SplitPaymentFeature.Enabled || RecoveringSplit);
+    private bool SplitAvailable => _settings.IsEnabled(PaymentMethod.Combined) && (_capabilities.SplitFeatureEnabled || RecoveringSplit);
     private IEnumerable<MethodOption> EnabledMethods => AllMethods.Where(item =>
         (item.Value != CheckoutMethod.Split || SplitAvailable)
         && _settings.IsEnabled(ToPaymentMethod(item.Value))
-        && !(item.Value is CheckoutMethod.Qr or CheckoutMethod.Split && ProviderRegistry.ResolveQr(_settings) is null)
-        && !(item.Value == CheckoutMethod.Card && _settings.CardMode == EdcMode.Integrated && ProviderRegistry.ResolveEdc(_settings) is null));
+        && !(item.Value is CheckoutMethod.Qr or CheckoutMethod.Split && !_capabilities.QrAvailable)
+        && !(item.Value == CheckoutMethod.Card && _settings.CardMode == EdcMode.Integrated && !_capabilities.IntegratedEdcAvailable));
     private string SelectedLabel => AllMethods.First(item => item.Value == _mode).Label;
     private bool ManualReady => _manualConfirmed && !string.IsNullOrWhiteSpace(_reference);
     private bool SplitReady => CashAllocation > 0m && SplitTendered >= CashAllocation
         && ProviderSucceededLine is { } qrLine
         && CashAllocation + qrLine.Amount == (_paymentSession?.Total ?? Order.Total);
-    private bool CanUseDynamicQr => _initialized && ProviderRegistry.ResolveQr(_settings) is not null;
+    private bool CanUseDynamicQr => _initialized && _capabilities.QrAvailable;
     private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line =>
         line.Method == (_mode == CheckoutMethod.Card ? PaymentMethod.Card : PaymentMethod.QrTransfer)
         && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown);
@@ -310,7 +305,7 @@
         ? _transientProviderQrPayload
         : ProviderPendingAttempt?.SafeMetadata.TryGetValue("qrPayload", out var payload) == true ? payload : "";
     private bool CanConfirm => _initialized && !Order.IsEmpty && !_saving && _cartValidationError is null
-        && (_savedOrder is not null || _paymentSession is not null && (_mode switch
+        && (_paid is not null || _paymentSession is not null && (_mode switch
         {
             CheckoutMethod.Cash => CashSettled,
             CheckoutMethod.Split => SplitAvailable && SplitReady,
@@ -327,28 +322,35 @@
         _ => "Nhập mã duyệt và xác nhận máy EDC đã báo thành công."
     };
 
+    private string _initializationStage = "starting";
+    private bool CanLeaveCheckout => _initialized || _initializationStage == "failed";
+    private void SetInitializationStage(string stage)
+    {
+        _initializationStage = stage;
+        StateHasChanged();
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        if (Order.IsEmpty) { Nav.NavigateTo("/"); return; }
+        if (Order.IsEmpty) { SetInitializationStage("empty-redirect"); Nav.NavigateTo("/"); return; }
         try
         {
-        var workspace = Services.GetService(typeof(OpenBillWorkspace)) as OpenBillWorkspace;
+        var workspace = Services.GetService(typeof(ISalesBillWorkspace)) as ISalesBillWorkspace;
+        SetInitializationStage("saving-bill");
         if (workspace is not null) await workspace.SaveCurrentAsync();
+        SetInitializationStage("validating-catalogue");
         await ValidateCartAsync();
-        _settings = await SettingsStore.GetPaymentSettingsAsync();
+        SetInitializationStage("opening-session");
+        var opened = await Gateway.OpenAsync(Order);
+        _settings = opened.Capabilities.Settings;
+        _capabilities = opened.Capabilities;
         var firstMethod = EnabledMethods.FirstOrDefault()
             ?? throw new InvalidOperationException("Không có phương thức thanh toán khả dụng. Hãy kiểm tra cấu hình thanh toán.");
         _mode = firstMethod.Value;
-        var cashierId = Auth.User?.Id ?? "test-cashier";
-        var workSessionId = Auth.WorkSession?.Id ?? "test-shift";
-        var snapshotKey = Order.PaymentSnapshotKey();
-        var recoverable = Order.OrderCode is not null
-            ? await Store.FindPaymentSessionAsync(Order.OrderCode)
-            : await Store.FindOpenPaymentSessionAsync(cashierId, workSessionId);
-        if (recoverable is not null && recoverable.Total == Order.Total && recoverable.SnapshotKey == snapshotKey)
+        _paymentSession = opened.Session;
+        _code = opened.OrderCode;
+        if (opened.Recovered)
         {
-            _paymentSession = recoverable.RecoverAfterInterruption(DateTimeOffset.Now);
-            if (_paymentSession.Version != recoverable.Version) await Store.SavePaymentSessionAsync(_paymentSession);
             var unresolved = _paymentSession.Lines.FirstOrDefault(line =>
                 line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown);
             var recoveredQr = _paymentSession.Lines.FirstOrDefault(line => line.Method == PaymentMethod.QrTransfer
@@ -362,23 +364,10 @@
                 _mode = CheckoutMethod.Qr;
             else if (unresolved?.Method == PaymentMethod.Card)
                 _mode = CheckoutMethod.Card;
-            _code = recoverable.OrderCode;
-            _recoveryMessage = ProviderPendingAttempt is null
-                ? "Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại."
-                : "Đã khôi phục giao dịch có trạng thái chưa rõ. Không thanh toán lại; hãy kiểm tra tài khoản nhận tiền trước khi tiếp tục.";
+            _recoveryMessage = opened.RecoveryMessage;
         }
-        else
-        {
-            _code = string.IsNullOrWhiteSpace(Order.OrderCode) ? await Store.NextCodeAsync() : Order.OrderCode;
-            _paymentSession = PaymentSession.Create(_code, Order.Total, cashierId, Auth.User?.DisplayName ?? "Thu ngân", workSessionId, snapshotKey: snapshotKey);
-            await Store.SavePaymentSessionAsync(_paymentSession);
-        }
-        await ReserveCouponsAsync();
-        if (Order.DiningTable is not null && DiningTables is not null)
-            await DiningTables.SetTableStatusAsync(Order.DiningTable.TableId, DiningTableStatus.AwaitingPayment, _code);
-        if (Order.OpenBillId is not null && Services.GetService(typeof(IOpenBillStore)) is IOpenBillStore bills
-            && await bills.FindAsync(Order.OpenBillId) is { } locked) Order.TrackBill(locked);
         _initialized = true;
+        SetInitializationStage("ready");
         // A fully funded QR recovered after a process restart needs no cashier confirmation.
         // The same transactional save path remains available for manual retry if it fails.
         if (_mode == CheckoutMethod.Qr && _paymentSession?.Status == PaymentSessionStatus.Paid
@@ -389,70 +378,34 @@
         }
         catch (Exception ex)
         {
-            try { await ReleaseCouponsAsync(); } catch { /* Preserve the initialization failure; reservation expires safely. */ }
+            SetInitializationStage("releasing-after-error");
+            try { await Gateway.ReleaseHoldsAsync(null); } catch { /* Preserve the initialization failure; reservation expires safely. */ }
             _paymentError = "Không mở được thanh toán: " + ex.Message;
+            SetInitializationStage("failed");
         }
     }
 
     private async Task BackToSalesAsync()
     {
+        // During initialization the page may be visible before the gateway opens. There is no
+        // actor/session to release yet; the button stays disabled until ready or failed.
+        if (!_initialized && _paymentSession is null)
+        {
+            Nav.NavigateTo("/");
+            return;
+        }
+
         try
         {
-            await ReleaseCouponsAsync();
-            if (Order.OpenBillId is not null && Services.GetService(typeof(IOpenBillStore)) is IOpenBillStore bills)
-            {
-                var bill = await bills.FindAsync(Order.OpenBillId);
-                if (bill?.State == OpenBillState.PaymentInProgress)
-                    Order.LoadBill(await bills.ReleasePaymentAsync(new(bill.Id, bill.Revision), "session"));
-            }
+            await Gateway.ReleaseAsync(Order, string.IsNullOrEmpty(_code) ? null : _code);
             Nav.NavigateTo("/");
         }
         catch (Exception ex) { _paymentError = ex.Message; }
     }
 
-    private async Task ReserveCouponsAsync()
-    {
-        if (_paymentSession is null || Auth.User is null || Order.Adjustments.All(item => item.Source != PriceAdjustmentSource.Coupon)) return;
-        var couponService = Services.GetService(typeof(CouponService)) as CouponService;
-        var couponStore = Services.GetService(typeof(ICouponStore)) as ICouponStore;
-        if (couponService is null || couponStore is null) throw new InvalidOperationException("Chưa cấu hình dịch vụ coupon.");
-        var all = await couponStore.AllAsync();
-        foreach (var adjustment in Order.Adjustments.Where(item => item.Source == PriceAdjustmentSource.Coupon))
-        {
-            var coupon = all.FirstOrDefault(item => item.Id == adjustment.RuleId && item.Version == adjustment.RuleVersion)
-                ?? throw new InvalidOperationException("Coupon đã thay đổi; quay lại đơn hàng để kiểm tra lại.");
-            var reservation = await couponService.ReserveAsync(coupon, _code, _paymentSession.Id, Order.CustomerSnapshot,
-                Auth.User, Auth.WorkSession?.Id ?? _paymentSession.WorkSessionId,
-                $"coupon-reserve:{_paymentSession.Id}:{adjustment.Id}", DateTimeOffset.Now);
-            _couponReservations.Add(reservation);
-            if (Services.GetService(typeof(IDiscountAuditStore)) is IDiscountAuditStore audit)
-                await audit.AppendAsync(new($"coupon-reserve:{reservation.Id}", "CouponReserve", Order.PaymentSnapshotKey(), Auth.User.Id,
-                    Auth.User.RoleId, Auth.WorkSession?.Id ?? _paymentSession.WorkSessionId, DateTimeOffset.Now, "Giữ lượt trước thanh toán",
-                    _code, Source: PriceAdjustmentSource.Coupon, RuleId: coupon.Id, RuleVersion: coupon.Version,
-                    AfterAmount: adjustment.Amount, SafeReference: adjustment.CouponCodeMasked ?? "***"));
-        }
-    }
-
-    private async Task ReleaseCouponsAsync()
-    {
-        if (_couponReservations.Count == 0) return;
-        var couponStore = Services.GetService(typeof(ICouponStore)) as ICouponStore;
-        if (couponStore is null) return;
-        foreach (var reservation in _couponReservations)
-        {
-            var released = await couponStore.ReleaseAsync(reservation.Id, DateTimeOffset.Now);
-            if (Services.GetService(typeof(IDiscountAuditStore)) is IDiscountAuditStore audit)
-                await audit.AppendAsync(new($"coupon-release:{reservation.Id}", "CouponRelease", Order.PaymentSnapshotKey(), Auth.User?.Id ?? "",
-                    Auth.User?.RoleId ?? "", Auth.WorkSession?.Id ?? reservation.WorkSessionId, DateTimeOffset.Now, "Rời thanh toán trước khi hoàn tất",
-                    _code, Source: PriceAdjustmentSource.Coupon, RuleId: reservation.CouponId, RuleVersion: reservation.CouponVersion,
-                    SafeReference: released.NormalizedCode.Length <= 4 ? "****" : $"{released.NormalizedCode[..2]}***{released.NormalizedCode[^2..]}"));
-        }
-        _couponReservations.Clear();
-    }
-
     private RenderFragment ManualConfirmationFields(string id, string label) => @<div class="space-y-3">
-        <Field Invalid="@(_paymentError is not null)"><FieldLabel For="@id">@label</FieldLabel><Input id="@id" @bind-Value="_reference" Placeholder="Bắt buộc" disabled="@(_savedOrder is not null)" /></Field>
-        <Field Orientation="horizontal" Class="items-center gap-2 rounded-md border border-border bg-secondary/50 px-3 py-2"><Checkbox id="@($"{id}-confirmed")" @bind-Checked="_manualConfirmed" disabled="@(_savedOrder is not null)" /><FieldLabel For="@($"{id}-confirmed")">Thiết bị/ứng dụng đã báo giao dịch thành công</FieldLabel></Field>
+        <Field Invalid="@(_paymentError is not null)"><FieldLabel For="@id">@label</FieldLabel><Input id="@id" @bind-Value="_reference" Placeholder="Bắt buộc" disabled="@(_paid is not null)" /></Field>
+        <Field Orientation="horizontal" Class="items-center gap-2 rounded-md border border-border bg-secondary/50 px-3 py-2"><Checkbox id="@($"{id}-confirmed")" @bind-Checked="_manualConfirmed" disabled="@(_paid is not null)" /><FieldLabel For="@($"{id}-confirmed")">Thiết bị/ứng dụng đã báo giao dịch thành công</FieldLabel></Field>
     </div>;
 
     private async Task SelectMethod(CheckoutMethod method)
@@ -471,41 +424,20 @@
         _paymentError = null;
         try
         {
-            var now = DateTimeOffset.Now;
             var amount = _mode == CheckoutMethod.Split ? SplitQrAmount : _paymentSession.Remaining;
             if (amount <= 0m) throw new InvalidOperationException("Vui lòng nhập phần tiền mặt hợp lệ trước khi tạo QR.");
-            var provider = ProviderRegistry.ResolveQr(_settings)
-                ?? throw new InvalidOperationException("PayOS chưa được cấu hình hoặc đang không khả dụng.");
-            var idempotencyKey = $"{_paymentSession.Id}:qr:{_paymentSession.Version}:{amount}";
-            // Persist the queryable order code before POST. A lost response or process crash
-            // must never cause a second payment-link creation on reopening checkout.
-            var isRealPayOs = provider is Pos.Data.PayOsPaymentProvider;
-            if (isRealPayOs)
-            {
-                var orderCode = Pos.Data.PayOsPaymentProvider.CreateOrderCode(idempotencyKey).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                _paymentSession = _paymentSession.AddPendingProvider(PaymentMethod.QrTransfer, amount, provider.Key,
-                    orderCode, idempotencyKey, now, safeMetadata: new Dictionary<string, string> { ["creationIntent"] = "payos-order-code" });
-                await Store.SavePaymentSessionAsync(_paymentSession);
-            }
-            var result = await provider.CreateAsync(new PaymentProviderRequest(_code, amount, "VND", idempotencyKey));
-            _transientProviderQrPayload = result.QrPayload;
-            if (!isRealPayOs)
-                _paymentSession = _paymentSession.AddPendingProvider(PaymentMethod.QrTransfer, amount, provider.Key,
-                    result.ProviderReference, idempotencyKey, now, result.ExpiresAt, result.QrPayload, result.SafeMetadata);
-            else
-                _paymentSession = _paymentSession.BindProviderReference(_paymentSession.Lines[^1].Attempts[^1].Id, result.ProviderReference, now);
-            if (result.Status is not (PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending))
-                _paymentSession = _paymentSession.ApplyProviderResult(_paymentSession.Lines[^1].Attempts[^1].Id, result, now);
-            await Store.SavePaymentSessionAsync(_paymentSession);
-            _paymentStatus = "Đã tạo QR động. POS đang tự động kiểm tra trạng thái thanh toán.";
+            var update = await Gateway.CreateQrAsync(Order, _code, amount);
+            _paymentSession = update.Session;
+            _transientProviderQrPayload = update.TransientQrPayload ?? "";
+            _paymentStatus = update.Status;
             if (HasPendingPayOsQr) StartProviderPolling();
         }
-        catch (Exception ex)
+        catch (CheckoutOperationException ex)
         {
-            _paymentError = _paymentSession?.Lines.Any(l => l.Method == PaymentMethod.QrTransfer) == true
-                ? "Chưa rõ PayOS đã nhận yêu cầu hay chưa. Giữ nguyên đơn, bấm Kiểm tra lại trên cùng giao dịch; không tạo QR mới. " + ex.Message
-                : ex.Message;
+            if (ex.Session is not null) _paymentSession = ex.Session;
+            _paymentError = ex.Message;
         }
+        catch (Exception ex) { _paymentError = ex.Message; }
         finally { _creatingQr = false; }
     }
 
@@ -515,22 +447,9 @@
         _paymentError = null;
         try
         {
-            var provider = ProviderRegistry.ResolveEdc(_settings)
-                ?? throw new InvalidOperationException("Máy EDC tích hợp chưa sẵn sàng.");
-            var now = DateTimeOffset.Now;
-            var amount = _paymentSession.Remaining;
-            var idempotencyKey = $"{_paymentSession.Id}:edc:{_paymentSession.Version}:{amount}";
-            var result = await provider.CreateAsync(new PaymentProviderRequest(_code, amount, "VND", idempotencyKey));
-            _paymentSession = _paymentSession.AddPendingProvider(PaymentMethod.Card, amount, provider.Key,
-                result.ProviderReference, idempotencyKey, now, result.ExpiresAt, safeMetadata: result.SafeMetadata);
-            if (result.Status is not (PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending))
-                _paymentSession = _paymentSession.ApplyProviderResult(_paymentSession.Lines[^1].Attempts[^1].Id, result, now);
-            await Store.SavePaymentSessionAsync(_paymentSession);
-            _paymentStatus = result.Status == PaymentAttemptStatus.Succeeded
-                ? "EDC đã xác nhận thanh toán."
-                : result.Status is PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending
-                    ? "Đã gửi yêu cầu sang EDC. Không gửi lại khi terminal đang xử lý."
-                    : result.FailureMessage;
+            var update = await Gateway.CreateEdcAsync(Order, _code);
+            _paymentSession = update.Session;
+            _paymentStatus = update.Status;
         }
         catch (Exception ex) { _paymentError = ex.Message; }
     }
@@ -546,37 +465,15 @@
         _paymentError = null;
         try
         {
-            var provider = ProviderPendingLine?.Method == PaymentMethod.Card
-                ? ProviderRegistry.ResolveEdc(_settings)
-                : ProviderRegistry.ResolveQr(_settings);
-            provider = provider ?? throw new InvalidOperationException("Dịch vụ của giao dịch này không còn khả dụng; không được tạo giao dịch thay thế.");
-            if (!string.Equals(provider.Key, attempt.Provider, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Cấu hình thanh toán đã thay đổi. Hãy khôi phục cấu hình cũ hoặc kiểm tra giao dịch trước khi tiếp tục.");
-            var now = DateTimeOffset.Now;
-            var result = await provider.GetStatusAsync(attempt.ProviderReference);
-            if (attempt.SafeMetadata.GetValueOrDefault("creationIntent") == "payos-order-code"
-                && result.Status is (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Succeeded)
-                && !string.Equals(result.ProviderReference, attempt.ProviderReference, StringComparison.Ordinal))
-            {
-                if (!result.Amount.HasValue || result.Amount.Value != ProviderPendingLine?.Amount)
-                    throw new InvalidOperationException("Số tiền PayOS không khớp ý định đã lưu; cần đối soát.");
-                _paymentSession = _paymentSession.BindProviderReference(attempt.Id, result.ProviderReference, now);
-                await Store.SavePaymentSessionAsync(_paymentSession);
-            }
-            if (result.Status == PaymentAttemptStatus.Pending && attempt.ExpiresAt.HasValue && attempt.ExpiresAt <= now)
-                result = new PaymentProviderResult(PaymentAttemptStatus.Expired, attempt.ProviderReference,
-                    FailureCode: "EXPIRED", FailureMessage: "Yêu cầu thanh toán đã hết hạn và chưa ghi nhận tiền.");
-            _paymentSession = _paymentSession.ApplyProviderResult(attempt.Id, result, now);
-            await Store.SavePaymentSessionAsync(_paymentSession);
-            _paymentStatus = result.Status == PaymentAttemptStatus.Succeeded
-                ? $"{provider.Key} đã xác minh giao dịch tự động."
-                : string.IsNullOrWhiteSpace(result.FailureMessage) ? "Giao dịch chưa được xác nhận." : result.FailureMessage;
+            var update = await Gateway.CheckProviderAsync(Order, _code);
+            _paymentSession = update.Session;
+            _paymentStatus = update.Status;
             // Only a fully funded, signed PayOS QR triggers automatic order commit. Split cash/QR,
             // EDC and manual methods keep their cashier confirmation. Confirm is guarded by
-            // _saving and SavePaidAsync is idempotent for this persisted session/order code.
-            if (!_disposed && _mode == CheckoutMethod.Qr && string.Equals(provider.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
+            // _saving and the commit is idempotent for this persisted session/order code.
+            if (!_disposed && _mode == CheckoutMethod.Qr
                 && string.Equals(ProviderSucceededLine?.Provider, "PayOS", StringComparison.OrdinalIgnoreCase)
-                && _paymentSession.Status == PaymentSessionStatus.Paid && _savedOrder is null)
+                && _paymentSession.Status == PaymentSessionStatus.Paid && _paid is null)
                 await Confirm();
         }
         catch (Exception ex)
@@ -630,109 +527,63 @@
     {
         await ValidateCartAsync();
         if (!CanConfirm) return;
-        _saving = true; _paymentError = null; _printWarning = null;
-        if (_savedOrder is null)
+        _saving = true; _paymentError = null;
+        if (_paid is null)
         {
+            _printWarning = null;
+            _requiresTableReconciliation = false;
             try
             {
-                var now = DateTimeOffset.Now;
-                var session = _paymentSession ?? throw new InvalidOperationException("Không tìm thấy phiên thanh toán.");
-                var pendingAttempt = ProviderPendingAttempt;
-                session = _mode switch
+                var tender = _mode switch
                 {
-                    _ when session.Status == PaymentSessionStatus.Paid => session,
-                    CheckoutMethod.Cash => session.AddSucceededCash(session.Remaining, _tendered, now),
-                    CheckoutMethod.Split when pendingAttempt is not null => throw new InvalidOperationException("QR PayOS chưa được xác minh hoặc không khớp phần còn lại."),
-                    CheckoutMethod.Split when ProviderSucceededLine?.Amount == SplitQrAmount => session.AddSucceededCash(CashAllocation, SplitTendered, now),
-                    CheckoutMethod.Split => throw new InvalidOperationException("Phần QR chưa được PayOS xác minh."),
-                    CheckoutMethod.Card when _settings.CardMode == EdcMode.Integrated && session.Status == PaymentSessionStatus.Paid => session,
-                    CheckoutMethod.Card when _settings.CardMode == EdcMode.Integrated => throw new InvalidOperationException("EDC chưa xác nhận đủ số tiền."),
-                    CheckoutMethod.Card => session.AddSucceededManual(PaymentMethod.Card, session.Remaining, _reference, now),
-                    CheckoutMethod.Qr when session.Status == PaymentSessionStatus.Paid => session,
-                    CheckoutMethod.Qr => throw new InvalidOperationException("QR chưa được PayOS xác minh."),
-                    _ => throw new InvalidOperationException("Phương thức thanh toán không hợp lệ.")
+                    CheckoutMethod.Cash => CheckoutTender.Cash,
+                    CheckoutMethod.Qr => CheckoutTender.Qr,
+                    CheckoutMethod.Card => CheckoutTender.Card,
+                    _ => CheckoutTender.Split
                 };
-                _savedOrder = Pos.Core.Order.FromPaymentSession(Order, _code, now, session, Order.CustomerSnapshot?.DisplayName ?? "", _note.Trim(), Auth.User, Auth.WorkSession);
-                await Store.SavePaidAsync(_savedOrder, session);
-                if (_savedOrder.DiningTableSnapshot is not null && DiningTables is not null)
-                {
-                    try { await DiningTables.SetTableStatusAsync(_savedOrder.DiningTableSnapshot.TableId, DiningTableStatus.NeedsCleaning, _savedOrder.Code); }
-                    catch (Exception)
-                    {
-                        // A post-commit table update cannot make a paid order unpaid (including
-                        // when its signed table entitlement has expired). Reconcile the table manually.
-                        _printWarning = "Đã lưu thanh toán; không cập nhật được trạng thái bàn. Cần kiểm tra bàn thủ công.";
-                    }
-                }
-                _paymentStatus = $"Đã thanh toán đơn {_savedOrder.Code}.";
-                _paymentSession = session;
-                if (_settings.AutoOpenCashDrawer && session.Lines.Any(line => line.IsCash))
-                {
-                    try
-                    {
-                        var drawer = await CashDrawer.OpenAsync(_savedOrder.Code, session.CashierId, session.WorkSessionId, CashDrawerReason.Payment);
-                        if (!drawer.Success) _printWarning = $"{_printWarning} Đã thanh toán nhưng không mở được két: {drawer.Message}".Trim();
-                    }
-                    catch (Exception)
-                    {
-                        _printWarning = $"{_printWarning} Đã thanh toán nhưng không mở được két; cần kiểm tra thủ công.".Trim();
-                    }
-                }
+                _paid = await Gateway.CommitAsync(Order, new CheckoutConfirmRequest(_code, tender, _tendered, CashAllocation,
+                    SplitTendered, _reference, _note, _manualConfirmed));
+                _requiresTableReconciliation = _paid.TableNeedsReconciliation;
+                _printWarning = _paid.Warning;
+                _paymentStatus = $"Đã thanh toán đơn {_paid.OrderCode}.";
+                _paymentSession = _paid.Session;
             }
-            catch (Exception ex) { _paymentError = $"Không hoàn tất được thanh toán: {ex.Message}"; _savedOrder = null; _saving = false; return; }
+            catch (Exception ex) { _paymentError = $"Không hoàn tất được thanh toán: {ex.Message}"; _paid = null; _saving = false; return; }
         }
 
-        var completionService = (IReceiptCompletionService?)Services.GetService(typeof(IReceiptCompletionService));
-        if (completionService is null)
-        {
-            try
-            {
-                await Printer.PrintAsync(_savedOrder);
-                _printWarning ??= "Đã gửi máy in";
-                _invoiceStatus = "HĐĐT chưa yêu cầu";
-            }
-            catch (Exception ex)
-            {
-                _printWarning = $"Đã lưu đơn {_savedOrder.Code} nhưng không in được bill: {ex.Message}";
-                _saving = false;
-                return;
-            }
-            Order.Clear();
-            _saving = false;
-            Nav.NavigateTo("/");
-            return;
-        }
-
-        OrderCompletionResult completion;
-        try { completion = await completionService.CompleteAfterPaymentAsync(_savedOrder); }
+        CheckoutReceiptResult receipt;
+        try { receipt = await Gateway.CompleteAsync(_paid!.OrderCode); }
         catch (Exception)
         {
-            _printWarning = $"{_printWarning} Đơn đã lưu nhưng xử lý bill/hóa đơn thất bại; kiểm tra lịch sử, in lại hoặc đối soát hóa đơn. Không thu tiền lần hai.".Trim();
+            // Settlement already committed: a receipt/identity/network failure must not offer a second payment.
+            _printWarning = "Đơn đã lưu nhưng chưa hoàn tất bill/hóa đơn. Kiểm tra lịch sử; không thu tiền lần hai.";
             _saving = false;
             return;
         }
-        _printWarning = string.IsNullOrWhiteSpace(_printWarning) ? completion.PrintStatus : $"{_printWarning} {completion.PrintStatus}";
-        _invoiceStatus = completion.InvoiceStatus;
+        if (!receipt.Succeeded)
+        {
+            _printWarning = $"{_printWarning} {receipt.Warning}".Trim();
+            _saving = false;
+            return;
+        }
+        if (receipt.PrintStatusIsAdditive)
+            _printWarning = string.IsNullOrWhiteSpace(_printWarning) ? receipt.PrintStatus : $"{_printWarning} {receipt.PrintStatus}";
+        else
+            _printWarning ??= receipt.PrintStatus;
+        _invoiceStatus = receipt.InvoiceStatus;
         Order.Clear();
         _saving = false;
-
-        if (completion.PrintJob?.State == PrintJobState.Printed && completion.InvoiceRequest is null)
-            Nav.NavigateTo("/");
+        if (!_requiresTableReconciliation && receipt.CanLeaveAutomatically) Nav.NavigateTo("/");
     }
 
     private async Task ApplyDepositAsync()
     {
-        if (_paymentSession is null || Order.Reservation is not { } reservation) return;
+        if (_paymentSession is null || Order.Reservation is null) return;
         try
         {
-            var service = (IReservationService?)Services.GetService(typeof(IReservationService))
-                ?? throw new InvalidOperationException("Chưa cấu hình dịch vụ tiền cọc booking.");
-            var available = await service.DepositBalanceAsync(reservation.Id);
-            var amount = Math.Min(available, _paymentSession.Remaining);
-            if (amount <= 0m) throw new InvalidOperationException("Booking không còn tiền cọc khả dụng.");
-            _paymentSession = _paymentSession.AddSucceededDeposit(reservation.Id, amount, DateTimeOffset.Now);
-            await Store.SavePaymentSessionAsync(_paymentSession);
-            _paymentStatus = $"Đã áp dụng {Money.Format(amount)} tiền cọc. Khoản liability chỉ được khấu trừ khi đơn thanh toán thành công.";
+            var update = await Gateway.ApplyDepositAsync(Order, _code);
+            _paymentSession = update.Session;
+            _paymentStatus = update.Status;
             _tendered = 0m;
         }
         catch (Exception ex) { _paymentError = ex.Message; }

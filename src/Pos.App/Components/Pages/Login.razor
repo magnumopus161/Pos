@@ -1,20 +1,22 @@
 @page "/login"
 @layout CheckoutLayout
 @implements IDisposable
-@inject AuthSession Auth
-@inject IDataOnboardingService Onboarding
+@inject IPosSession Auth
+@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
+@if (!IsLanClient || _lanConfigured)
+{
 <div class="flex h-full min-h-0 w-full flex-col bg-background text-foreground">
     <header class="flex shrink-0 items-center justify-between border-b border-border/70 bg-card/90 px-5 py-2.5">
         <div class="flex min-w-0 items-center gap-3">
             <Badge Variant="outline" Class="gap-2 border-positive/25 bg-positive-light text-positive-text">
                 <span class="size-1.5 rounded-full bg-positive"></span>
-                Hệ thống sẵn sàng
+                @(IsLanClient ? (_lanConfigured ? "Đã ghim máy chủ" : "Chưa kết nối máy chủ") : "Hệ thống sẵn sàng")
             </Badge>
             <Separator Orientation="vertical" Class="hidden h-4 sm:block" />
             <span class="hidden truncate text-xs font-medium text-muted-foreground sm:block">
-                Máy POS #01 · Quầy thu ngân chính
+                @(IsLanClient ? "Máy khách LAN" : "Máy POS #01 · Quầy thu ngân chính")
             </span>
         </div>
         <div class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -86,7 +88,7 @@
                             </AvatarFallback>
                         </Avatar>
                         <CardTitle Class="font-display text-2xl"><h1>Đăng nhập</h1></CardTitle>
-                        <CardDescription>Đăng nhập để bắt đầu ca làm việc tại Beans &amp; Bills.</CardDescription>
+                        <CardDescription>@(IsLanClient ? "Đăng nhập bằng tài khoản trên máy chủ trong cửa hàng." : "Đăng nhập để bắt đầu ca làm việc tại Beans & Bills.")</CardDescription>
                     </CardHeader>
 
                     <EditForm Model="_model" OnSubmit="Submit" Class="mt-6">
@@ -138,7 +140,7 @@
                         </CardContent>
 
                         <CardFooter Class="mt-5 flex-col gap-3 px-0">
-                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@_busy">
+                            <Button Type="submit" Size="lg" Class="w-full font-semibold shadow-none" Disabled="@(_busy || (IsLanClient && !_lanConfigured))">
                                 @if (_busy)
                                 {
                                     <Spinner />
@@ -151,8 +153,12 @@
                                 }
                             </Button>
                             <p class="text-center text-[11px] leading-relaxed text-muted-foreground">
-                                Tài khoản và dữ liệu được xác thực an toàn ngay trên thiết bị POS này.
+                                @(IsLanClient ? "Tài khoản và dữ liệu được máy chủ trong cửa hàng xác thực." : "Tài khoản và dữ liệu được xác thực an toàn ngay trên thiết bị POS này.")
                             </p>
+                            @if (IsLanClient)
+                            {
+                                <AlertDialogTrigger Target="lan-repair-dialog" Variant="ghost" Size="sm" id="lan-repair-trigger" Class="text-muted-foreground">Ghép lại với máy chủ khác</AlertDialogTrigger>
+                            }
                         </CardFooter>
                     </EditForm>
                 </div>
@@ -160,7 +166,23 @@
         </Card>
     </main>
 
+    @if (IsLanClient)
+    {
+        <AlertDialog Id="lan-repair-dialog" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+            <AlertDialogHeader Class="px-5 pb-3 pt-5">
+                <AlertDialogTitle>Ghép lại với máy chủ khác?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Máy này sẽ quên máy chủ hiện tại và cần mã ghép mới trên máy chủ mới. Dữ liệu bán hàng không nằm trên máy này nên không bị xóa. Nếu còn giao dịch chưa được máy chủ xác nhận, thao tác sẽ bị chặn.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter Class="gap-2 border-t border-border px-5 pb-5 pt-3">
+                <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+                <AlertDialogAction Type="button" Variant="destructive" Size="sm" id="lan-repair-confirm" @onclick="RepairAsync">Ghép lại</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialog>
+    }
 </div>
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
@@ -174,6 +196,51 @@
     private string? _usernameError;
     private string? _passwordError;
     private string? _formError;
+    private bool IsLanClient => Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient;
+    private bool _lanConfigured;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ReturnUrl = SafeReturnUrl(ReturnUrl);
+        if (!IsLanClient) return;
+        _lanConfigured = await (Services.GetService<ILanClientEnrollment>()?.IsConfiguredAsync() ?? Task.FromResult(false));
+        if (!_lanConfigured) NavigateToConnectServer();
+    }
+
+    private async Task RepairAsync()
+    {
+        var reset = Services.GetService<ILanClientEnrollmentReset>();
+        if (reset is null) return;
+        var result = await reset.ResetAsync();
+        if (!result.Success) { _formError = result.Error; return; }
+        // A new pairing must start from an anonymous session.
+        Auth.Logout();
+        NavigateToConnectServer();
+    }
+
+    private void NavigateToConnectServer() => Navigation.NavigateTo(
+        ReturnUrl is null ? "/connect-server" : $"/connect-server?returnUrl={Uri.EscapeDataString(ReturnUrl)}",
+        replace: true);
+
+    // Shared by the two public authentication entry pages; never carry an external destination
+    // or an authentication-page loop across enrollment and login.
+    internal static string? SafeReturnUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !value.StartsWith('/')) return null;
+        var decoded = value;
+        for (var i = 0; i < 5; i++)
+        {
+            if (!decoded.StartsWith('/') || decoded.StartsWith("//", StringComparison.Ordinal)
+                || decoded.Contains('\\') || decoded.Any(char.IsControl)) return null;
+            var path = decoded.Split('?', '#')[0].TrimEnd('/');
+            if (path.Equals("/login", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/connect-server", StringComparison.OrdinalIgnoreCase)) return null;
+            var next = Uri.UnescapeDataString(decoded);
+            if (next == decoded) return value;
+            decoded = next;
+        }
+        return null;
+    }
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -197,6 +264,11 @@
     private async Task Submit()
     {
         if (_busy) return;
+        if (IsLanClient && !_lanConfigured)
+        {
+            _formError = "Kết nối và xác nhận máy chủ trước khi đăng nhập.";
+            return;
+        }
         _usernameError = string.IsNullOrWhiteSpace(_model.Username)
             ? "Vui lòng nhập tên đăng nhập."
             : AccessPolicy.CleanUsername(_model.Username).Length < 3
@@ -222,7 +294,8 @@
         {
             try
             {
-                if (await Onboarding.FirstRunPendingAsync()) Auth.RememberRequestedPath("/store-setup");
+                var onboarding = Services.GetService<IDataOnboardingService>();
+                if (onboarding is not null && await onboarding.FirstRunPendingAsync()) Auth.RememberRequestedPath("/store-setup");
             }
             catch
             {
@@ -230,7 +303,7 @@
             }
         }
 
-        Navigation.NavigateTo("/open-shift", true);
+        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift", true);
     }
 
     public void Dispose()

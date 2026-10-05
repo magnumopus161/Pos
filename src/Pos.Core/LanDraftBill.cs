@@ -1,0 +1,43 @@
+namespace Pos.Core;
+
+/// <summary>IDs and customer-entered notes only. No price, tax, total, actor, paid flag or CartJson.</summary>
+public sealed record LanDraftBillLine(string ProductId, int Quantity,
+    IReadOnlyList<LanBillOptionSelection> Selections, string Note = "", string? ComboId = null);
+
+/// <summary>Creates a NEW bill. Table-bound drafts must prove their existing actor/shift-owned reservation.</summary>
+public sealed record LanSaveDraftBillCommand(Guid CommandId, IReadOnlyList<LanDraftBillLine> Lines,
+    string? TableId = null, string? ExpectedTableRevision = null, Guid? ReservationId = null);
+
+public enum LanDraftBillOutcome { Applied, Replayed, Conflict, Invalid }
+
+/// <summary>Total is a server quotation, not payment proof. Missing lookup remains unknown.</summary>
+public sealed record LanDraftBillResult(LanDraftBillOutcome Outcome, string? BillId = null,
+    string? OrderCode = null, int? Revision = null, decimal? Total = null, decimal? VatRate = null);
+
+/// <summary>Host must freshly authorize actor, open shift, Sales and (for dine-in) Tables for BOTH methods.</summary>
+public interface ILanDraftBillStore
+{
+    Task<LanDraftBillResult> SaveDraftBillAsync(LanSaveDraftBillCommand command, string actorId, string shiftId);
+    Task<LanDraftBillResult?> FindDraftBillReceiptAsync(LanSaveDraftBillCommand command, string actorId, string shiftId);
+}
+
+public static class LanDraftBillValidation
+{
+    public static bool IsValid(LanSaveDraftBillCommand? command)
+    {
+        if (command is null || command.CommandId == Guid.Empty || command.Lines is null or { Count: < 1 or > 32 }) return false;
+        bool Id(string? value) => value is { Length: > 0 and <= 128 } && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
+        if (command.TableId is null)
+        {
+            if (command.ExpectedTableRevision is not null || command.ReservationId is not null) return false;
+        }
+        else if (!Id(command.TableId) || command.ExpectedTableRevision is not { Length: > 0 and <= 64 } ||
+            command.ExpectedTableRevision.Any(char.IsControl) || command.ReservationId is null || command.ReservationId == Guid.Empty) return false;
+        return command.Lines.All(line => line is not null && Id(line.ProductId) && line.Quantity is >= 1 and <= 100 &&
+            // Combo, discounts, customer, loyalty and pricing-policy drafts are a later authoritative tranche.
+            line.ComboId is null && line.Note is { Length: <= 500 } &&
+            !line.Note.Any(character => char.IsControl(character) && character is not '\n' and not '\r' and not '\t') &&
+            line.Selections is { Count: <= 64 } && line.Selections.All(selection => selection is not null && Id(selection.GroupId) && Id(selection.ValueId)) &&
+            line.Selections.Distinct().Count() == line.Selections.Count);
+    }
+}

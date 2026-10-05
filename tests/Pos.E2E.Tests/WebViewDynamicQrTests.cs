@@ -36,8 +36,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         Assert.That((await store.FindPaymentSessionAsync(code))!.Version, Is.GreaterThan(versionBeforeRestart));
         await Expect(Page.Locator("#payment-reference")).ToHaveCountAsync(0);
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
         await Navigate("/checkout");
         await Expect(Page.Locator("header p")).ToHaveTextAsync(code);
     }
@@ -77,8 +76,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByText("Không kết nối được PayOS khi tra cứu. Giữ nguyên yêu cầu và kiểm tra mạng/TLS.")).ToBeVisibleAsync();
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AssertNoOrdersAsync();
 
         // Recover the same persisted reference using deterministic signed-provider simulation;
         // this proves local restart/retry, not a real PayOS/bank settlement.
@@ -86,10 +84,10 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Login();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
         await Expect(Page.GetByText(reference, new() { Exact = true })).ToHaveCountAsync(0);
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await AwaitSalesAsync();
         var recovered = await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3")).FindPaymentSessionAsync(code);
         Assert.That(recovered!.Lines.Single().Reference, Is.EqualTo(reference));
-        await Navigate("/history");
+        await NavigateToHistoryAsync();
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = code })).ToHaveCountAsync(1);
     }
 
@@ -129,7 +127,7 @@ public sealed class WebViewDynamicQrTests : WebViewFeatureFixture
         await Expect(Page.GetByText("PayOS đã xác minh giao dịch tự động.")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(Button("Xác nhận thanh toán")).ToBeEnabledAsync();
         await Button("Xác nhận thanh toán").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
 
         var order = (await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today)))
             .Single(item => item.Code == code);

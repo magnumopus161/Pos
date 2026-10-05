@@ -30,6 +30,55 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Stale_takeaway_selection_keeps_cart_and_table_code_after_conflict()
+    {
+        await Start("open-shift", "/tables");
+        await CreateAreaAndTable("Sảnh xung đột", "Bàn xung đột");
+        await CreateProductViaMenuThenReturnToSales();
+        await ChooseCombobox("sales-service-location", "Sảnh xung đột · Bàn xung đột · Trống");
+        await AddToCart();
+        var store = new SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var table = (await store.TablesAsync()).Single();
+        await store.SetTableStatusAsync(table.Id, DiningTableStatus.AwaitingPayment, "ORD-RACE", table.UpdatedAt);
+        await ChooseCombobox("sales-service-location", "Mang đi");
+        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" })
+            .GetByText("Bàn xung đột", new() { Exact = true }).First).ToBeVisibleAsync();
+        await Expect(Page.Locator("#sales-service-location")).ToContainTextAsync("Bàn xung đột");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Xóa toàn bộ giỏ hàng" }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" })
+            .GetByText("Bàn xung đột", new() { Exact = true }).First).ToBeVisibleAsync();
+        await Expect(Button("Hoàn tất")).ToBeEnabledAsync();
+        var saved = (await store.TablesAsync()).Single();
+        Assert.That(saved.Status, Is.EqualTo(DiningTableStatus.AwaitingPayment));
+        Assert.That(saved.CurrentOrderCode, Is.EqualTo("ORD-RACE"));
+    }
+
+    [Test]
+    public async Task Switching_uncommitted_cart_tables_is_atomic_on_stale_target()
+    {
+        await Start("open-shift", "/tables");
+        await CreateAreaAndTable("Sảnh đổi bàn", "Bàn nguồn");
+        await CreateAreaAndTable("Sảnh đổi bàn", "Bàn đích", createArea: false);
+        await CreateAreaAndTable("Sảnh đổi bàn", "Bàn khác", createArea: false);
+        await CreateProductViaMenuThenReturnToSales();
+        await ChooseCombobox("sales-service-location", "Sảnh đổi bàn · Bàn nguồn · Trống");
+        await AddToCart();
+        var store = new SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var target = (await store.TablesAsync()).Single(t => t.Name == "Bàn đích");
+        await store.SetTableStatusAsync(target.Id, DiningTableStatus.Occupied, "OTHER", target.UpdatedAt);
+        await ChooseCombobox("sales-service-location", "Sảnh đổi bàn · Bàn đích · Trống");
+        var afterConflict = await store.TablesAsync();
+        Assert.That(afterConflict.Single(t => t.Name == "Bàn nguồn").Status, Is.EqualTo(DiningTableStatus.Occupied));
+        Assert.That(afterConflict.Single(t => t.Name == "Bàn đích").CurrentOrderCode, Is.EqualTo("OTHER"));
+        await Expect(Page.Locator("#sales-service-location")).ToContainTextAsync("Bàn nguồn");
+        await ChooseCombobox("sales-service-location", "Sảnh đổi bàn · Bàn khác · Trống");
+        await Expect(Page.Locator("#sales-service-location")).ToContainTextAsync("Bàn khác · Đang phục vụ");
+        var switched = await store.TablesAsync();
+        Assert.That(switched.Single(t => t.Name == "Bàn nguồn").Status, Is.EqualTo(DiningTableStatus.Available));
+        Assert.That(switched.Single(t => t.Name == "Bàn khác").Status, Is.EqualTo(DiningTableStatus.Occupied));
+    }
+
+    [Test]
     public async Task Dining_area_and_table_crud_archive_restore_and_confirm_delete()
     {
         await Start("open-shift", "/tables");
@@ -89,6 +138,51 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Checkout_refuses_table_reassigned_after_cart_selection()
+    {
+        await Start("open-shift", "/tables");
+        await CreateAreaAndTable("Sảnh checkout conflict", "Bàn checkout conflict");
+        await CreateProductViaMenuThenReturnToSales();
+        await ChooseCombobox("sales-service-location", "Sảnh checkout conflict · Bàn checkout conflict · Trống");
+        await AddToCart();
+        var store = new SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var observed = (await store.TablesAsync()).Single();
+        await store.SetTableStatusAsync(observed.Id, DiningTableStatus.Occupied, "OTHER", observed.UpdatedAt);
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Không mở được thanh toán" })).ToBeVisibleAsync();
+        await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
+        var persisted = (await store.TablesAsync()).Single();
+        Assert.That(persisted.Status, Is.EqualTo(DiningTableStatus.Occupied));
+        Assert.That(persisted.CurrentOrderCode, Is.EqualTo("OTHER"));
+    }
+
+    [Test]
+    public async Task Paid_checkout_keeps_table_conflict_visible_without_reversing_payment()
+    {
+        await Start("open-shift", "/tables");
+        await CreateAreaAndTable("Sảnh sau trả tiền", "Bàn sau trả tiền");
+        await CreateProductViaMenuThenReturnToSales();
+        await ChooseCombobox("sales-service-location", "Sảnh sau trả tiền · Bàn sau trả tiền · Trống");
+        await AddToCart();
+        await Button("Hoàn tất").ClickAsync();
+        await Expect(Page.Locator("header p")).ToContainTextAsync("ORD-");
+        var code = (await Page.Locator("header p").InnerTextAsync()).Trim();
+        var store = new SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3"));
+        var table = (await store.TablesAsync()).Single();
+        Assert.That(table.CurrentOrderCode, Is.EqualTo(code));
+        await store.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied, code, table.UpdatedAt);
+        await Button("100.000 ₫").ClickAsync();
+        await Button("Xác nhận thanh toán").ClickAsync();
+        await Expect(Page.GetByText("Đã lưu thanh toán; không cập nhật được trạng thái bàn.", new() { Exact = false })).ToBeVisibleAsync();
+        var postPayment = (await store.TablesAsync()).Single();
+        Assert.That(postPayment.Status, Is.EqualTo(DiningTableStatus.Occupied));
+        var paid = (await new SqliteOrderStore(Path.Combine(App.DataDirectory, "pos.db3"))
+            .ByDateAsync(DateOnly.FromDateTime(DateTime.Today))).Single(item => item.Code == code);
+        Assert.That(paid.Status, Is.EqualTo(OrderStatus.Paid));
+        Assert.That(paid.DiningTableSnapshot?.TableId, Is.EqualTo(table.Id));
+    }
+
+    [Test]
     public async Task Dining_table_checkout_transitions_and_takeaway_flow_persist()
     {
         await Start("open-shift", "/tables");
@@ -110,12 +204,28 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await OpenShift();
         await Navigate("/tables");
         await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("NeedsCleaning");
+        var retained = (await new Pos.Data.SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3")).TablesAsync()).Single();
+        Assert.That(retained.CurrentOrderCode, Is.Not.Null.And.Not.Empty, "Paid checkout must retain the table's order link.");
+        await Page.GetByLabel("Trạng thái bàn").First.SelectOptionAsync("Available");
+        await Page.GetByLabel("Tên bàn").First.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        Assert.That((await new Pos.Data.SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3")).TablesAsync()).Single().Status,
+            Is.EqualTo(DiningTableStatus.NeedsCleaning), "A management save must not erase a paid table's order link.");
+        await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("NeedsCleaning");
+        var paidTableName = Page.GetByLabel("Tên bàn").First;
+        await paidTableName.FillAsync("Bàn TT sau thanh toán");
+        await paidTableName.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await Expect(Page.GetByLabel("Tên bàn").First).ToHaveValueAsync("Bàn TT sau thanh toán");
+        await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("NeedsCleaning");
+        Assert.That((await new Pos.Data.SqliteDiningTableStore(Path.Combine(App.DataDirectory, "pos.db3")).TablesAsync()).Single().CurrentOrderCode,
+            Is.EqualTo(retained.CurrentOrderCode), "A management edit must preserve the paid order link.");
+        await Page.GetByLabel("Tên bàn").First.Locator("xpath=..").GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
+        await Expect(Page.GetByLabel("Trạng thái bàn").First).ToHaveValueAsync("NeedsCleaning");
         await Navigate("/bills");
         await Expect(Page.GetByText("Chưa có bill đang mở", new() { Exact = true })).ToBeVisibleAsync();
 
         await Navigate("/");
         await Page.Locator("#sales-service-location").ClickAsync();
-        await Expect(Page.Locator("#sales-service-location-list [data-slot='combobox-item']").Filter(new() { HasText = "Bàn TT E2E" })).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#sales-service-location-list [data-slot='combobox-item']").Filter(new() { HasText = "Bàn TT sau thanh toán" })).ToHaveCountAsync(0);
         await Page.Keyboard.PressAsync("Escape");
         await AddToCart("mang đi");
         await Expect(Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart" }).GetByText("Mang đi", new() { Exact = true })).ToBeVisibleAsync();

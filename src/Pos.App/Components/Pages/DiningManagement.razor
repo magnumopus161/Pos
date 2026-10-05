@@ -75,7 +75,7 @@
                         <div class="divide-y divide-border border-y border-border">
                             @foreach (var row in PagedTables)
                             {
-                                <div class="grid gap-2 px-1 py-3 md:grid-cols-[1fr_1fr_.65fr_1fr_auto_auto] md:items-center">
+                                <div @key="(row.Id, _tableEditorResetToken)" class="grid gap-2 px-1 py-3 md:grid-cols-[1fr_1fr_.65fr_1fr_auto_auto] md:items-center">
                                     <Input aria-label="Tên bàn" @bind-Value="row.Name" Disabled="@row.IsArchived" />
                                     <PosCombobox Id="@($"table-area-{row.Id}")" Items="@AreaChoices" @bind-Value="row.AreaId" Disabled="@row.IsArchived" aria-label="Khu vực bàn" />
                                     <Input aria-label="Số ghế" type="number" min="0" max="100" @bind-Value="row.Seats" Disabled="@row.IsArchived" />
@@ -138,7 +138,7 @@
     private TableRow? _tablePendingDeletion;
     private string _newAreaName = "", _newTableAreaId = "", _newTableName = "";
     private string _tableSearch = "", _tableAreaFilter = "all", _tableStatusFilter = "all";
-    private int _tablePage = 1, _tableFilterResetToken;
+    private int _tablePage = 1, _tableFilterResetToken, _tableEditorResetToken;
     private IReadOnlyList<Pos.App.Components.Choice> AreaChoices => _areas.Where(x => !x.IsArchived).Select(x => new Pos.App.Components.Choice(x.Id, x.Name)).ToArray();
     private IReadOnlyList<Pos.App.Components.Choice> AreaFilterChoices => [new("all", "Tất cả khu vực"), .. AreaChoices];
     private bool HasTableFilters => !string.IsNullOrWhiteSpace(_tableSearch) || _tableAreaFilter != "all" || _tableStatusFilter != "all";
@@ -173,7 +173,7 @@
     private void PreviousTablePage() => _tablePage = Math.Max(1, _tablePage - 1);
     private void NextTablePage() => _tablePage = Math.Min(TablePageCount, _tablePage + 1);
     private Task AddTableAsync() => Run(async () => { await DiningTables.SaveTableAsync(DiningTable.Create(_newTableAreaId, _newTableName, sortOrder: _tables.Count * 10 + 10)); _newTableName = ""; await LoadDiningAsync(); });
-    private Task SaveTableAsync(TableRow x) => Run(async () => { var status = Enum.TryParse<DiningTableStatus>(x.Status, out var s) ? s : DiningTableStatus.Available; _ = int.TryParse(x.Seats, out var seats); await DiningTables.SaveTableAsync(new(x.Id, x.AreaId, x.Name, status, seats, x.SortOrder, UpdatedAt: DateTimeOffset.Now)); await LoadDiningAsync(); });
+    private Task SaveTableAsync(TableRow x) => Run(async () => { var status = Enum.TryParse<DiningTableStatus>(x.Status, out var s) ? s : DiningTableStatus.Available; _ = int.TryParse(x.Seats, out var seats); try { await DiningTables.SaveTableAsync(new(x.Id, x.AreaId, x.Name, status, seats, x.SortOrder, x.IsArchived, x.CurrentOrderCode, x.UpdatedAt)); } catch (InvalidOperationException) { await LoadDiningAsync(); _tableEditorResetToken++; throw; } await LoadDiningAsync(); });
     private Task ArchiveTableAsync(string id) => Run(async () => { await DiningTables.ArchiveTableAsync(id); await LoadDiningAsync(); });
     private Task RestoreTableAsync(string id) => Run(async () => { await DiningTables.RestoreTableAsync(id); await LoadDiningAsync(); });
     private async Task DeleteTableConfirmedAsync()
@@ -185,5 +185,5 @@
         await JS.InvokeVoidAsync("pos.closeDialog", "delete-dining-table");
     }
     private sealed class AreaRow { public AreaRow(DiningArea x) { Id=x.Id; Name=x.Name; SortOrder=x.SortOrder; IsArchived=x.IsArchived; } public string Id {get;} public string Name {get;set;} public int SortOrder {get;} public bool IsArchived {get;} }
-    private sealed class TableRow { public TableRow(DiningTable x) { Id=x.Id; AreaId=x.AreaId; Name=x.Name; Status=x.Status.ToString(); Seats=x.Seats.ToString(); SortOrder=x.SortOrder; IsArchived=x.IsArchived; } public string Id {get;} public string AreaId {get;set;} public string Name {get;set;} public string Status {get;set;} public string Seats {get;set;} public int SortOrder {get;} public bool IsArchived {get;} }
+    private sealed class TableRow { public TableRow(DiningTable x) { Id=x.Id; AreaId=x.AreaId; Name=x.Name; Status=x.Status.ToString(); Seats=x.Seats.ToString(); SortOrder=x.SortOrder; IsArchived=x.IsArchived; CurrentOrderCode=x.CurrentOrderCode; UpdatedAt=x.UpdatedAt; } public string Id {get;} public string AreaId {get;set;} public string Name {get;set;} public string Status {get;set;} public string Seats {get;set;} public int SortOrder {get;} public bool IsArchived {get;} public string? CurrentOrderCode {get;} public DateTimeOffset? UpdatedAt {get;} }
 }

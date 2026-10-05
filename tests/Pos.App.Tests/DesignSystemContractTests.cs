@@ -23,7 +23,7 @@ public sealed partial class DesignSystemContractTests
         var files = Directory.EnumerateFiles(RepositoryPath("src/Pos.App"), "*.*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
             .Where(path => Path.GetFullPath(path) != allowed)
-            .Where(path => !string.Equals(Path.GetFileName(path), "app.css", StringComparison.OrdinalIgnoreCase))
+            .Where(path => !IsCompiledStylesheet(Path.GetFileName(path)))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
 
         var violations = files
@@ -90,7 +90,7 @@ public sealed partial class DesignSystemContractTests
     {
         var dedicatedLayoutPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "AccessDenied.razor", "Checkout.razor", "Login.razor", "Logout.razor",
+            "AccessDenied.razor", "Checkout.razor", "ConnectServer.razor", "Login.razor", "Logout.razor",
             "NotFound.razor", "OpenShift.razor", "OrderScreen.razor", "Setup.razor"
         };
         var pages = Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components/Pages"), "*.razor", SearchOption.AllDirectories)
@@ -222,7 +222,10 @@ public sealed partial class DesignSystemContractTests
     public void Legacy_cloud_dashboard_is_removed_and_cloud_settings_stay_hidden()
     {
         var settings = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/Settings.razor"));
-        var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+        // Role-neutral App.xaml.cs only starts IPosAppRuntime; the Local/LanServer authority composition
+        // that still wires cloud sync is MauiProgram.LocalAuthority.cs plus PosAppRuntime.cs.
+        var runtime = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.LocalAuthority.cs"))
+            + File.ReadAllText(RepositoryPath("src/Pos.App/PosAppRuntime.cs"));
 
         // The cloud dashboard web app is no longer part of the local-first/no-cloud product.
         var sourceRoot = RepositoryPath("src");
@@ -279,7 +282,7 @@ public sealed partial class DesignSystemContractTests
     public void Branch_reports_page_uses_shared_shell_library_controls_and_offline_service()
     {
         var page = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Pages/BranchReports.razor"));
-        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosNavigationCatalog.cs"));
 
         Assert.Contains("@page \"/branch-reports\"", page);
         Assert.Contains("[RequirePermission(PosPermission.ReportsOrders)]", page);
@@ -301,7 +304,7 @@ public sealed partial class DesignSystemContractTests
     public void Literal_icons_exist_in_the_bundled_set_and_sidebar_icons_are_unique()
     {
         var repositoryRoot = Directory.GetParent(RepositoryPath("src"))!.FullName;
-        var iconCatalogPath = Path.GetFullPath(Path.Combine(repositoryRoot, "..", "Unpoly.Blazor.Shadcn", "src",
+        var iconCatalogPath = Path.GetFullPath(Path.Combine(repositoryRoot, "vendor", "Unpoly.Blazor.Shadcn", "src",
             "Unpoly.Blazor.Shadcn", "LucideIcons.g.cs"));
         var available = Regex.Matches(File.ReadAllText(iconCatalogPath), "\\[\"([^\"]+)\"\\]")
             .Select(match => match.Groups[1].Value)
@@ -312,7 +315,7 @@ public sealed partial class DesignSystemContractTests
                 .Select(match => $"{Relative(path)} uses unsupported icon '{match.Groups[1].Value}', which renders an empty SVG."))
             .ToList();
 
-        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/NavMenu.razor"));
+        var nav = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosNavigationCatalog.cs"));
         var navIcons = Regex.Matches(nav, "new\\(\"[^\"]+\",\\s*\"([^\"]+)\",\\s*\"/")
             .Select(match => match.Groups[1].Value)
             .ToList();
@@ -327,7 +330,9 @@ public sealed partial class DesignSystemContractTests
     [Fact]
     public void Runtime_composition_registers_production_PayOS_and_webhook_processing()
     {
-        var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.cs"));
+        // PayOS and webhook wiring belongs to the local-authority composition that the Local and
+        // LanServer roles share; the LAN Client build must never reference it (LanDeploymentRoleTests).
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/MauiProgram.LocalAuthority.cs"));
 
         Assert.Contains("new PayOsPaymentProvider(settings, sp.GetRequiredService<HttpClient>()", source);
         Assert.Contains("AddSingleton<IPaymentWebhookProcessor, PaymentWebhookProcessor>()", source);
@@ -336,6 +341,12 @@ public sealed partial class DesignSystemContractTests
 
     private static IEnumerable<string> RazorFiles() =>
         Directory.EnumerateFiles(RepositoryPath("src/Pos.App/Components"), "*.razor", SearchOption.AllDirectories);
+
+    // app.css and the *.v3.css twins are generated Tailwind output (both gitignored except the tracked
+    // v4 app.css) and may carry literal tokens copied from the brand baseline they mirror.
+    private static bool IsCompiledStylesheet(string fileName) =>
+        string.Equals(fileName, "app.css", StringComparison.OrdinalIgnoreCase)
+        || fileName.EndsWith(".v3.css", StringComparison.OrdinalIgnoreCase);
 
     private static string RepositoryPath(params string[] parts)
     {

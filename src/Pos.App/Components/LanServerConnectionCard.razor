@@ -1,0 +1,119 @@
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* Only the LAN Server build registers ILanServerInfo. Local and Client builds render nothing. *@
+@if (Info is { } info)
+{
+    <Card Size="sm" Class="gap-0 shadow-none" id="lan-server-connection">
+        <CardHeader Class="border-b border-border">
+            <div>
+                <CardTitle>Kết nối thiết bị phụ (LAN)</CardTitle>
+                <CardDescription>Nhập địa chỉ và mã chứng chỉ này trên máy Client để ghép với máy chủ. Mã chứng chỉ là dấu vân tay công khai, không phải mật khẩu.</CardDescription>
+            </div>
+            <CardAction>
+                <Badge Variant="@(info.IsRunning ? "default" : "outline")">@(info.IsRunning ? "Đang chạy" : "Chưa chạy")</Badge>
+            </CardAction>
+        </CardHeader>
+        <CardContent Class="grid gap-4 pt-4">
+            @if (!info.IsRunning)
+            {
+                <Alert Variant="destructive" role="alert" id="lan-server-not-running">
+                    <AlertDescription>@(info.StartupError ?? "Máy chủ LAN chưa chạy. Kiểm tra kết nối mạng riêng của thiết bị rồi mở lại ứng dụng.")</AlertDescription>
+                </Alert>
+                @if (info.RotationOffered)
+                {
+                    <div class="flex flex-wrap items-center gap-2">
+                        <AlertDialogTrigger Target="lan-rotate-identity" Variant="destructive" Size="sm" id="lan-rotate-identity-trigger"><Icon Name="refresh-cw" />Tạo lại chứng chỉ máy chủ</AlertDialogTrigger>
+                        @if (_notice is not null)
+                        {
+                            <p class="text-xs text-muted-foreground" role="status" aria-live="polite">@_notice</p>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <Field>
+                    <FieldLabel For="lan-server-endpoint">Địa chỉ máy chủ</FieldLabel>
+                    <div class="flex gap-2">
+                        <Input id="lan-server-endpoint" readonly="readonly" Value="@info.Endpoint" Class="font-mono" />
+                        <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.Endpoint, "Đã sao chép địa chỉ."))" aria-label="Sao chép địa chỉ máy chủ"><Icon Name="copy" />Sao chép</Button>
+                    </div>
+                </Field>
+                <Field>
+                    <FieldLabel For="lan-server-pin">Mã chứng chỉ (SHA-256)</FieldLabel>
+                    <div class="flex gap-2">
+                        <Input id="lan-server-pin" readonly="readonly" Value="@info.CertificateSha256" Class="font-mono" />
+                        <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.CertificateSha256, "Đã sao chép mã chứng chỉ."))" aria-label="Sao chép mã chứng chỉ"><Icon Name="copy" />Sao chép</Button>
+                    </div>
+                </Field>
+                @if (_notice is not null)
+                {
+                    <p class="text-xs text-muted-foreground" role="status" aria-live="polite">@_notice</p>
+                }
+            }
+        </CardContent>
+    </Card>
+
+    <AlertDialog Id="lan-rotate-identity" Size="sm" Class="gap-0 overflow-hidden border-border bg-card p-0 shadow-none" data-density="compact">
+        <AlertDialogHeader Class="px-5 pb-3 pt-5">
+            <AlertDialogTitle>Tạo lại chứng chỉ máy chủ?</AlertDialogTitle>
+            <AlertDialogDescription>
+                Chỉ dùng khi địa chỉ mạng của máy chủ đã thay đổi. Mọi máy Client đã ghép sẽ mất kết nối và phải ghép lại bằng địa chỉ cùng mã chứng chỉ mới. Dữ liệu bán hàng không bị xóa.
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
+            <AlertDialogCancel Size="sm">Hủy</AlertDialogCancel>
+            <AlertDialogAction Type="button" Variant="destructive" Size="sm" disabled="@_rotating" @onclick="RotateAsync">@(_rotating ? "Đang tạo lại..." : "Tạo lại chứng chỉ")</AlertDialogAction>
+        </AlertDialogFooter>
+    </AlertDialog>
+}
+
+@code {
+    private string? _notice;
+    private bool _rotating;
+
+    private ILanServerInfo? Info => Services.GetService(typeof(ILanServerInfo)) as ILanServerInfo;
+
+    private async Task RotateAsync()
+    {
+        // Only the Android LAN Server registers the rotatable bootstrap state.
+        if (_rotating || Services.GetService(typeof(LanServerStartupState)) is not LanServerStartupState state) return;
+        _rotating = true;
+        _notice = null;
+        try
+        {
+            await state.RotateIdentityAsync();
+            _notice = state.IsRunning
+                ? "Đã tạo lại chứng chỉ. Hãy ghép lại các máy Client bằng địa chỉ và mã mới bên dưới."
+                : state.StartupError;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _notice = "Không có quyền tạo lại chứng chỉ máy chủ. Hãy đăng nhập lại bằng tài khoản được cấp quyền.";
+        }
+        catch (InvalidOperationException)
+        {
+            _notice = "Không thể tạo lại chứng chỉ trong trạng thái hiện tại. Hãy kiểm tra lại trạng thái máy chủ.";
+        }
+        finally
+        {
+            _rotating = false;
+        }
+    }
+
+    private async Task CopyAsync(string? value, string success)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            _notice = success;
+        }
+        catch (JSException)
+        {
+            // Clipboard can be denied by the WebView; the value stays selectable in the field.
+            _notice = "Không thể sao chép tự động. Hãy chọn và sao chép nội dung trong ô.";
+        }
+    }
+}

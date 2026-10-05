@@ -22,21 +22,20 @@ public sealed class WebViewHardwareSupportTests : WebViewFeatureFixture
 
         await Button("In thử tem").ClickAsync();
         await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("Máy in tem đang tắt.*Mã đối chiếu"))).ToBeVisibleAsync();
-        await Button("Thử mở két").ClickAsync();
-        await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("Két tiền chưa được cấu hình.*Mã đối chiếu"))).ToBeVisibleAsync();
+        await Expect(Button("Thử mở két")).ToHaveCountAsync(0);
 
         await Page.Locator("#support-network-host").FillAsync("");
         await Page.Locator("#support-network-port").FillAsync("9100");
         await Button("Kiểm tra mạng").ClickAsync();
         await Expect(Page.GetByText(new System.Text.RegularExpressions.Regex("Không thể hoàn tất kiểm tra thiết bị.*Mã đối chiếu"))).ToBeVisibleAsync();
         await Button("Kiểm tra mạng").ClickAsync();
-        await Expect(Page.GetByLabel("Kết quả kiểm tra thiết bị").Locator(":scope > div")).ToHaveCountAsync(5);
+        await Expect(Page.GetByLabel("Kết quả kiểm tra thiết bị").Locator(":scope > div")).ToHaveCountAsync(4);
 
         await App.RestartAsync();
         await Login();
         await OpenShift();
         await Navigate("/hardware-support");
-        await Expect(Page.GetByLabel("Kết quả kiểm tra thiết bị").Locator(":scope > div")).ToHaveCountAsync(5);
+        await Expect(Page.GetByLabel("Kết quả kiểm tra thiết bị").Locator(":scope > div")).ToHaveCountAsync(4);
     }
 
     [Test]

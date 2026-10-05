@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -16,6 +16,11 @@ public partial class App : MauiWinUIApplication
 	/// </summary>
 	public App()
 	{
+#if DEBUG
+        var args = Environment.GetCommandLineArgs();
+        if (args.Contains("--e2e-bootstrap", StringComparer.OrdinalIgnoreCase))
+            UnhandledException += (_, error) => E2eStartupEvidence.TryRecord(args, error.Exception);
+#endif
 		this.InitializeComponent();
 	}
 

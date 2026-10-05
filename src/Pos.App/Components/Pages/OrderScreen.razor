@@ -2,7 +2,7 @@
 @implements IDisposable
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @inject Cart Order
-@inject IOrderStore Orders
+@inject ISalesOrderCodeIssuer OrderCodes
 @inject IProductStore Products
 @inject ISettingsStore Settings
 @inject IOptionGroupStore OptionGroups
@@ -48,7 +48,7 @@
             <div class="grid gap-3 md:grid-cols-[minmax(12rem,18rem)_minmax(12rem,18rem)] md:items-end">
                 <Field>
                     <FieldLabel For="sales-service-location">Hình thức phục vụ</FieldLabel>
-                    <PosCombobox Id="sales-service-location"
+                    <PosCombobox @key="_serviceLocationResetToken" Id="sales-service-location"
                                  Value="@ServiceLocationValue"
                                  ValueChanged="SelectServiceLocationAsync"
                                  Items="@ServiceLocationChoices"
@@ -703,6 +703,7 @@
     private string _transferTargetTableId = "";
     private string? _tableActionError;
     private string? _tableActionMessage;
+    private int _serviceLocationResetToken;
     private string _kitchenTicketMessage = "Chưa gửi";
     private string _labelPrintMessage = "Chưa in";
     private Product? _configProduct;
@@ -756,14 +757,18 @@
     private IReadOnlyList<CustomerLookupResult> _customerResults = [];
     private string _newCustomerName = "";
     private string _newCustomerPhone = "";
-    private AuthSession? Auth => (AuthSession?)Services.GetService(typeof(AuthSession));
+    // The shared sales UI must not depend on the Server-only concrete AuthSession.
+    // LanClientPosSession supplies the same role-neutral identity/shift/permission contract.
+    // Null remains fail-closed (no discount/loyalty/price-override permission), as before.
+    private IPosSession? Auth => (IPosSession?)Services.GetService(typeof(IPosSession));
     private CustomerLookupService? CustomerLookup => (CustomerLookupService?)Services.GetService(typeof(CustomerLookupService));
     private ICustomerStore? CustomerStore => (ICustomerStore?)Services.GetService(typeof(ICustomerStore));
     private IDiningTableStore? DiningTables => (IDiningTableStore?)Services.GetService(typeof(IDiningTableStore));
+    private ITableReservationClient? TableReservations => (ITableReservationClient?)Services.GetService(typeof(ITableReservationClient));
     private IKitchenTicketStore? KitchenTickets => (IKitchenTicketStore?)Services.GetService(typeof(IKitchenTicketStore));
     private KitchenTicketDispatchService? KitchenDispatch => KitchenTickets is null ? null : new(KitchenTickets);
 private IOpenBillStore? OpenBills => (IOpenBillStore?)Services.GetService(typeof(IOpenBillStore));
-private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetService(typeof(OpenBillWorkspace));
+private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.GetService(typeof(ISalesBillWorkspace));
     private ICupLabelPrinter? CupLabels => (ICupLabelPrinter?)Services.GetService(typeof(ICupLabelPrinter));
     private ILoyaltyBalanceReader? LoyaltyBalance => (ILoyaltyBalanceReader?)Services.GetService(typeof(ILoyaltyBalanceReader));
     private ILoyaltyLedgerStore? LoyaltyLedger => (ILoyaltyLedgerStore?)Services.GetService(typeof(ILoyaltyLedgerStore));
@@ -771,7 +776,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     private PromotionEvaluationService? PromotionEvaluation => (PromotionEvaluationService?)Services.GetService(typeof(PromotionEvaluationService));
     private IDiscountAuditStore? DiscountAudit => (IDiscountAuditStore?)Services.GetService(typeof(IDiscountAuditStore));
     private IInventoryStore? Inventory => (IInventoryStore?)Services.GetService(typeof(IInventoryStore));
-    private IDistributionService? Distribution => (IDistributionService?)Services.GetService(typeof(IDistributionService));
+    private ILicenseStatusSource? LicenseStatusSource => (ILicenseStatusSource?)Services.GetService(typeof(ILicenseStatusSource));
     private ManagerApprovalService? ManagerApproval => (ManagerApprovalService?)Services.GetService(typeof(ManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
@@ -818,16 +823,16 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
     protected override async Task OnInitializedAsync()
     {
         if (Recovery is not null) await Recovery.RecoverAsync();
-        if (Distribution is not null)
+        if (LicenseStatusSource is not null)
         {
             try
             {
-                var distributionStatus = await Distribution.GetStatusAsync();
-                _subscriptionStatus = distributionStatus.License;
+                var license = await LicenseStatusSource.GetLicenseStatusAsync();
+                _subscriptionStatus = license;
                 _licenseAllowsNewSale =
-                    (distributionStatus.License.CanStartSale
-                     && SubscriptionAccess.AllowsExistingOrSubscription(distributionStatus.License, LicenseModules.Sales))
-                    || (!SubscriptionAccess.RequiresModuleGate(distributionStatus.License) && Order.ItemCount > 0);
+                    (license.CanStartSale
+                     && SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Sales))
+                    || (!SubscriptionAccess.RequiresModuleGate(license) && Order.ItemCount > 0);
             }
             catch
             {
@@ -1056,10 +1061,22 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         var previousTableId = Order.DiningTable?.TableId;
         if (!string.IsNullOrWhiteSpace(previousTableId)) await RequireModuleAsync(LicenseModules.Tables);
+        if (!string.IsNullOrWhiteSpace(previousTableId))
+            await ReleaseCurrentTableReservationAsync();
         Order.DetachDiningTable();
-        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
-            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
         await LoadDiningTablesAsync();
+    }
+
+    private async Task ReleaseCurrentTableReservationAsync()
+    {
+        var snapshot = Order.DiningTable;
+        var table = snapshot is null ? null : _diningTables.FirstOrDefault(candidate => candidate.Id == snapshot.TableId);
+        if (TableReservations is null || table?.UpdatedAt is null || !Guid.TryParse(snapshot?.ReservationId, out var reservationId))
+            throw new InvalidOperationException("Không xác định được quyền giữ bàn. Giữ nguyên giỏ để đối soát.");
+        var result = await TableReservations.ReleaseAsync(
+            new(reservationId, table.Id, table.UpdatedAt.Value.ToString("O")));
+        if (result.Outcome is not (LanTableReservationOutcome.Applied or LanTableReservationOutcome.Replayed))
+            throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
     }
 
     private Task SelectCategoryAsync(string categoryId)
@@ -1070,19 +1087,28 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
 
     private async Task SelectServiceLocationAsync(string value)
     {
-        if (value == TakeawayLocation)
+        try
         {
-            await SelectTakeawayAsync();
-            return;
-        }
+            if (value == TakeawayLocation)
+            {
+                await SelectTakeawayAsync();
+                return;
+            }
 
-        const string prefix = "table:";
-        if (!value.StartsWith(prefix, StringComparison.Ordinal)) return;
-        var tableId = value[prefix.Length..];
-        var table = _diningTables.FirstOrDefault(candidate => candidate.Id == tableId);
-        var area = table is null ? null : _diningAreas.FirstOrDefault(candidate => candidate.Id == table.AreaId);
-        if (table is null || area is null) return;
-        await SelectDiningTableAsync(table, area);
+            const string prefix = "table:";
+            if (!value.StartsWith(prefix, StringComparison.Ordinal)) return;
+            var tableId = value[prefix.Length..];
+            var table = _diningTables.FirstOrDefault(candidate => candidate.Id == tableId);
+            var area = table is null ? null : _diningAreas.FirstOrDefault(candidate => candidate.Id == table.AreaId);
+            if (table is null || area is null) return;
+            await SelectDiningTableAsync(table, area);
+        }
+        catch (InvalidOperationException ex)
+        {
+            await LoadDiningTablesAsync();
+            _serviceLocationResetToken++; // Discard the combobox's unsaved selection on conflict.
+            await JS.InvokeVoidAsync("toast.error", ex.Message);
+        }
     }
 
     private async Task SelectDiningTableAsync(DiningTable table, DiningArea area)
@@ -1091,11 +1117,29 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         if (Order.OpenBillId is not null) { Nav.NavigateTo("/bills"); return; }
         if (table.Status is DiningTableStatus.Disabled) return;
         var previousTableId = Order.DiningTable?.TableId;
-        if (!string.IsNullOrWhiteSpace(previousTableId) && previousTableId != table.Id && DiningTables is not null)
-            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
-        Order.AttachDiningTable(new DiningTableSnapshot(table.Id, table.Name, area.Id, area.Name));
-        if (DiningTables is not null)
-            await DiningTables.SetTableStatusAsync(table.Id, DiningTableStatus.Occupied);
+        if (DiningTables is null || TableReservations is null) throw new InvalidOperationException("Chưa cấu hình giữ bàn.");
+        if (previousTableId == table.Id) return;
+        if (table.UpdatedAt is null || table.Status != DiningTableStatus.Available)
+            throw new InvalidOperationException("Bàn đã thay đổi. Tải lại danh sách bàn.");
+        LanTableReservationResult result;
+        Guid reservationId;
+        if (!string.IsNullOrWhiteSpace(previousTableId))
+        {
+            var source = _diningTables.FirstOrDefault(candidate => candidate.Id == previousTableId);
+            if (source?.UpdatedAt is null || !Guid.TryParse(Order.DiningTable?.ReservationId, out reservationId))
+                throw new InvalidOperationException("Không xác định được quyền giữ bàn. Hủy giỏ hoặc tải lại.");
+            result = await TableReservations.MoveAsync(new(reservationId, source.Id, source.UpdatedAt.Value.ToString("O"),
+                table.Id, table.UpdatedAt.Value.ToString("O")));
+        }
+        else
+        {
+            reservationId = Guid.NewGuid();
+            result = await TableReservations.ReserveAsync(new(reservationId, table.Id, table.UpdatedAt.Value.ToString("O")));
+        }
+        if (result.Outcome is not (LanTableReservationOutcome.Applied or LanTableReservationOutcome.Replayed) ||
+            result.TableId != table.Id || string.IsNullOrWhiteSpace(result.TableRevision))
+            throw new InvalidOperationException("Bàn vừa được thiết bị khác chọn. Tải lại danh sách bàn.");
+        Order.AttachDiningTable(new DiningTableSnapshot(table.Id, table.Name, area.Id, area.Name, reservationId.ToString("D")));
         await LoadDiningTablesAsync();
     }
 
@@ -1150,16 +1194,25 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
             catch (Exception ex) { _kitchenTicketMessage = "Chưa hủy phiếu; giữ nguyên giỏ: " + ex.Message; return; }
         }
         var previousTableId = Order.DiningTable?.TableId;
+        if (!string.IsNullOrWhiteSpace(previousTableId))
+        {
+            try
+            {
+                await ReleaseCurrentTableReservationAsync();
+            }
+            catch (InvalidOperationException ex)
+            {
+                await LoadDiningTablesAsync();
+                await JS.InvokeVoidAsync("toast.error", ex.Message);
+                return; // Keep the cart attached until the table conflict is reconciled.
+            }
+        }
         await ReleaseLoyaltyReservationAsync();
         Order.Clear();
         _couponStatus = null;
         _couponError = null;
         _promotionNotes = [];
-        if (!string.IsNullOrWhiteSpace(previousTableId) && DiningTables is not null)
-        {
-            await DiningTables.SetTableStatusAsync(previousTableId, DiningTableStatus.Available);
-            await LoadDiningTablesAsync();
-        }
+        if (!string.IsNullOrWhiteSpace(previousTableId)) await LoadDiningTablesAsync();
         _transferTargetTableId = "";
     }
 
@@ -1178,8 +1231,8 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
                 _labelPrintMessage = "Tem đang tắt";
                 return;
             }
-            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
             if (CupLabels is null) throw new InvalidOperationException("Chưa cấu hình máy in tem.");
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await OrderCodes.NextCodeAsync());
             var labels = line is null ? CupLabel.FromCart(Order, Order.OrderCode!, DateTimeOffset.Now)
                 : CupLabel.ForLine(Order, line, Order.OrderCode!, DateTimeOffset.Now, reprint);
             await CupLabels.PrintAsync(labels, settings);
@@ -1204,7 +1257,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
             await RequireModuleAsync(LicenseModules.Kitchen);
             if (KitchenTickets is null) throw new InvalidOperationException("Chưa cấu hình quầy bar/bếp.");
             var actorId = Auth?.User?.Id ?? "system";
-            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await OrderCodes.NextCodeAsync());
             var tickets = await KitchenDispatch!.SendChangesAsync(Order, Order.OrderCode!, actorId, Auth?.WorkSession?.Id);
             _kitchenTicketMessage = tickets.Count == 0 ? "Không có món mới" : $"Đã gửi {tickets.Count} phiếu";
         }
@@ -1412,7 +1465,7 @@ private OpenBillWorkspace? BillsWorkspace => (OpenBillWorkspace?)Services.GetSer
         try
         {
             await RequireModuleAsync(LicenseModules.Loyalty);
-            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await Orders.NextCodeAsync());
+            if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await OrderCodes.NextCodeAsync());
             await ReleaseLoyaltyReservationAsync();
             var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;
             // A pre-payment cancel releases the reservation but may later recreate an identical cart with the same

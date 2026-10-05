@@ -196,16 +196,22 @@ public sealed class AuthorizedDiningTableStore(IDiningTableStore inner, AuthSess
         return WriteAsync(() => inner.DeleteTableAsync(tableId));
     }
 
-    public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null)
+    public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null, DateTimeOffset? expectedRevision = null)
     {
         RequireAny(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.DiningManage);
-        return WriteAsync(() => inner.SetTableStatusAsync(tableId, status, currentOrderCode));
+        return WriteAsync(() => inner.SetTableStatusAsync(tableId, status, currentOrderCode, expectedRevision));
     }
 
     public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null)
     {
         RequireAny(PosPermission.SalesAccess, PosPermission.DiningManage);
         return WriteAsync(() => inner.TransferTableAsync(sourceTableId, targetTableId, currentOrderCode, actorId, workSessionId));
+    }
+
+    public Task SwitchUncommittedCartTableAsync(string sourceTableId, DateTimeOffset sourceRevision, string targetTableId, DateTimeOffset targetRevision)
+    {
+        Require(PosPermission.SalesAccess);
+        return WriteAsync(() => inner.SwitchUncommittedCartTableAsync(sourceTableId, sourceRevision, targetTableId, targetRevision));
     }
 
     public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100)
@@ -567,8 +573,10 @@ public sealed class AuthorizedInventoryStore(IInventoryStore inner, AuthSession 
     public Task<InventoryMovement> AddMovementAsync(InventoryMovement movement, bool allowNegativeStock = false, CancellationToken cancellationToken = default) => ManageAsync(() => inner.AddMovementAsync(movement, allowNegativeStock, cancellationToken), cancellationToken);
     public Task<IReadOnlyList<IngredientStock>> StockAsync(CancellationToken cancellationToken = default) { RequireRead(); return inner.StockAsync(cancellationToken); }
     public Task<IReadOnlyList<ProductAvailability>> AvailabilityAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken = default) { RequireRead(); return inner.AvailabilityAsync(products, cancellationToken); }
-    public Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default) { RequireManage(); return inner.RecordSaleAsync(order, settings, cancellationToken); }
-    public Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default) { RequireManage(); return inner.ReverseSaleAsync(orderCode, reason, auth.User!.Id, auth.WorkSession?.Id, cancellationToken); }
+    public Task RecordSaleAsync(Order order, FeatureToggleSettings settings, CancellationToken cancellationToken = default) =>
+        ManageAsync(() => inner.RecordSaleAsync(order, settings, cancellationToken), cancellationToken);
+    public Task ReverseSaleAsync(string orderCode, string reason, string actorId, string? workSessionId = null, CancellationToken cancellationToken = default) =>
+        ManageAsync(() => inner.ReverseSaleAsync(orderCode, reason, auth.User!.Id, auth.WorkSession?.Id, cancellationToken), cancellationToken);
     public Task<GrossMarginSummary> GrossMarginAsync(IReadOnlyList<Order> orders, CancellationToken cancellationToken = default) { RequireRead(); return inner.GrossMarginAsync(orders, cancellationToken); }
 }
 

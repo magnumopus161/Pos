@@ -67,6 +67,7 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
         await _db.CreateTableAsync<WaiterAuditRow>();
         await _db.CreateTableAsync<OpenBillRow>();
         await _db.CreateTableAsync<OpenBillAuditRow>();
+        await SqliteLanBillEventJournal.PrepareAsync(_db);
         await _db.CreateTableAsync<PaymentSessionRow>();
         await _db.CreateTableAsync<OrderRow>();
         await _db.CreateTableAsync<DiningTableRow>();
@@ -181,7 +182,10 @@ public sealed class SqliteWaiterStore(string databasePath) : IWaiterDeviceStore
                 if (bill.Revision != 0) throw Conflict();
             }
             else if (current.Revision != bill.Revision || current.State != (int)OpenBillState.Open
-                || current.OrderCode != bill.OrderCode) throw Conflict();
+                || current.OrderCode != bill.OrderCode ||
+                !SqliteOpenBillStore.TableStillOwned(connection,
+                    SqliteOpenBillStore.FromRow(current).RestoreCart().DiningTable, current.OrderCode))
+                throw Conflict();
             var saved = bill with { Revision = checked(bill.Revision + 1) };
             if (current is null) connection.Insert(SqliteOpenBillStore.ToRow(saved));
             else connection.Update(SqliteOpenBillStore.ToRow(saved));

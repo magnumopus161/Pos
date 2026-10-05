@@ -5,12 +5,12 @@
    so every background/text utility resolves to Beans & Bills' terracotta/cream. */
 
 @import "tailwindcss";
-@import "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Styles/ui.css";
+@import "../../../vendor/Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Styles/ui.css";
 
 @layer theme, base, components, utilities;
 @source "../Components/**/*.razor";
-@source "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Components/**/*.razor";
-@source "../../../../Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/wwwroot/ui.js";
+@source "../../../vendor/Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Components/**/*.razor";
+@source "../../../vendor/Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/wwwroot/ui.js";
 
 /* What ui.css does not carry. The library maps shadcn's own shadows (--shadow-xs..lg) and its own
    control height; a POS brand needs its own elevation voices and its own non-shadcn status

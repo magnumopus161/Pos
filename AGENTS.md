@@ -8,6 +8,7 @@
 
 ### UI component usage
 
+- **Before starting any work, update the component library to its latest `main`:** `git -C vendor/Unpoly.Blazor.Shadcn fetch origin` then `pull --ff-only origin main` (check `git status` first; never discard local library changes or unpushed commits — report a conflict instead). Rebuild and rerun the affected component/design tests after the pull, because library behaviour (for example `Input`, `Combobox`) can change. Mention the new pointer in the handoff; do not commit the parent submodule pointer unless asked.
 - Use components from `Unpoly.Blazor.Shadcn` whenever an equivalent component exists.
 - Do not introduce native HTML controls in place of library components. Native elements are allowed only when the library has no equivalent or when required for hidden form state/accessibility.
 - Entity and catalogue selectors (products, ingredients, suppliers, customers, tables, employees, and similar dynamic lists) must use the searchable shared `PosCombobox`/library `Combobox` pattern, not `Select` or a native `<select>`. Reserve `Select` for short static enumerations only.
@@ -29,6 +30,8 @@
 - UI contract tests must scan all files under `Components/Pages`, not only previously reported call sites. Native form elements are forbidden when a library equivalent exists; hidden inputs required for component state/form submission are the only default exception.
 
 ### Test selection and anti-regression policy
+
+- Every newly implemented feature must include complete feature-level E2E coverage in the designated `tests/Pos.E2E.Tests` folder, following its existing real-app/WebView patterns. Cover happy path, invalid/boundary input, permission and disabled/unavailable states, persistence/restart, failure/retry/recovery, concurrency/idempotency and downstream audit/report/state effects where applicable. Unit/component/API integration tests alone do not complete a feature. Run the affected E2E scenarios with the required opt-in and retain evidence; skipped or startup-blocked E2E keeps the feature incomplete. This requires the full scenario set for each affected feature, not an unrelated full-suite run by default.
 
 - Do not run the full WebView E2E suite by default. It is slow and should be reserved for broad cross-cutting changes, release validation, or when explicitly requested.
 - Before testing, identify impacted areas from changed files, routes, domain models, stores, permissions, migrations, and shared UI/layout/theme code.

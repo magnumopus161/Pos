@@ -1,7 +1,7 @@
 @page "/payment-reconciliation"
 @attribute [RequirePermission(PosPermission.PaymentReconciliationView)]
 @inject IPaymentReconciliationService Reconciliation
-@inject AuthSession Auth
+@inject IPosSession Auth
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">

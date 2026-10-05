@@ -5,9 +5,10 @@
 Requires an interactive Windows test account, installed WebView2 runtime, .NET/MAUI SDK and a Debug app build. Use a dedicated test account: app Preferences are not fully isolated. The C# harness sets CDP only on its child process and deletes only its own temporary directories.
 
 ```powershell
-dotnet build src/Pos.App/Pos.App.csproj -c Debug
+# Publish copies uncompressed RCL assets into _content; a Debug build can leave only .gz/.br there.
+dotnet publish src/Pos.App/Pos.App.csproj -c Debug -f net10.0-windows10.0.19041.0 -o artifacts/webview-e2e-app
 $env:POS_RUN_WEBVIEW_E2E = '1'
-# Optional: $env:POS_E2E_APP_PATH = 'C:\path\to\Pos.App.exe'
+$env:POS_E2E_APP_PATH = (Resolve-Path 'artifacts/webview-e2e-app/Pos.App.exe').Path
 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter 'TestCategory=WebView' --logger 'trx;LogFileName=webview.trx'
 ```
 

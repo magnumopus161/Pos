@@ -1,5 +1,9 @@
 # US-21 — Thiết bị và chẩn đoán hỗ trợ
 
+> 2026-09-26 scope change: **két tiền không nằm trong sản phẩm hiện tại**. `CashDrawerFeature.Enabled=false` (cờ nội bộ, không có cấu hình bật cho khách); UI Settings, `/hardware-support`, `/support` không có nút mở thử két. Backend trả Unsupported/failure nếu gọi trực tiếp; ESC/POS không phát xung mở kể cả profile cũ có bật. US21-01/02/03/05/06 vẫn NOT RUN cho máy in hóa đơn/tem thật; bỏ bước thử két khỏi checklist áp dụng, không mua két để nghiệm thu. Existing manual hardware PASS, nếu có, cần RETEST REQUIRED trên build mới. Focused Core 42/42, WebView 4/4 (`drawer-off-core-final.trx`, `drawer-off-webview.trx`); manual device UAT pending.
+
+> 2026-09-26: selected Windows WebView diagnostics/role denial 3/3, focused Core selection 39/39 ([evidence](NOT-RUN-AUTOMATION-20260926.md)); loopback is not physical certification. US21-01/02/03/05/06 remain NOT RUN pending receipt/label printer and drawer disconnect/recovery on specified real devices.
+
 **Capability:** US-21 — Thiết bị và chẩn đoán hỗ trợ · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.

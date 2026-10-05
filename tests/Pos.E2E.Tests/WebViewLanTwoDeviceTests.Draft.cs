@@ -1,0 +1,373 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Playwright;
+using NUnit.Framework;
+using Pos.Core;
+using Pos.Data;
+using Pos.Tests;
+using SQLite;
+
+namespace Pos.E2E.Tests;
+
+// Native Server + native Client boundary coverage ONLY. The commands below are exercised through
+// pinned HTTPS while both real WebViews are running. This does NOT prove shared OrderScreen/Checkout
+// page parity, combo/customer/discount support, or durable Client UI intent recovery.
+public sealed partial class WebViewLanTwoDeviceTests
+{
+    private const string DraftRoute = "api/v1/bills/draft";
+    private const string DraftReceiptRoute = DraftRoute + "/receipt";
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_authoritative_options_notes_VAT_apply_replay_and_restart(bool dineIn)
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(dineIn);
+        Assert.That(await f.Api.FindDraftBillReceiptAsync(intent), Is.Null);
+        var applied = await f.Api.SaveDraftBillAsync(intent);
+        Assert.That(applied?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        await f.AssertCommittedAsync(intent, applied!);
+        var before = f.Counts();
+        Assert.That((await f.Api.SaveDraftBillAsync(intent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        Assert.That(f.Counts(), Is.EqualTo(before));
+        await f.RestartBothAsync();
+        var receipt = await f.Api.FindDraftBillReceiptAsync(intent);
+        Assert.That(receipt?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        Assert.That(receipt?.BillId, Is.EqualTo(applied!.BillId));
+        await f.AssertCommittedAsync(intent, receipt!);
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_unobserved_reply_recovers_original_receipt_after_both_processes_restart()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(false);
+        // No drop-response seam exists for this command. Deliberately discard the result body:
+        // this covers recovery without an observed result, NOT an actual transport-drop fault.
+        using (var response = await f.Raw.PostAsJsonAsync(DraftRoute, intent))
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var before = f.Counts();
+        await f.RestartBothAsync();
+        var receipt = await f.Api.FindDraftBillReceiptAsync(intent);
+        Assert.That(receipt?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        await f.AssertCommittedAsync(intent, receipt!);
+        Assert.That(f.Counts(), Is.EqualTo(before));
+        Assert.That((await f.Api.SaveDraftBillAsync(intent))?.BillId, Is.EqualTo(receipt!.BillId));
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [TestCase("options")]
+    [TestCase("quantity")]
+    [TestCase("note")]
+    [TestCase("combo")]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_invalid_inputs_never_create_bill_or_receipt(string invalid)
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(false);
+        var line = intent.Lines.Single();
+        intent = intent with { Lines = [invalid switch
+        {
+            "options" => line with { Selections = [new("draft-size", "nonexistent-value")] },
+            "quantity" => line with { Quantity = 0 },
+            "note" => line with { Note = new string('x', 501) },
+            _ => line with { ComboId = "unsupported-combo" }
+        }] };
+        var before = f.Counts();
+        using var response = await f.Raw.PostAsJsonAsync(DraftRoute, intent);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await f.Api.FindDraftBillReceiptAsync(intent), Is.Null);
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_changed_exact_intent_cannot_reuse_committed_command_id()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(false);
+        var original = await f.Api.SaveDraftBillAsync(intent);
+        Assert.That(original?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        var before = f.Counts();
+        var changed = intent with { Lines = [intent.Lines.Single() with { Note = "changed immutable intent" }] };
+        using var rejected = await f.Raw.PostAsJsonAsync(DraftRoute, changed);
+        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await f.Api.FindDraftBillReceiptAsync(changed), Is.Null);
+        Assert.That((await f.Api.FindDraftBillReceiptAsync(intent))?.BillId, Is.EqualTo(original!.BillId));
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_concurrent_same_intent_or_competing_table_intents_commit_once(bool compete)
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(compete);
+        var other = compete ? intent with { CommandId = Guid.NewGuid() } : intent;
+        using var second = new LanPinnedClient(f.Origin, f.Pin);
+        Assert.That(await second.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
+        var results = await Task.WhenAll(f.Api.SaveDraftBillAsync(intent), second.SaveDraftBillAsync(other));
+        Assert.That(results.Count(result => result?.Outcome == LanDraftBillOutcome.Applied), Is.EqualTo(1));
+        Assert.That(results.Count(result => result?.Outcome == (compete ? LanDraftBillOutcome.Conflict : LanDraftBillOutcome.Replayed)), Is.EqualTo(1));
+        var winner = results.Single(result => result?.Outcome == LanDraftBillOutcome.Applied)!;
+        await f.AssertCommittedAsync(compete && results[1]?.Outcome == LanDraftBillOutcome.Applied ? other : intent, winner);
+        using var db = new SQLiteConnection(f.Database);
+        Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_draft_bill_commands"), Is.EqualTo(1));
+    }
+
+    [TestCase("anonymous")]
+    [TestCase("revoked")]
+    [TestCase("inactive")]
+    [TestCase("permission")]
+    [TestCase("shift")]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_and_receipt_recheck_actor_permission_and_open_shift(string denial)
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(false);
+        var before = f.Counts();
+        if (denial == "anonymous") f.Raw.DefaultRequestHeaders.Authorization = null;
+        if (denial == "revoked")
+        {
+            using var logout = await f.Raw.PostAsync("api/v1/logout", new StringContent("{}"));
+            Assert.That(logout.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+        if (denial == "inactive")
+        {
+            var users = new SqliteUserStore(f.Database);
+            await users.SaveAsync((await ((IUserStore)users).FindByIdAsync(f.Actor.UserId))! with { IsActive = false });
+        }
+        if (denial == "permission") await f.LoginWithoutSalesAsync();
+        if (denial == "shift") await new SqliteWorkSessionStore(f.Database).MarkClosedAsync(f.Actor.WorkSessionId!, DateTimeOffset.UtcNow, f.Actor.UserId);
+        foreach (var route in new[] { DraftRoute, DraftReceiptRoute })
+        {
+            using var response = await f.Raw.PostAsJsonAsync(route, intent);
+            Assert.That(response.StatusCode, Is.EqualTo(denial == "shift" ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized));
+        }
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [TestCase("expired")]
+    [TestCase("sales")]
+    [TestCase("tables")]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_signed_licence_denial_preserves_ledger_and_existing_receipt(string denial)
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
+        { ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem() });
+        var intent = await f.IntentAsync(denial == "tables");
+        Assert.That((await f.Api.SaveDraftBillAsync(intent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        var before = f.Counts();
+        var now = DateTimeOffset.UtcNow;
+        var entitlement = denial == "expired"
+            ? new LicenseEntitlement("draft-expired-e2e", "Standard", now.AddDays(-60), now.AddDays(-30), 14)
+            : new LicenseEntitlement("draft-module-e2e-" + denial, "Synthetic subscription", now.AddDays(-1), now.AddDays(30),
+                Modules: denial == "sales" ? [LicenseModules.Tables, LicenseModules.Reports] : [LicenseModules.Sales, LicenseModules.Reports],
+                LastPaidOrderReference: "SYNTHETIC-DRAFT-SUBSCRIPTION");
+        Directory.CreateDirectory(f.Server.ArtifactDirectory);
+        var licensePath = Path.Combine(f.Server.ArtifactDirectory, "synthetic-draft-" + denial + ".bblicense");
+        await File.WriteAllTextAsync(licensePath, JsonSerializer.Serialize(TestSignedEnvelopeSigner.Sign(entitlement, signer)));
+        await f.Server.Page.EvaluateAsync("() => Blazor.navigateTo('/support')");
+        await f.Server.Page.Locator("#distribution-status").WaitForAsync();
+        await f.Server.Page.Locator("#distribution-license-file").SetInputFilesAsync(licensePath);
+        var import = f.Server.Page.Locator("#distribution-import-license");
+        await Assertions.Expect(import).ToBeEnabledAsync();
+        await import.FocusAsync();
+        await f.Server.Page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(f.Server.Page.Locator("#distribution-status")).ToContainTextAsync(denial == "expired" ? "Hết hạn" : "Hoạt động");
+        foreach (var route in new[] { DraftRoute, DraftReceiptRoute })
+        {
+            using var response = await f.Raw.PostAsJsonAsync(route, intent);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+        Assert.That(f.Counts(), Is.EqualTo(before));
+        // An authenticated denial is not permission to erase a committed receipt or create another ID.
+        using var db = new SQLiteConnection(f.Database);
+        Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_draft_bill_commands WHERE CommandId=?", intent.CommandId.ToString("D")), Is.EqualTo(1));
+    }
+
+    private sealed class DraftNativeFixture : IAsyncDisposable
+    {
+        public required WebViewApp Server { get; init; }
+        public required WebViewApp Client { get; init; }
+        public required LanPinnedClient Api { get; init; }
+        public required HttpClient Raw { get; init; }
+        public required LanSessionSnapshot Actor { get; init; }
+        public required int Port { get; init; }
+        public required string Pin { get; init; }
+        public string Database => Path.Combine(Server.DataDirectory, "pos.db3");
+        public Uri Origin => new($"https://127.0.0.1:{Port}/");
+
+        public static async Task<DraftNativeFixture> CreateAsync(IReadOnlyDictionary<string, string>? environment = null)
+        {
+            var serverExe = Environment.GetEnvironmentVariable("POS_E2E_LAN_SERVER_APP_PATH");
+            var clientExe = Environment.GetEnvironmentVariable("POS_E2E_LAN_CLIENT_APP_PATH");
+            if (!File.Exists(serverExe) || !File.Exists(clientExe))
+                Assert.Ignore("Set POS_E2E_LAN_SERVER_APP_PATH/POS_E2E_LAN_CLIENT_APP_PATH to fresh immutable Debug role binaries and POS_RUN_WEBVIEW_E2E=1.");
+            var port = FreePort();
+            var server = await WebViewApp.StartAsync("open-shift", "/", childEnvironment: environment,
+                childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={port}"], executablePath: serverExe);
+            WebViewApp? client = null;
+            LanPinnedClient? api = null;
+            HttpClient? raw = null;
+            try
+            {
+                await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30000 });
+                var database = Path.Combine(server.DataDirectory, "pos.db3");
+                await new SqliteCategoryStore(database).SaveAsync(new Category("draft-category", "Draft drinks"));
+                await new SqliteProductStore(database).SaveAsync(new Product("draft-tea", "Draft E2E tea", 20000m, "Draft drinks", categoryId: "draft-category"));
+                await new SqliteOptionGroupStore(database).SaveAsync(new MenuOptionGroup("draft-size", "Size", OptionSelectionMode.Single, 1, 1, 0,
+                    Values: [new MenuOptionValue("draft-large", "Large", 5000m, 0)]));
+                await new SqliteProductOptionAssignmentStore(database).SaveForProductAsync("draft-tea", [new("draft-tea", "draft-size", 0, true)]);
+                await new SqliteSettingsStore(database).SetVatRateAsync(0.08m);
+                var tables = new SqliteDiningTableStore(database);
+                await tables.SaveAreaAsync(new("draft-area", "Draft area"));
+                await tables.SaveTableAsync(new("draft-table", "draft-area", "Draft table"));
+                var pin = await CertificatePinAsync(port);
+                var origin = new Uri($"https://127.0.0.1:{port}/");
+                client = await WebViewApp.StartAsync(childArguments: [$"--lan-server={origin}", $"--lan-cert-sha256={pin}"], executablePath: clientExe);
+                await LoginLanClientAsync(client);
+                api = new(origin, pin);
+                Assert.That(await api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
+                raw = new(new HttpClientHandler
+                {
+                    UseProxy = false, AllowAutoRedirect = false,
+                    ServerCertificateCustomValidationCallback = (_, certificate, _, _) => certificate is not null &&
+                        CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), Convert.FromHexString(pin))
+                }) { BaseAddress = origin, Timeout = TimeSpan.FromSeconds(20) };
+                var fixture = new DraftNativeFixture { Server = server, Client = client, Api = api, Raw = raw,
+                    Actor = (await api.SessionAsync())!, Port = port, Pin = pin };
+                await fixture.LoginRawAsync();
+                Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
+                return fixture;
+            }
+            catch
+            {
+                foreach (var (app, role) in new[] { (server, "server"), (client, "client") })
+                {
+                    if (app is null) continue;
+                    try { await app.CaptureAsync("draft-boundary-setup-failure-" + role); }
+                    catch (Exception error) { TestContext.Progress.WriteLine($"Draft {role} setup capture: {error.GetType().Name}"); }
+                }
+                raw?.Dispose(); api?.Dispose();
+                try { if (client is not null) await client.DisposeAsync(); }
+                finally { await server.DisposeAsync(); }
+                throw;
+            }
+        }
+
+        public async Task<LanSaveDraftBillCommand> IntentAsync(bool dineIn)
+        {
+            var command = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("draft-tea", 2, [new("draft-size", "draft-large")], "ít đá • E2E")]);
+            if (!dineIn) return command;
+            var table = (await Api.TablesAsync())!.Tables.Single(item => item.Id == "draft-table");
+            var reservation = await Api.ReserveTableAsync(new(Guid.NewGuid(), table.Id, table.Revision!));
+            Assert.That(reservation?.Outcome, Is.EqualTo(LanTableReservationOutcome.Applied));
+            return command with { TableId = table.Id, ExpectedTableRevision = reservation!.TableRevision, ReservationId = reservation.ReservationId };
+        }
+
+        public async Task LoginRawAsync(string username = "admin-e2e")
+        {
+            Raw.DefaultRequestHeaders.Authorization = null;
+            using var response = await Raw.PostAsJsonAsync("api/v1/login", new { username, password = "E2e-secure-123!" });
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var login = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Raw.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.RootElement.GetProperty("token").GetString());
+        }
+
+        public async Task LoginWithoutSalesAsync()
+        {
+            var users = new SqliteUserStore(Database);
+            var now = DateTimeOffset.UtcNow;
+            var role = new RoleRecord("draft-no-sales", "Draft no sales", "DRAFT NO SALES", "Synthetic E2E", true,
+                new HashSet<PosPermission>(), now, now);
+            Assert.That((await ((IRoleStore)users).SaveManagedAsync(role, Actor.UserId, PermissionClaimCatalog.EveryPermission, confirmAccessReduction: true)).Success, Is.True);
+            Assert.That((await users.SaveManagedAsync(new UserAccount("draft-denied", "draft-denied", "DRAFT-DENIED", "Draft denied",
+                role.Id, role.Name, true, new Pbkdf2PasswordHasher().Hash("E2e-secure-123!"), role.Claims, true, now, now),
+                Actor.UserId, PermissionClaimCatalog.EveryPermission)).Success, Is.True);
+            await new SqliteWorkSessionStore(Database).SaveAsync(QrShift("draft-denied-shift", "draft-denied", UserRole.Cashier));
+            await LoginRawAsync("draft-denied");
+        }
+
+        public async Task RestartBothAsync()
+        {
+            await Server.RestartAsync(childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={Port}", "--e2e-bootstrap", "--e2e-mode=authenticated"]);
+            await Server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30000 });
+            Assert.That(await CertificatePinAsync(Port), Is.EqualTo(Pin));
+            await Client.RestartAsync(childArguments: [$"--lan-server={Origin}", $"--lan-cert-sha256={Pin}"]);
+            await LoginLanClientAsync(Client);
+            Assert.That(await Api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
+            Assert.That((await Api.SessionAsync())!.WorkSessionId, Is.EqualTo(Actor.WorkSessionId));
+            await LoginRawAsync();
+        }
+
+        public string Counts()
+        {
+            using var db = new SQLiteConnection(Database, SQLiteOpenFlags.ReadOnly);
+            return string.Join(",", new[] { "open_bills", "open_bill_audit", "lan_workspace_events", "lan_draft_bill_commands", "orders", "payment_sessions" }
+                .Select(table => table + ":" + (db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) == 0
+                    ? 0 : db.ExecuteScalar<int>($"SELECT COUNT(*) FROM {table}"))));
+        }
+
+        public async Task AssertCommittedAsync(LanSaveDraftBillCommand intent, LanDraftBillResult result)
+        {
+            var bill = (await new SqliteOpenBillStore(Database).FindAsync(result.BillId!))!;
+            var cart = bill.RestoreCart();
+            Assert.That(bill.State, Is.EqualTo(OpenBillState.Open));
+            Assert.That(bill.Revision, Is.EqualTo(1));
+            Assert.That(cart.VatRate, Is.EqualTo(0.08m));
+            Assert.That(cart.Total, Is.EqualTo(result.Total));
+            Assert.That(cart.Total, Is.EqualTo(54000m));
+            Assert.That(cart.Lines.Single().Quantity, Is.EqualTo(2));
+            Assert.That(cart.Lines.Single().Note, Is.EqualTo(intent.Lines.Single().Note));
+            Assert.That(cart.Lines.Single().UnitPrice, Is.EqualTo(25000m));
+            Assert.That(cart.DiningTable?.TableId, Is.EqualTo(intent.TableId));
+            using var db = new SQLiteConnection(Database, SQLiteOpenFlags.ReadOnly);
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_draft_bill_commands WHERE CommandId=?", intent.CommandId.ToString("D")), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=? AND WorkSessionId=?", bill.Id, Actor.UserId, Actor.WorkSessionId!), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_workspace_events WHERE EntityId=? AND Kind='bill.refetch'", bill.Id), Is.GreaterThanOrEqualTo(1));
+            if (intent.TableId is not null)
+            {
+                var table = (await new SqliteDiningTableStore(Database).TablesAsync()).Single(item => item.Id == intent.TableId);
+                Assert.That(table.CurrentOrderCode, Is.EqualTo(bill.OrderCode));
+                Assert.That(table.Status, Is.EqualTo(DiningTableStatus.Occupied));
+                Assert.That(db.ExecuteScalar<int>("SELECT State FROM lan_table_reservations WHERE ReservationId=?", intent.ReservationId!.Value.ToString("D")), Is.EqualTo(2));
+            }
+            Assert.That(File.Exists(Path.Combine(Client.DataDirectory, "pos.db3")), Is.False);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (TestContext.CurrentContext.Result.Outcome.Status == NUnit.Framework.Interfaces.TestStatus.Failed)
+                    foreach (var (app, role) in new[] { (Server, "server"), (Client, "client") })
+                        try { await app.CaptureAsync("draft-boundary-failure-" + role); }
+                        catch (Exception error) { TestContext.Progress.WriteLine($"Draft {role} capture: {error.GetType().Name}"); }
+            }
+            finally
+            {
+                Raw.Dispose(); Api.Dispose();
+                try { await Client.DisposeAsync(); }
+                finally
+                {
+                    try
+                    {
+                        await Server.StopForRecoveryAsync();
+                        await new SQLiteAsyncConnection(Database).CloseAsync();
+                        await new SQLiteAsyncConnection(Database, SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache).CloseAsync();
+                    }
+                    finally { await Server.DisposeAsync(); }
+                }
+            }
+        }
+    }
+}

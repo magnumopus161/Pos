@@ -121,6 +121,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IProductOptionAssignmentStore>(assignmentStore);
         Services.AddSingleton<IComboStore>(comboStore);
         Services.AddSingleton<IOrderStore>(orderStore);
+        Services.AddSingleton<ISalesOrderCodeIssuer>(new OrderStoreCodeIssuer(orderStore));
         Services.AddSingleton(new CustomerPurchaseHistoryService(orderStore));
         Services.AddSingleton<ISettingsStore>(settingsStore);
         Services.AddSingleton<ICustomerStore>(new InMemoryCustomerStore());
@@ -141,6 +142,9 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IBranchReportService>(new AccessibilityBranchReportService());
         Services.AddSingleton<IDailyRevenueReportService>(new AccessibilityRevenueService());
         Services.AddSingleton(auth);
+        Services.AddSingleton<ICheckoutGateway>(new LocalCheckoutGateway(orderStore, settingsStore, auth, Services));
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
+        Services.AddScoped<Pos.App.Components.Layout.PosNavigationState>();
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
         Services.AddSingleton(new UserAdministration(userStore, roleStore, hasher, auth));
         Services.AddSingleton(new RoleAdministration(roleStore, auth));
@@ -321,8 +325,9 @@ public sealed class AccessibilityAuditTests : BunitContext
         public Task ArchiveTableAsync(string tableId) => Task.CompletedTask;
         public Task RestoreTableAsync(string tableId) => Task.CompletedTask;
         public Task DeleteTableAsync(string tableId) => Task.CompletedTask;
-        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null) => Task.CompletedTask;
+        public Task SetTableStatusAsync(string tableId, DiningTableStatus status, string? currentOrderCode = null, DateTimeOffset? expectedRevision = null) => Task.CompletedTask;
         public Task TransferTableAsync(string sourceTableId, string targetTableId, string? currentOrderCode, string actorId, string? workSessionId = null) => Task.CompletedTask;
+ public Task SwitchUncommittedCartTableAsync(string sourceTableId, DateTimeOffset sourceRevision, string targetTableId, DateTimeOffset targetRevision) => Task.CompletedTask;
         public Task<IReadOnlyList<DiningTableAuditEvent>> AuditEventsAsync(int limit = 100) => Task.FromResult<IReadOnlyList<DiningTableAuditEvent>>([]);
     }
 

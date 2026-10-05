@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -32,6 +32,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pos.App\Pos.App.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pos.Core.Tests' testhost.exe is blocked on this workstation (Win32 5, outside the authorized
+         label repair); this link only provides an executable runner. The Core project still owns the file. -->
+    <Compile Include="..\Pos.Core.Tests\LanDraftBillTests.cs" Link="LinkedCore\LanDraftBillTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

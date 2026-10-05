@@ -107,6 +107,8 @@
 </div>
 
 <Dialog Id="promotion-editor" Class="w-[min(94vw,720px)] gap-0 overflow-hidden p-0 shadow-none" data-density="compact">
+    @if (_promotionEditorLoaded)
+    {
     <DialogHeader Class="border-b border-border px-5 py-4">
         <DialogTitle>@(_editingId is null ? "Thêm promotion" : "Sửa promotion")</DialogTitle>
         <DialogDescription>Promotion áp ở cấp hóa đơn theo đơn tối thiểu, thời gian hiệu lực, priority và nhóm cộng dồn; chưa chọn riêng từng món.</DialogDescription>
@@ -196,9 +198,12 @@
         <DialogClose Variant="outline"><Icon Name="x" />Hủy</DialogClose>
         <Button Type="button" OnClick="SavePromotionAsync"><Icon Name="check" />Lưu promotion</Button>
     </DialogFooter>
+    }
 </Dialog>
 
 <Dialog Id="coupon-editor" Class="w-[min(94vw,720px)] gap-0 overflow-hidden p-0 shadow-none" data-density="compact">
+    @if (_couponEditorLoaded)
+    {
     <DialogHeader Class="border-b border-border px-5 py-4"><DialogTitle>@(_couponEditingId is null ? "Thêm coupon" : "Sửa coupon")</DialogTitle><DialogDescription>Cấu hình mã offline cho quầy; usage limit được giữ bằng reservation transaction.</DialogDescription></DialogHeader>
     <ScrollArea Class="max-h-[70vh]"><div class="grid gap-3 px-5 py-4 sm:grid-cols-2">
         <Field Invalid="@(_couponCodeError is not null)"><FieldLabel For="coupon-admin-code">Mã coupon</FieldLabel><Input id="coupon-admin-code" @bind-Value="_couponAdminCode" autocomplete="off" aria-invalid="@(_couponCodeError is not null)" />@if (_couponCodeError is not null) { <FieldError role="alert">@_couponCodeError</FieldError> }</Field>
@@ -216,11 +221,14 @@
         @if (_couponFormError is not null) { <FieldError Class="sm:col-span-2" role="alert">@_couponFormError</FieldError> }
     </div></ScrollArea>
     <DialogFooter><DialogClose Variant="outline"><Icon Name="x" />Hủy</DialogClose><Button Type="button" OnClick="SaveCouponAsync"><Icon Name="check" />Lưu coupon</Button></DialogFooter>
+    }
 </Dialog>
 
 @code {
     private List<PromotionRule> _rules = [];
     private List<Coupon> _coupons = [];
+    private bool _promotionEditorLoaded;
+    private bool _couponEditorLoaded;
     private string? _message;
     private string? _error;
     private string? _formError;
@@ -274,6 +282,7 @@
 
     private void NewCoupon()
     {
+        _couponEditorLoaded = true;
         _couponEditingId = null; _couponFormError = null; ClearCouponErrors(); _couponAdminCode = ""; _couponAdminLabel = "";
         _couponAdminKind = nameof(PriceAdjustmentKind.Percentage); _couponAdminValue = "10"; _couponAdminMinimum = "0";
         _couponAdminLimit = "0"; _couponAdminStartsAt = DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
@@ -283,6 +292,7 @@
 
     private void EditCoupon(Coupon coupon)
     {
+        _couponEditorLoaded = true;
         _couponEditingId = coupon.Id; _couponFormError = null; ClearCouponErrors(); _couponAdminCode = coupon.Code; _couponAdminLabel = coupon.Label;
         _couponAdminKind = coupon.Kind.ToString(); _couponAdminValue = coupon.Value.ToString("0.##");
         _couponAdminMinimum = coupon.MinimumSpend.ToString("0"); _couponAdminLimit = coupon.UsageLimit.ToString();
@@ -352,6 +362,7 @@
 
     private void NewPromotion()
     {
+        _promotionEditorLoaded = true;
         _editingId = null;
         _label = "";
         _kind = nameof(PriceAdjustmentKind.Percentage);
@@ -371,6 +382,7 @@
 
     private void EditPromotion(PromotionRule rule)
     {
+        _promotionEditorLoaded = true;
         _editingId = rule.Id;
         _label = rule.Label;
         _kind = rule.Kind.ToString();

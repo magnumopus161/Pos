@@ -13,6 +13,7 @@ public sealed class FirstRunSetupTests : BunitContext
     {
         Services.AddSingleton<ISettingsStore>(new SetupSettingsStore());
         Services.AddSingleton<IDataOnboardingService>(new SetupDataOnboardingService());
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
     }
 
     [Fact]

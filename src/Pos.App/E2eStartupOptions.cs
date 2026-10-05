@@ -11,6 +11,7 @@ internal sealed class E2eStartupOptions
     public string Mode { get; }
     public string Route { get; }
     public string? Dialog { get; }
+    public Guid? LanCashCommandIdOverride { get; }
     public bool Applied => _applied;
 
     public E2eStartupOptions()
@@ -20,9 +21,12 @@ internal sealed class E2eStartupOptions
         Mode = Read(args, "--e2e-mode=") ?? "open-shift";
         Route = Read(args, "--e2e-route=") ?? "/";
         Dialog = Read(args, "--e2e-dialog=");
+        var rawLanCashCommandId = Read(args, "--e2e-lan-cash-command-id=");
+        if (Guid.TryParse(rawLanCashCommandId, out var lanCashCommandId))
+            LanCashCommandIdOverride = lanCashCommandId;
     }
 
-    public async Task ApplyAsync(AuthSession auth)
+    public async Task ApplyAsync(IPosSession auth)
     {
         if (!Enabled || _applied) return;
         _applied = true;
@@ -59,6 +63,6 @@ internal sealed class E2eStartupOptions
     public string Route => "/";
     public string? Dialog => null;
     public bool Applied => true;
-    public Task ApplyAsync(AuthSession auth) => Task.CompletedTask;
+    public Task ApplyAsync(IPosSession auth) => Task.CompletedTask;
 }
 #endif

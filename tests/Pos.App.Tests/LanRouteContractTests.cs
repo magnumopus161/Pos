@@ -1,0 +1,139 @@
+using System.Text.RegularExpressions;
+using Pos.Core;
+
+namespace Pos.App.Tests;
+
+public sealed class LanRouteContractTests
+{
+    [Fact]
+    public void Every_page_route_has_explicit_lan_contract_classification()
+    {
+        var routes = PageRoutes();
+        var contracts = Contracts();
+        Assert.NotEmpty(routes);
+        foreach (var route in routes)
+            Assert.True(contracts.ContainsKey(route.Route), $"Missing LAN route contract for {route.Route} ({route.File}).");
+        foreach (var route in contracts.Keys)
+            Assert.Contains(routes, item => item.Route == route);
+        Assert.Contains(contracts.Values, item => item.Classification == LanRouteClassification.SupportedRemote);
+        Assert.All(contracts.Values.Where(item => item.Classification == LanRouteClassification.SupportedRemote), item =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(item.Capability));
+            Assert.NotNull(item.Permission);
+            Assert.False(string.IsNullOrWhiteSpace(item.Module));
+            Assert.False(string.IsNullOrWhiteSpace(item.SnapshotContract));
+            Assert.False(string.IsNullOrWhiteSpace(item.TestMapping));
+        });
+        Assert.All(contracts.Values.Where(item => item.Classification == LanRouteClassification.UnsupportedFailClosed), item =>
+        {
+            Assert.Equal("hidden-from-lan-nav", item.Capability);
+            Assert.Equal("AppRouteView redirects before page instantiation", item.SnapshotContract);
+        });
+    }
+
+    [Fact]
+    public void Lan_client_shell_declares_unsupported_routes_fail_closed_before_local_authority_use()
+    {
+        var root = FindRepositoryRoot();
+        var appRouteView = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "Components", "AppRouteView.razor"));
+        var nav = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "Components", "Layout", "NavMenu.razor"));
+        Assert.Contains("PosAppRole.LanClient", appRouteView);
+        Assert.Contains("/access-denied", appRouteView);
+        foreach (var route in Contracts().Where(item => item.Value.Classification == LanRouteClassification.UnsupportedFailClosed).Select(item => item.Key))
+        {
+            Assert.DoesNotContain($"Href=\"{route}\"", nav, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain($"\"{route}\", true", nav, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Every_host_endpoint_is_classified_and_business_mutations_have_receipt_recovery()
+    {
+        var source = string.Join("\n", Directory.GetFiles(Path.Combine(FindRepositoryRoot(), "src", "Pos.App"), "LanServerHost*.cs").Select(File.ReadAllText));
+        var endpoints = Regex.Matches(source,
+            "Static\\.Add\\(WatsonHttpMethod\\.(GET|POST), \\\"([^\\\"]+)\\\"")
+            .Select(m => (Method: m.Groups[1].Value, Path: m.Groups[2].Value)).ToArray();
+        var reads = new[] { "/api/v1/pairing/hint", "/api/v1/health", "/api/v1/session", "/api/v1/license",
+            "/api/v2/workspace/snapshot", "/api/v1/tables", "/api/v1/menu", "/api/v1/catalog", "/api/v1/bills/active",
+            "/api/v1/bills/events/snapshot", "/api/v1/tables/reservations/current" };
+        var queries = new[] { "/api/v2/workspace/events", "/api/v1/bills/detail", "/api/v1/bills/sales-snapshot", "/api/v1/bills/events" };
+        // Optional server-only recovery: queries persisted intent and records provider observation,
+        // never creates/cancels a provider request or settles an order. No separate /receipt route.
+        var optionalRecovery = new[] { "/api/v1/payments/qr/recover" };
+        var mutations = new[] { "/api/v1/bills/draft", "/api/v1/bills/plain", "/api/v1/bills/quantity", "/api/v1/bills/line-note",
+            "/api/v1/bills/line-options", "/api/v1/bills/add-line", "/api/v1/bills/remove-line",
+            "/api/v1/bills/void-final-line", "/api/v1/bills/transfer", "/api/v1/bills/merge",
+            "/api/v1/bills/split", "/api/v1/bills/lock", "/api/v1/bills/release-payment",
+            "/api/v1/payments/cash", "/api/v1/payments/checkout", "/api/v1/payments/qr/settle", "/api/v1/tables/mark-clean",
+            "/api/v1/payments/session/prepare", "/api/v1/payments/session/settle" };
+        var reservations = new[] { "/api/v1/tables/reservations", "/api/v1/tables/reservations/move",
+            "/api/v1/tables/reservations/release" };
+        var expected = reads.Select(p => (Method: "GET", Path: p))
+            .Concat(queries.Concat(optionalRecovery).Concat(mutations).Concat(reservations)
+                .Concat(mutations.Select(p => p + "/receipt"))
+                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove", "/api/v1/pairing/qr", "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
+                .Select(p => (Method: "POST", Path: p))).ToArray();
+        Assert.NotEmpty(endpoints);
+        Assert.Equal(endpoints.Length, endpoints.Distinct().Count());
+        Assert.Equal(expected.OrderBy(e => e.Path).ThenBy(e => e.Method),
+            endpoints.OrderBy(e => e.Path).ThenBy(e => e.Method));
+        foreach (var mutation in mutations)
+            Assert.Contains(endpoints, e => e.Method == "POST" && e.Path == mutation + "/receipt");
+        // Reservation reserve/move/release share one discriminated exact-intent receipt endpoint.
+        Assert.Contains(endpoints, e => e.Path == "/api/v1/tables/reservations/receipt");
+        // LanServerHostQrRecoveryTests exercises the optional helper mount, live guards,
+        // exact-intent lookup and redacted 200/404/409/503 contract over pinned HTTPS.
+        foreach (var recovery in optionalRecovery)
+        {
+            Assert.DoesNotContain(recovery, mutations);
+            Assert.Contains(endpoints, e => e.Method == "POST" && e.Path == recovery);
+            Assert.DoesNotContain(endpoints, e => e.Path == recovery + "/receipt");
+        }
+    }
+
+    private static IReadOnlyDictionary<string, LanRouteContract> Contracts() => new Dictionary<string, LanRouteContract>(StringComparer.Ordinal)
+    {
+        ["/"] = new(LanRouteClassification.SupportedRemote, "workspace.sales", PosPermission.SalesAccess, "Sales+Tables", "GET /api/v2/workspace/snapshot + POST /api/v2/workspace/events; commands revalidate", "LanClientSalesPageTests; LanServerHostTests; US-33 RETEST REQUIRED"),
+        ["/login"] = Shell("account login after device pairing"),
+        ["/connect-server"] = Shell("client-local discovery + OTP/QR device pairing, no account credentials"),
+        ["/logout"] = Shell("client-local token clear"),
+        ["/access-denied"] = Shell("client-local denial"),
+        ["/not-found"] = Shell("client-local not found"),
+        ["/functions"] = Shell("mobile launcher: account block + links the Client shell already allows, no business data"),
+        ["/open-shift"] = Unsupported(),
+        ["/setup"] = Unsupported(),
+        ["/branch-reports"] = ServerOnly(), ["/cash-ledger"] = ServerOnly(), ["/checkout"] = Unsupported(),
+        ["/close-shift"] = ServerOnly(), ["/customers"] = ServerOnly(), ["/reports/daily"] = ServerOnly(),
+        ["/data-onboarding"] = ServerOnly(), ["/store-setup"] = ServerOnly(), ["/data-protection"] = ServerOnly(),
+        ["/tables"] = ServerOnly(), ["/einvoices"] = ServerOnly(), ["/financial-corrections"] = ServerOnly(),
+        ["/hardware-support"] = ServerOnly(), ["/inventory"] = ServerOnly(), ["/kitchen"] = ServerOnly(),
+        ["/menu-management"] = ServerOnly(), ["/online-orders"] = ServerOnly(), ["/bills"] = Unsupported(),
+        ["/orders"] = ServerOnly(), ["/payment-reconciliation"] = ServerOnly(), ["/pricing"] = ServerOnly(),
+        ["/promotions"] = ServerOnly(), ["/reservations"] = ServerOnly(), ["/self-orders"] = ServerOnly(),
+        ["/settings"] = ServerOnly(), ["/support"] = ServerOnly(), ["/history"] = ServerOnly(),
+        ["/users"] = ServerOnly(), ["/waiter-devices"] = ServerOnly(), ["/workforce"] = ServerOnly()
+    };
+
+    private static LanRouteContract Shell(string capability) => new(LanRouteClassification.ClientLocalShell, capability, null, "none", "no SQLite authority", "LanDeploymentRoleTests");
+    private static LanRouteContract ServerOnly() => new(LanRouteClassification.ServerOnlyAdmin, "hidden-from-lan-nav", null, "local/server", "not exposed in LanClient", "LanRouteContractTests");
+    private static LanRouteContract Unsupported() => new(LanRouteClassification.UnsupportedFailClosed, "hidden-from-lan-nav", null, "unsupported", "AppRouteView redirects before page instantiation", "LanDeploymentRoleTests");
+
+    private static (string Route, string File)[] PageRoutes()
+    {
+        var pages = Path.Combine(FindRepositoryRoot(), "src", "Pos.App", "Components", "Pages");
+        return Directory.GetFiles(pages, "*.razor", SearchOption.AllDirectories)
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "(?m)^@page\\s+\"([^\"]+)\"")
+                .Select(match => (match.Groups[1].Value, file))).ToArray();
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, ".git"))) directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
+    private enum LanRouteClassification { SupportedRemote, ClientLocalShell, ServerOnlyAdmin, UnsupportedFailClosed }
+    private sealed record LanRouteContract(LanRouteClassification Classification, string Capability,
+        PosPermission? Permission, string Module, string SnapshotContract, string TestMapping);
+}

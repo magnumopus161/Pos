@@ -766,28 +766,25 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
     }
 
     [TestCase(390)][TestCase(320)]
-    public async Task Mobile_navigation_does_not_hide_main_and_supports_escape_and_route_selection(int width)
+    public async Task Mobile_navigation_does_not_hide_main_and_reaches_every_function_through_the_launcher(int width)
     {
+        // The hamburger + Sheet were replaced by a bottom bar and the /functions launcher (spec-mobile-app-navigation);
+        // the full matrix lives in WebViewMobileNavigationTests, this keeps the original shell-level guarantees.
         await Start("open-shift", "/orders");
         await Page.SetViewportSizeAsync(width, 900);
         await Expect(Page.Locator("h1")).ToBeVisibleAsync();
         Assert.That(await Page.Locator("main").EvaluateAsync<double>("e => e.getBoundingClientRect().width"), Is.GreaterThan(width - 25));
-        var open = Button("Mở điều hướng");
-        await open.ClickAsync();
-        var sheet = Dialog("mobile-navigation");
-        // Sheet's native frame is zero-sized; its fixed content occupies the screen.
-        await Expect(sheet.Locator("[data-slot='sheet-content']")).ToBeVisibleAsync();
-        Assert.That(await sheet.EvaluateAsync<bool>("e => e.matches(':modal')"), Is.True);
-        await Page.Keyboard.PressAsync("Escape");
-        await Expect(sheet).ToBeHiddenAsync();
-        await Expect(open).ToBeFocusedAsync();
-        await open.ClickAsync();
-        await sheet.GetByRole(AriaRole.Link, new() { Name = "Cài đặt", Exact = true }).ClickAsync();
-        await Expect(sheet).ToBeHiddenAsync();
+        await Expect(Button("Mở điều hướng")).ToHaveCountAsync(0);
+        await Expect(Dialog("mobile-navigation")).ToHaveCountAsync(0);
+        var bar = Page.Locator("nav.pos-bottom-nav");
+        await Expect(bar).ToBeVisibleAsync();
+        await bar.Locator("a[data-nav-tab='/functions']").ClickAsync();
+        await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
+        await Page.Locator("a[data-feature-tile='/settings']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Cài đặt");
         await Expect(Page.Locator("h1")).ToBeVisibleAsync();
-        await open.ClickAsync();
-        foreach (var link in await sheet.GetByRole(AriaRole.Link).AllAsync())
+        await Expect(bar.Locator("a[data-nav-tab='/functions']")).ToHaveAttributeAsync("aria-current", "page");
+        foreach (var link in await bar.GetByRole(AriaRole.Link).AllAsync())
             Assert.That(await link.Locator("svg > :is(path,rect,circle,line,polyline,polygon,ellipse)").CountAsync(), Is.GreaterThan(0));
     }
 }

@@ -32,8 +32,13 @@ public sealed class CartRecoveryCoordinator : IDisposable
         var user = _auth.User;
         var shift = _auth.WorkSession;
         if (user is null || shift?.Status != WorkSessionStatus.Open || _recoveredSessionId == shift.Id) return;
+        // The draft read belongs to this actor and shift. Logout or a different login while the store is
+        // being read must not repopulate the cart, nor mark the new shift as already recovered.
+        var generation = _auth.IdentityGeneration;
         await _store.DeleteExpiredAsync(DateTimeOffset.Now, cancellationToken);
+        if (generation != _auth.IdentityGeneration) return;
         var draft = await _store.FindAsync(shift.Id, user.Id, cancellationToken);
+        if (generation != _auth.IdentityGeneration) return;
         _recoveredSessionId = shift.Id;
         if (draft is null || draft.ExpiresAt <= DateTimeOffset.Now || !_cart.IsEmpty) return;
         var snapshot = JsonSerializer.Deserialize<CartRecoverySnapshot>(draft.SnapshotJson)

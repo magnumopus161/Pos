@@ -23,6 +23,15 @@ msbuild.log
 
 # Node / frontend tooling
 node_modules/
+# Internal Portal Tailwind 3 comparison assets; default builds remove them.
+src/Pos.Portal.Web/wwwroot/app.v3.css
+src/Pos.Portal.Web/wwwroot/brand.v3.css
+src/Pos.Portal.Web/wwwroot/portal-site.v3.css
+src/Pos.Portal.Web/wwwroot/container-fallback.v3.js
+src/Pos.App/wwwroot/index.v3.html
+src/Pos.App/wwwroot/app.v3.css
+src/Pos.App/wwwroot/brand.v3.css
+src/Pos.App/wwwroot/container-fallback.v3.js
 
 # MAUI
 *.apk

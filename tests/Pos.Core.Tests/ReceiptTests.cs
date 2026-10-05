@@ -119,7 +119,8 @@ public class EscPosTests
         var cash = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII, openDrawer: true);
         var card = EscPos.Build(CashOrder(PaymentMethod.Card), "Shop", Encoding.ASCII, openDrawer: true);
 
-        Assert.True(EndsWith(cash, EscPos.OpenDrawer), "đơn tiền mặt phải đá mở ngăn kéo");
+        Assert.False(CashDrawerFeature.Enabled);
+        Assert.False(EndsWith(cash, EscPos.OpenDrawer), "tính năng két đã tắt: cấu hình cũ không được phát xung mở két");
         Assert.False(EndsWith(card, EscPos.OpenDrawer), "đơn thẻ không được mở ngăn kéo");
         Assert.True(EndsWith(card, EscPos.PartialCut));
     }

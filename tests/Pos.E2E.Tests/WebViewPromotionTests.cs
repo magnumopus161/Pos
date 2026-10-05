@@ -78,6 +78,7 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
 
         await Button("Hoàn tất").ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true })).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-checkout-stage]")).ToHaveAttributeAsync("data-checkout-stage", "ready");
         await Button("Quay lại bán hàng").ClickAsync();
         await Button("Hoàn tất").ClickAsync();
         await PayCash();

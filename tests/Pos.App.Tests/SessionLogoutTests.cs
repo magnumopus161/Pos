@@ -9,6 +9,18 @@ namespace Pos.App.Tests;
 
 public sealed class SessionLogoutTests : BunitContext
 {
+    public SessionLogoutTests()
+    {
+        Services.AddSingleton<ISettingsStore>(new LogoutSettingsStore());
+        Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
+    }
+
+    private sealed class LogoutSettingsStore : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
+    }
+
     [Fact]
     public async Task Authenticated_logout_route_clears_cart_identity_work_session_and_returns_to_login()
     {
@@ -75,6 +87,43 @@ public sealed class SessionLogoutTests : BunitContext
         Assert.Null(reopenedSession.User);
     }
 
+    [Fact]
+    public async Task Lan_session_refresh_unavailable_keeps_identity()
+    {
+        var client = new TypedSessionClient();
+        var auth = new LanClientPosSession(client);
+        client.ReadResult = LanSessionReadResult.Authenticated(SessionSnapshot());
+        Assert.True((await auth.LoginAsync("cashier", "password")).Success);
+        Assert.True(auth.IsAuthenticated);
+        Assert.True(auth.HasOpenShift);
+
+        client.ReadResult = LanSessionReadResult.Unavailable();
+        await auth.RefreshAsync();
+
+        Assert.True(auth.IsAuthenticated);
+        Assert.True(auth.HasOpenShift);
+        Assert.NotNull(auth.User);
+    }
+
+    [Fact]
+    public async Task Lan_session_refresh_unauthorized_clears_identity()
+    {
+        var client = new TypedSessionClient();
+        var auth = new LanClientPosSession(client);
+        client.ReadResult = LanSessionReadResult.Authenticated(SessionSnapshot());
+        Assert.True((await auth.LoginAsync("cashier", "password")).Success);
+
+        client.ReadResult = LanSessionReadResult.Unauthorized();
+        await auth.RefreshAsync();
+
+        Assert.False(auth.IsAuthenticated);
+        Assert.False(auth.HasOpenShift);
+        Assert.Null(auth.User);
+    }
+
+    private static LanSessionSnapshot SessionSnapshot() => new("cashier", "Thu ngân", AccessPolicy.CashierRoleId,
+        "Thu ngân", [PosPermission.SalesAccess], "shift-1", true, DateTimeOffset.UtcNow.AddHours(1));
+
     private static UserAccount OneAdministrator()
     {
         var now = DateTimeOffset.Now;
@@ -88,6 +137,17 @@ public sealed class SessionLogoutTests : BunitContext
         public string Hash(string password) => $"hash:{password}";
         public bool Verify(string password, string encodedHash) => encodedHash == Hash(password);
         public bool NeedsRehash(string encodedHash) => false;
+    }
+
+    private sealed class TypedSessionClient : ILanSessionClient, ILanSessionReadClient
+    {
+        public LanSessionReadResult ReadResult { get; set; } = LanSessionReadResult.Unavailable();
+        public Task<bool> HealthAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> LoginAsync(string username, string password, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<LanSessionReadResult> ReadSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(ReadResult);
+        public Task<LanSessionSnapshot?> SessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReadResult.Status == LanSessionReadStatus.Authenticated ? ReadResult.Snapshot : null);
+        public Task LogoutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class SessionWorkSessionStore : IWorkSessionStore

@@ -2,7 +2,8 @@
 @attribute [RequirePermission(PosPermission.SettingsManage)]
 @inject ISettingsStore SettingsStore
 @inject ICashDrawer CashDrawer
-@inject AuthSession Auth
+@inject IPosSession Auth
+@inject PosNavigationState NavigationState
 @inject IReceiptPrinter Printer
 @inject IEInvoiceProvider EInvoiceProvider
 @inject IProtectedCredentialStore CredentialStore
@@ -16,6 +17,8 @@
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung cài đặt">
         <div class="ui-page-content gap-3">
+            <LanServerPairingCard />
+            <LanServerConnectionCard />
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <div>
@@ -444,13 +447,16 @@
                             <Label><Switch id="split-enabled" Size="sm" @bind-Checked="_splitEnabled" Disabled="@(!_cashEnabled || !_qrEnabled)" />Bật</Label>
                         </Field>
                     }
-                    <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
-                        <div>
-                            <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
-                            <FieldDescription>Két mở sau khi thanh toán tiền mặt hoàn tất.</FieldDescription>
-                        </div>
-                        <Label><Switch id="drawer-auto-open" Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
-                    </Field>
+                    @if (CashDrawerFeature.Enabled)
+                    {
+                        <Field Orientation="horizontal" Class="items-center justify-between rounded-md border border-border px-3 py-2">
+                            <div>
+                                <FieldLabel For="drawer-auto-open">Tự mở két sau thanh toán tiền mặt</FieldLabel>
+                                <FieldDescription>Két mở sau khi thanh toán tiền mặt hoàn tất.</FieldDescription>
+                            </div>
+                            <Label><Switch id="drawer-auto-open" Size="sm" @bind-Checked="_autoOpenCashDrawer" />Bật</Label>
+                        </Field>
+                    }
                     <div class="grid gap-3 sm:grid-cols-2">
                         <Field><FieldLabel>Dịch vụ QR</FieldLabel><div class="flex min-h-9 items-center justify-between rounded-md border border-border bg-secondary/40 px-3"><span class="text-sm font-medium">PayOS</span><Badge Variant="outline">Xác minh tự động</Badge></div><FieldDescription>Đơn chỉ hoàn tất sau khi PayOS xác nhận đúng mã và số tiền.</FieldDescription></Field>
                         <Field><FieldLabel For="edc-mode">Chế độ máy EDC</FieldLabel><Select id="edc-mode" @bind-Value="_edcMode"><SelectItem Value="Independent" Selected="@(_edcMode == nameof(EdcMode.Independent))">Độc lập — xác nhận tại quầy</SelectItem><SelectItem Value="Integrated" Selected="@(_edcMode == nameof(EdcMode.Integrated))">Tích hợp tự động</SelectItem></Select></Field>
@@ -465,9 +471,12 @@
                     <Field Invalid="@(_paymentAdministratorPasswordError is not null)"><FieldLabel For="payment-admin-password">Xác nhận mật khẩu quản trị viên</FieldLabel><Input id="payment-admin-password" Type="password" autocomplete="current-password" @bind-Value="_paymentAdministratorPassword" aria-invalid="@(_paymentAdministratorPasswordError is not null ? "true" : null)" /><FieldDescription>Nhập mật khẩu hiện tại để lưu thay đổi.</FieldDescription>@if (_paymentAdministratorPasswordError is not null) { <FieldError role="alert">@_paymentAdministratorPasswordError</FieldError> }</Field>
                 </CardContent>
                 <CardFooter Class="justify-end gap-2 border-t border-border">
-                    <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
-                        <Icon Name="refresh-cw" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
-                    </Button>
+                    @if (CashDrawerFeature.Enabled)
+                    {
+                        <Button Variant="outline" OnClick="TestDrawer" Disabled="@_testingDrawer">
+                            <Icon Name="refresh-cw" />@(_testingDrawer ? "Đang thử..." : "Thử mở két")
+                        </Button>
+                    }
                     <Button OnClick="SavePayments" Disabled="@_savingPayments"><Icon Name="check" />@(_savingPayments ? "Đang lưu..." : "Lưu thanh toán")</Button>
                 </CardFooter>
             </Card>
@@ -940,6 +949,7 @@
             await SettingsStore.SetFeatureToggleSettingsAsync(settings);
             LoadFeatureToggles(settings);
             await Auth.RefreshAsync();
+            await NavigationState.RefreshFeatureVisibilityAsync();
             await Services.GetRequiredService<SelfOrderLanHost>().ReloadSettingsAsync();
             _featureMessage = "Đã lưu tính năng tùy chọn.";
             await JS.InvokeVoidAsync("toast.success", _featureMessage);
@@ -1153,7 +1163,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             await PaymentConfiguration.SaveAsync(new PaymentSettings(
                 CashEnabled: _cashEnabled, QrEnabled: _qrEnabled, CardEnabled: _cardEnabled,
                 SplitCashQrEnabled: _splitEnabled, CardMode: edcMode, QrProvider: QrProvider,
-                AutoOpenCashDrawer: _autoOpenCashDrawer, ProviderApiBaseUrl: _providerApiBaseUrl.Trim(),
+                AutoOpenCashDrawer: CashDrawerFeature.Enabled && _autoOpenCashDrawer, ProviderApiBaseUrl: _providerApiBaseUrl.Trim(),
                 ProviderBankAccountId: _providerBankAccountId.Trim(), ProviderBankCode: _providerBankCode.Trim(),
                 ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()),
                 _payOsApiKey, _payOsChecksumKey, _paymentAdministratorPassword);

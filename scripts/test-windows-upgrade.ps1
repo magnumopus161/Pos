@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)][string]$NewPackage,
     [string]$OutputDirectory = 'artifacts/windows-upgrade',
     [ValidatePattern('^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$')][string]$CandidateCommit = '',
-    [switch]$AllowDestructiveReset
+    [switch]$AllowDestructiveReset,
+    [switch]$PreflightOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,17 @@ foreach ($path in @($OldPackage, $NewPackage)) {
     $signature = Get-AuthenticodeSignature -LiteralPath $path
     if ($signature.Status -ne 'Valid') { throw "Package signature is not valid: $path ($($signature.Status))" }
     if ($signature.SignerCertificate.Subject -ne 'CN=Beans and Bills') { throw "Package publisher is not Beans & Bills: $path" }
+    # Add-AppxPackage validates trust in machine context, unlike Get-AuthenticodeSignature.
+    # CurrentUser-only trust can report Valid above yet fail installation after data reset.
+    $machineChain = [Security.Cryptography.X509Certificates.X509Chain]::new($true)
+    $machineChain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+    try {
+        if (-not $machineChain.Build($signature.SignerCertificate)) {
+            $status = ($machineChain.ChainStatus | ForEach-Object { $_.Status }) -join ', '
+            throw "Package signing chain is not trusted in machine context: $path ($status). No app or data has been removed."
+        }
+    }
+    finally { $machineChain.Dispose() }
     $packageSignatures[$path] = $signature
 }
 if ((Get-FileHash -LiteralPath $OldPackage -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $NewPackage -Algorithm SHA256).Hash) {
@@ -27,13 +39,17 @@ if (-not $CandidateCommit) { $CandidateCommit = $currentCommit }
 if ($CandidateCommit -notmatch '^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$') { throw 'CandidateCommit must be a full Git commit hash.' }
 if ($CandidateCommit -ne $currentCommit) { throw "CandidateCommit $CandidateCommit does not match checked-out commit $currentCommit." }
 if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $root $OutputDirectory }
-New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $dataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BeansAndBills\POS'
 $existing = Get-AppxPackage -Name 'BeansAndBills.POS' -ErrorAction SilentlyContinue
 $cleanProfileAtStart = -not $existing -and -not (Test-Path $dataDirectory)
+if ($PreflightOnly) {
+    Write-Host 'Package signatures, machine-context trust, hashes and candidate commit passed preflight. No app or data was changed.'
+    return
+}
 if (-not $cleanProfileAtStart -and -not $AllowDestructiveReset) {
     throw 'Upgrade smoke requires a dedicated clean runner. Re-run with -AllowDestructiveReset only after confirming its BeansAndBills.POS data may be deleted.'
 }
+New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 if ($existing) { $existing | Remove-AppxPackage }
 if (Test-Path $dataDirectory) { Remove-Item $dataDirectory -Recurse -Force }
 

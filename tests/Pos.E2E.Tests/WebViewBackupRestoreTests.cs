@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Playwright;
 using NUnit.Framework;
 using static Microsoft.Playwright.Assertions;
 using Pos.Core;
 using Pos.Data;
+using Pos.Tests;
 
 namespace Pos.E2E.Tests;
 
@@ -56,6 +59,86 @@ public sealed class WebViewBackupRestoreTests : WebViewFeatureFixture
         await Expect(Button("Sửa món " + before)).ToBeVisibleAsync();
         await Expect(Button("Sửa món " + after)).ToHaveCountAsync(0);
         Assert.That(await File.ReadAllTextAsync(Path.Combine(assets, "operator-note.txt")), Is.EqualTo("before-backup"));
+    }
+
+    [Test]
+    public async Task Frozen_source_package_activates_a_fresh_profile_but_blocks_sales_until_signed_reissue()
+    {
+        const string migratedProduct = "Món bàn giao E2E";
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var root = Path.Combine(Path.GetTempPath(), "pos-webview-e2e", Guid.NewGuid().ToString("N"));
+        var sourceData = Path.Combine(root, "old", "data");
+        var targetRoot = Path.Combine(root, "new");
+        var targetData = Path.Combine(targetRoot, "data");
+        try
+        {
+            await Start("open-shift", "/menu-management");
+            await CreateProduct(migratedProduct);
+            await Navigate("/data-protection");
+            await Button("Sao lưu ngay").ClickAsync();
+            await Expect(Page.GetByText("Đã tạo backup:", new() { Exact = false })).ToBeVisibleAsync();
+            var uiBackup = Directory.GetFiles(Path.Combine(App.DataDirectory, "backups"), "*.bbbackup").Single();
+            System.IO.Compression.ZipFile.ExtractToDirectory(uiBackup, Path.Combine(root, "old"));
+            await App.DisposeAsync();
+            App = null!;
+            var (receipt, package) = await LocalHandoverFence.FreezeWithBackupAsync(sourceData, "new Windows test server", Path.Combine(root, "transfer"));
+            Assert.Throws<InvalidOperationException>(() => LocalHandoverFence.EnsureCanStart(sourceData));
+            await LocalHandoverFence.ActivateFreshTargetAsync(targetData, package, LocalHandoverFence.MarkerPath(sourceData), receipt.Id);
+            await using (var replacement = await WebViewApp.StartExistingAsync(targetRoot,
+                new Dictionary<string, string> { ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem() }))
+            {
+                var page = replacement.Page;
+                await Expect(page.Locator("#username")).ToBeVisibleAsync();
+                await page.Locator("#username").FillAsync("admin-e2e");
+                await page.Locator("#password").FillAsync(Password);
+                await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
+                await Expect(page.Locator("#license-sale-blocked")).ToBeVisibleAsync();
+                await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/menu-management");
+                await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sửa món " + migratedProduct, Exact = true }))
+                    .ToBeVisibleAsync(); // read-only catalogue remains available
+                await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/support");
+                await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Kiểm tra thiết bị", Exact = true })).ToBeVisibleAsync();
+                await Expect(page.Locator("#distribution-status")).ToContainTextAsync("Hết hạn");
+                var now = DateTimeOffset.UtcNow;
+                var envelope = TestSignedEnvelopeSigner.Sign(new LicenseEntitlement("reissued-test-shop", "Standard",
+                    now.AddMinutes(-1), now.AddMonths(1)), signer);
+                var licence = Path.Combine(root, "test-reissued.bblicense");
+                await File.WriteAllTextAsync(licence, JsonSerializer.Serialize(envelope));
+                await page.Locator("#distribution-license-file").SetInputFilesAsync(licence);
+                await page.Locator("#distribution-import-license").ClickAsync();
+                await Expect(page.Locator("#distribution-status")).ToContainTextAsync("Hoạt động");
+                await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/menu-management");
+                await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sửa món " + migratedProduct, Exact = true }))
+                    .ToBeVisibleAsync(new() { Timeout = 30000 });
+                await Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+                await replacement.RestartAsync();
+                page = replacement.Page;
+                await Expect(page.Locator("#username")).ToBeVisibleAsync();
+                await page.Locator("#username").FillAsync("admin-e2e");
+                await page.Locator("#password").FillAsync(Password);
+                await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
+                await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bán hàng", Exact = true })).ToBeVisibleAsync();
+                await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/menu-management");
+                await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sửa món " + migratedProduct, Exact = true }))
+                    .ToBeVisibleAsync(new() { Timeout = 30000 });
+            }
+            using (var db = new SQLite.SQLiteConnection(Path.Combine(targetData, "pos.db3"), SQLite.SQLiteOpenFlags.ReadOnly))
+                Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM products WHERE Name = ?", migratedProduct), Is.EqualTo(1));
+            Assert.Throws<InvalidOperationException>(() => LocalHandoverFence.EnsureCanStart(sourceData));
+        }
+        finally
+        {
+            // WebView2 Crashpad can retain its profile briefly after the POS process exits.
+            for (var attempt = 0; attempt < 20 && Directory.Exists(root); attempt++)
+            {
+                try { Directory.Delete(root, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 19) TestContext.Progress.WriteLine($"WebView2 Crashpad cleanup pending for disposable profile {root}: {ex.Message}");
+                    else await Task.Delay(250);
+                }
+            }
+        }
     }
 
     [Test]

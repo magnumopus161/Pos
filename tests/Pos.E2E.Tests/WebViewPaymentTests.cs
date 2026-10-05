@@ -9,8 +9,8 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
 {
     private async Task AssertPaid(string code)
     {
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
-        await Navigate("/history");
+        await AwaitSalesAsync();
+        await NavigateToHistoryAsync();
         await Page.GetByPlaceholder("Tìm mã đơn, thu ngân, tên món...").FillAsync(code);
         var row = Page.Locator("tbody tr").Filter(new() { HasText = code });
         await Expect(row).ToHaveCountAsync(1);
@@ -92,16 +92,15 @@ public sealed class WebViewPaymentTests : WebViewFeatureFixture
         await Expect(Button("Xác nhận thanh toán")).ToBeDisabledAsync();
         await Expect(Page.GetByText("Đã khôi phục phiên thanh toán chưa hoàn tất của ca hiện tại.")).ToHaveCountAsync(0);
         await Button("Quay lại bán hàng").ClickAsync();
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
-        await Navigate("/orders");
-        await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
+        await AwaitSalesAsync();
+        await AssertNoOrdersAsync();
     }
 
     [Test]
     public async Task Empty_cart_direct_checkout_returns_to_sales()
     {
         await Start("open-shift", "/checkout");
-        await Expect(Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
+        await AwaitSalesAsync();
         await Expect(Button("Hoàn tất")).ToBeDisabledAsync();
         await Expect(Button("Xác nhận thanh toán")).ToHaveCountAsync(0);
     }

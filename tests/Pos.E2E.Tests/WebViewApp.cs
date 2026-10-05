@@ -26,6 +26,8 @@ public sealed class WebViewApp : IAsyncDisposable
         _preserveDirectory = true;
     }
     private IReadOnlyDictionary<string, string> _childEnvironment = new Dictionary<string, string>();
+    private IReadOnlyList<string> _childArguments = Array.Empty<string>();
+    private string? _executablePath;
     public IPage Page { get; private set; } = null!;
     public string DataDirectory => Path.Combine(_directory, "data");
     public nint MainWindowHandle
@@ -40,31 +42,77 @@ public sealed class WebViewApp : IAsyncDisposable
         DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + TestContext.CurrentContext.Test.ID + "-" + Guid.NewGuid().ToString("N")[..8]);
 
     public static async Task<WebViewApp> StartAsync(string? mode = null, string route = "/", string? dialog = null,
-        IReadOnlyDictionary<string, string>? childEnvironment = null)
+        IReadOnlyDictionary<string, string>? childEnvironment = null,
+        IReadOnlyList<string>? childArguments = null,
+        string? executablePath = null)
     {
         if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
             Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 to launch the real Windows app and audit WebView2.");
 
-        var app = new WebViewApp { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
+        var app = new WebViewApp
+        {
+            _childEnvironment = childEnvironment ?? new Dictionary<string, string>(),
+            _childArguments = childArguments ?? Array.Empty<string>(),
+            _executablePath = executablePath
+        };
         try { await app.StartCoreAsync(mode, route, dialog); return app; }
-        catch { await app.DisposeAsync(); throw; }
+        catch
+        {
+            var startupDiagnostic = Path.Combine(app.DataDirectory, "e2e-startup-failure.txt");
+            if (File.Exists(startupDiagnostic))
+            {
+                Directory.CreateDirectory(app.ArtifactDirectory);
+                var evidence = Path.Combine(app.ArtifactDirectory, "e2e-startup-failure.txt");
+                File.Copy(startupDiagnostic, evidence, overwrite: false);
+                TestContext.AddTestAttachment(evidence);
+            }
+            await app.DisposeAsync();
+            throw;
+        }
     }
 
-    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory)
+    public static async Task<WebViewApp> StartExistingAsync(string existingDirectory,
+        IReadOnlyDictionary<string, string>? childEnvironment = null)
     {
         if (Environment.GetEnvironmentVariable("POS_RUN_WEBVIEW_E2E") != "1")
             Assert.Ignore("Set POS_RUN_WEBVIEW_E2E=1 for an existing live UAT profile.");
-        var app = new WebViewApp(existingDirectory);
+        var app = new WebViewApp(existingDirectory) { _childEnvironment = childEnvironment ?? new Dictionary<string, string>() };
         try { await app.StartCoreAsync(null, "/", null); return app; }
-        catch { await app.DisposeAsync(); throw; }
+        catch
+        {
+            var startupDiagnostic = Path.Combine(app.DataDirectory, "e2e-startup-failure.txt");
+            if (File.Exists(startupDiagnostic))
+            {
+                Directory.CreateDirectory(app.ArtifactDirectory);
+                var evidence = Path.Combine(app.ArtifactDirectory, "e2e-startup-failure.txt");
+                File.Copy(startupDiagnostic, evidence, overwrite: false);
+                TestContext.AddTestAttachment(evidence);
+            }
+            await app.DisposeAsync();
+            throw;
+        }
+    }
+
+    internal static void ValidateTitleBarAssets(string executable)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(executable))!, "wwwroot", "_content", "BlazorHybrid.TitleBarKit");
+        foreach (var asset in new[] { "titlebar.js", "titlebar.css" })
+        {
+            var path = Path.Combine(root, asset);
+            if (!File.Exists(path))
+                throw new FileNotFoundException(
+                    "The app output is missing an uncompressed titlebar RCL asset. A root copy or .gz/.br file is not sufficient for BlazorWebView. " +
+                    "Publish the Windows app with -c Debug and set POS_E2E_APP_PATH to the published Pos.App.exe before running E2E.", path);
+        }
     }
 
     private async Task StartCoreAsync(string? mode, string route, string? dialog)
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var executable = Environment.GetEnvironmentVariable("POS_E2E_APP_PATH") ??
+        var executable = _executablePath ?? Environment.GetEnvironmentVariable("POS_E2E_APP_PATH") ??
             Path.Combine(root, "src", "Pos.App", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "Pos.App.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Build the Debug Windows app first.", executable);
+        ValidateTitleBarAssets(executable);
         Directory.CreateDirectory(_directory);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -72,6 +120,20 @@ public sealed class WebViewApp : IAsyncDisposable
         listener.Stop();
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(executable)! };
         start.ArgumentList.Add($"--e2e-data={Path.Combine(_directory, "data")}");
+        foreach (var argument in _childArguments) start.ArgumentList.Add(argument);
+        // Opt-in regression harness: run any existing (single-device) suite against the immutable LanServer build
+        // (POS_E2E_APP_PATH=<LanServer Pos.App.exe>) to prove the Server role is a superset of the standalone app.
+        // The LAN host is bound to loopback on a private free port; tests that pass their own --lan-listen are untouched.
+        if (Environment.GetEnvironmentVariable("POS_E2E_LAN_SERVER_COMPAT") == "1" &&
+            !_childArguments.Any(argument => argument.StartsWith("--lan-listen=", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var lanListener = new TcpListener(IPAddress.Loopback, 0);
+            lanListener.Start();
+            var lanPort = ((IPEndPoint)lanListener.LocalEndpoint).Port;
+            lanListener.Stop();
+            start.ArgumentList.Add("--lan-listen=127.0.0.1");
+            start.ArgumentList.Add($"--lan-port={lanPort}");
+        }
         if (mode is not null)
         {
             start.ArgumentList.Add("--e2e-bootstrap");
@@ -125,8 +187,48 @@ public sealed class WebViewApp : IAsyncDisposable
         }
         Page.Console += (_, message) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} console.{message.Type}: {message.Text}");
         Page.PageError += (_, error) => _browserLog.Enqueue($"{DateTimeOffset.UtcNow:O} pageerror: {error}");
+        // Passive document/IPC-type evidence only; never log message arguments,
+        // render batches, navigation query strings, credentials or bearer tokens.
+        const string lifecycleEvidence = """
+            (() => {
+                if (window.__posE2eLifecycleObserved) return;
+                window.__posE2eLifecycleObserved = true;
+                const documentId = Math.random().toString(16).slice(2, 10);
+                const record = kind => console.debug(`[pos-e2e-lifecycle] ${documentId} ${Math.round(performance.now())} ${kind}`);
+                record('document-ready');
+                for (const kind of ['DOMContentLoaded', 'pagehide', 'pageshow', 'submit'])
+                    window.addEventListener(kind, () => record(kind), true);
+                window.chrome?.webview?.addEventListener('message', event => {
+                    if (typeof event.data !== 'string' || !event.data.startsWith('__bwv:')) return;
+                    try {
+                        const type = JSON.parse(event.data.slice(6))[0];
+                        if (['Navigate', 'AttachToDocument', 'RenderBatch', 'NotifyUnhandledException'].includes(type)) record(type);
+                    } catch { /* malformed diagnostic input has no effect on application IPC */ }
+                });
+            })();
+            """;
+        await Page.AddInitScriptAsync(lifecycleEvidence);
+        await Page.EvaluateAsync(lifecycleEvidence);
         Page.SetDefaultTimeout(15_000);
-        await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync();
+        // Match the 60s CDP/page readiness budget above. A timeout is not proof of slow startup:
+        // renderer exceptions can leave the process alive, so retain the browser log and screenshot.
+        try { await Page.Locator("form, h1, [data-slot='card-title'], [data-slot='empty-title']").First.WaitForAsync(new() { Timeout = 60_000 }); }
+        catch (TimeoutException)
+        {
+            TestContext.Progress.WriteLine($"WebView bootstrap content timeout. URL={Page.Url}; browser log={string.Join(" | ", _browserLog.TakeLast(8))}");
+            try
+            {
+                var snapshot = await Page.EvaluateAsync<string>("() => (document.body?.innerText || '<no body>').slice(0, 400)").WaitAsync(TimeSpan.FromSeconds(3));
+                TestContext.Progress.WriteLine($"WebView bootstrap body: {snapshot}");
+            }
+            catch (Exception ex) { TestContext.Progress.WriteLine($"WebView bootstrap snapshot unavailable: {ex.Message}"); }
+            if (!_preserveDirectory)
+            {
+                try { await CaptureAsync("bootstrap-failed"); }
+                catch { /* Preserve the original bootstrap timeout if evidence cannot be saved. */ }
+            }
+            throw;
+        }
     }
 
     public async Task CaptureAsync(string name)
@@ -141,15 +243,29 @@ public sealed class WebViewApp : IAsyncDisposable
         TestContext.AddTestAttachment(path);
     }
 
+    /// <summary>Stop only the process/browser, preserving the isolated profile for an explicit recovery test.</summary>
+    public Task StopForRecoveryAsync() => StopAsync();
+
     /// <summary>Restart the process with its existing database, without re-running bootstrap.</summary>
-    public async Task RestartAsync(IReadOnlyDictionary<string, string>? childEnvironment = null)
+    public async Task RestartAsync(IReadOnlyDictionary<string, string>? childEnvironment = null,
+        IReadOnlyList<string>? childArguments = null,
+        string? executablePath = null)
     {
         await StopAsync();
         if (childEnvironment is not null) _childEnvironment = childEnvironment;
+        if (childArguments is not null) _childArguments = childArguments;
+        if (executablePath is not null) _executablePath = executablePath;
         // Windows App SDK/WebView2 can keep process activation state briefly after the root
         // process exits. Starting immediately is intermittently terminated with 0xc000027b.
         await Task.Delay(750);
-        await StartCoreAsync(null, "/", null);
+        try { await StartCoreAsync(null, "/", null); }
+        catch (TimeoutException ex) when (ex.Message.Contains("CDP endpoint", StringComparison.Ordinal))
+        {
+            TestContext.Progress.WriteLine($"WebView2 restart endpoint timeout; retrying once with the same data profile: {ex.Message}");
+            await StopAsync();
+            await Task.Delay(2_000);
+            await StartCoreAsync(null, "/", null);
+        }
     }
 
     private async Task StopAsync()

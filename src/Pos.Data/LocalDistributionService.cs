@@ -6,7 +6,7 @@ using SQLite;
 
 namespace Pos.Data;
 
-public sealed class LocalDistributionService : IDistributionService
+public sealed class LocalDistributionService : IDistributionService, ILicenseStatusSource
 {
     private sealed record PersistedState(
         DistributionSettings Settings,
@@ -17,12 +17,12 @@ public sealed class LocalDistributionService : IDistributionService
         SignedEnvelope? LatestManifestEnvelope = null);
     private sealed record ProtectedStateFile(string ProtectedPayload);
 
-    private static readonly byte[] StateEntropy = "BeansAndBills.Distribution.v1"u8.ToArray();
     private const int MaximumManifestBytes = 64 * 1024;
     private const long MaximumPackageBytes = 1024L * 1024 * 1024;
     private readonly string _dataDirectory;
     private readonly string _statePath;
     private readonly string _stateMarkerPath;
+    private readonly string _handoverPendingPath;
     private readonly string _databasePath;
     private readonly string _startupStatusPath;
     private readonly HttpClient _http;
@@ -34,16 +34,19 @@ public sealed class LocalDistributionService : IDistributionService
     private readonly Func<string, PackageSignatureVerification> _packageSignatureVerifier;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _downloadGate = new(1, 1);
+    private readonly IDistributionStateProtector _stateProtector;
 
     public LocalDistributionService(string dataDirectory, string databasePath, HttpClient http,
         string applicationVersion, int build, int schemaVersion,
         string? updatePublicKeyPem = null, string? licensePublicKeyPem = null,
-        Func<string, PackageSignatureVerification>? packageSignatureVerifier = null)
+        Func<string, PackageSignatureVerification>? packageSignatureVerifier = null,
+        IDistributionStateProtector? stateProtector = null)
     {
         Directory.CreateDirectory(dataDirectory);
         _dataDirectory = dataDirectory;
         _statePath = Path.Combine(dataDirectory, "distribution-state.json");
         _stateMarkerPath = Path.Combine(dataDirectory, ".distribution-state-initialized");
+        _handoverPendingPath = Path.Combine(dataDirectory, ".handover-entitlement-pending");
         _startupStatusPath = Path.Combine(dataDirectory, "startup-safety.json");
         _databasePath = databasePath;
         _http = http;
@@ -53,6 +56,7 @@ public sealed class LocalDistributionService : IDistributionService
         _updatePublicKeyPem = NormalizePem(updatePublicKeyPem ?? Environment.GetEnvironmentVariable("POS_UPDATE_PUBLIC_KEY_PEM"));
         _licensePublicKeyPem = NormalizePem(licensePublicKeyPem ?? Environment.GetEnvironmentVariable("POS_LICENSE_PUBLIC_KEY_PEM"));
         _packageSignatureVerifier = packageSignatureVerifier ?? WindowsPackageSignatureVerifier.Verify;
+        _stateProtector = stateProtector ?? new WindowsDistributionStateProtector();
     }
 
     public async Task<DistributionSettings> GetSettingsAsync(CancellationToken cancellationToken = default) =>
@@ -62,6 +66,11 @@ public sealed class LocalDistributionService : IDistributionService
     {
         await MutateAsync(state => state with { Settings = settings.Validate() }, cancellationToken);
     }
+
+    // Shell reads still observe the anti-rollback clock and verify the signed state,
+    // but do not inspect payment SQLite or installer/startup diagnostics.
+    public async Task<LicenseStatus> GetLicenseStatusAsync(CancellationToken cancellationToken = default) =>
+        EvaluateLicense(await ObserveAsync(cancellationToken));
 
     public async Task<DistributionStatus> GetStatusAsync(CancellationToken cancellationToken = default)
     {
@@ -326,10 +335,11 @@ public sealed class LocalDistributionService : IDistributionService
         {
             var state = update(await ReadUnsafeAsync(cancellationToken));
             var temp = _statePath + ".partial";
-            var protectedPayload = ProtectState(JsonSerializer.SerializeToUtf8Bytes(state));
+            var protectedPayload = await _stateProtector.ProtectAsync(JsonSerializer.SerializeToUtf8Bytes(state), cancellationToken);
             await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(new ProtectedStateFile(Convert.ToBase64String(protectedPayload))), cancellationToken);
             File.Move(temp, _statePath, true);
             if (!File.Exists(_stateMarkerPath)) await File.WriteAllTextAsync(_stateMarkerPath, "v1", cancellationToken);
+            if (File.Exists(_handoverPendingPath)) File.Delete(_handoverPendingPath);
             return state;
         }
         finally { _gate.Release(); }
@@ -350,15 +360,20 @@ public sealed class LocalDistributionService : IDistributionService
             {
                 var file = JsonSerializer.Deserialize<ProtectedStateFile>(await File.ReadAllTextAsync(_statePath, cancellationToken))
                     ?? throw new InvalidDataException("Trạng thái phân phối không hợp lệ.");
-                var payload = UnprotectState(Convert.FromBase64String(file.ProtectedPayload));
+                var payload = await _stateProtector.UnprotectAsync(Convert.FromBase64String(file.ProtectedPayload), cancellationToken);
                 return JsonSerializer.Deserialize<PersistedState>(payload)
                     ?? throw new InvalidDataException("Trạng thái phân phối không hợp lệ.");
             }
             catch (Exception ex) when (ex is FormatException or CryptographicException or JsonException)
             {
-                throw new InvalidDataException("Trạng thái phân phối đã bị thay đổi hoặc không thuộc tài khoản Windows này.", ex);
+                throw new InvalidDataException("Trạng thái phân phối đã bị thay đổi hoặc không thuộc thiết bị này.", ex);
             }
         }
+        if (File.Exists(_handoverPendingPath) && File.Exists(_stateMarkerPath) &&
+            File.Exists(Path.Combine(_dataDirectory, "handover-import.json")))
+            // Pending is consumed on first protected write. A subsequent deleted protected state
+            // cannot reopen this path, even while the import receipt remains in the profile.
+            return new(new DistributionSettings(), DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow);
         if (File.Exists(_stateMarkerPath))
             throw new InvalidDataException("Trạng thái phân phối đã bị xóa; cần hỗ trợ xác minh trước khi tiếp tục bán hàng.");
         var now = DateTimeOffset.UtcNow;
@@ -388,18 +403,6 @@ public sealed class LocalDistributionService : IDistributionService
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }
         return output.ToArray();
-    }
-
-    private static byte[] ProtectState(byte[] payload)
-    {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Distribution state protection requires Windows.");
-        return ProtectedData.Protect(payload, StateEntropy, DataProtectionScope.CurrentUser);
-    }
-
-    private static byte[] UnprotectState(byte[] payload)
-    {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Distribution state protection requires Windows.");
-        return ProtectedData.Unprotect(payload, StateEntropy, DataProtectionScope.CurrentUser);
     }
 
     private static DateTimeOffset Max(DateTimeOffset left, DateTimeOffset right) => left >= right ? left : right;
@@ -518,7 +521,8 @@ public static class StartupSafetyGuard
 {
     public const long MinimumReserveBytes = 256L * 1024 * 1024;
 
-    public static StartupSafetyStatus Prepare(string dataDirectory, string databasePath, int targetSchemaVersion)
+    public static StartupSafetyStatus Prepare(string dataDirectory, string databasePath, int targetSchemaVersion,
+        Func<string, long>? availableSpaceBytes = null)
     {
         Directory.CreateDirectory(dataDirectory);
         var statusPath = Path.Combine(dataDirectory, "startup-safety.json");
@@ -526,8 +530,11 @@ public static class StartupSafetyGuard
         if (!File.Exists(databasePath)) return Write(statusPath, new(StartupSafetyState.Ready, now, "Cài đặt mới; chưa có database cần migration."));
         var size = new FileInfo(databasePath).Length;
         var required = checked(size * 2 + MinimumReserveBytes);
-        var root = Path.GetPathRoot(Path.GetFullPath(dataDirectory))!;
-        var available = new DriveInfo(root).AvailableFreeSpace;
+        // Callers on Android must use StatFs for the actual /data mount. DriveInfo("/")
+        // measures the read-only system partition, not the sandbox filesystem.
+        var available = availableSpaceBytes is null
+            ? new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dataDirectory))!).AvailableFreeSpace
+            : availableSpaceBytes(dataDirectory);
         if (available < required)
             return Write(statusPath, new(StartupSafetyState.Blocked, now,
                 $"Không đủ dung lượng để backup trước migration. Cần {required} byte, còn {available} byte.", RequiredBytes: required, AvailableBytes: available));

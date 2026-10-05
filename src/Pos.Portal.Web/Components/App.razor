@@ -6,12 +6,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <base href="/" />
     <link rel="stylesheet" href="fonts.css" />
-    <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="brand.css" />
+    <link id="portal-app-css" rel="stylesheet" href="@(PortalV3Preview ? "app.v3.css" : "app.css")" />
+    <link id="portal-brand-css" rel="stylesheet" href="@(PortalV3Preview ? "brand.v3.css" : "brand.css")" />
     <link rel="stylesheet" href="compact.css" />
-    <link rel="stylesheet" href="portal-site.css" />
+    <link id="portal-site-css" rel="stylesheet" href="@(PortalV3Preview ? "portal-site.v3.css" : "portal-site.css")" />
+    <link rel="stylesheet" href="design-samples.css" />
+    <link rel="stylesheet" href="portal-flat.css" />
+    @if (PortalV3Preview)
+    {
+        @* Only opt-in builds carry the v3 files and load this parser-blocking selector. *@
+        <script src="portal-v3-preview.js"></script>
+    }
     @* Safari compatibility scripts run before Unpoly's parser-blocking bundle. *@
     <link rel="stylesheet" href="_content/Unpoly.Blazor.Shadcn/ui.safari15.css" />
     <script src="_content/Unpoly.Blazor.Shadcn/compat/safari15-shim.js"></script>
@@ -27,3 +35,11 @@
     <Routes />
 </body>
 </html>
+
+@code {
+#if PORTAL_TAILWIND3_PREVIEW
+    private static bool PortalV3Preview => true;
+#else
+    private static bool PortalV3Preview => false;
+#endif
+}

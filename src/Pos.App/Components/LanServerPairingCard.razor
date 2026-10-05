@@ -1,0 +1,58 @@
+@implements IDisposable
+@inject IServiceProvider Services
+@inject IPosSession Auth
+
+@if (Services.GetService<LanServerHost>() is { } host)
+{
+    <Card Size="sm" id="lan-server-pairing">
+        <CardHeader>
+            <CardTitle>Ghép máy Client</CardTitle>
+            <CardDescription>Máy Client tự tìm cửa hàng trong cùng mạng. Tạo mã dùng một lần rồi nhập mã hoặc quét QR trên màn hình kết nối của Client.</CardDescription>
+        </CardHeader>
+        <CardContent Class="space-y-3">
+            <Button Type="button" OnClick="IssueAsync" Disabled="@_busy" id="lan-pairing-issue">Tạo mã ghép máy</Button>
+            @if (_issuance is { } issuance && issuance.ExpiresAt > DateTimeOffset.UtcNow)
+            {
+                <Field>
+                    <FieldLabel For="lan-pairing-otp">Mã ghép máy (6 số)</FieldLabel>
+                    <Input id="lan-pairing-otp" Value="@issuance.Otp6" readonly="readonly" autocomplete="off" />
+                    <FieldDescription>Mã hết hạn sau 2 phút, chỉ ghép được một máy. Không gửi mã cho người lạ.</FieldDescription>
+                </Field>
+                <QrCode Value="@issuance.ToQrPayload().ToPayload()" Size="220" AriaLabel="QR ghép máy Client" BackgroundColor="white" ForegroundColor="black" />
+                <Button Type="button" Variant="outline" OnClick="Cancel">Hủy mã ghép</Button>
+            }
+            @if (_error is not null)
+            {
+                <Alert Variant="destructive" role="alert"><AlertDescription>@_error</AlertDescription></Alert>
+            }
+        </CardContent>
+    </Card>
+}
+
+@code {
+    private LanPairingIssuance? _issuance;
+    private string? _error;
+    private bool _busy;
+    private async Task IssueAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Auth.RefreshAsync();
+            if (!Auth.IsAuthenticated || !Auth.HasPermission(PosPermission.SettingsManage))
+                throw new UnauthorizedAccessException();
+            _issuance = Services.GetRequiredService<LanServerHost>().IssuePairing();
+        }
+        catch (UnauthorizedAccessException) { _error = "Không có quyền ghép thiết bị. Hãy đăng nhập bằng tài khoản quản trị được cấp quyền."; }
+        catch (InvalidOperationException) { _error = "Máy chủ chưa sẵn sàng. Kiểm tra kết nối mạng trước khi tạo mã."; }
+        finally { _busy = false; }
+    }
+    private void Cancel()
+    {
+        Services.GetService<LanServerHost>()?.Pairing.Cancel();
+        _issuance = null;
+    }
+    public void Dispose() => Cancel();
+}

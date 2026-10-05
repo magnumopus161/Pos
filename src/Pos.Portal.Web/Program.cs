@@ -73,6 +73,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
+app.MapGet("/favicon.ico", () => Results.Redirect("/favicon.svg", permanent: true));
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }));
 // Retired public guide; preserve existing bookmarks without maintaining a second backup page.
 app.MapGet("/guides/backup", () => Results.Redirect("/guides/install", permanent: true));
