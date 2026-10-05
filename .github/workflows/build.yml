@@ -1,0 +1,320 @@
+name: POS build
+
+# Builds installable Windows and Android packages for both LAN roles on every push.
+# These are CI/test builds: Windows is unpackaged/unsigned and Android is signed with a throw-away
+# debug key unless the optional POS_ANDROID_* secrets provide a stable key. They are NOT release candidates. The signed release path stays in
+# release-gate.yml (self-hosted runner, signing certificates, rehearsals).
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      android_configuration:
+        description: Android build configuration (Debug is the verified path; Release is unverified)
+        required: true
+        type: choice
+        options:
+          - Debug
+          - Release
+        default: Debug
+
+concurrency:
+  group: pos-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Version shown to the user; the CI run number (plus a role digit on Android) becomes the versionCode.
+  POS_DISPLAY_VERSION: 1.0.0
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.role }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [LanServer, LanClient]
+    steps:
+      - name: Checkout with UI library submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node (Tailwind CSS build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # app.css is generated from `@import "tailwindcss"`; the package must be installed under the repo
+      # root so the CLI can resolve it (npx alone downloads only the CLI).
+      - name: Install Tailwind packages
+        run: npm ci
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Publish ${{ matrix.role }} for Windows
+        run: >
+          dotnet publish src/Pos.App/Pos.App.csproj
+          -c Release
+          -f net10.0-windows10.0.19041.0
+          -p:PosDeploymentRole=${{ matrix.role }}
+          -p:ApplicationDisplayVersion=${{ env.POS_DISPLAY_VERSION }}
+          -p:ApplicationVersion=${{ github.run_number }}
+          -o artifacts/windows-${{ matrix.role }}
+
+      # Some wwwroot files (Tailwind v3 host page/styles) are generated during the build and untracked; fail if any is absent.
+      - name: Verify web assets are in the package
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path src/Pos.App/wwwroot).Path
+          $expected = Get-ChildItem $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+          if (-not $expected) { throw 'No wwwroot files found; refusing to pass an empty check.' }
+          $base = (Resolve-Path 'artifacts/windows-${{ matrix.role }}').Path
+          $missing = $expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $base ('wwwroot/' + $_))) }
+          if ($missing) { throw "Package is missing $(@($missing).Count) web asset(s): $($missing -join ', ')" }
+          Write-Host "OK: all $(@($expected).Count) wwwroot files are in the package."
+
+      - name: Zip with checksum
+        shell: pwsh
+        run: |
+          $name = "pos-windows-${{ matrix.role }}-${{ env.POS_DISPLAY_VERSION }}.${{ github.run_number }}-${{ github.sha }}"
+          New-Item -ItemType Directory -Force artifacts/out | Out-Null
+          Compress-Archive -Path "artifacts/windows-${{ matrix.role }}/*" -DestinationPath "artifacts/out/$name.zip"
+          $hash = (Get-FileHash "artifacts/out/$name.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name.zip" | Set-Content -Encoding ascii "artifacts/out/$name.zip.sha256"
+
+      - name: Upload Windows ${{ matrix.role }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pos-windows-${{ matrix.role }}-${{ github.run_number }}
+          path: artifacts/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android ${{ matrix.role }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # versionCode = run number followed by this digit, so the two roles never share a code
+          # (Firebase App Distribution keys releases by version) and codes keep increasing per role.
+          - { role: LanServer, versionSuffix: 1 }
+          - { role: LanClient, versionSuffix: 2 }
+    env:
+      ANDROID_CONFIGURATION: ${{ inputs.android_configuration || 'Debug' }}
+      POS_ANDROID_KEYSTORE_BASE64: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 }}
+      POS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.POS_ANDROID_KEYSTORE_PASSWORD }}
+      POS_ANDROID_KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
+      POS_ANDROID_KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Checkout with UI library submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node (Tailwind CSS build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Tailwind packages
+        run: npm ci
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The project multi-targets Windows and Android when EnablePosAndroid=true, so both workloads
+      # are needed to restore it.
+      - name: Install MAUI workloads
+        run: dotnet workload install android maui-windows
+
+      - name: Install Android SDK platforms accepted by the project
+        run: >
+          dotnet build src/Pos.App/Pos.App.csproj
+          -t:InstallAndroidDependencies
+          -f net10.0-android
+          -p:EnablePosAndroid=true
+          -p:AndroidSdkDirectory="$env:ANDROID_HOME"
+          -p:AcceptAndroidSDKLicenses=true
+
+      # Optional stable signing key. Without it every run gets a different throw-away debug key and a
+      # newer APK cannot be installed over an older one (the older app must be uninstalled first).
+      - name: Restore Android signing keystore (only when secrets are configured)
+        if: env.POS_ANDROID_KEYSTORE_BASE64 != ''
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'pos-ci.keystore'
+          [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:POS_ANDROID_KEYSTORE_BASE64))
+          "POS_ANDROID_KEYSTORE_PATH=$path" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+
+      # No RuntimeIdentifier: the package carries both arm64-v8a (phones/tablets) and x86_64 (emulators).
+      - name: Publish ${{ matrix.role }} for Android
+        shell: pwsh
+        run: |
+          $arguments = @(
+            'publish', 'src/Pos.App/Pos.App.csproj',
+            '-c', $env:ANDROID_CONFIGURATION,
+            '-f', 'net10.0-android',
+            '-p:EnablePosAndroid=true',
+            '-p:PosDeploymentRole=${{ matrix.role }}',
+            '-p:EmbedAssembliesIntoApk=true',
+            '-p:ApplicationDisplayVersion=${{ env.POS_DISPLAY_VERSION }}',
+            '-p:ApplicationVersion=${{ github.run_number }}${{ matrix.versionSuffix }}',
+            "-p:AndroidSdkDirectory=$env:ANDROID_HOME",
+            '-m:1',
+            '-o', 'artifacts/android-${{ matrix.role }}')
+          if ($env:POS_ANDROID_KEYSTORE_PATH) {
+            # Passwords are read from the environment by the Android SDK; they never appear on the command line.
+            $arguments += @('-p:AndroidKeyStore=true',
+              "-p:AndroidSigningKeyStore=$env:POS_ANDROID_KEYSTORE_PATH",
+              "-p:AndroidSigningKeyAlias=$env:POS_ANDROID_KEY_ALIAS",
+              '-p:AndroidSigningKeyPass=env:POS_ANDROID_KEY_PASSWORD',
+              '-p:AndroidSigningStorePass=env:POS_ANDROID_KEYSTORE_PASSWORD')
+          }
+          dotnet @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect APK with checksum
+        shell: pwsh
+        run: |
+          $apks = @(Get-ChildItem "artifacts/android-${{ matrix.role }}" -Filter '*-Signed.apk')
+          if ($apks.Count -ne 1) { throw "Expected exactly one signed APK, found $($apks.Count)." }
+          $root = (Resolve-Path src/Pos.App/wwwroot).Path
+          $expected = Get-ChildItem $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
+          if (-not $expected) { throw 'No wwwroot files found; refusing to pass an empty check.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($apks[0].FullName)
+          try { $present = [Collections.Generic.HashSet[string]]::new([string[]]@($zip.Entries | ForEach-Object FullName)) } finally { $zip.Dispose() }
+          $missing = $expected | Where-Object { -not $present.Contains('assets/wwwroot/' + $_) }
+          if ($missing) { throw "APK is missing $(@($missing).Count) web asset(s): $($missing -join ', ')" }
+          Write-Host "OK: APK contains all $(@($expected).Count) wwwroot files."
+          $name = "pos-android-${{ matrix.role }}-${{ env.POS_DISPLAY_VERSION }}.${{ github.run_number }}-${{ github.sha }}.apk"
+          New-Item -ItemType Directory -Force artifacts/out | Out-Null
+          Copy-Item $apks[0].FullName "artifacts/out/$name"
+          $hash = (Get-FileHash "artifacts/out/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii "artifacts/out/$name.sha256"
+
+      - name: Upload Android ${{ matrix.role }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pos-android-${{ matrix.role }}-${{ github.run_number }}
+          path: artifacts/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # Sends both Android roles to Firebase App Distribution. One Firebase app (package com.beansandbills.pos)
+  # carries both roles; tester groups decide who receives which one. Runs on main only so testers are not
+  # notified for every experimental branch, and does nothing until the Firebase secrets exist.
+  distribute-android:
+    name: Firebase App Distribution
+    needs: android
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      HAS_STABLE_KEY: ${{ secrets.POS_ANDROID_KEYSTORE_BASE64 != '' }}
+      SERVER_GROUPS: pos-server
+      CLIENT_GROUPS: pos-client
+    steps:
+      - name: Check Firebase configuration
+        run: |
+          if [ -z "$FIREBASE_APP_ID" ] || [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::notice::FIREBASE_APP_ID / FIREBASE_SERVICE_ACCOUNT are not configured; skipping distribution."
+          elif [ "$HAS_STABLE_KEY" != "true" ]; then
+            echo "::warning::No POS_ANDROID_KEYSTORE_BASE64 secret: this APK uses a throw-away debug key, so testers must uninstall the previous build (deleting its data) before installing this one."
+          fi
+
+      # Never fails the job. Prints only non-secret identifiers and the API's own error text, so a 403 from
+      # the upload step can be traced to the wrong project, a missing role or a disabled API.
+      - name: Diagnose Firebase access (non-secret fields only)
+        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        continue-on-error: true
+        run: |
+          key="$RUNNER_TEMP/firebase-sa.json"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          echo "credential type:        $(jq -r '.type // "missing"' "$key" 2>/dev/null || echo 'not valid JSON')"
+          echo "service account:        $(jq -r '.client_email // "missing"' "$key" 2>/dev/null || echo 'not valid JSON')"
+          echo "credential project_id:  $(jq -r '.project_id // "missing"' "$key" 2>/dev/null || echo 'not valid JSON')"
+          number="$(printf '%s' "$FIREBASE_APP_ID" | cut -d: -f2)"
+          echo "App ID project number:  $number"
+          gcloud auth activate-service-account --key-file="$key" --quiet 2>&1 | tail -n 1
+          token="$(gcloud auth print-access-token)"
+          echo "::add-mask::$token"
+          code="$(curl -sS -o "$RUNNER_TEMP/fb-response.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" \
+            "https://firebaseappdistribution.googleapis.com/v1/projects/$number/apps/$FIREBASE_APP_ID/releases?pageSize=1")"
+          echo "releases.list HTTP $code"
+          jq -r 'if .error then "\(.error.status): \(.error.message)" else "ok" end' "$RUNNER_TEMP/fb-response.json" 2>/dev/null || head -c 400 "$RUNNER_TEMP/fb-response.json"
+          rm -f "$RUNNER_TEMP/fb-response.json"
+
+      - name: Download Android packages
+        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pos-android-*-${{ github.run_number }}
+          path: dist
+
+      # Release notes go through files and environment variables, never through ${{ }} inside a shell or action input.
+      - name: Write release notes
+        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          message="$(printf '%s' "${COMMIT_MESSAGE:-manual run}" | head -c 500)"
+          for role in LanServer LanClient; do
+            {
+              echo "POS $role test build #${{ github.run_number }} (commit ${GITHUB_SHA::7}, branch $GITHUB_REF_NAME)"
+              echo
+              echo "$message"
+              echo
+              echo "Test build, not a release candidate. Not manually accepted."
+            } > "notes-$role.txt"
+          done
+
+      - name: Distribute LanServer to testers
+        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ env.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          groups: ${{ env.SERVER_GROUPS }}
+          file: dist/pos-android-LanServer-${{ github.run_number }}/pos-android-LanServer-1.0.0.${{ github.run_number }}-${{ github.sha }}.apk
+          releaseNotesFile: notes-LanServer.txt
+
+      - name: Distribute LanClient to testers
+        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ env.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          groups: ${{ env.CLIENT_GROUPS }}
+          file: dist/pos-android-LanClient-${{ github.run_number }}/pos-android-LanClient-1.0.0.${{ github.run_number }}-${{ github.sha }}.apk
+          releaseNotesFile: notes-LanClient.txt

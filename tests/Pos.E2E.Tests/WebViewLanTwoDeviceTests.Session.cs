@@ -257,7 +257,7 @@ public sealed partial class WebViewLanTwoDeviceTests
         {
             for (var round = 1; round <= rounds; round++)
             {
-                var next = actors[round % 2];
+                var next = actors[(round - 1) % 2];
                 await client.Page.EvaluateAsync("() => Blazor.navigateTo('/logout')");
                 await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 30_000 });
                 Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, $"Round {round}: logged-out Client kept the sales workspace.");
@@ -273,13 +273,15 @@ public sealed partial class WebViewLanTwoDeviceTests
         }
         Assert.That(completed, Is.EqualTo(rounds));
         // A write after the final round is attributed to the actor who is signed in now.
-        var finalActor = actors[rounds % 2];
+        var finalActor = actors[(rounds - 1) % 2];
         await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true }).ClickAsync();
         await client.Page.Locator("#lan-client-table").ClickAsync();
         await client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true }).ClickAsync();
         await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
         var bill = await f.WaitForActiveBillsAsync(1);
-        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=?", bill.Id, finalActor), Is.GreaterThanOrEqualTo(1));
+        var finalAccount = await new SqliteUserStore(f.Database).FindByUsernameAsync(AccessPolicy.NormalizeUsername(finalActor));
+        Assert.That(finalAccount, Is.Not.Null, "Resolve the expected actor's durable id, not its login name.");
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=?", bill.Id, finalAccount!.Id), Is.GreaterThanOrEqualTo(1));
     }
 
     private static string WriteSoakSummary(int completed, int rounds)
