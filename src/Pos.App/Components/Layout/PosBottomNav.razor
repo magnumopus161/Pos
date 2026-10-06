@@ -3,27 +3,37 @@
 
 @* Mobile app navigation (< 768px): the four most-used destinations this user may see, plus the
    Chức năng launcher. Items come from the same PosNavigationState as the desktop sidebar, so
-   permission, licence, feature toggles and LAN Client limits cannot drift. It sits in the flex
-   flow (never position:fixed) so the soft keyboard shrinks the viewport instead of covering inputs.
-   Hidden from 768px up by CSS; the sidebar is the desktop model. *@
-@* Unpoly defaults to managing every <nav>, including aria-current. Its layer location does not
-   follow the native Blazor router; exclude this nav so only NavState owns active-tab semantics. *@
-<nav class="pos-bottom-nav" up-nav="false" aria-label="Thanh điều hướng dưới">
+   permission, licence, feature toggles and LAN Client limits cannot drift.
+
+   2026-10-06: restyled onto the library BottomNavBar (vendor commit 83980c8) following the demo
+   pattern — a pill of icon tabs where only the active tab shows its name beside the icon. The
+   old hand-rolled item CSS is gone; the demo recipe owns the tab look.
+
+   The bar stays a normal flex child of the page inset (the wrapper .pos-bottom-nav is never
+   position:fixed) so the soft keyboard shrinks the viewport instead of covering inputs, and the
+   safe-area inset keeps it clear of the gesture bar. Hidden from 768px up by CSS; the sidebar is
+   the desktop model.
+
+   up-nav=false: Unpoly defaults to status-compiling every <nav> and would overwrite aria-current
+   with its independent layer location; only NavState owns active-tab semantics here. *@
+<BottomNavBar Label="Thanh điều hướng dưới" Class="pos-bottom-nav" AdditionalAttributes="@(BottomNavAttributes)">
     @foreach (var item in Tabs)
     {
-        var active = NavState.IsActive(item);
-        <a href="@item.Href" class="pos-bottom-nav-item" aria-current="@(active ? "page" : null)" data-nav-tab="@item.Href">
+        <BottomNavBarItem Href="@item.Href" Label="@PosNavigationCatalog.TabLabel(item)"
+                          Active="@NavState.IsActive(item)" data-nav-tab="@item.Href">
             <Icon Name="@item.Icon" />
-            <span>@PosNavigationCatalog.TabLabel(item)</span>
-        </a>
+        </BottomNavBarItem>
     }
-    <a href="@PosNavigationCatalog.FunctionsPath" class="pos-bottom-nav-item" aria-current="@(FunctionsActive ? "page" : null)" data-nav-tab="@PosNavigationCatalog.FunctionsPath">
+    <BottomNavBarItem Href="@PosNavigationCatalog.FunctionsPath" Label="Chức năng"
+                      Active="@FunctionsActive" data-nav-tab="@PosNavigationCatalog.FunctionsPath">
         <Icon Name="menu" />
-        <span>Chức năng</span>
-    </a>
-</nav>
+    </BottomNavBarItem>
+</BottomNavBar>
 
 @code {
+    private IReadOnlyDictionary<string, object> BottomNavAttributes { get; } =
+        new Dictionary<string, object> { ["up-nav"] = "false" };
+
     private IReadOnlyList<PosNavigationItem> Tabs => NavState.FrequentItems();
 
     // The launcher owns every page that is not one of the visible tabs (settings, reports, /functions itself...).

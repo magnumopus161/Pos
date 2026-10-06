@@ -27,6 +27,23 @@
                     <AlertDescription>@(_licenseMessage ?? "Bản quyền hoặc thời gian dùng thử đã hết. Bạn vẫn có thể mở Hỗ trợ để backup và kích hoạt lại.")</AlertDescription>
                 </Alert>
             }
+            @if (_unknownPayment)
+            {
+                @* A settlement whose outcome was never observed follows the cashier back to the sales page: after a
+                   payment the cart is empty, so the checkout page is unreachable and this is where they land. *@
+                <Alert Variant="destructive" id="sales-unknown-payment" aria-live="polite">
+                    <AlertDescription Class="flex flex-wrap items-center justify-between gap-2">
+                        <span id="sales-unknown-payment-message">@(_unknownPaymentMessage ?? "Có một khoản thanh toán chưa rõ kết quả. Không thu tiền lại cho tới khi kiểm tra.")</span>
+                        <Button Type="button" Size="sm" Disabled="@_checkingUnknown" OnClick="CheckUnknownPaymentAsync" id="sales-check-unknown-payment">
+                            <Icon Name="search" />@(_checkingUnknown ? "Đang kiểm tra..." : "Kiểm tra kết quả thanh toán")
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            }
+            else if (_paidNotice is not null)
+            {
+                <Alert id="sales-paid-notice" aria-live="polite"><AlertDescription>@_paidNotice</AlertDescription></Alert>
+            }
             @if (Recovery?.HasRecoveredDraft == true)
             {
                 <Alert aria-live="polite">
@@ -819,6 +836,11 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
     private bool _licenseAllowsNewSale = true;
     private string? _licenseMessage;
     private string? _loadError;
+    // A payment whose reply was lost follows the cashier onto the sales page.
+    private bool _unknownPayment;
+    private bool _checkingUnknown;
+    private string? _unknownPaymentMessage;
+    private string? _paidNotice;
     private LicenseStatus? _subscriptionStatus;
     private bool HasModule(string module) => _subscriptionStatus is not null
         && SubscriptionAccess.AllowsExistingOrSubscription(_subscriptionStatus, module);
@@ -891,6 +913,38 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
             // Keep the same guarantee for the promotion evaluation that runs right after the loads.
             _loadError ??= error.Message;
         }
+        // Never fail the sales page on the unknown-payment probe; it only decides whether to warn the cashier.
+        try { _unknownPayment = await (Services.GetService<ICheckoutGateway>()?.HasUnknownPaymentAsync() ?? Task.FromResult(false)); }
+        catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Asks the Server what happened to the unobserved payment, from the page the cashier actually returns to.
+    /// Only an exact committed receipt clears the warning; nothing is charged here.
+    /// </summary>
+    private async Task CheckUnknownPaymentAsync()
+    {
+        var gateway = Services.GetService<ICheckoutGateway>();
+        if (gateway is null || _checkingUnknown) return;
+        _checkingUnknown = true;
+        _unknownPaymentMessage = null;
+        try
+        {
+            var paid = await gateway.ReconcileUnknownPaymentAsync();
+            if (paid is null)
+            {
+                _unknownPaymentMessage = "Chưa tìm thấy kết quả đã ghi nhận cho yêu cầu này. Không thu lại tiền; liên hệ hỗ trợ để đối soát.";
+                return;
+            }
+            _unknownPayment = false;
+            _paidNotice = $"Đã thanh toán đơn {paid.OrderCode}.";
+            if (!string.IsNullOrWhiteSpace(paid.Warning)) _paidNotice += " " + paid.Warning;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        {
+            _unknownPaymentMessage = $"Không kiểm tra được kết quả thanh toán: {error.Message}";
+        }
+        finally { _checkingUnknown = false; }
     }
 
     public void Dispose()

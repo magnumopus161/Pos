@@ -130,12 +130,12 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     {
         var css = Normalized(File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css")));
 
-        // Hidden on wide screens, a flex child below 768px, never pinned over the content.
+        // Hidden on wide screens, a flex child below 768px, never pinned over the content. The tab
+        // look itself is the library BottomNavBar recipe (demo pattern); this file only places it.
         Assert.Contains(".pos-bottom-nav { display: none; }", css);
         Assert.Contains("@media (max-width: 767.98px) { .pos-bottom-nav { display: flex;", css);
         Assert.Contains("padding-bottom: env(safe-area-inset-bottom, 0px);", css);
-        Assert.Contains(".pos-bottom-nav-item { display: flex;", css);
-        Assert.Contains("min-height: 3.5rem;", css);
+        Assert.DoesNotContain(".pos-bottom-nav-item", css);
 
         // Exactly two columns under 360px and three from 360px, so labels stay readable.
         Assert.Contains(".pos-feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", css);
@@ -145,7 +145,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
 
         // Long Vietnamese labels wrap instead of being truncated.
         Assert.DoesNotContain("text-overflow: ellipsis", css);
-        Assert.Contains("@media (prefers-reduced-motion: reduce) { .pos-bottom-nav-item, .pos-feature-tile { transition: none; } }", css);
+        Assert.Contains("@media (prefers-reduced-motion: reduce) { [data-slot=\"bottom-nav-bar-item\"], .pos-feature-tile { transition: none; } }", css);
         Assert.Contains("@media (forced-colors: active) {", css);
 
         // Flat surfaces only: the library ships no shadow for these, and none may be added.
@@ -161,7 +161,8 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     public void Bottom_bar_opts_out_of_the_unpoly_status_compiler_that_would_own_aria_current()
     {
         var component = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosBottomNav.razor"));
-        Assert.Contains("up-nav=\"false\"", component);
+        // Splatted onto the library nav root: BottomNavBar renders AdditionalAttributes on the <nav>.
+        Assert.Contains("[\"up-nav\"] = \"false\"", component);
     }
 
     private static string Normalized(string text) =>

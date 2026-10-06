@@ -1190,10 +1190,29 @@ internal static class E2eLanCheckoutFault
 
 internal static class E2eLanPreparedSettlementFault
 {
-    private static int _pending; // bitmask: 1 = hold the first settle request (no commit, no reply)
+    // Bit 1: hold the first settle request BEFORE committing (nothing commits, no reply). Bit 2: hold the first
+    // settle receipt lookup. Bit 4: hold the first settle REPLY AFTER committing, which is the "the Server
+    // committed but the Client never learned it" case the reconcile surface exists for.
+    private static int _pending;
     internal static void Configure(IReadOnlyList<string> args) =>
-        Interlocked.Exchange(ref _pending, args.Contains("--e2e-lan-drop-first-settle-response") ? 1 : 0);
-    internal static bool TryConsume() => Interlocked.Exchange(ref _pending, 0) == 1;
+        Interlocked.Exchange(ref _pending,
+            (args.Contains("--e2e-lan-drop-first-settle-response") ? 1 : 0) |
+            (args.Contains("--e2e-lan-drop-first-settle-receipt-response") ? 2 : 0) |
+            (args.Contains("--e2e-lan-drop-first-settle-reply-after-commit") ? 4 : 0));
+
+    internal static bool TryConsume(bool receiptOnly) => TryConsumeBit(receiptOnly ? 2 : 1);
+
+    internal static bool TryConsumeAfterCommit() => TryConsumeBit(4);
+
+    private static bool TryConsumeBit(int bit)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _pending);
+            if ((current & bit) == 0) return false;
+            if (Interlocked.CompareExchange(ref _pending, current & ~bit, current) == current) return true;
+        }
+    }
 }
 
 internal static class E2eLanSplitFault

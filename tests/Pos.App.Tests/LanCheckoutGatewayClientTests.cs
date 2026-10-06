@@ -273,6 +273,42 @@ public sealed class LanCheckoutGatewayClientTests
     }
 
     [Fact]
+    public async Task Unknown_settlement_is_visible_and_reconciled_only_from_the_exact_committed_receipt()
+    {
+        var h = Harness.Create();
+        Assert.False(await h.Gateway.HasUnknownPaymentAsync());
+
+        // The Server commits but BOTH the settle reply and the follow-up receipt lookup are unreachable, which is
+        // the only way an outcome really stays unknown.
+        await h.Gateway.OpenAsync(h.Cart);
+        h.Server.SettleMode = FakeServerMode.CommitButLoseReply;
+        h.Server.ReceiptsDown = true;
+        await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.CommitAsync(h.Cart, Cash(h)));
+        Assert.True(h.Storage.Values.ContainsKey(SettleKey));
+        Assert.True(await h.Gateway.HasUnknownPaymentAsync());
+        Assert.Equal(1, h.Server.PaidOrders);
+
+        // Still unreadable: nothing is reported as paid and the durable intent survives.
+        Assert.Null(await h.Gateway.ReconcileUnknownPaymentAsync());
+        Assert.True(h.Storage.Values.ContainsKey(SettleKey));
+        Assert.True(await h.Gateway.HasUnknownPaymentAsync());
+
+        // The receipt becomes readable: the exact committed settlement is reported and the intent cleared, with no
+        // further command sent (money is never taken twice).
+        var commandsBefore = h.Server.SettleCommands.Count;
+        h.Server.ReceiptsDown = false;
+        var paid = await h.Gateway.ReconcileUnknownPaymentAsync();
+        Assert.NotNull(paid);
+        Assert.Equal("ORD-1", paid!.OrderCode);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Session.Status);
+        Assert.Contains("khôi phục sau gián đoạn", paid.Warning);
+        Assert.Equal(commandsBefore, h.Server.SettleCommands.Count);
+        Assert.Equal(1, h.Server.PaidOrders);
+        Assert.False(h.Storage.Values.ContainsKey(SettleKey));
+        Assert.False(await h.Gateway.HasUnknownPaymentAsync());
+    }
+
+    [Fact]
     public async Task Commit_lost_reply_is_recovered_by_the_exact_receipt_with_one_command()
     {
         var h = Harness.Create();

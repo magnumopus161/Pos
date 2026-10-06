@@ -104,6 +104,45 @@ internal sealed class LanCheckoutGateway(
     /// </summary>
     public Task ReleaseHoldsAsync(string? orderCode, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>
+    /// True while this actor and shift hold a settlement whose reply was never observed. The intent survives a
+    /// restart, so a cashier coming back later is told to reconcile instead of being allowed to charge again.
+    /// </summary>
+    public Task<bool> HasUnknownPaymentAsync(CancellationToken cancellationToken = default) =>
+        Serialized(async () =>
+        {
+            await BeginAsync(cancellationToken).ConfigureAwait(false);
+            var settle = await settleIntents.LoadPendingPreparedSettlementAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+            Authorize();
+            RequireUsable(settle);
+            return settle.Command is not null;
+        }, cancellationToken);
+
+    /// <summary>
+    /// Asks the Server what happened to the pending settlement. Only an exact-intent Replayed receipt counts, and
+    /// the durable intent is cleared afterwards; anything else returns null so an unknown outcome is never shown
+    /// as paid. Money is never taken here.
+    /// </summary>
+    public Task<CheckoutPaid?> ReconcileUnknownPaymentAsync(CancellationToken cancellationToken = default) =>
+        Serialized(async () =>
+        {
+            await BeginAsync(cancellationToken).ConfigureAwait(false);
+            var settle = await settleIntents.LoadPendingPreparedSettlementAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+            Authorize();
+            RequireUsable(settle);
+            if (settle.Command is not { } pendingSettle) return null;
+            var committed = await Try(() => client.FindPreparedCheckoutSettlementAsync(pendingSettle, cancellationToken), cancellationToken).ConfigureAwait(false);
+            Authorize();
+            if (committed is not { Outcome: LanCashPaymentOutcome.Replayed } || !SettlementMatches(committed, pendingSettle)) return null;
+            await ClearBestEffortAsync(pendingSettle.CommandId, pendingSettle.BillId, clearSettle: true).ConfigureAwait(false);
+            _prepared.Remove(committed.OrderCode!);
+            var session = new PaymentSession(committed.PaymentSessionId!, committed.OrderCode!, committed.Total!.Value,
+                PaymentSessionStatus.Paid, [], DateTimeOffset.UtcNow, committed.PaidAt ?? DateTimeOffset.UtcNow,
+                _actorId!, _actorName ?? "", _shiftId!, pendingSettle.ExpectedSessionVersion + 1);
+            return new CheckoutPaid(session.OrderCode, session, false,
+                $"Đơn {committed.OrderCode} đã được máy chủ xác nhận thanh toán thành công (khôi phục sau gián đoạn). Không thu tiền lại; kiểm tra Lịch sử giao dịch.");
+        }, cancellationToken);
+
     public Task<CheckoutSessionUpdate> ApplyDepositAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
         Task.FromException<CheckoutSessionUpdate>(Unsupported("áp dụng tiền cọc booking", orderCode));
 
@@ -471,7 +510,8 @@ internal sealed class LanCheckoutGateway(
         if (receipt is { Outcome: LanCashPaymentOutcome.Replayed } && SettlementMatches(receipt, command)) return receipt;
         Authorize();
         throw new CheckoutOperationException(
-            "Chưa rõ máy chủ đã ghi nhận thanh toán hay chưa (mất kết nối/phản hồi). KHÔNG thu tiền lại. Bấm xác nhận lại đúng yêu cầu để máy chủ đối soát.", session);
+            "Chưa rõ máy chủ đã ghi nhận thanh toán hay chưa (mất kết nối/phản hồi). KHÔNG thu tiền lại. Bấm Kiểm tra kết quả thanh toán để máy chủ đối soát.",
+            session) { OutcomeUnknown = true };
     }
 
     private static bool SettlementMatches(LanCashPaymentResult result, LanSettlePreparedCheckoutCommand command) =>

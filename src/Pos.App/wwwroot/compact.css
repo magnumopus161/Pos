@@ -601,61 +601,23 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
     }
 }
 
-/* Mobile app navigation. Flat: border + card surface, no shadow. The bar is a normal flex child
-   of the page inset (never position:fixed) so a soft keyboard shrinks the viewport instead of
-   covering inputs; the safe-area inset keeps it clear of the gesture bar. */
+/* Mobile app navigation. The bar is the library BottomNavBar pill (demo pattern): icon tabs where
+   only the active tab shows its name, the tab look owned by the library recipe, not this file.
+   The nav stays a normal flex child of the page inset (never position:fixed) so a soft keyboard
+   shrinks the viewport instead of covering inputs; the safe-area inset keeps the pill clear of
+   the gesture bar. Hidden from 768px up, where the desktop sidebar takes over. */
 .pos-bottom-nav {
     display: none;
 }
 @media (max-width: 767.98px) {
     .pos-bottom-nav {
         display: flex;
-        flex-shrink: 0;
-        border-top: 1px solid var(--border);
-        background: var(--card);
+        justify-content: center;
+        margin-inline: auto;
+        margin-top: 0.5rem;
         padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: transparent;
     }
-}
-.pos-bottom-nav-item {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 3.5rem;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.125rem;
-    padding: 0.375rem 0.25rem;
-    color: var(--muted-foreground);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    line-height: 1.15;
-    text-align: center;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background-color 120ms, color 120ms;
-}
-.pos-bottom-nav-item svg {
-    width: 1.25rem;
-    height: 1.25rem;
-    flex-shrink: 0;
-}
-.pos-bottom-nav-item span {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-}
-.pos-bottom-nav-item:hover,
-.pos-bottom-nav-item[aria-current="page"] {
-    background: var(--accent);
-    color: var(--accent-foreground);
-}
-.pos-bottom-nav-item[aria-current="page"] {
-    font-weight: 600;
-}
-.pos-bottom-nav-item:focus-visible,
-.pos-feature-tile:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
 }
 
 /* Launcher grid: exactly 2 columns below 360px and 3 from 360px, never more (user decision
@@ -729,18 +691,18 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
     overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
-    .pos-bottom-nav-item,
+    [data-slot="bottom-nav-bar-item"],
     .pos-feature-tile {
         transition: none;
     }
 }
 @media (forced-colors: active) {
-    .pos-bottom-nav-item[aria-current="page"],
+    .pos-bottom-nav [data-slot="bottom-nav-bar-item"][aria-current="page"],
     .pos-feature-tile[aria-current="page"] {
         outline: 2px solid Highlight;
         outline-offset: -2px;
     }
-    .pos-bottom-nav-item:focus-visible,
+    .pos-bottom-nav [data-slot="bottom-nav-bar-item"]:focus-visible,
     .pos-feature-tile:focus-visible {
         outline: 2px solid Highlight;
         outline-offset: 2px;
@@ -772,5 +734,24 @@ html[data-density="compact"] [data-slot="table-cell"] {
     html[data-density="compact"] [data-slot="file-input-control"]:focus-within {
         outline: 2px solid Highlight !important;
         outline-offset: 2px !important;
+    }
+}
+
+/* Mobile dialogs: the library panel (Dialog/AlertDialog) has no max height, so a tall editor
+   (product/combo configurator, discount, customer search) runs past the viewport on a phone and
+   its footer becomes unreachable. Under 640px cap every panel to the viewport, make it scroll
+   internally and trim the padding; the native <dialog> keeps it centred and the focus trap works
+   unchanged. Desktop keeps the authored p-6/sm:max-w-lg card. */
+@media (max-width: 639.98px) {
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"] {
+        max-height: min(88dvh, 100dvh);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 1rem;
+    }
+    [data-slot="dialog-content"] [data-slot="dialog-close"] {
+        top: 0.75rem;
+        inset-inline-end: 0.75rem;
     }
 }

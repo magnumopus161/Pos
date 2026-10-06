@@ -43,6 +43,16 @@ internal sealed class LocalCheckoutGateway(
     }
     public Task<CheckoutOpenResult> OpenAsync(Cart cart, CancellationToken cancellationToken = default) => Serialized(() => OpenInternalAsync(cart, cancellationToken), cancellationToken);
 
+    /// <summary>
+    /// Local commit is one in-process transaction, so there is no lost-reply channel to reconcile and a Local till
+    /// never holds an unknown payment. The members exist so the shared checkout page can ask either role.
+    /// </summary>
+    public Task<bool> HasUnknownPaymentAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+    /// <inheritdoc cref="HasUnknownPaymentAsync"/>
+    public Task<CheckoutPaid?> ReconcileUnknownPaymentAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<CheckoutPaid?>(null);
+
     public Task<CheckoutSessionUpdate> ApplyDepositAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) => Serialized(() => ApplyDepositInternalAsync(cart, orderCode, cancellationToken), cancellationToken);
 
     public Task<CheckoutSessionUpdate> CreateQrAsync(Cart cart, string orderCode, decimal amount, CancellationToken cancellationToken = default) => Serialized(() => CreateQrInternalAsync(cart, orderCode, amount, cancellationToken), cancellationToken);

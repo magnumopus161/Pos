@@ -137,18 +137,41 @@ public sealed partial class WebViewLanTwoDeviceTests
         await using var f = await DraftNativeFixture.CreateAsync();
         var command = await PreparationIntentAsync(f, false);
         var applied = await PreparationResultAsync(f, PreparationRoute, command);
-        var before = PreparationState(f);
         if (denial == "anonymous") f.Raw.DefaultRequestHeaders.Authorization = null;
         if (denial == "permission") await f.LoginWithoutSalesAsync();
         if (denial == "shift") await new SqliteWorkSessionStore(f.Database)
             .MarkClosedAsync(f.Actor.WorkSessionId!, DateTimeOffset.UtcNow, f.Actor.UserId);
+        // Snapshot AFTER switching the actor. Creating the denied staff member legitimately records that shift's own
+        // opening-cash row; the assertion below is about the two denied requests, which must change nothing.
+        var before = PreparationState(f);
         foreach (var route in new[] { PreparationRoute, PreparationReceiptRoute })
         {
             using var response = await f.Raw.PostAsJsonAsync(route, command);
             Assert.That(response.StatusCode, Is.EqualTo(denial == "shift" ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized));
         }
-        Assert.That(PreparationState(f), Is.EqualTo(before));
+        Assert.That(PreparationState(f), Is.EqualTo(before), MovementDiagnostics(f));
         await AssertPreparedAsync(f, command, applied);
+    }
+
+    /// <summary>Names every drawer movement so a state difference can be attributed instead of guessed at.</summary>
+    private static string MovementDiagnostics(DraftNativeFixture f)
+    {
+        using var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly);
+        if (!PreparationTableExists(db, "cash_movements")) return "cash_movements: absent";
+        var rows = db.Query<CashMovementDiagnostic>(
+            "SELECT Type, Amount, OrderCode, ActorId, WorkSessionId, IdempotencyKey FROM cash_movements ORDER BY CreatedAt");
+        return "cash_movements: " + string.Join(" | ", rows.Select(row =>
+            $"type={row.Type} amount={row.Amount} order={row.OrderCode ?? "-"} actor={row.ActorId} shift={row.WorkSessionId} key={row.IdempotencyKey ?? "-"}"));
+    }
+
+    private sealed class CashMovementDiagnostic
+    {
+        public int Type { get; set; }
+        public decimal Amount { get; set; }
+        public string? OrderCode { get; set; }
+        public string ActorId { get; set; } = "";
+        public string WorkSessionId { get; set; } = "";
+        public string? IdempotencyKey { get; set; }
     }
 
     [Test]
@@ -182,10 +205,13 @@ public sealed partial class WebViewLanTwoDeviceTests
         await using var f = await DraftNativeFixture.CreateAsync();
         var command = await PreparationIntentAsync(f, true);
         var other = compete ? command with { CommandId = Guid.NewGuid() } : command;
+        // Which of two overlapping requests wins is not defined, so only the outcome contract is asserted when they
+        // compete; an exact replay (same command) must answer OK for both.
+        var expectedStatus = compete ? (HttpStatusCode?)null : HttpStatusCode.OK;
         // Independent HTTP requests overlap against the real native Server's transaction boundary.
         var results = await Task.WhenAll(
-            PreparationResultAsync(f, PreparationRoute, command),
-            PreparationResultAsync(f, PreparationRoute, other, compete ? null : HttpStatusCode.OK));
+            PreparationResultAsync(f, PreparationRoute, command, expectedStatus),
+            PreparationResultAsync(f, PreparationRoute, other, expectedStatus));
         Assert.That(results.Count(r => r.Outcome == LanCheckoutPreparationOutcome.Applied), Is.EqualTo(1));
         Assert.That(results.Count(r => r.Outcome == (compete ? LanCheckoutPreparationOutcome.Conflict : LanCheckoutPreparationOutcome.Replayed)), Is.EqualTo(1));
         var winner = results.Single(r => r.Outcome == LanCheckoutPreparationOutcome.Applied);
@@ -232,9 +258,22 @@ public sealed partial class WebViewLanTwoDeviceTests
         var before = PreparationState(f);
         var cash = await f.Api.PayCashAsync(new(Guid.NewGuid(), command.BillId, prepared.BillRevision!.Value, 54000m));
         Assert.That(cash?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Conflict));
-        var tender = await f.Api.PayCheckoutAsync(new(Guid.NewGuid(), command.BillId, prepared.BillRevision.Value,
-            new LanCheckoutTender(54000m, 54000m, 0m, null)));
-        Assert.That(tender?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Conflict));
+        // The legacy route is the independent-EDC/cash split path: it requires a card allocation and the explicit
+        // operator confirmation. Such a tender must still refuse a session the shared checkout already prepared.
+        var tenderCommand = new LanCheckoutPaymentCommand(Guid.NewGuid(), command.BillId, prepared.BillRevision.Value,
+            new LanCheckoutTender(0m, 0m, 54000m, "EDC-REF-1"), ConfirmedIndependentEdc: true);
+        using (var tenderResponse = await f.Raw.PostAsJsonAsync("/api/v1/payments/checkout", tenderCommand))
+        {
+            var tenderBody = await tenderResponse.Content.ReadAsStringAsync();
+            Assert.That(tenderResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), $"legacy tender answered {tenderResponse.StatusCode}: {tenderBody}");
+            Assert.That(JsonSerializer.Deserialize<LanCashPaymentResult>(tenderBody, PreparationJson)!.Outcome,
+                Is.EqualTo(LanCashPaymentOutcome.Conflict));
+        }
+        // A tender with no card allocation and no confirmation is malformed for this route: refused as invalid,
+        // never treated as a settlement attempt.
+        using (var malformed = await f.Raw.PostAsJsonAsync("/api/v1/payments/checkout",
+            tenderCommand with { CommandId = Guid.NewGuid(), ConfirmedIndependentEdc = false }))
+            Assert.That(malformed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         Assert.That(PreparationState(f), Is.EqualTo(before));
         await AssertPreparedAsync(f, command, prepared);
     }

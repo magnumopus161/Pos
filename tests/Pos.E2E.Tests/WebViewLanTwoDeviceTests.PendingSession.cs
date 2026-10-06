@@ -14,79 +14,136 @@ public sealed partial class WebViewLanTwoDeviceTests
     [Category("LanPendingSession")]
     public async Task Windows_unknown_cash_survives_logout_and_only_original_actor_recovers_exact_receipt(bool switchActor)
     {
-        var commandId = Guid.NewGuid();
+        // Both seams are needed: the settle reply is withheld AND the follow-up receipt lookup is withheld, because
+        // the shared gateway recovers a lost reply from that lookup by itself.
         await using var f = await PairFixture.CreateAsync(extraServerArguments:
         [
-            $"--e2e-lan-drop-cash-response-command={commandId}",
-            "--e2e-lan-drop-cash-response-delay-ms=300000"
+            "--e2e-lan-drop-first-settle-reply-after-commit",
+            "--e2e-lan-drop-first-settle-receipt-response"
         ]);
         await f.AddStaffAsync("pending-a");
         await f.AddStaffAsync("pending-b");
-        var client = await f.StartClientAsync("pending-a", extraArguments:
-            [$"--e2e-lan-cash-command-id={commandId}"]);
+        var client = await f.StartClientAsync("pending-a");
         var original = await f.LoginApiAsync("pending-a");
         var created = await f.CreateBillAsync(original, 1, (CoffeeId, 1));
-        var lockResult = await original.LockBillAsync(new(Guid.NewGuid(), created.BillId!, created.Revision!.Value));
-        Assert.That(lockResult?.Outcome, Is.EqualTo(LanBillLockOutcome.Applied));
-        var locked = (await new SqliteOpenBillStore(f.Database).ActiveAsync()).Single();
-        var tendered = client.Page.Locator($"#lan-cash-tendered-{locked.Id}");
-        await tendered.WaitForAsync(new() { Timeout = UiPropagationMs });
+        Assert.That(created.BillId, Is.Not.Null.And.Not.Empty);
+        var saved = (await new SqliteOpenBillStore(f.Database).ActiveAsync()).Single();
+        Assert.That(saved.State, Is.EqualTo(OpenBillState.Open), "The shared checkout locks the bill itself.");
+
+        // Tender through the shared checkout. The Server commits, but neither the reply nor the receipt arrives.
         const decimal amount = 100_000m;
-        await tendered.FillAsync(amount.ToString("0", CultureInfo.InvariantCulture));
-        await tendered.BlurAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thu tiền mặt", Exact = true }).ClickAsync();
-        var order = await WaitForCashCommitAsync(f.Database, locked.OrderCode, commandId);
-        Assert.That(await client.Page.GetByText($"Đã thanh toán {order.Code}", new() { Exact = false }).CountAsync(), Is.Zero,
-            "Server committed, but the original POST response must still be withheld.");
-        var exactJson = f.Value<string>("SELECT CommandJson FROM lan_cash_payment_commands WHERE CommandId=?", commandId.ToString());
-        var intent = JsonSerializer.Deserialize<LanCashPaymentCommand>(exactJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.That(intent.CommandId, Is.EqualTo(commandId));
-        Assert.That(intent.Tendered, Is.EqualTo(amount));
-        AssertIdempotentCashState(f.Database, order.Code, commandId);
+        await OpenBillCheckoutAsync(client, saved.OrderCode);
+        await TenderCashAsync(client, amount);
+        await Assertions.Expect(client.Page.Locator("#checkout-unknown-outcome"))
+            .ToBeVisibleAsync(new() { Timeout = 120_000 });
+        var order = await WaitForPreparedSettlementCommitAsync(f.Database, saved.OrderCode);
+        Assert.That(await client.Page.GetByText($"Đã thanh toán đơn {order.Code}", new() { Exact = false }).CountAsync(), Is.Zero,
+            "The Server committed, but the reply was withheld: the page must not claim success.");
+        var exactJson = f.Value<string>(
+            "SELECT CommandJson FROM lan_cash_payment_commands WHERE CommandJson LIKE 'prepared-settle.v1:%' AND ActorId='pending-a'");
+        Assert.That(exactJson, Is.Not.Null.And.Not.Empty);
+        var stored = JsonSerializer.Deserialize<LanSettlePreparedCheckoutCommand>(
+            exactJson!.Substring("prepared-settle.v1:".Length), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.That(stored, Is.Not.Null);
+        Assert.That(f.Value<string>("SELECT ActorId FROM lan_cash_payment_commands WHERE CommandId=?", stored.CommandId.ToString()),
+            Is.EqualTo("pending-a"));
 
         await LogoutPendingClientAsync(client);
         await PairFixture.LoginClientUiAsync(client, switchActor ? "pending-b" : "pending-a");
-        var recovery = client.Page.GetByRole(AriaRole.Button, new() { Name = "Kiểm tra kết quả thanh toán", Exact = true }).Last;
-        await recovery.WaitForAsync(new() { Timeout = 20_000 });
+
         if (switchActor)
         {
+            // The other actor owns no unresolved payment: no reconcile affordance and no leaked result.
             var other = await f.LoginApiAsync("pending-b");
-            Assert.That(await other.FindCommittedCashPaymentAsync(intent), Is.Null, "Another actor cannot read the old actor's receipt.");
-            await recovery.ClickAsync();
-            // Use the recovery-card control: unlike the duplicate alert action, it is disabled
-            // while the receipt lookup is in flight. Wait for its outcome, not a still-enabled
-            // duplicate button or a five-second default while native HTTPS is still awaiting.
-            await Assertions.Expect(client.Page.GetByText("Kết quả thanh toán chưa rõ.", new() { Exact = false }).First)
-                .ToBeVisibleAsync(new() { Timeout = UiPropagationMs });
-            await Assertions.Expect(recovery).ToBeEnabledAsync();
-            Assert.That(await client.Page.GetByText($"Đã thanh toán {order.Code}", new() { Exact = false }).CountAsync(), Is.Zero);
-            AssertIdempotentCashState(f.Database, order.Code, commandId);
+            Assert.That(await other.FindPreparedCheckoutSettlementAsync(stored), Is.Null,
+                "Another actor cannot read the old actor's receipt.");
+            await Assertions.Expect(client.Page.Locator("#sales-unknown-payment")).ToHaveCountAsync(0, new() { Timeout = 20_000 });
+            Assert.That(await client.Page.GetByText($"Đã thanh toán đơn {order.Code}", new() { Exact = false }).CountAsync(), Is.Zero);
             await LogoutPendingClientAsync(client);
             await PairFixture.LoginClientUiAsync(client, "pending-a");
-            await recovery.WaitForAsync(new() { Timeout = 20_000 });
         }
 
         // The original actor can still reconcile the exact durable intent: logout did not erase it.
-        await recovery.ClickAsync();
-        var paid = client.Page.GetByText($"Đã thanh toán {order.Code}", new() { Exact = false }).First;
-        await paid.WaitForAsync(new() { Timeout = 20_000 });
-        var text = await paid.InnerTextAsync();
-        Assert.That(ParseMoneyBetween(text, "tổng", "khách đưa"), Is.EqualTo(order.Total));
-        Assert.That(ParseMoneyBetween(text, "khách đưa", "trả lại"), Is.EqualTo(amount));
-        Assert.That(ParseMoneyAfter(text, "trả lại"), Is.EqualTo(amount - order.Total));
-        AssertIdempotentCashState(f.Database, order.Code, commandId);
-        Assert.That(f.Value<string>("SELECT CommandJson FROM lan_cash_payment_commands WHERE CommandId=?", commandId.ToString()), Is.EqualTo(exactJson));
-        Assert.That(f.Value<string>("SELECT ActorId FROM lan_cash_payment_commands WHERE CommandId=?", commandId.ToString()), Is.EqualTo("pending-a"));
-        Assert.That(f.Value<string>("SELECT ShiftId FROM lan_cash_payment_commands WHERE CommandId=?", commandId.ToString()), Is.EqualTo("pending-a-shift"));
+        var banner = client.Page.Locator("#sales-unknown-payment");
+        await banner.WaitForAsync(new() { Timeout = 30_000 });
+        await client.Page.Locator("#sales-check-unknown-payment").ClickAsync();
+        var notice = client.Page.Locator("#sales-paid-notice");
+        await notice.WaitForAsync(new() { Timeout = UiPropagationMs });
+        Assert.That(await notice.InnerTextAsync(), Does.Contain(order.Code));
+        await Assertions.Expect(banner).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        // Nothing was charged twice and the receipt is still the immutable one.
+        Assert.That(f.Value<string>(
+            "SELECT CommandJson FROM lan_cash_payment_commands WHERE CommandJson LIKE 'prepared-settle.v1:%' AND ActorId='pending-a'"),
+            Is.EqualTo(exactJson));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM lan_cash_payment_commands WHERE CommandJson LIKE 'prepared-settle.v1:%'"), Is.EqualTo(1));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM orders WHERE Code=?", order.Code), Is.EqualTo(1));
         Assert.That(f.Value<int>("SELECT Status FROM dining_tables WHERE Id=?", TableId(1)), Is.EqualTo((int)DiningTableStatus.NeedsCleaning));
 
-        // Receipt acknowledgement clears recovery only after the rightful actor observed the result.
+        // Acknowledged: the affordance does not come back for the rightful actor.
         await LogoutPendingClientAsync(client);
         await PairFixture.LoginClientUiAsync(client, "pending-a");
-        await Assertions.Expect(recovery).ToHaveCountAsync(0);
-        AssertIdempotentCashState(f.Database, order.Code, commandId);
+        await Assertions.Expect(client.Page.Locator("#sales-unknown-payment")).ToHaveCountAsync(0, new() { Timeout = 20_000 });
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
         Assert.That(await client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
+    }
+
+    /// <summary>
+    /// Loads the saved bill into the cart through the shared open-bills page and opens the shared checkout. The
+    /// checkout locks the bill itself, so the harness must NOT lock it first: a bill already locked by this very
+    /// client is refused with "Bill đang khóa thanh toán (có thể do máy khác hoặc phiên cũ)".
+    /// </summary>
+    private static async Task OpenBillCheckoutAsync(WebViewApp client, string orderCode)
+    {
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+        var row = client.Page.Locator("[data-testid='open-bill']").Filter(new() { HasText = orderCode }).First;
+        await row.WaitForAsync(new() { Timeout = 30_000 });
+        await row.GetByRole(AriaRole.Button, new() { Name = "Chọn", Exact = true }).ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Mở bill bán hàng", Exact = true }).ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
+        try
+        {
+            await client.Page.Locator("[data-checkout-stage='ready']").WaitForAsync(new() { Timeout = 45_000 });
+        }
+        catch (TimeoutException)
+        {
+            var stage = await client.Page.EvaluateAsync<string>(
+                "() => document.querySelector('[data-checkout-stage]')?.getAttribute('data-checkout-stage') || 'none'");
+            var alerts = await client.Page.EvaluateAsync<string>(
+                "() => [...document.querySelectorAll('[role=alert]')].map(a => a.innerText).join(' | ')");
+            var body = await client.Page.EvaluateAsync<string>(
+                "() => (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 300)");
+            throw new TimeoutException(
+                $"shared checkout never reached ready. url={client.Page.Url} stage={stage} alerts=[{alerts}] body={body}");
+        }
+    }
+
+    /// <summary>Types the tendered amount on the shared checkout's keypad and confirms payment.</summary>
+    private static async Task TenderCashAsync(WebViewApp client, decimal amount)
+    {
+        var cash = client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiền mặt", Exact = true });
+        if (await cash.CountAsync() > 0) await cash.ClickAsync();
+        await Assertions.Expect(client.Page.Locator("[data-checkout-stage='ready']"))
+            .ToBeVisibleAsync(new() { Timeout = 20_000 });
+        foreach (var digit in amount.ToString("0", CultureInfo.InvariantCulture))
+            await client.Page.GetByRole(AriaRole.Button, new() { Name = digit.ToString(), Exact = true }).First.ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true }).ClickAsync();
+    }
+
+    /// <summary>Waits for the committed order and the exact prepared-settlement receipt the Server stored.</summary>
+    private static async Task<Order> WaitForPreparedSettlementCommitAsync(string database, string orderCode)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(90);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var orders = await new SqliteOrderStore(database).ByDateAsync(DateOnly.FromDateTime(DateTime.Today));
+            var match = orders.SingleOrDefault(order => order.Code == orderCode);
+            var receipt = Scalar<int>(database,
+                "SELECT COUNT(*) FROM lan_cash_payment_commands WHERE CommandJson LIKE 'prepared-settle.v1:%' AND ActorId='pending-a'");
+            if (match is not null && receipt == 1) return match;
+            await Task.Delay(150);
+        }
+        Assert.Fail($"The shared checkout did not commit {orderCode} before the deadline.");
+        throw new InvalidOperationException();
     }
 
     private static async Task LogoutPendingClientAsync(WebViewApp client)

@@ -107,14 +107,24 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
         Assert.That(await Bar.Locator("a[data-nav-tab]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.navTab)"),
             Is.EqualTo(expected), "Tabs must be the first four visible priority destinations plus Chức năng.");
         Assert.That(expected, Has.Length.EqualTo(5));
-        Assert.That(await Bar.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), Is.GreaterThanOrEqualTo(56));
+        // 2026-10-06: the bar is the library BottomNavBar pill (demo pattern) — 52px tall, icon-only
+        // inactive tabs, active tab shows its label beside the icon. Inactive names are folded to
+        // zero width in the DOM, so they remain the accessible name while innerText is empty.
+        Assert.That(await Bar.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), Is.GreaterThanOrEqualTo(48));
         foreach (var tab in await Bar.Locator("a[data-nav-tab]").AllAsync())
         {
             var box = await tab.BoundingBoxAsync();
-            Assert.That(box!.Height, Is.GreaterThanOrEqualTo(44), await tab.InnerTextAsync());
-            Assert.That(box.Width, Is.GreaterThanOrEqualTo(44), await tab.InnerTextAsync());
+            Assert.That(box!.Height, Is.GreaterThanOrEqualTo(40), await tab.InnerTextAsync());
+            Assert.That(box.Width, Is.GreaterThanOrEqualTo(40), await tab.InnerTextAsync());
             Assert.That(await tab.Locator("svg > :is(path,rect,circle,line,polyline,polygon,ellipse)").CountAsync(), Is.GreaterThan(0));
-            Assert.That((await tab.InnerTextAsync()).Trim(), Is.Not.Empty, "Labels are always visible, never icon-only.");
+            Assert.That((await tab.TextContentAsync()).Trim(), Is.Not.Empty, "The folded label stays the tab's accessible name.");
+            // Visual demo pattern: inactive tabs fold the label to zero width; the active tab shows it.
+            var labelWidth = await tab.Locator("[data-slot='bottom-nav-bar-label']").EvaluateAsync<double>("el => el.getBoundingClientRect().width");
+            var isActive = await tab.GetAttributeAsync("aria-current") == "page";
+            if (isActive)
+                Assert.That(labelWidth, Is.GreaterThan(0), "The active tab shows its label beside the icon.");
+            else
+                Assert.That(labelWidth, Is.EqualTo(0).Within(0.5), "Inactive tabs are icon-only per the demo pattern.");
         }
         Assert.That(await HasHorizontalOverflow(), Is.False, $"No horizontal scrolling at {width}px.");
         // The bar is a flex child below the content, never pinned over it.
