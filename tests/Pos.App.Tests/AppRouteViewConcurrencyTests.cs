@@ -23,10 +23,10 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
         // These races concern an already-enrolled Client; an unenrolled one is routed to pairing first.
         Services.AddSingleton<ILanClientEnrollment>(new EnrolledClient());
         Services.AddSingleton<ILicenseStatusSource>(new LicenseSource());
-        // Keep real AccessDenied and deliberately leave OrderScreen unstubbed and
-        // IOrderStore unregistered: any accidental local sales render must fail.
+        // Keep real AccessDenied. A LAN Client renders the very same OrderScreen as the Server; it is
+        // stubbed here because these tests are about admission ordering, not the page itself.
         ComponentFactories.AddStub<MainLayout>(parameters => parameters.Get(x => x.Body)!);
-        ComponentFactories.AddStub<LanClientSales>("<h1>remote-sales</h1>");
+        ComponentFactories.AddStub<OrderScreen>("<h1>shared-sales</h1>");
     }
 
     [Theory]
@@ -49,7 +49,7 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
             await cut.InvokeAsync(() => newRefresh.SetResult());
             cut.WaitForAssertion(() => Assert.Equal(3, _settings.Reads));
             await cut.InvokeAsync(() => salesPolicy.SetResult(new FeatureToggleSettings()));
-            cut.WaitForAssertion(() => Assert.Contains("remote-sales", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("shared-sales", cut.Markup));
             await cut.InvokeAsync(() => stalePolicy.SetResult(new FeatureToggleSettings()));
         }
         else
@@ -57,36 +57,38 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
             await cut.InvokeAsync(() => stalePolicy.SetResult(new FeatureToggleSettings()));
             await cut.InvokeAsync(() => { });
             Assert.Same(original, cut.FindComponent<AccessDenied>().Instance);
-            Assert.DoesNotContain("remote-sales", cut.Markup);
+            Assert.DoesNotContain("shared-sales", cut.Markup);
             await cut.InvokeAsync(() => newRefresh.SetResult());
             cut.WaitForAssertion(() => Assert.Equal(3, _settings.Reads));
             await cut.InvokeAsync(() => salesPolicy.SetResult(new FeatureToggleSettings()));
         }
-        cut.WaitForAssertion(() => Assert.Contains("remote-sales", cut.Markup));
-        Assert.Empty(cut.FindComponents<OrderScreen>());
-        Assert.Null(Services.GetService<IOrderStore>());
+        cut.WaitForAssertion(() => Assert.Contains("shared-sales", cut.Markup));
+        Assert.Empty(cut.FindComponents<LanClientSales>()); // the Client-only prototype is no longer substituted
         Assert.False(Renderer.UnhandledException.IsCompleted);
         Assert.EndsWith("/", Navigation.Uri);
     }
 
     [Fact]
-    public async Task Closed_shift_denied_to_sales_keeps_old_shell_until_sales_is_denied()
+    public async Task Closed_shift_keeps_old_shell_until_the_current_check_routes_to_open_shift()
     {
         _session.HasOpenShift = false;
-        var cut = MountDenied();
-        var original = cut.FindComponent<AccessDenied>().Instance;
+        ComponentFactories.AddStub<OpenShift>("<h1>shared-open-shift</h1>");
+        Navigation.NavigateTo("/open-shift");
+        var cut = Render<AppRouteView>(p => p.Add(x => x.RouteData, Route<OpenShift>()));
+        cut.WaitForAssertion(() => Assert.Contains("shared-open-shift", cut.Markup));
         var stale = _session.GateNext();
-        cut.Render(p => p.Add(x => x.RouteData, Route<AccessDenied>()));
+        cut.Render(p => p.Add(x => x.RouteData, Route<OpenShift>()));
         var current = _session.GateNext();
         Navigation.NavigateTo("/");
         cut.Render(p => p.Add(x => x.RouteData, Route<OrderScreen>()));
         await cut.InvokeAsync(() => stale.SetResult());
         await cut.InvokeAsync(() => { });
-        Assert.Same(original, cut.FindComponent<AccessDenied>().Instance);
+        Assert.Contains("shared-open-shift", cut.Markup);
         Assert.EndsWith("/", Navigation.Uri);
         await cut.InvokeAsync(() => current.SetResult());
-        cut.WaitForAssertion(() => Assert.EndsWith("/access-denied", Navigation.Uri));
-        Assert.Empty(cut.FindComponents<OrderScreen>());
+        // Same as the Server: without an open shift the shared open-shift page is used.
+        cut.WaitForAssertion(() => Assert.EndsWith("/open-shift", Navigation.Uri));
+        Assert.DoesNotContain("shared-sales", cut.Markup);
         Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 

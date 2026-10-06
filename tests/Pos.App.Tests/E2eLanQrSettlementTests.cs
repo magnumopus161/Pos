@@ -31,6 +31,30 @@ public sealed class E2eLanQrSettlementTests
     }
 
     [Fact]
+    public void Cash_lost_reply_seam_is_single_use_by_command_id_or_as_the_first_response()
+    {
+        E2eLanCashFault.Configure([]);
+        Assert.False(E2eLanCashFault.TryConsumeDropAfterCommit(Guid.NewGuid(), out _));
+
+        // The id-keyed seam the prototype-era scenarios used: only that command, exactly once.
+        var commandId = Guid.NewGuid();
+        E2eLanCashFault.Configure([$"--e2e-lan-drop-cash-response-command={commandId}", "--e2e-lan-drop-cash-response-delay-ms=50"]);
+        Assert.False(E2eLanCashFault.TryConsumeDropAfterCommit(Guid.NewGuid(), out _));
+        Assert.True(E2eLanCashFault.TryConsumeDropAfterCommit(commandId, out var delay));
+        Assert.Equal(50, delay.TotalMilliseconds);
+        Assert.False(E2eLanCashFault.TryConsumeDropAfterCommit(commandId, out _));
+
+        // The shared checkout mints its own command ids, so the same scenario needs a drop-first seam.
+        E2eLanCashFault.Configure(["--e2e-lan-drop-first-cash-response"]);
+        Assert.True(E2eLanCashFault.TryConsumeDropAfterCommit(Guid.NewGuid(), out var firstDelay));
+        Assert.Equal(TimeSpan.FromMinutes(5), firstDelay);
+        Assert.False(E2eLanCashFault.TryConsumeDropAfterCommit(Guid.NewGuid(), out _));
+
+        E2eLanCashFault.Configure([]);
+        Assert.False(E2eLanCashFault.TryConsumeDropAfterCommit(Guid.NewGuid(), out _));
+    }
+
+    [Fact]
     public void Bootstrap_and_fault_seams_are_inside_Debug_guards_and_never_advertise_QR_capability()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

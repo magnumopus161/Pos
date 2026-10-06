@@ -18,6 +18,8 @@ sẽ tái dùng chung `Pos.Core`.
 
 ## Chạy
 
+> **Hướng dẫn đầy đủ build 4 cấu hình (Windows/Android × LanServer/LanClient/Local) và xử lý lỗi F5:** [`docs/deployment/RUN-FROM-SOURCE.md`](docs/deployment/RUN-FROM-SOURCE.md)
+
 Khởi tạo dependency được pin trước khi build:
 
 ```bash
@@ -28,6 +30,8 @@ git submodule update --init --recursive
 dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0
 dotnet test  tests/Pos.Core.Tests/Pos.Core.Tests.csproj
 ```
+
+Vai trò LanServer / LanClient và nền tảng Android được chọn bằng tham số build (`-p:PosDeploymentRole=…`, `-p:EnablePosAndroid=true`) — xem bảng lệnh chi tiết trong [`docs/deployment/RUN-FROM-SOURCE.md`](docs/deployment/RUN-FROM-SOURCE.md).
 
 **Cần Node.js.** `Pos.App.csproj` chạy Tailwind CLI trước mỗi build để sinh
 `wwwroot/app.css` từ `Styles/app.tailwind.css`. Không sửa tay `wwwroot/app.css`.

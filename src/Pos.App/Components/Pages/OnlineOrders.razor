@@ -1,6 +1,6 @@
 @page "/online-orders"
 @attribute [RequirePermission(PosPermission.OnlineOrdersManage)]
-@inject OnlineOrderService Workflow
+@inject IOnlineOrderWorkflow Workflow
 @inject IOnlineOrderStore Store
 @inject IProductStore Products
 @inject IOptionGroupStore OptionGroups

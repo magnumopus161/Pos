@@ -222,18 +222,46 @@ public sealed partial class WebViewLanTwoDeviceTests
             {
                 await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30000 });
                 var database = Path.Combine(server.DataDirectory, "pos.db3");
-                await new SqliteCategoryStore(database).SaveAsync(new Category("draft-category", "Draft drinks"));
-                await new SqliteProductStore(database).SaveAsync(new Product("draft-tea", "Draft E2E tea", 20000m, "Draft drinks", categoryId: "draft-category"));
-                await new SqliteOptionGroupStore(database).SaveAsync(new MenuOptionGroup("draft-size", "Size", OptionSelectionMode.Single, 1, 1, 0,
-                    Values: [new MenuOptionValue("draft-large", "Large", 5000m, 0)]));
-                await new SqliteProductOptionAssignmentStore(database).SaveForProductAsync("draft-tea", [new("draft-tea", "draft-size", 0, true)]);
-                await new SqliteSettingsStore(database).SetVatRateAsync(0.08m);
+                // The Server seeds its own first-run rows lazily (find-then-insert) while this test store writes to
+                // the same file, so a Busy write lock or a losing UNIQUE insert is a harness race, not a product
+                // failure: retry, and skip rows that are already there.
+                var categories = new SqliteCategoryStore(database);
+                var products = new SqliteProductStore(database);
+                var optionGroups = new SqliteOptionGroupStore(database);
+                var assignments = new SqliteProductOptionAssignmentStore(database);
                 var tables = new SqliteDiningTableStore(database);
-                await tables.SaveAreaAsync(new("draft-area", "Draft area"));
-                await tables.SaveTableAsync(new("draft-table", "draft-area", "Draft table"));
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        if ((await categories.AllAsync()).All(category => category.Id != "draft-category"))
+                            await categories.SaveAsync(new Category("draft-category", "Draft drinks"));
+                        if ((await products.AllAsync()).All(product => product.Id != "draft-tea"))
+                            await products.SaveAsync(new Product("draft-tea", "Draft E2E tea", 20000m, "Draft drinks", categoryId: "draft-category"));
+                        if ((await optionGroups.AllAsync()).All(group => group.Id != "draft-size"))
+                            await optionGroups.SaveAsync(new MenuOptionGroup("draft-size", "Size", OptionSelectionMode.Single, 1, 1, 0,
+                                Values: [new MenuOptionValue("draft-large", "Large", 5000m, 0)]));
+                        await assignments.SaveForProductAsync("draft-tea", [new("draft-tea", "draft-size", 0, true)]);
+                        await new SqliteSettingsStore(database).SetVatRateAsync(0.08m);
+                        if ((await tables.TablesAsync()).All(table => table.Id != "draft-table"))
+                        {
+                            await tables.SaveAreaAsync(new("draft-area", "Draft area"));
+                            await tables.SaveTableAsync(new("draft-table", "draft-area", "Draft table"));
+                        }
+                        break;
+                    }
+                    catch (SQLiteException error) when (attempt < 6 &&
+                        (error.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal) ||
+                         error.Result is SQLite3.Result.Busy or SQLite3.Result.Locked))
+                    {
+                        await Task.Delay(250 * attempt);
+                    }
+                }
                 var pin = await CertificatePinAsync(port);
                 var origin = new Uri($"https://127.0.0.1:{port}/");
-                client = await WebViewApp.StartAsync(childArguments: [$"--lan-server={origin}", $"--lan-cert-sha256={pin}"], executablePath: clientExe);
+                client = await WebViewApp.StartAsync(childArguments: [$"--lan-server={origin}", $"--lan-cert-sha256={pin}",
+                    "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent"],
+                    executablePath: clientExe);
                 await LoginLanClientAsync(client);
                 api = new(origin, pin);
                 Assert.That(await api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);

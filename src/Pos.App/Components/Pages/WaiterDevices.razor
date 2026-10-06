@@ -1,7 +1,7 @@
 @page "/waiter-devices"
 @attribute [RequirePermission(PosPermission.SettingsManage)]
-@inject SelfOrderLanHost LanHost
-@inject WaiterOrderingService WaiterWorkflow
+@inject ISelfOrderLanHost LanHostControl
+@inject IWaiterWorkflow WaiterWorkflow
 @inject IPosSession Auth
 
 <div class="ui-page-shell">
@@ -87,12 +87,15 @@
     private IReadOnlyList<WaiterDevice> _waiterDevices = [];
     private IReadOnlyList<WaiterAudit> _waiterAudit = [];
     private WaiterPairingIssue? _waiterPairing;
+    // The waiter web host always runs on the Server device; its status is read through the shared contract.
+    private SelfOrderLanHostStatus LanHost = new(false, false, false, null, "", "");
     private string? _message;
     private bool _error;
 
     protected override async Task OnInitializedAsync()
     {
-        await LanHost.StartAsync();
+        await LanHostControl.StartAsync();
+        LanHost = await LanHostControl.StatusAsync();
         await ReloadAsync();
     }
 

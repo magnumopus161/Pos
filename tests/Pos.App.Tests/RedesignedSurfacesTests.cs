@@ -876,7 +876,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Assert.True((await auth.LoginAsync("cashier", "StrongPass!1")).Success);
         Services.AddSingleton(auth);
         Services.AddSingleton<IPosSession>(auth);
-        Services.AddSingleton(new ManagerApprovalService(users, new PasswordHasherFake()));
+        Services.AddSingleton<IManagerApprovalService>(new ManagerApprovalService(users, new PasswordHasherFake()));
 
         var cut = Render<OrderScreen>();
         await cut.InvokeAsync(() => cart.Add(product));

@@ -6,16 +6,8 @@
 
 @if (_admitted is { } admitted && RenderAuthorizedRoute)
 {
-    @if (admitted.RenderLanClientSales)
-    {
-        <LayoutView Layout="typeof(Layout.MainLayout)">
-            <LanClientSales />
-        </LayoutView>
-    }
-    else
-    {
-        <RouteView RouteData="admitted.RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
-    }
+    @* Server and LAN Client render the same page for every route; only the data services differ. *@
+    <RouteView RouteData="admitted.RouteData" DefaultLayout="typeof(Layout.MainLayout)" />
     <FocusOnNavigate RouteData="admitted.RouteData" Selector="h1" />
 }
 else
@@ -29,7 +21,7 @@ else
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
     [Parameter] public bool RenderAuthorizedRoute { get; set; } = true;
 
-    private sealed record Admission(RouteData RouteData, bool RenderLanClientSales);
+    private sealed record Admission(RouteData RouteData);
     private Admission? _admitted;
     private long _generation;
 
@@ -59,7 +51,7 @@ else
 
     private async Task<Admission?> CheckAccessAsync(RouteData route, string uri, Func<bool> isCurrent)
     {
-        Admission Allow(bool lanSales = false) => new(route, lanSales);
+        Admission Allow() => new(route);
         void Navigate(string target) { if (isCurrent()) Navigation.NavigateTo(target); }
         var page = route.PageType;
         var isSetup = page == typeof(Pages.Setup);
@@ -154,26 +146,13 @@ else
             return null;
         }
 
-        var isLanClient = Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient;
-        if (isLanClient && !IsLanClientRoute(page))
-        {
-            if (isDenied) return Allow();
-            else Navigate("/access-denied");
-            return null;
-        }
-
         if (!Auth.HasOpenShift)
         {
             // An administrator must be able to recover when every shift template was
             // disabled. Settings remains permission-protected; all operational routes
-            // still require an open shift. LAN Clients cannot open shifts locally, so
-            // fail closed instead of routing to the local open-shift workflow.
-            if (isLanClient)
-            {
-                if (isDenied) return Allow();
-                else Navigate("/access-denied");
-            }
-            else if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
+            // still require an open shift. A LAN Client opens its shift on the Server
+            // through the same page.
+            if (page == typeof(Pages.Settings) && Auth.HasPermission(PosPermission.SettingsManage))
                 return Allow();
             else if (isOpenShift) return Allow();
             else Navigate("/open-shift");
@@ -209,17 +188,8 @@ else
             return null;
         }
 
-        return Allow(isLanClient && page == typeof(Pages.OrderScreen));
+        return Allow();
     }
-
-    private static bool IsLanClientRoute(Type page) =>
-        page == typeof(Pages.Login) ||
-        page == typeof(Pages.Logout) ||
-        page == typeof(Pages.AccessDenied) ||
-        page == typeof(Pages.NotFound) ||
-        // Shell-only launcher: account block + links the Client navigation already allows. No business data.
-        page == typeof(Pages.Functions) ||
-        page == typeof(Pages.OrderScreen);
 
     private async Task<bool> IsSubscriptionRouteAllowedAsync(string uri)
     {
@@ -249,7 +219,8 @@ else
         {
             return Services.GetService<IPosAppRuntime>()?.Role != PosAppRole.LanClient;
         }
-        catch (InvalidOperationException) when (Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient)
+        catch (Exception error) when (error is InvalidOperationException or IOException or NotSupportedException &&
+            Services.GetService<IPosAppRuntime>()?.Role == PosAppRole.LanClient)
         {
             // The authoritative operational settings are unavailable: fail closed instead of
             // admitting a route against guessed local defaults.

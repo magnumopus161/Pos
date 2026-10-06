@@ -3,6 +3,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Pos.App.Components;
+using Pos.App.Components.Layout;
 using Pos.App.Components.Pages;
 using Pos.Core;
 using Pos.Data;
@@ -307,6 +308,10 @@ public sealed class LanDeploymentRoleTests
         using var registration = (IDisposable)method.Invoke(null, [builder])!;
         LanClientServiceBoundary.Validate(builder.Services);
         Assert.Contains(builder.Services, descriptor => descriptor.ServiceType == typeof(ILanCheckoutPaymentIntentStore));
+        // Every shared page contract is present as a Server-executed proxy; none is a local store.
+        foreach (var rule in LanRemoteServiceCatalog.Rules)
+            Assert.Contains(builder.Services, descriptor => descriptor.ServiceType == rule.Contract && LanRemoteServiceRegistration.IsRemoteProxy(descriptor));
+        Assert.DoesNotContain(builder.Services, descriptor => descriptor.ImplementationType?.Namespace == "Pos.Data");
     }
 
     [Theory]
@@ -315,23 +320,40 @@ public sealed class LanDeploymentRoleTests
     [InlineData("/tables", typeof(DiningManagement))]
     [InlineData("/bills", typeof(OpenBills))]
     [InlineData("/data-protection", typeof(DataProtection))]
-    public async Task Lan_client_direct_deep_links_fail_closed_before_local_pages_render(string route, Type page)
+    public async Task Lan_client_deep_links_render_the_same_shared_page_as_the_server(string route, Type page)
     {
         using var context = new BunitContext();
         var session = await SignedInLanClientSession(hasOpenShift: true);
         context.Services.AddSingleton<IPosSession>(session);
-        context.Services.AddSingleton<ISettingsStore>(new ThrowingFeatureSettingsStore());
+        context.Services.AddSingleton<ISettingsStore>(new AllFeaturesSettingsStore());
         context.Services.AddSingleton<ILicenseStatusSource>(new StaticLicenseStatusSource());
         context.Services.AddSingleton<IPosAppRuntime>(new TestRuntime(PosAppRole.LanClient));
         context.Services.AddSingleton<ILanClientEnrollment>(new FakeEnrollment(true));
+        // The page itself is the Server's; it is stubbed because admission, not the page body, is under test.
+        context.ComponentFactories.AddStub<MainLayout>(parameters => parameters.Get(x => x.Body)!);
+        context.ComponentFactories.AddStub(type => type == page, "<h1>shared-page</h1>");
         var nav = context.Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo(route);
 
-        context.Render<AppRouteView>(parameters => parameters.Add(
+        var cut = context.Render<AppRouteView>(parameters => parameters.Add(
             component => component.RouteData,
             new RouteData(page, new Dictionary<string, object?>())));
 
-        Assert.EndsWith("/access-denied", nav.Uri);
+        cut.WaitForAssertion(() => Assert.Contains("shared-page", cut.Markup));
+        Assert.EndsWith(route, nav.Uri);
+    }
+
+    private sealed class AllFeaturesSettingsStore : ISettingsStore
+    {
+        public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
+        public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
+        public Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
+        {
+            object features = new FeatureToggleSettings();
+            foreach (var property in typeof(FeatureToggleSettings).GetProperties().Where(p => p.PropertyType == typeof(bool) && p.CanWrite))
+                property.SetValue(features, true);
+            return Task.FromResult((FeatureToggleSettings)features);
+        }
     }
 
     [Fact]

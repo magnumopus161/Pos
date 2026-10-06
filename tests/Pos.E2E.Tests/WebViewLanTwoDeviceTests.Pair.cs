@@ -62,7 +62,7 @@ public sealed partial class WebViewLanTwoDeviceTests
             {
                 await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30_000 });
                 var database = Path.Combine(server.DataDirectory, "pos.db3");
-                await SeedAsync(database);
+                await SeedWithFirstRunRetryAsync(database);
                 var pin = await CertificatePinAsync(port);
                 fixture = new PairFixture { Server = server, ClientExe = clientExe, Port = port, Pin = pin, _serverArguments = arguments };
                 fixture.Api = fixture.Track(new LanPinnedClient(fixture.Origin, pin));
@@ -81,6 +81,26 @@ public sealed partial class WebViewLanTwoDeviceTests
             }
         }
 
+        /// <summary>
+        /// The Server process seeds its first-run catalogue rows lazily (find-then-insert) when its own product
+        /// store is first used. A test store opened at the same moment may insert the same first-run row and lose
+        /// with a UNIQUE conflict, or meet the app's write lock (Busy); that harness race is retried (seeding is
+        /// idempotent upserts), never treated as a product failure.
+        /// </summary>
+        private static async Task SeedWithFirstRunRetryAsync(string database)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try { await SeedAsync(database); return; }
+                catch (SQLiteException error) when (attempt < 5 && (error.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal) ||
+                    error.Result is SQLite3.Result.Busy or SQLite3.Result.Locked))
+                {
+                    TestContext.Progress.WriteLine($"First-run catalogue seed race, retry {attempt}: {error.Message}");
+                    await Task.Delay(500);
+                }
+            }
+        }
+
         private static async Task SeedAsync(string database)
         {
             await new SqliteCategoryStore(database).SaveAsync(new Category("lan-cat", "Lan drinks"));
@@ -94,7 +114,12 @@ public sealed partial class WebViewLanTwoDeviceTests
             await new SqliteSettingsStore(database).SetVatRateAsync(0.08m);
             var tables = new SqliteDiningTableStore(database);
             await tables.SaveAreaAsync(new("lan-area", "Lan area"));
-            for (var n = 1; n <= 5; n++) await tables.SaveTableAsync(new(TableId(n), "lan-area", TableName(n)));
+            // Table saves are CAS-guarded; after a retried partial seed the rows already carry a revision,
+            // so only create the tables that are not present yet (seeding stays idempotent).
+            var existing = (await tables.TablesAsync()).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            for (var n = 1; n <= 5; n++)
+                if (!existing.Contains(TableId(n)))
+                    await tables.SaveTableAsync(new(TableId(n), "lan-area", TableName(n)));
         }
 
         public T Track<T>(T disposable) where T : IDisposable { _disposables.Add(disposable); return disposable; }
@@ -164,17 +189,176 @@ public sealed partial class WebViewLanTwoDeviceTests
             return username;
         }
 
-        public async Task<WebViewApp> StartClientAsync(string username = "admin-e2e", string? pin = null, bool login = true)
+        public async Task<WebViewApp> StartClientAsync(string username = "admin-e2e", string? pin = null, bool login = true,
+            IReadOnlyList<string>? extraArguments = null)
         {
             var client = await WebViewApp.StartAsync(childArguments:
             [
                 $"--lan-server={Origin}", $"--lan-cert-sha256={pin ?? Pin}",
-                "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent"
+                "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent",
+                .. extraArguments ?? []
             ], executablePath: ClientExe);
             _clients.Add(client);
             if (login) await LoginClientUiAsync(client, username);
             Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False, "A LAN Client must never create a local authority database.");
             return client;
+        }
+
+        // ---- Shared-page interaction helpers (the same UI on Server and Client) ----------------------------
+
+        /// <summary>Adds one product through the shared sales page: search, configurator, add to cart.</summary>
+        public static async Task AddItemToCartAsync(IPage page, string productName)
+        {
+            await page.GetByPlaceholder("Tìm kiếm sản phẩm...").FillAsync(productName);
+            var tile = page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = productName });
+            await Assertions.Expect(tile, $"shared product tile for {productName}").ToBeVisibleAsync(new() { Timeout = 20_000 });
+            // A re-render can replace the tile between the actionability check and the click dispatch, so a
+            // click can be lost (dialog never opens, or opens without BeginConfigure running). Mirror a human:
+            // close a product-less dialog and click again.
+            var cancel = page.Locator("dialog#product-configurator").GetByRole(AriaRole.Button, new() { Name = "Hủy" });
+            for (var attempt = 0; ; attempt++)
+            {
+                await tile.ClickAsync();
+                try
+                {
+                    await page.WaitForFunctionAsync(
+                        "name => (document.querySelector('dialog#product-configurator')?.innerText || '').includes(name)", productName,
+                        new() { Timeout = 5_000 });
+                    break;
+                }
+                catch (TimeoutException) when (attempt < 4)
+                {
+                    if (await cancel.IsVisibleAsync()) await cancel.ClickAsync();
+                    await Task.Delay(500);
+                }
+                catch (TimeoutException)
+                {
+                    var dialog = await page.EvaluateAsync<string>("() => (document.querySelector('dialog#product-configurator')?.innerText || '').slice(0, 200)");
+                    Assert.Fail($"The configurator never opened for {productName}. Dialog={dialog}");
+                }
+            }
+            var add = page.Locator("dialog#product-configurator").GetByRole(AriaRole.Button, new() { Name = "Thêm vào giỏ", Exact = true });
+            await Assertions.Expect(add).ToBeEnabledAsync(new() { Timeout = 30_000 });
+            await add.ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart", Exact = true }))
+                .ToContainTextAsync(productName, new() { Timeout = 20_000 });
+            await page.GetByPlaceholder("Tìm kiếm sản phẩm...").FillAsync("");
+        }
+
+        /// <summary>Selects a dining table through the shared service-location combobox (creates the reservation).</summary>
+        public static async Task SelectSharedTableAsync(IPage page, string tableName)
+        {
+            await page.Locator("#sales-service-location").ClickAsync();
+            var option = page.Locator("#sales-service-location-list [data-slot='combobox-item']").Filter(new() { HasText = tableName });
+            await Assertions.Expect(option, $"shared table option {tableName}").ToBeVisibleAsync(new() { Timeout = 20_000 });
+            await option.ClickAsync();
+        }
+
+        /// <summary>Opens the shared table combobox without choosing (read-only visibility check).</summary>
+        public static async Task OpenSharedTableChoicesAsync(IPage page)
+        {
+            // A page that is blocked (a modal still open, a surface painting over the header) leaves the trigger in
+            // the DOM but never actionable, and Playwright's message alone cannot tell which. Capture what the
+            // cashier would actually see before failing.
+            try
+            {
+                await page.Locator("#sales-service-location").ClickAsync(new() { Timeout = 15_000 });
+            }
+            catch (TimeoutException)
+            {
+                var body = await page.EvaluateAsync<string>("() => (document.body?.innerText || '').replace(/\\s+/g, ' ').slice(0, 900)");
+                var overlays = await page.EvaluateAsync<string>(
+                    "() => [...document.querySelectorAll('dialog[open], [role=dialog], [data-state=open]')]" +
+                    ".map(d => (d.id || d.className || 'overlay') + ':' + (d.innerText || '').replace(/\\s+/g, ' ').slice(0, 160)).join(' || ')");
+                var trigger = await page.EvaluateAsync<string>(
+                    "() => { const t = document.querySelector('#sales-service-location'); if (!t) return 'absent';" +
+                    " const r = t.getBoundingClientRect(); const s = getComputedStyle(t);" +
+                    " return `rect=${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)} display=${s.display} visibility=${s.visibility} opacity=${s.opacity} disabled=${t.disabled}`; }");
+                throw new TimeoutException(
+                    $"shared service-location trigger never became actionable. {trigger} overlays=[{overlays}] body=[{body}]");
+            }
+            await page.Locator("#sales-service-location-list [data-slot='combobox-item']").First
+                .WaitForAsync(new() { Timeout = 20_000 });
+        }
+
+        /// <summary>
+        /// Saves the current cart as an open bill through the shared open-bills page — the same boundary the
+        /// Server UI uses (<c>ISalesBillWorkspace.SaveCurrentAsync</c> over the remote store on a Client).
+        /// </summary>
+        public static async Task SaveCurrentBillAsync(WebViewApp app)
+        {
+            await app.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+            var save = app.Page.GetByRole(AriaRole.Button, new() { Name = "Lưu bill hiện tại / làm mới", Exact = true });
+            await Assertions.Expect(save).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            await save.ClickAsync();
+            await Assertions.Expect(app.Page.GetByTestId("open-bill").First).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        }
+
+        /// <summary>
+        /// Pays the current cart in cash through the shared checkout: "Hoàn tất" → gateway prepare (locks the
+        /// saved bill server-side) → cash tendered → confirm. Returns the committed order code. With
+        /// <c>returnAfter=false</c> the post-payment navigation is skipped (the paid receipt surface is an
+        /// accepted end state; the restarted-renderer navigation after payment is a separate UAT gap).
+        /// </summary>
+        public static async Task<string> PayCashThroughCheckoutAsync(WebViewApp app, decimal? tendered = null, bool returnAfter = true)
+        {
+            await app.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
+            await Assertions.Expect(app.Page.Locator("[data-checkout-stage='ready']")).ToBeVisibleAsync(new() { Timeout = 45_000 });
+            await Assertions.Expect(app.Page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 20_000 });
+            var cash = app.Page.GetByRole(AriaRole.Button, new() { Name = "Tiền mặt", Exact = true });
+            if (await cash.CountAsync() > 0) await cash.ClickAsync();
+            if (tendered is { } amount)
+            {
+                foreach (var digit in amount.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                    await app.Page.GetByRole(AriaRole.Button, new() { Name = digit.ToString(), Exact = true }).ClickAsync();
+            }
+            else
+            {
+                // Suggestion buttons are the rounded-full pills; the first one is the exact remaining total.
+                await app.Page.Locator("[data-checkout-stage='ready'] button.rounded-full").First.ClickAsync();
+            }
+            await app.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true }).ClickAsync();
+            // Without a physical printer the page may legitimately stay on the paid receipt surface.
+            await Assertions.Expect(app.Page.GetByRole(AriaRole.Alert).First).ToContainTextAsync("Đã thanh toán đơn", new() { Timeout = 30_000 });
+            var code = (await app.Page.Locator("header p").InnerTextAsync()).Trim();
+            if (returnAfter)
+            {
+                var back = app.Page.GetByRole(AriaRole.Button, new() { Name = "Quay lại bán hàng", Exact = true });
+                if (await back.CountAsync() > 0) await back.EvaluateAsync("button => button.click()");
+                await Assertions.Expect(app.Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            }
+            return code;
+        }
+
+        /// <summary>Saves the current cart (if any) and pays it in cash through the shared pages.</summary>
+        public static async Task<string> SellAndPayCashAsync(WebViewApp app, string productName, decimal? tendered = null, bool returnAfter = true)
+        {
+            await AddItemToCartAsync(app.Page, productName);
+            return await PayCashThroughCheckoutAsync(app, tendered, returnAfter);
+        }
+
+        /// <summary>
+        /// Remounts an app's shared sales page by leaving it first (navigating to the same URL does not
+        /// recreate the component, so freshly committed Server state would be missed).
+        /// </summary>
+        public static async Task ReopenSalesPageAsync(WebViewApp app)
+        {
+            await app.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+            await app.Page.GetByRole(AriaRole.Heading, new() { Name = "Bill đang mở", Exact = true }).First
+                .WaitForAsync(new() { Timeout = 30_000 });
+            await app.Page.EvaluateAsync("() => Blazor.navigateTo('/')");
+            await app.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30_000 });
+        }
+
+        /// <summary>
+        /// Restarts a Client WITHOUT the test intent resets, so durable unknown-outcome intents survive the
+        /// restart (reset args only ever apply to a client's initial start, never a recovery round).
+        /// </summary>
+        public async Task RestartClientForRecoveryAsync(WebViewApp client, string username, params string?[] extraArguments)
+        {
+            await client.RestartAsync(childArguments:
+                [$"--lan-server={Origin}", $"--lan-cert-sha256={Pin}", .. extraArguments.Where(arg => arg is not null).Cast<string>()]);
+            await PairFixture.LoginClientUiAsync(client, username);
         }
 
         public static async Task SubmitLoginAsync(WebViewApp client, string username, string password)
@@ -184,13 +368,16 @@ public sealed partial class WebViewLanTwoDeviceTests
             await client.Page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập" }).ClickAsync();
         }
 
+        /// <summary>
+        /// Logs in through the shared login page and waits for the same first screen the Server shows:
+        /// the shared sales page (open shift) or the shared open-shift page.
+        /// </summary>
         public static async Task LoginClientUiAsync(WebViewApp client, string username)
         {
-            if (await client.Page.Locator("[data-lan-client-sales]").CountAsync() == 0)
-            {
-                if (await client.Page.GetByLabel("Tên đăng nhập").CountAsync() > 0) await SubmitLoginAsync(client, username, Pw);
-            }
-            try { await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 30_000 }); }
+            var landed = client.Page.Locator("[placeholder='Tìm kiếm sản phẩm...'], #opening-cash").First;
+            if (await landed.CountAsync() == 0 && await client.Page.GetByLabel("Tên đăng nhập").CountAsync() > 0)
+                await SubmitLoginAsync(client, username, Pw);
+            try { await landed.WaitForAsync(new() { Timeout = 30_000 }); }
             catch
             {
                 TestContext.Progress.WriteLine("LAN client login wait body:\n" + await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''"));

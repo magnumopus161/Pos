@@ -33,13 +33,16 @@ internal static class LanClientServiceBoundary
         "Pos.Core.ILanCheckoutPreparationIntentStore",
         "Pos.Core.ILanPreparedSettlementIntentStore",
         "Pos.App.ILanClientEnrollment",
-        "Pos.Core.ILanUnauthorizedNotifier"
+        "Pos.Core.ILanUnauthorizedNotifier",
+        "Pos.Core.ILanServiceInvoker"
     };
 
     internal static void Validate(IServiceCollection services)
     {
         foreach (var registration in services)
         {
+            // A shared-service proxy owns no data: every call is executed and authorized by the Server.
+            if (LanRemoteServiceRegistration.IsRemoteProxy(registration)) continue;
             if (ContainsAuthorityType(registration.ServiceType) ||
                 (registration.ImplementationType is not null && ContainsAuthorityType(registration.ImplementationType)) ||
                 (registration.ImplementationInstance is not null && ContainsAuthorityType(registration.ImplementationInstance.GetType())))

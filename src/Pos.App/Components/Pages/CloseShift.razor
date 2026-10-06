@@ -197,7 +197,9 @@
                     _backupWarning = $"Ca đã kết thành công nhưng backup sau kết ca thất bại: {ex.Message}";
                     return;
                 }
-                Navigation.NavigateTo("/open-shift", true);
+                // No forceLoad: it double-boots Blazor inside the BlazorWebView (see Login.razor). The shift is
+                // already closed server-side, so admission routes the operator to the open-shift page anyway.
+                Navigation.NavigateTo("/open-shift");
             }
             else _closeError = result.Error;
         }

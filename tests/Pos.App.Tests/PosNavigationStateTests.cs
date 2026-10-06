@@ -175,7 +175,7 @@ public sealed class PosNavigationStateTests : BunitContext
     }
 
     [Fact]
-    public async Task Lan_client_only_ever_shows_the_sales_home_even_with_every_permission()
+    public async Task Lan_client_shows_exactly_the_server_navigation_for_the_same_account()
     {
         var session = new FakeSession();
         foreach (var permission in Enum.GetValues<PosPermission>()) session.Permissions.Add(permission);
@@ -187,7 +187,13 @@ public sealed class PosNavigationStateTests : BunitContext
         var state = Services.GetRequiredService<PosNavigationState>();
         await state.EnsureLoadedAsync();
 
-        Assert.Equal(new[] { "/" }, state.VisibleItems().Select(item => item.Href));
+        // The Server computes navigation from the same three inputs; the deployment role is not one of them.
+        var expected = PosNavigationCatalog.Items
+            .Where(item => PosNavigationCatalog.CanSee(item, session.HasPermission, new FeatureToggleSettings(), FakeLicenseSource.Active()))
+            .Select(item => item.Href).ToArray();
+        Assert.Equal(expected, state.VisibleItems().Select(item => item.Href));
+        Assert.Contains("/settings", expected);
+        Assert.Contains("/users", expected);
     }
 
     [Fact]

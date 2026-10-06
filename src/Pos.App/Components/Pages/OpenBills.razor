@@ -2,7 +2,7 @@
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @implements IDisposable
 @inject IOpenBillStore Bills
-@inject WaiterOrderingService WaiterWorkflow
+@inject IWaiterWorkflow WaiterWorkflow
 @inject ISalesBillWorkspace Workspace
 @inject Cart Order
 @inject IDiningTableStore Tables

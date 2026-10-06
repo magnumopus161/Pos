@@ -322,7 +322,7 @@
         if (js is not null) await js.InvokeVoidAsync("open", uri.ToString(), "_blank", "noopener,noreferrer");
     }
 
-    private AuthSession? CurrentAuth => (AuthSession?)Services.GetService(typeof(AuthSession));
+    private IPosSession? CurrentAuth => (IPosSession?)Services.GetService(typeof(IPosSession));
     private bool CanReprint => CurrentAuth?.HasPermission(PosPermission.ReceiptsReprint) ?? true;
     private bool CanIssueInvoice => CurrentAuth?.HasPermission(PosPermission.InvoicesIssue) ?? false;
 

@@ -74,9 +74,9 @@ internal static class PosNavigationCatalog
     private static readonly string[] FrequentPaths =
         ["/", "/bills", "/tables", "/orders", "/kitchen", "/history", "/reports/daily", "/cash-ledger", "/close-shift", "/reservations"];
 
+    /// <summary>Role-neutral: a LAN Client sees exactly the Server's navigation for the same account.</summary>
     internal static bool CanSee(PosNavigationItem item, Func<PosPermission, bool> hasPermission,
-        PosAppRole role, FeatureToggleSettings features, LicenseStatus? license) =>
-        (role != PosAppRole.LanClient || item.Href == "/") &&
+        FeatureToggleSettings features, LicenseStatus? license) =>
         SubscriptionEnabled(item.Href, license) && FeatureEnabled(item.Href, features) &&
         (hasPermission(item.Permission) ||
          (item.Href == "/kitchen" && hasPermission(PosPermission.SalesAccess)) ||

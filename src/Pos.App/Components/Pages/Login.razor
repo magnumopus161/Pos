@@ -303,7 +303,12 @@
             }
         }
 
-        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift", true);
+        // No forceLoad: a forced document navigation inside the BlazorWebView re-evaluates the host page while
+        // the platform has already injected its interop bridge, which surfaces as "Identifier 'channel' has
+        // already been declared" + "Blazor has already started" and orphans the renderer the .NET side is
+        // using (observed on Android as "An unhandled error has occurred"). The router rebuilds the shell from
+        // the refreshed session, which is what the forced load was standing in for.
+        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift");
     }
 
     public void Dispose()

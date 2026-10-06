@@ -85,8 +85,7 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(await f.Api.FindCommittedQrSettlementAsync(f.Command), Is.Null);
         Assert.That(await f.CountsAsync(includeSchema: true), Is.EqualTo(afterFunding));
         await f.AssertUnsettledAsync();
-        await Assertions.Expect(f.Client.Page.GetByText("Đang thanh toán", new() { Exact = true }).Last).ToBeVisibleAsync();
-        Assert.That(await f.Client.Page.GetByText("Đã thanh toán", new() { Exact = false }).CountAsync(), Is.Zero);
+        await f.AssertClientSeesLockedBillAsync();
     }
 
     [Test]
@@ -505,14 +504,37 @@ public sealed partial class WebViewLanTwoDeviceTests
             {
                 await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30000 });
                 var database = Path.Combine(server.DataDirectory, "pos.db3");
+                // The Server seeds its own first-run rows lazily (find-then-insert) while this test store writes to
+                // the same file, so a Busy write lock or a losing UNIQUE insert is a harness race, not a product
+                // failure: retry, and skip rows that are already there.
                 var tables = new SqliteDiningTableStore(database);
-                await tables.SaveAreaAsync(new("qr-e2e-area", "QR E2E area"));
-                await tables.SaveTableAsync(new("qr-e2e-table", "qr-e2e-area", "QR E2E table"));
-                await new SqliteProductStore(database).SaveAsync(new Product("qr-e2e-tea", "QR E2E tea", 20000m, "Trà"));
+                var products = new SqliteProductStore(database);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        if ((await tables.TablesAsync()).All(table => table.Id != "qr-e2e-table"))
+                        {
+                            await tables.SaveAreaAsync(new("qr-e2e-area", "QR E2E area"));
+                            await tables.SaveTableAsync(new("qr-e2e-table", "qr-e2e-area", "QR E2E table"));
+                        }
+                        if ((await products.AllAsync()).All(product => product.Id != "qr-e2e-tea"))
+                            await products.SaveAsync(new Product("qr-e2e-tea", "QR E2E tea", 20000m, "Trà"));
+                        break;
+                    }
+                    catch (SQLiteException error) when (attempt < 6 &&
+                        (error.Message.Contains("UNIQUE constraint failed", StringComparison.Ordinal) ||
+                         error.Result is SQLite3.Result.Busy or SQLite3.Result.Locked))
+                    {
+                        await Task.Delay(250 * attempt);
+                    }
+                }
                 var pin = await CertificatePinAsync(port);
                 var origin = new Uri($"https://127.0.0.1:{port}/");
                 client = await WebViewApp.StartAsync(childArguments:
-                    [$"--lan-server={origin}", $"--lan-cert-sha256={pin}"], executablePath: clientExe);
+                    [$"--lan-server={origin}", $"--lan-cert-sha256={pin}",
+                     "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent"],
+                    executablePath: clientExe);
                 await LoginLanClientAsync(client);
                 foreach (var page in new[] { server.Page, client.Page })
                     Assert.That(await page.EvaluateAsync<bool>("""
@@ -522,25 +544,42 @@ public sealed partial class WebViewLanTwoDeviceTests
                             catch { return false; }
                         })
                         """), Is.True, "Fresh published titlebar stylesheet must be loaded from its real RCL namespace.");
-                await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm QR E2E tea", Exact = true }).ClickAsync();
-                await client.Page.Locator("#lan-client-table").ClickAsync();
-                await client.Page.GetByRole(AriaRole.Option, new() { Name = "QR E2E table", Exact = true }).ClickAsync();
-                await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
-                var lockButton = client.Page.GetByRole(AriaRole.Button, new() { Name = "Khóa", Exact = true });
-                await Assertions.Expect(lockButton).ToBeEnabledAsync(new() { Timeout = 30000 });
-                await lockButton.ClickAsync();
-                await client.Page.GetByText("Đang thanh toán", new() { Exact = true }).Last.WaitForAsync();
+                // Create the saved bill through the shared sales page, then lock it through the authoritative LAN
+                // lock command — the same route the operator's "lock for payment" uses. The shared checkout would
+                // instead open a payment session, and QR preparation deliberately refuses a bill that already has
+                // one (SqliteOrderStore.LanQr line 60-63), because the QR command is a separate money path.
+                await PairFixture.AddItemToCartAsync(client.Page, "QR E2E tea");
+                await PairFixture.SelectSharedTableAsync(client.Page, "QR E2E table");
+                await PairFixture.SaveCurrentBillAsync(client);
+                await PairFixture.ReopenSalesPageAsync(client);
                 api = new(origin, pin);
                 Assert.That(await api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
                 var actor = (await api.SessionAsync())!;
                 Assert.That(actor.WorkSessionId, Is.Not.Empty);
-                var bill = (await new SqliteOpenBillStore(database).ActiveAsync()).Single();
+                var openBills = new SqliteOpenBillStore(database);
+                var orders = new SqliteOrderStore(database);
+                var saved = (await openBills.ActiveAsync()).Single();
+                Assert.That(saved.State, Is.EqualTo(OpenBillState.Open));
+                // The Client's own page is live while this runs and can still touch the saved bill, so a lost CAS
+                // is retried with a fresh command id (a durable command rejects a changed payload on replay).
+                LanLockBillResult? locked = null;
+                for (var attempt = 0; attempt < 10; attempt++)
+                {
+                    var latest = (await openBills.FindAsync(saved.Id))!;
+                    if (latest.State == OpenBillState.PaymentInProgress) { locked = null; break; }
+                    locked = await api.LockBillAsync(new(Guid.NewGuid(), saved.Id, latest.Revision));
+                    if (locked?.Outcome == LanBillLockOutcome.Applied) break;
+                    await Task.Delay(300);
+                }
+                var bill = (await openBills.FindAsync(saved.Id))!;
+                Assert.That(locked?.Outcome ?? LanBillLockOutcome.Applied, Is.EqualTo(LanBillLockOutcome.Applied),
+                    $"lock outcome {locked?.Outcome} on revision {bill.Revision}");
                 Assert.That(bill.State, Is.EqualTo(OpenBillState.PaymentInProgress));
                 await new SqliteSettingsStore(database).SetPaymentSettingsAsync(new(QrEnabled: true,
                     ProviderBankAccountId: "synthetic-e2e-client", ProviderApiTokenReference: PayOsCredentialReferences.ApiKey,
                     ProviderMerchantAccountReference: PayOsCredentialReferences.ChecksumKey));
                 var command = new LanCreateQrPaymentCommand(Guid.NewGuid(), bill.Id, bill.Revision);
-                var prepared = await new SqliteOrderStore(database).PrepareQrAsync(command, actor.UserId, actor.DisplayName, actor.WorkSessionId!);
+                var prepared = await orders.PrepareQrAsync(command, actor.UserId, actor.DisplayName, actor.WorkSessionId!);
                 Assert.That(prepared.Outcome, Is.EqualTo(LanQrPreparationOutcome.Prepared));
                 var shift = await new SqliteWorkSessionStore(database).FindAsync(actor.WorkSessionId!);
                 Assert.That(shift, Is.Not.Null);
@@ -563,8 +602,8 @@ public sealed partial class WebViewLanTwoDeviceTests
                     CashLedgerBaseline = cashLedgerBaseline
                 };
                 await fixture.LoginRawAsync();
-                await Assertions.Expect(client.Page.GetByText(bill.OrderCode, new() { Exact = true })).ToBeVisibleAsync();
-                await Assertions.Expect(client.Page.Locator($"#lan-cash-tendered-{bill.Id}")).ToBeVisibleAsync();
+                // Positive native-WebView evidence: the shared sales page rendered from a completed Client load.
+                await Assertions.Expect(client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30000 });
                 Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
                 return fixture;
             }
@@ -593,6 +632,7 @@ public sealed partial class WebViewLanTwoDeviceTests
                 ["--lan-listen=127.0.0.1", $"--lan-port={Port}", "--e2e-bootstrap", "--e2e-mode=authenticated", "--e2e-lan-qr-settlement"]);
             await Server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30000 });
             Assert.That(await CertificatePinAsync(Port), Is.EqualTo(Pin), "Restart must preserve the enrolled identity.");
+            // Recovery restart: NO intent resets, so the stored settle intent survives and can reconcile.
             await Client.RestartAsync(childArguments: [$"--lan-server={Origin}", $"--lan-cert-sha256={Pin}"]);
             await LoginLanClientAsync(Client);
             Assert.That(await Api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
@@ -700,22 +740,40 @@ public sealed partial class WebViewLanTwoDeviceTests
             Assert.That(tombstone.PaymentSessionId, Is.EqualTo(Preparation.Session.Id));
             Assert.That(snapshot.Tables.Tables.Single(table => table.Id == "qr-e2e-table").Status,
                 Is.EqualTo(DiningTableStatus.NeedsCleaning));
-            // Positive native-WebView evidence: these only render from a completed
-            // Client workspace load. Raw API state alone does not prove UI consumption.
-            await Assertions.Expect(Client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm QR E2E tea", Exact = true })).ToBeVisibleAsync();
-            await Client.Page.GetByRole(AriaRole.Button, new() { Name = "Làm mới", Exact = true }).ClickAsync();
-            await Assertions.Expect(Client.Page.GetByText("Không có đơn đang mở.", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
-            await Assertions.Expect(Client.Page.GetByText(Bill.OrderCode, new() { Exact = true })).ToHaveCountAsync(0);
-            // LanClientSales only exposes Available tables in its picker; NeedsCleaning
-            // has no status badge in this UI and must not become selectable as Available.
-            await Client.Page.Locator("#lan-client-table").ClickAsync();
-            await Assertions.Expect(Client.Page.GetByRole(AriaRole.Option, new() { Name = "QR E2E table", Exact = true })).ToHaveCountAsync(0);
+            // Positive native-WebView evidence: the shared pages only render this from a completed Client load.
+            // Raw API state alone does not prove UI consumption.
+            await Client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+            await Assertions.Expect(Client.Page.GetByTestId("bill-editor")).ToHaveCountAsync(0, new() { Timeout = 30000 });
+            await Assertions.Expect(Client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiếp tục thanh toán", Exact = true })).ToHaveCountAsync(0);
+            // The paid bill is gone from the Client's active list, and the shared sales page still mounts.
+            await PairFixture.ReopenSalesPageAsync(Client);
+            await Assertions.Expect(Client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            // NeedsCleaning has no status badge in the shared UI and must not become selectable as Available.
+            await PairFixture.OpenSharedTableChoicesAsync(Client.Page);
+            var choices = Client.Page.Locator("#sales-service-location-list [data-slot='combobox-item']");
+            await Assertions.Expect(choices.Filter(new() { HasText = "QR E2E table" })).ToHaveCountAsync(0, new() { Timeout = 20000 });
             await Client.Page.Keyboard.PressAsync("Escape");
-            await Assertions.Expect(Client.Page.Locator($"#lan-cash-tendered-{Bill.Id}")).ToHaveCountAsync(0, new() { Timeout = 20000 });
-            await Assertions.Expect(Client.Page.GetByText("Đang thanh toán", new() { Exact = true })).ToHaveCountAsync(0);
             Assert.That(await Client.Page.GetByRole(AriaRole.Button, new() { Name = "QR PayOS", Exact = true }).CountAsync(), Is.Zero);
             Assert.That(await Client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
             Assert.That(File.Exists(Path.Combine(Client.DataDirectory, "pos.db3")), Is.False);
+        }
+
+        /// <summary>
+        /// The Client's own view of a locked bill: the shared open-bills page offers to continue the payment,
+        /// which only renders from authoritative Server state. Replaces the prototype's "Đang thanh toán" badge.
+        /// </summary>
+        public async Task AssertClientSeesLockedBillAsync()
+        {
+            await Client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+            var continueButton = Client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiếp tục thanh toán", Exact = true });
+            if (await continueButton.CountAsync() == 0)
+            {
+                // The list loads asynchronously and the editor binds to the first bill.
+                await Client.Page.Locator("[data-testid='open-bill']").First.ClickAsync();
+            }
+            await Assertions.Expect(continueButton).ToBeVisibleAsync(new() { Timeout = 30000 });
+            Assert.That(await Client.Page.GetByText("Đã thanh toán", new() { Exact = false }).CountAsync(), Is.Zero);
+            Assert.That(await Client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
         }
 
         public async Task AssertCommittedVisibleInServerHistoryAsync()

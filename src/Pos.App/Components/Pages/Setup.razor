@@ -72,7 +72,9 @@
             return;
         }
         await Onboarding.BeginFirstRunAsync();
-        Navigation.NavigateTo("/login?returnUrl=%2Fstore-setup", true);
+        // No forceLoad: it double-boots Blazor inside the BlazorWebView (see Login.razor). The administrator
+        // and first-run flags are already persisted, and the login page reads them on mount.
+        Navigation.NavigateTo("/login?returnUrl=%2Fstore-setup");
     }
 
     private sealed class SetupModel

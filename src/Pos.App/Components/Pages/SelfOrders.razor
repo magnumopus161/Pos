@@ -1,8 +1,8 @@
 @page "/self-orders"
 @using System.Text.Json
 @attribute [RequirePermission(PosPermission.SettingsManage)]
-@inject SelfOrderService SelfOrderWorkflow
-@inject SelfOrderLanHost LanHost
+@inject ISelfOrderWorkflow SelfOrderWorkflow
+@inject ISelfOrderLanHost LanHostControl
 @inject IDiningTableStore DiningTables
 @inject IPosSession Auth
 @inject IJSRuntime JS
@@ -128,13 +128,16 @@
     private bool _error;
     private SelfOrderRoutingMode _routing = SelfOrderRoutingMode.StaffApproval;
     private SelfOrderSessionIssue? _issued;
+    // The guest/waiter web host always runs on the Server device; its status is read through the shared contract.
+    private SelfOrderLanHostStatus LanHost = new(false, false, false, null, "", "");
     private string? _rejectId;
     private string _rejectReason = "";
 
     protected override async Task OnInitializedAsync()
     {
         SelfOrderWorkflow.RequestsChanged += OnRequestsChanged;
-        await LanHost.StartAsync();
+        await LanHostControl.StartAsync();
+        LanHost = await LanHostControl.StatusAsync();
         await ReloadAsync();
     }
 

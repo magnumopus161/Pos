@@ -155,6 +155,14 @@
     <ItemGroup Condition="'$(PosTailwind3Preview)' != 'true'">
         <Content Remove="wwwroot/index.v3.html;wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/container-fallback.v3.js" />
     </ItemGroup>
+    <!-- The shared host page links the title bar stylesheet under the component library's canonical namespace.
+         That library is only referenced for Windows, so Android builds answered the request with 404 on every
+         document. Ship the same bytes as a static asset for the other targets: the title bar itself does not
+         exist there, the file is inert, and the host page stops asking for something it cannot get. -->
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+        <Content Include="..\..\vendor\BlazorHybrid.TitleBarKit\src\BlazorHybrid.TitleBarKit\wwwroot\titlebar.css"
+                 Link="wwwroot\_content\BlazorHybrid.TitleBarKit\titlebar.css" />
+    </ItemGroup>
     <!-- Must run before the static web asset targets read Content: ResolveProjectStaticWebAssets runs before
          PrepareForBuild on the Android pipeline and fails if an explicitly declared file is not yet generated. -->
     <Target Name="BuildPosTailwind3Preview" BeforeTargets="ResolveStaticWebAssetsConfiguration;ResolveProjectStaticWebAssets;AssignTargetPaths;PrepareForBuild" Condition="'$(PosTailwind3Preview)' == 'true'">

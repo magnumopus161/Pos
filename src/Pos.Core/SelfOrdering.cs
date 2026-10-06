@@ -82,7 +82,7 @@ public sealed class SelfOrderService(
     KitchenTicketDispatchService kitchen,
     PromotionEvaluationService? promotions = null,
     TimeProvider? clock = null,
-    IDistributionService? distribution = null)
+    IDistributionService? distribution = null) : ISelfOrderWorkflow
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     public event EventHandler? RequestsChanged;

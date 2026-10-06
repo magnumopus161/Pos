@@ -194,7 +194,7 @@ public interface ILoyaltyBalanceReader
     Task<int> TotalAvailablePointsAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 }
 
-public sealed class ManagerApprovalService(IUserStore users, IPasswordHasher passwords)
+public sealed class ManagerApprovalService(IUserStore users, IPasswordHasher passwords) : IManagerApprovalService
 {
     public const string GenericApprovalFailure = "Thông tin quản lý không hợp lệ hoặc không đủ quyền duyệt.";
 

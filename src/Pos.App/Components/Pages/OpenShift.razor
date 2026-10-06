@@ -407,14 +407,18 @@
             await JS.InvokeVoidAsync("toast.error", result.Error ?? "Không thể mở ca. Vui lòng thử lại.");
             return;
         }
-        Navigation.NavigateTo(Auth.TakeDestination(), true);
+        // Plain router navigation on purpose: a forced document load inside the BlazorWebView re-evaluates the
+        // host page while the platform bridge is already injected, which orphans the renderer the .NET side is
+        // using ("channel has already been declared" / "Blazor has already started"). The router re-runs
+        // admission from the refreshed session, which is what the forced load stood in for.
+        Navigation.NavigateTo(Auth.TakeDestination());
     }
 
     private void Logout()
     {
         Cart.Clear();
         Auth.Logout();
-        Navigation.NavigateTo("/login", true);
+        Navigation.NavigateTo("/login");
     }
 
     public void Dispose() => _clock?.Dispose();

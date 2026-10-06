@@ -58,6 +58,85 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(await client.Page.Locator("#lan-server-pin").CountAsync(), Is.EqualTo(0));
     }
 
+    private static async Task OpenSettingsOnServerAsync(PairFixture fixture)
+    {
+        await fixture.Server.Page.EvaluateAsync("() => Blazor.navigateTo('/settings')");
+        await fixture.Server.Page.Locator("#lan-pairing-enabled").WaitForAsync(new() { Timeout = 30_000 });
+    }
+
+    private static async Task SubmitOneTapAsync(WebViewApp client, PairFixture fixture)
+    {
+        await client.Page.Locator("#lan-server-endpoint").FillAsync(fixture.Origin.AbsoluteUri);
+        await client.Page.Locator("#lan-pairing-one-tap").ClickAsync(new() { Timeout = 30_000 });
+    }
+
+    [Test]
+    [Category("LanEnrollment")]
+    public async Task Windows_client_pairs_with_one_tap_after_the_operator_allows_the_device()
+    {
+        await using var fixture = await PairFixture.CreateAsync();
+        var client = await StartUnenrolledClientAsync(fixture);
+        try
+        {
+            await AssertPairingScreenShapeAsync(client);
+
+            // Nobody reads or types a code and nobody opens a dialog first: asking is what raises the prompt.
+            await SubmitOneTapAsync(client, fixture);
+            await Assertions.Expect(client.Page.Locator("#lan-pairing-waiting")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+
+            var request = fixture.Server.Page.Locator("#lan-pairing-request");
+            await request.WaitForAsync(new() { Timeout = 60_000 });
+            Assert.That((await request.InnerTextAsync()).Trim().Length, Is.GreaterThan(0), "The device name must identify the asking machine.");
+            Assert.That(await fixture.Server.Page.Locator("#lan-pairing-otp").CountAsync(), Is.EqualTo(0), "One-tap must not display a code.");
+            await fixture.Server.Page.Locator("#lan-pairing-approve").ClickAsync(new() { Timeout = 30_000 });
+
+            // The client completes the same SRP proof and lands on the shared login screen, enrolled.
+            await client.Page.Locator("#username").WaitForAsync(new() { Timeout = 60_000 });
+            Assert.That(client.Page.Url, Does.Contain("/login"));
+            Assert.That(await client.Page.Locator("#lan-server-pin").CountAsync(), Is.EqualTo(0));
+            await LoginLanClientAsync(client);
+            Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False, "Client must not own business SQLite.");
+
+            // Enrolment is durable: a restart without arguments never shows the pairing screen again.
+            await client.RestartAsync(childArguments: []);
+            await client.Page.Locator("#username").WaitForAsync(new() { Timeout = 45_000 });
+            Assert.That(client.Page.Url, Does.Not.Contain("/connect-server"));
+        }
+        catch { await client.CaptureAsync("lan-enrollment-one-tap-failure"); throw; }
+        finally
+        {
+            await ResetClientEnrollmentAsync(client);
+            await client.DisposeAsync();
+        }
+    }
+
+    [Test]
+    [Category("LanEnrollment")]
+    public async Task Windows_client_one_tap_is_refused_when_the_shop_switches_pairing_off()
+    {
+        await using var fixture = await PairFixture.CreateAsync();
+        var client = await StartUnenrolledClientAsync(fixture);
+        try
+        {
+            await OpenSettingsOnServerAsync(fixture);
+            await fixture.Server.Page.Locator("#lan-pairing-enabled").ClickAsync(new() { Timeout = 30_000 });
+            await Assertions.Expect(fixture.Server.Page.Locator("#lan-pairing-waiting")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+            await SubmitOneTapAsync(client, fixture);
+
+            // Switched off: the client is told to ask the shop, no prompt is raised and nothing is enrolled.
+            await Assertions.Expect(client.Page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            await AssertPairingScreenShapeAsync(client);
+            Assert.That(await fixture.Server.Page.Locator("#lan-pairing-request").CountAsync(), Is.EqualTo(0));
+            Assert.That(await fixture.Server.Page.Locator("#lan-pairing-otp").CountAsync(), Is.EqualTo(0));
+        }
+        catch { await client.CaptureAsync("lan-enrollment-one-tap-off-failure"); throw; }
+        finally
+        {
+            await ResetClientEnrollmentAsync(client);
+            await client.DisposeAsync();
+        }
+    }
+
     [Test]
     [Category("LanEnrollment")]
     public async Task Windows_client_pairs_with_one_time_code_on_a_separate_screen_then_logs_in_and_stays_enrolled()

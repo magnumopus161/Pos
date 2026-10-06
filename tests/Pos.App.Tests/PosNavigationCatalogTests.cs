@@ -36,21 +36,24 @@ public sealed class PosNavigationCatalogTests
     public void Permissions_and_existing_aliases_are_preserved(string path, PosPermission permission)
     {
         var item = PosNavigationCatalog.Items.Single(x => x.Href == path);
-        Assert.True(PosNavigationCatalog.CanSee(item, p => p == permission, PosAppRole.Local, new(), null));
-        Assert.False(PosNavigationCatalog.CanSee(item, _ => false, PosAppRole.Local, new(), null));
+        Assert.True(PosNavigationCatalog.CanSee(item, p => p == permission, new(), null));
+        Assert.False(PosNavigationCatalog.CanSee(item, _ => false, new(), null));
     }
 
     [Fact]
     public void Paid_modules_do_not_flash_before_license_is_loaded()
     {
         var item = PosNavigationCatalog.Items.Single(x => x.Href == "/");
-        Assert.False(PosNavigationCatalog.CanSee(item, _ => true, PosAppRole.Local, new(), null));
+        Assert.False(PosNavigationCatalog.CanSee(item, _ => true, new(), null));
     }
 
     [Fact]
-    public void Client_transitional_route_restrictions_are_not_weakened()
+    public void Visibility_is_role_neutral_so_client_and_server_navigation_are_identical()
     {
-        var item = PosNavigationCatalog.Items.Single(x => x.Href == "/settings");
-        Assert.False(PosNavigationCatalog.CanSee(item, _ => true, PosAppRole.LanClient, new(), null));
+        // The signature has no deployment-role input: the same account sees the same entries on both roles.
+        var settings = PosNavigationCatalog.Items.Single(x => x.Href == "/settings");
+        Assert.True(PosNavigationCatalog.CanSee(settings, p => p == PosPermission.SettingsManage, new(), null));
+        Assert.DoesNotContain(typeof(PosNavigationCatalog).GetMethod("CanSee", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetParameters(), parameter => parameter.ParameterType == typeof(PosAppRole));
     }
 }

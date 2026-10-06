@@ -164,6 +164,15 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
+		// Role-neutral page contracts: a LAN Client registers remote proxies of these same interfaces.
+		builder.Services.AddSingleton<IUserAdministration>(sp => sp.GetRequiredService<UserAdministration>());
+		builder.Services.AddSingleton<IRoleAdministration>(sp => sp.GetRequiredService<RoleAdministration>());
+		builder.Services.AddSingleton<IManagerApprovalService>(sp => sp.GetRequiredService<ManagerApprovalService>());
+		builder.Services.AddSingleton<IPaymentConfigurationService>(sp => sp.GetRequiredService<PaymentConfigurationService>());
+		builder.Services.AddSingleton<ISelfOrderWorkflow>(sp => sp.GetRequiredService<SelfOrderService>());
+		builder.Services.AddSingleton<IWaiterWorkflow>(sp => sp.GetRequiredService<WaiterOrderingService>());
+		builder.Services.AddSingleton<IOnlineOrderWorkflow>(sp => sp.GetRequiredService<OnlineOrderService>());
+		builder.Services.AddSingleton<ISelfOrderLanHost>(sp => sp.GetRequiredService<SelfOrderLanHost>());
 		builder.Services.AddSingleton(sp => new WorkforceReportService(
 			sp.GetRequiredService<IWorkforceStore>(), sp.GetRequiredService<SqliteOrderStore>()));
 		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(

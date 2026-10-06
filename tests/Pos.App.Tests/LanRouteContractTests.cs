@@ -15,11 +15,12 @@ public sealed class LanRouteContractTests
             Assert.True(contracts.ContainsKey(route.Route), $"Missing LAN route contract for {route.Route} ({route.File}).");
         foreach (var route in contracts.Keys)
             Assert.Contains(routes, item => item.Route == route);
-        Assert.Contains(contracts.Values, item => item.Classification == LanRouteClassification.SupportedRemote);
-        Assert.All(contracts.Values.Where(item => item.Classification == LanRouteClassification.SupportedRemote), item =>
+        Assert.Contains(contracts.Values, item => item.Classification == LanRouteClassification.SharedRemote);
+        // Server and Client render the same page for every operational route; only the services differ.
+        Assert.DoesNotContain(contracts.Values, item => item.Classification == LanRouteClassification.ServerOnlyAdmin);
+        Assert.All(contracts.Values.Where(item => item.Classification == LanRouteClassification.SharedRemote), item =>
         {
             Assert.False(string.IsNullOrWhiteSpace(item.Capability));
-            Assert.NotNull(item.Permission);
             Assert.False(string.IsNullOrWhiteSpace(item.Module));
             Assert.False(string.IsNullOrWhiteSpace(item.SnapshotContract));
             Assert.False(string.IsNullOrWhiteSpace(item.TestMapping));
@@ -68,10 +69,18 @@ public sealed class LanRouteContractTests
             "/api/v1/payments/session/prepare", "/api/v1/payments/session/settle" };
         var reservations = new[] { "/api/v1/tables/reservations", "/api/v1/tables/reservations/move",
             "/api/v1/tables/reservations/release" };
+        // Shared remote service layer: executes an allowlisted Server service contract for the bearer actor
+        // (LanRemoteServiceCatalog). It inherits each contract's own CAS/revision semantics; a lost reply is
+        // reported to the page as an unknown outcome (IOException), never as success. LanRemoteServiceTests.
+        var sharedServices = new[] { "/api/v1/services" };
         var expected = reads.Select(p => (Method: "GET", Path: p))
-            .Concat(queries.Concat(optionalRecovery).Concat(mutations).Concat(reservations)
+            .Concat(queries.Concat(optionalRecovery).Concat(mutations).Concat(reservations).Concat(sharedServices)
                 .Concat(mutations.Select(p => p + "/receipt"))
-                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove", "/api/v1/pairing/qr", "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
+                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove", "/api/v1/pairing/qr",
+                    // One-tap enrolment: a client asks to join inside the operator-opened window, then polls its
+                    // own request. Neither creates business state and neither carries a secret before approval.
+                    "/api/v1/pairing/request", "/api/v1/pairing/request/status",
+                    "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
                 .Select(p => (Method: "POST", Path: p))).ToArray();
         Assert.NotEmpty(endpoints);
         Assert.Equal(endpoints.Length, endpoints.Distinct().Count());
@@ -91,33 +100,27 @@ public sealed class LanRouteContractTests
         }
     }
 
-    private static IReadOnlyDictionary<string, LanRouteContract> Contracts() => new Dictionary<string, LanRouteContract>(StringComparer.Ordinal)
+    private static IReadOnlyDictionary<string, LanRouteContract> Contracts()
     {
-        ["/"] = new(LanRouteClassification.SupportedRemote, "workspace.sales", PosPermission.SalesAccess, "Sales+Tables", "GET /api/v2/workspace/snapshot + POST /api/v2/workspace/events; commands revalidate", "LanClientSalesPageTests; LanServerHostTests; US-33 RETEST REQUIRED"),
-        ["/login"] = Shell("account login after device pairing"),
-        ["/connect-server"] = Shell("client-local discovery + OTP/QR device pairing, no account credentials"),
-        ["/logout"] = Shell("client-local token clear"),
-        ["/access-denied"] = Shell("client-local denial"),
-        ["/not-found"] = Shell("client-local not found"),
-        ["/functions"] = Shell("mobile launcher: account block + links the Client shell already allows, no business data"),
-        ["/open-shift"] = Unsupported(),
-        ["/setup"] = Unsupported(),
-        ["/branch-reports"] = ServerOnly(), ["/cash-ledger"] = ServerOnly(), ["/checkout"] = Unsupported(),
-        ["/close-shift"] = ServerOnly(), ["/customers"] = ServerOnly(), ["/reports/daily"] = ServerOnly(),
-        ["/data-onboarding"] = ServerOnly(), ["/store-setup"] = ServerOnly(), ["/data-protection"] = ServerOnly(),
-        ["/tables"] = ServerOnly(), ["/einvoices"] = ServerOnly(), ["/financial-corrections"] = ServerOnly(),
-        ["/hardware-support"] = ServerOnly(), ["/inventory"] = ServerOnly(), ["/kitchen"] = ServerOnly(),
-        ["/menu-management"] = ServerOnly(), ["/online-orders"] = ServerOnly(), ["/bills"] = Unsupported(),
-        ["/orders"] = ServerOnly(), ["/payment-reconciliation"] = ServerOnly(), ["/pricing"] = ServerOnly(),
-        ["/promotions"] = ServerOnly(), ["/reservations"] = ServerOnly(), ["/self-orders"] = ServerOnly(),
-        ["/settings"] = ServerOnly(), ["/support"] = ServerOnly(), ["/history"] = ServerOnly(),
-        ["/users"] = ServerOnly(), ["/waiter-devices"] = ServerOnly(), ["/workforce"] = ServerOnly()
-    };
+        var contracts = new Dictionary<string, LanRouteContract>(StringComparer.Ordinal)
+        {
+            ["/login"] = Shell("account login after device pairing"),
+            ["/connect-server"] = Shell("client-local discovery + OTP/QR device pairing, no account credentials"),
+            ["/logout"] = Shell("client-local token clear"),
+            ["/access-denied"] = Shell("client-local denial"),
+            ["/not-found"] = Shell("client-local not found"),
+            // First-run administrator creation only exists on an uninitialised Server.
+            ["/setup"] = Unsupported(),
+        };
+        foreach (var route in PageRoutes().Select(item => item.Route).Distinct())
+            contracts.TryAdd(route, Shared());
+        return contracts;
+    }
 
     private static LanRouteContract Shell(string capability) => new(LanRouteClassification.ClientLocalShell, capability, null, "none", "no SQLite authority", "LanDeploymentRoleTests");
-    private static LanRouteContract ServerOnly() => new(LanRouteClassification.ServerOnlyAdmin, "hidden-from-lan-nav", null, "local/server", "not exposed in LanClient", "LanRouteContractTests");
+    private static LanRouteContract Shared() => new(LanRouteClassification.SharedRemote, "shared-page", null, "same route policy as Server",
+        "POST /api/v1/services (LanRemoteServiceCatalog) + Server-authoritative sales/payment routes", "LanRemoteServiceTests; Server+Client parity E2E");
     private static LanRouteContract Unsupported() => new(LanRouteClassification.UnsupportedFailClosed, "hidden-from-lan-nav", null, "unsupported", "AppRouteView redirects before page instantiation", "LanDeploymentRoleTests");
-
     private static (string Route, string File)[] PageRoutes()
     {
         var pages = Path.Combine(FindRepositoryRoot(), "src", "Pos.App", "Components", "Pages");
@@ -133,7 +136,7 @@ public sealed class LanRouteContractTests
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
-    private enum LanRouteClassification { SupportedRemote, ClientLocalShell, ServerOnlyAdmin, UnsupportedFailClosed }
+    private enum LanRouteClassification { SharedRemote, ClientLocalShell, ServerOnlyAdmin, UnsupportedFailClosed }
     private sealed record LanRouteContract(LanRouteClassification Classification, string Capability,
         PosPermission? Permission, string Module, string SnapshotContract, string TestMapping);
 }

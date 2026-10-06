@@ -1,8 +1,8 @@
 @page "/users"
 @using System.Text
 @attribute [RequireAnyPermission(PosPermission.UsersManage, PosPermission.RolesManage)]
-@inject UserAdministration Users
-@inject RoleAdministration Roles
+@inject IUserAdministration Users
+@inject IRoleAdministration Roles
 @inject IPosSession Auth
 @inject IJSRuntime JS
 

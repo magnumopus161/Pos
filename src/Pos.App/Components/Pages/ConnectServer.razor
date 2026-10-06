@@ -24,14 +24,17 @@
                 @if (_endpointError is not null) { <FieldError>@_endpointError</FieldError> }
                 <FieldDescription>Nếu mạng chặn tự tìm, quét QR trên Server hoặc nhập địa chỉ của máy chủ.</FieldDescription>
             </Field>
+            <Button Type="button" OnClick="PairOneTapAsync" Disabled="@_busy" Class="w-full" id="lan-pairing-one-tap">Ghép máy 1 chạm</Button>
+            <p class="text-muted-foreground text-sm">Máy chủ sẽ tự hiện hộp thoại <em>Cho phép thiết bị kết nối?</em> khi máy này xin ghép.</p>
+            @if (_waiting) { <p role="status" class="text-muted-foreground" id="lan-pairing-waiting">Đang chờ máy chủ cho phép…</p> }
+            <Separator />
             <Field Invalid="@(_otpError is not null)">
                 <FieldLabel For="lan-pairing-code">Mã ghép máy (6 số)</FieldLabel>
                 <Input id="lan-pairing-code" @bind-Value="_otp" inputmode="numeric" maxlength="6" autocomplete="off" aria-invalid="@(_otpError is not null ? "true" : null)" />
                 @if (_otpError is not null) { <FieldError>@_otpError</FieldError> }
                 <FieldDescription>Trên Server: Cài đặt → Ghép máy Client → Tạo mã ghép máy.</FieldDescription>
             </Field>
-            <Button Type="button" OnClick="PairOtpAsync" Disabled="@_busy" Class="w-full" id="lan-pairing-submit">Ghép máy và tiếp tục</Button>
-            <Separator />
+            <Button Type="button" Variant="outline" OnClick="PairOtpAsync" Disabled="@_busy" Class="w-full" id="lan-pairing-submit">Ghép máy bằng mã</Button>
             <Button Type="button" Variant="outline" OnClick="ScanAsync" Disabled="@_busy" id="lan-pairing-scan">Quét QR trên máy chủ</Button>
             <video id="lan-pairing-camera" class="w-full" hidden="@(!_scanning)" autoplay playsinline muted aria-label="Camera quét mã ghép máy"></video>
             @if (_scanning) { <Button Type="button" Variant="outline" OnClick="StopScanAsync">Dừng quét</Button> }
@@ -47,7 +50,7 @@
     private string _endpoint = "";
     private string _otp = "";
     private string? _error, _notice, _endpointError, _otpError;
-    private bool _busy, _scanning;
+    private bool _busy, _scanning, _waiting;
     private readonly CancellationTokenSource _stop = new();
     private IJSObjectReference? _scanner;
     protected override async Task OnInitializedAsync() => await SearchAsync();
@@ -73,6 +76,68 @@
         if (_endpointError is not null || _otpError is not null) return;
         await PairAsync(async () => { using var transport = new LanPairingTransport(_endpoint.Trim()); return await transport.PairOtpAsync(_otp, _stop.Token); });
     }
+
+    /// <summary>
+    /// One-tap enrolment: no code to read or type. The server must have an operator-opened window, and the
+    /// operator approves this device on the server screen.
+    /// </summary>
+    private async Task PairOneTapAsync()
+    {
+        _endpointError = LanDiscovery.TryValidateEndpoint(_endpoint.Trim(), LanNetworkPolicy.IsPrivateOrLoopback, out _) ? null : "Chọn máy chủ hoặc nhập địa chỉ HTTPS trong mạng riêng.";
+        _otpError = null;
+        if (_endpointError is not null) return;
+        if (_busy) return;
+        _busy = true;
+        _waiting = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var transport = new LanPairingTransport(_endpoint.Trim());
+            var join = await transport.PairJoinAsync(DeviceName(), _stop.Token);
+            switch (join.Outcome)
+            {
+                case PairJoinOutcome.NoWindow:
+                    _error = "Máy chủ chưa bật cho phép thêm thiết bị. Trên Server: Cài đặt → Ghép máy Client → Cho phép thêm thiết bị.";
+                    return;
+                case PairJoinOutcome.Denied:
+                    _error = "Máy chủ đã từ chối thiết bị này. Hãy hỏi quản trị viên rồi thử lại.";
+                    return;
+                case PairJoinOutcome.Expired:
+                    _error = "Yêu cầu ghép máy đã hết hạn hoặc đã được dùng. Hãy bật lại cho phép thêm thiết bị trên Server.";
+                    return;
+                case PairJoinOutcome.Failed:
+                    _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối rồi thử lại; tài khoản chưa được gửi đi.";
+                    return;
+            }
+            await SaveEnrollmentAsync(join.Enrollment!);
+        }
+        catch (OperationCanceledException) when (!_stop.IsCancellationRequested) { _error = "Kết nối hết thời gian. Hãy bật lại cho phép thêm thiết bị trên Server."; }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or ArgumentException or InvalidOperationException)
+        { _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối rồi thử lại; tài khoản chưa được gửi đi."; }
+        finally { _busy = false; _waiting = false; }
+    }
+
+    // Identifies the device on the server's approval screen only. No personal or account data is sent.
+    private static string DeviceName()
+    {
+        try
+        {
+            var name = Microsoft.Maui.Devices.DeviceInfo.Current.Name;
+            return string.IsNullOrWhiteSpace(name) ? "Máy khách" : name.Trim();
+        }
+        catch (Exception) { return "Máy khách"; }
+    }
+
+    private async Task SaveEnrollmentAsync(LanPairingEnrollment result)
+    {
+        var enrolment = Services.GetRequiredService<ILanClientEnrollment>();
+        var saved = await enrolment.ConfigureAsync(result.Endpoint, result.CertificateSha256, _stop.Token);
+        if (!saved.Success) { _error = saved.Error; return; }
+        _otp = "";
+        var target = Login.SafeReturnUrl(ReturnUrl);
+        Navigation.NavigateTo(target is null ? "/login" : "/login?returnUrl=" + Uri.EscapeDataString(target), replace: true);
+    }
     private async Task PairAsync(Func<Task<LanPairingEnrollment?>> action)
     {
         if (_busy) return;
@@ -82,12 +147,7 @@
         {
             var result = await action();
             if (result is null) { _error = "Không thể ghép máy. Mã sai, đã dùng hoặc hết hạn. Hãy tạo mã mới trên đúng Server."; return; }
-            var enrolment = Services.GetRequiredService<ILanClientEnrollment>();
-            var saved = await enrolment.ConfigureAsync(result.Endpoint, result.CertificateSha256, _stop.Token);
-            if (!saved.Success) { _error = saved.Error; return; }
-            _otp = "";
-            var target = Login.SafeReturnUrl(ReturnUrl);
-            Navigation.NavigateTo(target is null ? "/login" : "/login?returnUrl=" + Uri.EscapeDataString(target), replace: true);
+            await SaveEnrollmentAsync(result);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or ArgumentException or InvalidOperationException)
         { _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối và tạo mã ghép mới; tài khoản chưa được gửi đi."; }

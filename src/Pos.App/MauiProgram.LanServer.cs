@@ -54,7 +54,11 @@ public static partial class MauiProgram
             , qrPayments: E2eLanQrSettlement.IsEnabled(Environment.GetCommandLineArgs())
                 ? sp.GetRequiredService<SqliteOrderStore>() : null
 #endif
-            ));
+            ).WithSharedServices(sp.GetRequiredService<LanRemoteServiceDispatcher>()));
+        // Shared remote service layer: Client pages call the same contracts; the Server runs its own
+        // registered services (with their Authorized* wrappers) for the bearer's actor on every call.
+        builder.Services.AddSingleton<ILanRemoteSessionService>(sp => new LanRemoteSessionService(sp.GetRequiredService<AuthSession>()));
+        builder.Services.AddSingleton(sp => new LanRemoteServiceDispatcher(sp.GetService));
 #if ANDROID
         builder.Services.AddSingleton(sp => new LanServerStartupState(sp.GetRequiredService<LanServerHost>, async () =>
         {

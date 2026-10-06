@@ -168,9 +168,10 @@ public interface ILanBusinessClient
 /// neither Windows nor Android auto-discovers a host or trusts a new certificate.
 /// Not registered by MAUI or used for POS business operations.
 /// </summary>
-public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, IDisposable
+public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, ILanServiceInvoker, IDisposable
 {
     private readonly HttpClient _http;
+    private readonly HttpClient _serviceHttp;
     private string? _token;
     public event Action? Unauthorized;
     public Uri Endpoint => _http.BaseAddress!;
@@ -198,6 +199,8 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
                 CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), expected)
         };
         _http = new HttpClient(handler) { BaseAddress = endpoint, Timeout = TimeSpan.FromSeconds(10) };
+        // Shared-service calls include reports, backups and diagnostics that legitimately take longer.
+        _serviceHttp = new HttpClient(handler, disposeHandler: false) { BaseAddress = endpoint, Timeout = TimeSpan.FromSeconds(120) };
     }
 
     public async Task<bool> HealthAsync(CancellationToken cancellationToken = default)
@@ -263,14 +266,22 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
     {
         var token = CurrentToken;
         if (token is null) return null;
-        using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/license");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await SendOrNullAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response is null) return null;
-        ClearTokenOnUnauthorized(response, token);
-        return response.IsSuccessStatusCode
-            ? await ReadJsonOrNullAsync<LicenseStatus>(response.Content, cancellationToken).ConfigureAwait(false)
-            : null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/license");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            ClearTokenOnUnauthorized(response, token);
+            return response.IsSuccessStatusCode
+                ? await ReadJsonOrNullAsync<LicenseStatus>(response.Content, cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception error) when (IsTransportOrBodyError(error, cancellationToken))
+        {
+            // A lost licence reply is an unreachable server, not an expired licence; callers must not
+            // render "bản quyền đã hết" for a network outage on the shared Client page.
+            throw new IOException(ServiceUnavailableMessage, error);
+        }
     }
 
     public async Task<LanActor?> MeAsync(CancellationToken cancellationToken = default)
@@ -1189,6 +1200,7 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
     public void Dispose()
     {
         SetToken(null);
+        _serviceHttp.Dispose();
         _http.Dispose();
     }
 

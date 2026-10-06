@@ -109,6 +109,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         E2eLanCashFault.Configure(args);
         E2eLanSplitFault.Configure(args);
         E2eLanCheckoutFault.Configure(args);
+        E2eLanPreparedSettlementFault.Configure(args);
         E2eLanQrSettlement.Configure(args);
 #endif
         if (!IPAddress.TryParse(rawAddress, out _address!) || !LanNetworkPolicy.IsPrivateOrLoopback(_address))
@@ -934,7 +935,11 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         }
         RegisterCheckoutPreparationRoutes(server);
         RegisterPreparedSettlementRoutes(server);
+        // The pairing server needs the host's own identity up front: a join request is what raises the operator's
+        // prompt, so nothing has to be armed in advance any more.
+        Pairing.Configure(Origin.AbsoluteUri, CertificateSha256);
         RegisterPairingRoutes(server);
+        RegisterSharedServiceRoutes(server);
         _server = server;
         try { server.Start(); StartDiscovery(); }
         catch
@@ -1183,6 +1188,14 @@ internal static class E2eLanCheckoutFault
     internal static bool TryConsume() => Interlocked.Exchange(ref _pending, 0) == 1;
 }
 
+internal static class E2eLanPreparedSettlementFault
+{
+    private static int _pending; // bitmask: 1 = hold the first settle request (no commit, no reply)
+    internal static void Configure(IReadOnlyList<string> args) =>
+        Interlocked.Exchange(ref _pending, args.Contains("--e2e-lan-drop-first-settle-response") ? 1 : 0);
+    internal static bool TryConsume() => Interlocked.Exchange(ref _pending, 0) == 1;
+}
+
 internal static class E2eLanSplitFault
 {
     private static int _pending;
@@ -1194,9 +1207,17 @@ internal static class E2eLanSplitFault
 internal static class E2eLanCashFault
 {
     private static readonly ConcurrentDictionary<Guid, TimeSpan> DropAfterCommitCommands = new();
+    private static int _dropFirstPending;
 
     public static void Configure(IReadOnlyList<string> args)
     {
+        // Configuration replaces any previous seam state, so a scenario (or its test) can reset it.
+        DropAfterCommitCommands.Clear();
+        Interlocked.Exchange(ref _dropFirstPending, 0);
+        // Drop the first committed cash response without knowing its command id. The shared checkout mints
+        // command ids itself, so a scenario cannot predict one the way the removed prototype could.
+        if (args.Any(argument => argument.Equals("--e2e-lan-drop-first-cash-response", StringComparison.OrdinalIgnoreCase)))
+            Interlocked.Exchange(ref _dropFirstPending, 1);
         var rawCommandId = Read(args, "--e2e-lan-drop-cash-response-command=");
         if (!Guid.TryParse(rawCommandId, out var commandId)) return;
         var rawDelay = Read(args, "--e2e-lan-drop-cash-response-delay-ms=");
@@ -1204,8 +1225,13 @@ internal static class E2eLanCashFault
         DropAfterCommitCommands[commandId] = TimeSpan.FromMilliseconds(delayMs);
     }
 
-    public static bool TryConsumeDropAfterCommit(Guid commandId, out TimeSpan delay) =>
-        DropAfterCommitCommands.TryRemove(commandId, out delay);
+    public static bool TryConsumeDropAfterCommit(Guid commandId, out TimeSpan delay)
+    {
+        if (DropAfterCommitCommands.TryRemove(commandId, out delay)) return true;
+        if (Interlocked.CompareExchange(ref _dropFirstPending, 0, 1) != 1) return false;
+        delay = TimeSpan.FromMinutes(5);
+        return true;
+    }
 
     private static string? Read(IReadOnlyList<string> args, string prefix) => args
         .FirstOrDefault(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))?[prefix.Length..].Trim('"');

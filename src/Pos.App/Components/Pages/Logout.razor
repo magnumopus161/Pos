@@ -11,6 +11,8 @@
     {
         Cart.Clear();
         Auth.Logout();
-        Navigation.NavigateTo("/login", true);
+        // No forceLoad: it re-loads the document inside the BlazorWebView and double-boots Blazor (see
+        // Login.razor). The cart is cleared and the session is dropped, so the router lands on a clean login.
+        Navigation.NavigateTo("/login");
     }
 }

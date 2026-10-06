@@ -5,6 +5,10 @@ using Pos.Core;
 
 namespace Pos.App;
 
+internal enum PairJoinOutcome { Enrolled, NoWindow, Denied, Expired, Failed }
+
+internal sealed record PairJoinResult(PairJoinOutcome Outcome, LanPairingEnrollment? Enrollment);
+
 /// <summary>Bootstrap only: no account password, bearer or business command is sent on this channel.
 /// OTP trust is established by SRP proofs bound to the observed certificate, never TOFU.</summary>
 internal sealed class LanPairingTransport : IDisposable
@@ -46,6 +50,40 @@ internal sealed class LanPairingTransport : IDisposable
         if (!SameIdentity(command.Endpoint, command.CertificateSha256)) return null;
         var result = await PostAsync<LanPairingQrCommand, LanPairingEnrollment>("api/v1/pairing/qr", command, token);
         return result is not null && SameIdentity(result.Endpoint, result.CertificateSha256) ? result : null;
+    }
+
+    /// <summary>
+    /// One-tap enrolment: ask to join inside the operator-opened window, then wait for the operator's decision.
+    /// The approved secret arrives exactly once, is used for the same SRP proof, and is never shown to anyone.
+    /// </summary>
+    internal async Task<PairJoinResult> PairJoinAsync(string deviceName, CancellationToken token)
+    {
+        var ticket = await PostAsync<LanJoinRequestCommand, LanJoinTicketReply>("api/v1/pairing/request",
+            new(deviceName), token);
+        if (ticket is null || ticket.RequestId == Guid.Empty) return new(PairJoinOutcome.NoWindow, null);
+        var command = new LanJoinStatusCommand(ticket.RequestId);
+        // Two-minute request lifetime on the server; poll a little under it so a slow answer is not lost.
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            await Task.Delay(TimeSpan.FromSeconds(2), token);
+            var status = await PostAsync<LanJoinStatusCommand, LanJoinStatusReply>("api/v1/pairing/request/status", command, token);
+            if (status is null) continue;
+            if (status.State == LanJoinStatusReply.Denied) return new(PairJoinOutcome.Denied, null);
+            if (status.State == LanJoinStatusReply.Unknown) return new(PairJoinOutcome.Expired, null);
+            if (status.State != LanJoinStatusReply.Approved) continue;
+            if (status.Hint is not { } hint || status.Otp6 is not { } otp || !SameIdentity(hint.Endpoint, hint.CertificateSha256))
+                return new(PairJoinOutcome.Failed, null);
+            var client = new LanPairingClient(hint, otp);
+            var begin = await PostAsync<LanPairingBeginRequest, LanPairingBeginReply>("api/v1/pairing/begin", client.BeginRequest, token);
+            if (begin is null) return new(PairJoinOutcome.Failed, null);
+            var evidence = client.ComputeEvidence(begin);
+            if (evidence is null) return new(PairJoinOutcome.Failed, null);
+            var proof = await PostAsync<LanPairingEvidenceRequest, LanPairingEvidenceReply>("api/v1/pairing/prove", evidence, token);
+            var enrollment = proof is null ? null : client.VerifyServerEvidence(proof);
+            return enrollment is null ? new(PairJoinOutcome.Failed, null) : new(PairJoinOutcome.Enrolled, enrollment);
+        }
+        return new(PairJoinOutcome.Expired, null);
     }
     private bool SameIdentity(string endpoint, string pin) =>
         Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri == _origin &&

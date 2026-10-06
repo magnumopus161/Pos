@@ -28,6 +28,14 @@ internal sealed partial class LanServerHost
             var command = await BodyAsync<LanSettlePreparedCheckoutCommand>(context);
             if (LanPreparedSettlementValidation.Normalize(command) is null) { await EmptyAsync(context, 400); return; }
             if (_preparedSettlement is null) { await EmptyAsync(context, 501); return; }
+#if DEBUG
+            // Hold the FIRST settle request BEFORE any storage action: the Server receives the intent but
+            // never commits, and it never replies within an operator-visible period, so the Client observes
+            // an unknown outcome with the bill still PaymentInProgress afterwards. Recovery after restart
+            // reuses the SAME immutable intent: the held request is released and the store replays it.
+            if (!receiptOnly && E2eLanPreparedSettlementFault.TryConsume())
+                await Task.Delay(TimeSpan.FromSeconds(150), context.Token);
+#endif
             result = receiptOnly
                 ? await _preparedSettlement.FindPreparedCheckoutSettlementAsync(command!, actor.UserId, actor.WorkSessionId)
                 : await _preparedSettlement.SettlePreparedCheckoutAsync(command!, actor.UserId, actor.WorkSessionId);

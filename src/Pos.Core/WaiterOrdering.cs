@@ -56,7 +56,7 @@ public sealed class WaiterOrderingService(
     KitchenTicketDispatchService kitchen,
     ILoginThrottle? loginThrottle = null,
     TimeProvider? clock = null,
-    IDistributionService? distribution = null)
+    IDistributionService? distribution = null) : IWaiterWorkflow
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILoginThrottle _loginThrottle = loginThrottle ?? new LocalLoginThrottle();

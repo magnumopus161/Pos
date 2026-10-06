@@ -18,6 +18,8 @@
             @Body
         </section>
 
-        <BottomNavBar />
+        @* Renamed from BottomNavBar: the component library now ships a BottomNavBar of its own, and this one is
+           the permission/licence/feature-aware navigation model, not a generic presentational bar. *@
+        <PosBottomNav />
     </SidebarInset>
 </SidebarProvider>

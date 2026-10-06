@@ -79,7 +79,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     {
         await ArrangeAsync();
 
-        AssertNoViolations(Render<BottomNavBar>().Nodes, "mobile bottom bar");
+        AssertNoViolations(Render<PosBottomNav>().Nodes, "mobile bottom bar");
         AssertNoViolations(Render<Functions>().Nodes, "functions launcher");
     }
 
@@ -87,7 +87,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     public async Task Bottom_bar_is_a_landmark_with_labelled_links_and_one_current_tab()
     {
         await ArrangeAsync();
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
         var nav = cut.Find("nav.pos-bottom-nav");
         Assert.Equal("Thanh điều hướng dưới", nav.GetAttribute("aria-label"));
@@ -160,7 +160,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     [Fact]
     public void Bottom_bar_opts_out_of_the_unpoly_status_compiler_that_would_own_aria_current()
     {
-        var component = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/BottomNavBar.razor"));
+        var component = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosBottomNav.razor"));
         Assert.Contains("up-nav=\"false\"", component);
     }
 
