@@ -27,13 +27,15 @@ public sealed partial class WebViewLanTwoDeviceTests
     [Test]
     public async Task Windows_client_splits_bill_through_the_shared_bills_page_and_both_bills_commit_once()
     {
-        // The lost-response split recovery of the LanClientSales prototype (LanBillEditIntentStore + receipt) has
-        // no shared-page equivalent yet: the remote service layer has no exact-intent receipts (documented gap).
-        // This scenario proves the same authoritative split outcome through the shared open-bills editor.
+        // Split through the shared open-bills editor: the shared page's split-mode recovery (intent + receipt) is
+        // not implemented, so this scenario proves the same authoritative split outcome on the page the Client
+        // actually renders now that the prototype is gone.
         await using var f = await PairFixture.CreateAsync();
 
         var cart = new Cart(); cart.AssignOrderCode("LAN-SPLIT-E2E");
-        cart.AttachDiningTable(new("split-source", TableName(1), "lan-area", "Lan area"));
+        // The cart must reference a table that actually exists on the Server: the shared store syncs the table
+        // snapshot by id when the bill is saved ("Không tìm thấy bàn" otherwise).
+        cart.AttachDiningTable(new(TableId(1), TableName(1), "lan-area", "Lan area"));
         cart.AddConfigured(new Product("split-tea", "Split tea", 20000, "Lan drinks"), [], "less ice", 3);
         var bills = new SqliteOpenBillStore(f.Database);
         await bills.SaveAsync(OpenBill.Capture("split-bill", cart), "seed", "seed-shift");

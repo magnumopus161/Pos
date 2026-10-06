@@ -63,7 +63,7 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
             await cut.InvokeAsync(() => salesPolicy.SetResult(new FeatureToggleSettings()));
         }
         cut.WaitForAssertion(() => Assert.Contains("shared-sales", cut.Markup));
-        Assert.Empty(cut.FindComponents<LanClientSales>()); // the Client-only prototype is no longer substituted
+        Assert.NotEmpty(cut.FindComponents<OrderScreen>()); // the shared page is rendered for every role
         Assert.False(Renderer.UnhandledException.IsCompleted);
         Assert.EndsWith("/", Navigation.Uri);
     }

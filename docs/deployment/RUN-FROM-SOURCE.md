@@ -67,27 +67,28 @@ Giá trị `PosDeploymentRole` hợp lệ: `Local` (mặc định), `LanServer`,
 
 Thay đổi vai trò build, IP listen hoặc cấu hình Client đều **cần khởi động lại app** để có hiệu lực. Chi tiết đầy đủ: `docs/deployment/CONFIGURATION.md`.
 
-## F5 trong Visual Studio (đang lỗi — đã chẩn đoán 2026-10-06)
+## F5 trong Visual Studio (0xc000027b ngày 2026-10-06 — cập nhật 2026-10-07: không còn tái hiện)
 
-Trạng thái hiện tại trên máy phát triển: **build CLI thành công nhưng chạy app từ `Pos.App.exe` đều crash 0xc000027b trong `Microsoft.UI.Xaml.dll`**, dẫn tới F5 / `dotnet build -t:Run` cũng thất bại với `MSB3073: exited with code -1073741189`.
+**Trạng thái mới nhất (2026-10-07, HEAD hiện tại):** app Windows **chạy tốt** từ cả hai đường — thư mục publish (`dotnet publish -f net10.0-windows10.0.19041.0 -c Debug -o <dir>`) và trực tiếp `src\Pos.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Pos.App.exe`; mỗi bản sống >15 giây, không có event 1000 mới. Vì vậy nguyên nhân "thiếu runtime phải cài" trong bản ghi cũ là **không đúng**.
 
-Dữ liệu (Event Log Application, ID 1000):
+Runtime trên máy (kiểm tra 2026-10-07): **WebView2 Runtime 154.0.4258.53** (rất mới) và **WindowsAppRuntime 1.7 (7000.785.2325.0) / 1.6 / 1.1** — không có 1.8, nhưng DLL `Microsoft.UI.Xaml.dll` mà app nạp là **3.1.7.0**, khớp đúng runtime 1.7 đã cài, nên phiên bản không phải nguyên nhân.
 
-- Crash xảy ra ngay sau khi process bắt đầu: `Faulting module: Microsoft.UI.Xaml.dll 3.1.7.0`, `Exception code: 0xc000027b` (WinUI unhandled exception), không có dấu hiệu lỗi logic nghiệp vụ.
-- Bật DEBUG với `--e2e-bootstrap --e2e-data=<thư_mục_tạm>` (kênh chẩn đoán trong `Platforms/Windows/App.xaml.cs` + `E2eStartupEvidence.cs`) **không ghi được evidence** ⇒ lỗi trước điểm hook `UnhandledException`, tức thời điểm khởi động WinUI/XAML, chưa tới Managed MauiProgram.
-- Rebuild sạch `--no-incremental` vẫn tái hiện → không phải trạng thái incremental cũ.
+Chẩn đoán cũ (giữ để tra cứu): 2026-10-06 chạy `Pos.App.exe` sập trong ~20 giây với `Faulting module: Microsoft.UI.Xaml.dll 3.1.7.0`, `Exception code: 0xc000027b`; kênh chẩn đoán DEBUG `--e2e-bootstrap --e2e-data=<thư mục>` không ghi được evidence ⇒ lỗi xảy ra trước hook `UnhandledException` của managed code. Sau đó cây nguồn được restore/rebuild nhiều lần (có xoá `src/Pos.App/obj`) và lỗi không còn tái hiện ⇒ **nghi vấn số một là trạng thái `obj`/assets cũ**, không phải runtime hay code.
 
-### Bước xử lý đề xuất theo thứ tự
+### Nếu F5 vẫn lỗi, làm theo thứ tự này
 
-1. Chạy vai trò LanServer / LanClient: kiểm tra **Application arguments** trong Debug → Properties là đúng (bản LanServer thiếu `--lan-listen` cũng chết tương tự). Vai trò Local không cần argument.
-2. Click trực tiếp `src\Pos.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Pos.App.exe` — nếu vẫn sập thì **không phải lỗi VS/F5**, là runtime môi trường.
-3. Cài / cập nhật runtime nền:
-   - **Windows App SDK runtime** (phiên bản 1.8+ x64 nếu unpackaged) 
-   - **WebView2 driver** (Evergreen đủ mới)
-   - `Microsoft.Maui.Controls` `10.0.20` cần runtime tương ứng cài trên máy.
-4. Tắt/bật lại VS, chạy `dotnet restore`, xoá `.vs/` repo, thử lại F5. Nếu vẫn lỗi với cùng mã 0xc000027b sau khi đã cập nhật runtime, báo lại cho Development kèm Event Log ID 1000 mới nhất (Report Id giúp tra cứu dump).
+1. Kiểm tra **Application arguments** trong Debug → Properties đúng theo vai trò (LanServer cần `--lan-listen=<IP>`, LanClient cần `--lan-server` + `--lan-cert-sha256` hoặc ghép qua UI). Local không cần argument.
+2. Xoá trạng thái build rồi restore lại:
+   ```powershell
+   Remove-Item src\Pos.App\obj -Recurse -Force
+   dotnet restore src/Pos.App/Pos.App.csproj
+   dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0 -c Debug
+   ```
+3. Chạy thử exe vừa build (nếu sống ≥60 giây thì lỗi nằm ở launch profile của VS, không phải sản phẩm) và thử cả bản publish.
+4. Đóng VS, xoá `.vs/`, mở lại solution, chọn đúng **Windows Machine** làm debug target.
+5. Nếu vẫn `0xc000027b`: gửi Event Log Application ID 1000 mới nhất (kèm Report Id) cho Development; đừng kết luận "phải cài runtime" khi runtime đã đủ như danh sách trên.
 
-Không đánh giá "đã fix" cho đến khi click file exe / F5 cho build vai trò đó **sống ≥ 60 giây** và không có event 1000 mới của `Pos.App.exe`.
+Tiêu chí "đã fix": exe/F5 của build vai trò đó sống **≥ 60 giây** và không có event 1000 mới của `Pos.App.exe`.
 
 ## Tài liệu liên quan
 
