@@ -8,7 +8,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Đơn online" Description="Tiếp nhận và xử lý đơn từ các kênh giao hàng.">
+    <PosPageHeader Title="Đơn online">
         <Kicker><Badge Variant="outline"><Icon Name="download" /> Delivery</Badge></Kicker>
         <Actions><Button Variant="outline" OnClick="ReloadAsync"><Icon Name="refresh-cw" />Làm mới</Button><DialogTrigger Target="online-mapping" Variant="outline" @onclick="BeginMapping"><Icon Name="external-link" />Thêm ánh xạ</DialogTrigger><DialogTrigger Target="online-import" @onclick="BeginImport"><Icon Name="plus" />Nhận đơn</DialogTrigger></Actions>
     </PosPageHeader>

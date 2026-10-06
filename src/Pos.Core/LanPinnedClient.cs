@@ -78,6 +78,12 @@ public interface ILanBusinessClient
     /// <summary>Read-only exact receipt lookup of the original settlement; null is unresolved, never proof the POST failed.</summary>
     Task<LanCashPaymentResult?> FindPreparedCheckoutSettlementAsync(LanSettlePreparedCheckoutCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanCashPaymentResult?>(null);
+    /// <summary>Applies a booking deposit to the prepared session. Unknown requires exact receipt lookup before any resend.</summary>
+    Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanApplyDepositResult?>(null);
+    /// <summary>Read-only exact receipt lookup of the deposit; null is unresolved, never proof the POST failed.</summary>
+    Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanApplyDepositResult?>(null);
     Task<LanWorkspaceSnapshot?> WorkspaceSnapshotAsync(CancellationToken cancellationToken = default);
     Task<LanWorkspaceEventPage?> WorkspaceEventsAsync(string? epoch, long afterSequence, int limit = 64,
         CancellationToken cancellationToken = default);

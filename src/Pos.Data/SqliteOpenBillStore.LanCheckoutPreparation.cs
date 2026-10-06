@@ -56,10 +56,21 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
                 if (command.ExpectedTableId != cart.DiningTable.TableId ||
                     !TableStillOwned(connection, cart.DiningTable, row.OrderCode)) return;
                 table = connection.Find<DiningTableRow>(cart.DiningTable.TableId);
-                if (table is null || table.UpdatedAt != command.ExpectedTableRevision ||
-                    table.ReservationId is not null || table.ReservationActorId is not null ||
-                    table.ReservationShiftId is not null) return;
+                if (table is null || table.UpdatedAt != command.ExpectedTableRevision) return;
+                // A booking rides with the bill. Creating the bill consumes the booking and clears the table's
+                // reservation columns (three separate flows enforce that), so ownership is proven by the booking row
+                // itself: same actor and shift, still active or already consumed, and pointing at this very table.
+                // A booking-bearing cart is refused whenever that proof is missing.
+                if (cart.Reservation is { } held)
+                {
+                    if (connection.Find<LanTableReservationRow>(held.Id) is not { } booking ||
+                        booking.ActorId != actorId || booking.ShiftId != shiftId ||
+                        booking.CurrentTableId != table.Id || booking.State is not (0 or 2))
+                        return;
+                }
             }
+            // A booking without a table has no ownership proof on the Server, so it is not preparable.
+            if (cart.Reservation is not null && cart.DiningTable is null) return;
 
             // Saved Server draft prices/options/notes are authoritative. Never accept a caller cart or
             // silently reprice a saved snapshot. Reject contextual policies until settlement supports them.

@@ -75,11 +75,14 @@ public sealed class MobileNavigationComponentTests : BunitContext
 
         var cut = Render<PosBottomNav>();
 
-        var tabs = cut.FindAll("a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")).ToArray();
+        // 2026-10-07: FloatingDock renders both layouts (the md breakpoint chooses one), so every
+        // assertion scopes to the tile-row landmark this app keeps visible below 768px.
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        var tabs = cut.FindAll($"{Dock} a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")).ToArray();
         Assert.Equal(new[] { "/", "/bills", "/tables", "/kitchen", "/functions" }, tabs);
-        Assert.Equal("Chức năng", cut.FindAll("a[data-nav-tab]").Last().TextContent.Trim());
-        Assert.False(string.IsNullOrWhiteSpace(cut.Find("nav").GetAttribute("aria-label")));
-        Assert.Equal("false", cut.Find("nav").GetAttribute("up-nav")); // Unpoly must not overwrite Blazor aria-current.
+        Assert.Equal("Chức năng", cut.FindAll($"{Dock} a[data-nav-tab]").Last().TextContent.Trim());
+        Assert.False(string.IsNullOrWhiteSpace(cut.Find(Dock).GetAttribute("aria-label")));
+        Assert.Equal("false", cut.Find(".pos-bottom-nav").GetAttribute("up-nav")); // Unpoly must not overwrite Blazor aria-current.
     }
 
     [Fact]
@@ -90,9 +93,10 @@ public sealed class MobileNavigationComponentTests : BunitContext
 
         var cut = Render<PosBottomNav>();
 
-        Assert.Contains(cut.FindAll("a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/bills" && a.TextContent.Trim() == "Bill");
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        Assert.Contains(cut.FindAll($"{Dock} a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/bills" && a.TextContent.Trim() == "Bill");
         Assert.DoesNotContain("Bill đang mở", cut.Markup);
-        Assert.All(cut.FindAll("a[data-nav-tab]"), a => Assert.NotEmpty(a.QuerySelectorAll("svg")));
+        Assert.All(cut.FindAll($"{Dock} a[data-nav-tab]"), a => Assert.NotEmpty(a.QuerySelectorAll("svg")));
     }
 
     [Fact]
@@ -103,7 +107,8 @@ public sealed class MobileNavigationComponentTests : BunitContext
 
         var cut = Render<PosBottomNav>();
 
-        var tabs = cut.FindAll("a[data-nav-tab]");
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        var tabs = cut.FindAll($"{Dock} a[data-nav-tab]");
         Assert.Equal(5, tabs.Count);
         Assert.Equal(tabs.Count, tabs.Select(a => a.GetAttribute("data-nav-tab")).Distinct().Count());
         Assert.Equal("/functions", tabs.Last().GetAttribute("data-nav-tab"));
@@ -117,7 +122,7 @@ public sealed class MobileNavigationComponentTests : BunitContext
 
         var cut = Render<PosBottomNav>();
 
-        Assert.Equal(new[] { "/functions" }, cut.FindAll("a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")));
+        Assert.Equal(new[] { "/functions" }, cut.FindAll("[data-slot='floating-dock-desktop'] a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")));
     }
 
     [Fact]
@@ -129,7 +134,7 @@ public sealed class MobileNavigationComponentTests : BunitContext
         nav.NavigateTo("/bills");
 
         var cut = Render<PosBottomNav>();
-        string? Current() => cut.FindAll("a[aria-current='page']").SingleOrDefault()?.GetAttribute("data-nav-tab");
+        string? Current() => cut.FindAll("[data-slot='floating-dock-desktop'] a[aria-current='page']").SingleOrDefault()?.GetAttribute("data-nav-tab");
 
         Assert.Equal("/bills", Current());
         nav.NavigateTo("/settings");
@@ -143,7 +148,7 @@ public sealed class MobileNavigationComponentTests : BunitContext
     {
         Arrange(PosAppRole.Local, new FeatureToggleSettings { DiningEnabled = false }, Cashier);
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
-        Assert.DoesNotContain(Render<PosBottomNav>().FindAll("a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/tables");
+        Assert.DoesNotContain(Render<PosBottomNav>().FindAll("[data-slot='floating-dock-desktop'] a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/tables");
     }
 
     [Fact]

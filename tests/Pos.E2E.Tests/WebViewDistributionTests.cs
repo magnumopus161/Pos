@@ -108,7 +108,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(0);
             await Page.SetViewportSizeAsync(390, 800);
             // Mobile navigation is the /functions launcher (bottom bar tab), which must follow the same entitlement.
-            await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+            await Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
             await Expect(Page.Locator("a[data-feature-tile='/waiter-devices']")).ToHaveCountAsync(1);
             await Expect(Page.Locator("a[data-feature-tile='/inventory']")).ToHaveCountAsync(0);
             await Navigate("/support");

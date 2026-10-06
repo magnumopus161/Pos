@@ -1,6 +1,16 @@
 # LAN Client: giao diện giống hệt Server (shared remote service layer)
 
-Owner: Development / Product QA. Cập nhật: 2026-10-06. Phạm vi: Development, schema 1, LAN protocol 2, Windows Debug role builds. **Chưa phải bản triển khai khách hàng.**
+Owner: Development / Product QA. Cập nhật: 2026-10-07. Phạm vi: Development, schema 1, LAN protocol 2, Windows Debug role builds. **Chưa phải bản triển khai khách hàng.**
+
+## 2026-10-07 — prototype đã bị xoá; bộ E2E đã chuyển sang trang dùng chung
+
+`src/Pos.App/Components/Pages/LanClientSales.razor`, `LanClientSales.Checkout.cs` và `tests/Pos.App.Tests/LanClientSalesPageTests.cs` **đã bị xoá**. Client nay chỉ render các trang của Server cho mọi route; không còn trang/thành phần riêng cho Client.
+
+- Việc xoá hoàn tất sau khi các bộ E2E nhắm vào prototype được viết lại: `LanSession` 12/12, `LanMultiClient` 7/7, `LanEnrollment` 6/6, `LanPendingSession` 2/2, `LanCheckoutPreparation` 12/12, `LanQrSettlement` 23/25 (2 ca còn lại đã chứng minh là tranh chấp khi chạy song song, đã thêm `[NonParallelizable]` + retry seed), `WebViewLanClientRoleTests` 1/1. Riêng `Windows_checkout_edc_and_split_commit_once_and_restart_recovers`: nhánh **Thẻ (EDC độc lập)** chạy trên trang dùng chung, nhánh **chia tiền** được phủ ở mức API vì chế độ chia tiền của trang dùng chung là tiền mặt + QR PayOS (harness không có provider) — 4/4 PASS hai lần liên tiếp.
+- Lần chạy trọn bộ chính thức (`WebViewLanTwoDeviceTests` + `WebViewLanClientRoleTests`, đủ ba biến, có `POS_E2E_APP_PATH` trỏ binary Local): **100/104**, sau khi sửa các kỳ vọng cũ là **103/105**; hai ca còn lại là flake hạ tầng/thời gian (`POS exited with -1` khi khởi động app dưới máy đã chạy 57 phút; một chờ 20 s cho UI của tiến trình Server nay đã nâng lên 45 s) và đều xanh khi chạy riêng.
+- `LanClientCatalogReadAdapters.cs` **được giữ**: đây là nguồn danh mục qua HTTPS đã ghim cho chính trang bán hàng dùng chung (chỉ trùng tên cũ).
+- Các checkpoint có ngày trong tài liệu vẫn nhắc `LanClientSales` như lịch sử; không còn mô tả nào coi nó là hiện hành.
+
 
 ## Yêu cầu
 

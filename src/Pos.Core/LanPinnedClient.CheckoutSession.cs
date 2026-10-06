@@ -29,6 +29,12 @@ public sealed partial class LanPinnedClient
     public Task<LanCashPaymentResult?> FindPreparedCheckoutSettlementAsync(LanSettlePreparedCheckoutCommand command,
         CancellationToken cancellationToken = default) => SendSettlementAsync(command, receiptOnly: true, cancellationToken);
 
+    public Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command,
+        CancellationToken cancellationToken = default) => SendDepositAsync(command, receiptOnly: false, cancellationToken);
+
+    public Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command,
+        CancellationToken cancellationToken = default) => SendDepositAsync(command, receiptOnly: true, cancellationToken);
+
     private async Task<LanCheckoutPreparationResult?> SendPreparationAsync(LanPrepareCheckoutCommand command,
         bool receiptOnly, CancellationToken cancellationToken)
     {

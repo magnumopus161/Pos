@@ -296,8 +296,24 @@ public sealed class LanSalesBillWorkspaceTests
         var optionSnapshot = Assert.IsType<LanSalesBillSnapshot>(LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-4", withOptions, 1)));
         Assert.Equal(25_000m, optionSnapshot.RestoreBill().RestoreCart().Lines.Single().UnitPrice);
 
-        var discounted = Coded(TakeawayCart());
-        discounted.ApplyAdjustment(DiscountCalculator.ManualPercentage(discounted, 10m, "test", Actor()));
+        // A booking now travels through the projection: the Client cannot price with it, but it must be able to name
+        // the booking on a deposit command, and the payment snapshot key must survive the round trip intact.
+        var booked = Coded(TakeawayCart());
+        var booking = new ReservationSnapshot("booking-1", "Khách", "0900***123", "t1", "Bàn 1", "a1", "Khu A", 50_000m);
+        booked.AttachReservation(booking);
+        var bookingSnapshot = Assert.IsType<LanSalesBillSnapshot>(LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-5", booked, 1)));
+        Assert.Equal(booking, bookingSnapshot.Reservation);
+        Assert.Equal(booked.PaymentSnapshotKey(), bookingSnapshot.RestoreBill().RestoreCart().PaymentSnapshotKey());
+        Assert.Throws<InvalidOperationException>(() => (bookingSnapshot with
+        {
+            Reservation = booking with { Id = " " }
+        }).RestoreBill());
+        Assert.Throws<InvalidOperationException>(() => (bookingSnapshot with
+        {
+            Reservation = booking with { DepositBalance = -1m }
+        }).RestoreBill());
+
+        var discounted = Coded(TakeawayCart());        discounted.ApplyAdjustment(DiscountCalculator.ManualPercentage(discounted, 10m, "test", Actor()));
         Assert.Null(LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-2", discounted)));
 
         var customerCart = Coded(TakeawayCart());

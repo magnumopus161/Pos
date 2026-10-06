@@ -43,6 +43,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     private readonly ILanDraftBillStore? _draftBills;
     private readonly ILanCheckoutPreparationStore? _checkoutPreparation;
     private readonly ILanPreparedSettlementStore? _preparedSettlement;
+    private readonly ILanPreparedDepositStore? _preparedDeposit;
     private Webserver? _server;
 
     internal LanServerHost(
@@ -68,10 +69,12 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         ILanSalesCatalogReader? salesCatalog = null,
         ILanDraftBillStore? draftBills = null,
         ILanCheckoutPreparationStore? checkoutPreparation = null,
-        ILanPreparedSettlementStore? preparedSettlement = null)
+        ILanPreparedSettlementStore? preparedSettlement = null,
+        ILanPreparedDepositStore? preparedDeposit = null)
     {
         _checkoutPreparation = checkoutPreparation;
         _preparedSettlement = preparedSettlement;
+        _preparedDeposit = preparedDeposit;
         _draftBills = draftBills;
         _salesCatalog = salesCatalog;
         _sessions = sessions;
@@ -935,6 +938,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         }
         RegisterCheckoutPreparationRoutes(server);
         RegisterPreparedSettlementRoutes(server);
+        RegisterPreparedDepositRoutes(server);
         // The pairing server needs the host's own identity up front: a join request is what raises the operator's
         // prompt, so nothing has to be armed in advance any more.
         Pairing.Configure(Origin.AbsoluteUri, CertificateSha256);
@@ -993,12 +997,12 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     }
 
     private async Task<AuthorizationResult> AuthorizeBusinessAsync(
-        HttpContextBase context, PosPermission permission, bool requireTables = false)
+        HttpContextBase context, PosPermission permission, bool requireTables = false, PosPermission? alsoRequires = null)
     {
         var token = Bearer(context);
         var current = await _sessions.CurrentAsync(token).ConfigureAwait(false);
         if (current is null) return new(null, 401);
-        if (!current.Permissions.Contains(permission))
+        if (!current.Permissions.Contains(permission) || (alsoRequires is { } extra && !current.Permissions.Contains(extra)))
         {
             _sessions.Revoke(token);
             return new(null, 401);

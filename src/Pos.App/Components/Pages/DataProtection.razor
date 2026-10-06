@@ -4,7 +4,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Sao lưu & khôi phục" Description="Backup nhất quán, kiểm tra checksum và xuất dữ liệu kinh doanh." ContainerClass="max-w-6xl">
+    <PosPageHeader Title="Sao lưu & khôi phục" ContainerClass="max-w-6xl">
         <Kicker><Badge Variant="outline"><Icon Name="badge-check" /> An toàn dữ liệu</Badge></Kicker>
         <Actions><Button Type="button" OnClick="CreateBackupAsync" Disabled="@(_busy || CloudDestinationMissing)"><Icon Name="upload" />Sao lưu ngay</Button></Actions>
     </PosPageHeader>

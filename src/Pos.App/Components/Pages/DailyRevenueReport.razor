@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Báo cáo doanh thu cuối ngày" Description="Tổng quan doanh thu, món bán chạy, nhân viên và phương thức thanh toán trên thiết bị POS này.">
+    <PosPageHeader Title="Báo cáo doanh thu cuối ngày">
         <Actions>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null || _error is not null)"><Icon Name="download" /> Xuất CSV</Button>

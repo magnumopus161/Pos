@@ -7,7 +7,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Chấm công & lịch làm" Description="Attendance độc lập với ca thu ngân; không tự suy diễn lương.">
+    <PosPageHeader Title="Chấm công & lịch làm">
         <Kicker><Badge Variant="outline"><Icon Name="clock" /> Nhân sự</Badge></Kicker>
         <Actions>@if (CanExport) { <Button Variant="outline" OnClick="ExportAsync"><Icon Name="download" />Xuất CSV</Button> }</Actions>
     </PosPageHeader>
@@ -29,10 +29,10 @@
             @if (CanView)
             {
                 <Card Size="sm" Class="gap-0 shadow-none">
-                    <CardContent Class="grid items-end gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+                    <CardContent Class="grid grid-cols-2 items-end gap-2 pt-3 sm:gap-3 sm:pt-4 lg:grid-cols-[1fr_1fr_auto]">
                         <Field><FieldLabel For="workforce-from">Từ ngày</FieldLabel><PosDatePicker Id="workforce-from" Value="@_fromValue" ValueChanged="SetFromAsync" /></Field>
                         <Field><FieldLabel For="workforce-to">Đến ngày</FieldLabel><PosDatePicker Id="workforce-to" Value="@_toValue" ValueChanged="SetToAsync" /></Field>
-                        <Button Variant="outline" OnClick="LoadManagerDataAsync"><Icon Name="refresh-cw" />Làm mới</Button>
+                        <Button Variant="outline" Class="col-span-2 lg:col-span-1" OnClick="LoadManagerDataAsync"><Icon Name="refresh-cw" />Làm mới</Button>
                     </CardContent>
                 </Card>
 

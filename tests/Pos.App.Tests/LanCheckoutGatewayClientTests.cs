@@ -309,6 +309,71 @@ public sealed class LanCheckoutGatewayClientTests
     }
 
     [Fact]
+    public async Task Deposit_applies_through_the_gateway_and_a_lost_reply_is_reconciled_by_resending_the_same_intent()
+    {
+        var h = Harness.Create(booking: true);
+        await h.Gateway.OpenAsync(h.Cart);
+
+        var update = await h.Gateway.ApplyDepositAsync(h.Cart, h.Cart.OrderCode!);
+
+        var command = Assert.Single(h.Server.DepositCommands);
+        Assert.Equal("booking-1", command.ReservationId);
+        Assert.Equal(h.Server.SessionId, command.SessionId);
+        var line = Assert.Single(update.Session.Lines);
+        Assert.Equal(PaymentMethod.DepositCredit, line.Method);
+        Assert.Equal(21_600m, line.Amount); // capped by the session's remaining (20.000 + 8% VAT), not by the booking balance
+        Assert.Contains("tiền cọc", update.Status);
+        Assert.DoesNotContain(ConfiguredLanClient.CheckoutDepositIntentKey, h.Storage.Values.Keys);
+    }
+
+    [Fact]
+    public async Task Deposit_without_an_answered_reply_resends_the_same_intent_and_replays_instead_of_applying_twice()
+    {
+        var h = Harness.Create(booking: true);
+        await h.Gateway.OpenAsync(h.Cart);
+
+        // The Server stored the deposit but the reply never arrived.
+        h.Server.DepositMode = FakeServerMode.CommitButLoseReply;
+        var failure = await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.ApplyDepositAsync(h.Cart, h.Cart.OrderCode!));
+        Assert.True(failure.OutcomeUnknown);
+        Assert.Contains("KHÔNG thu tiền lại", failure.Message);
+        Assert.True(h.Storage.Values.ContainsKey(ConfiguredLanClient.CheckoutDepositIntentKey));
+        var original = Assert.Single(h.Server.DepositCommands);
+
+        // Resending the SAME intent: one command id, the Server replays its receipt, the intent is cleared.
+        h.Server.DepositMode = FakeServerMode.Normal;
+        var replay = await h.Gateway.ApplyDepositAsync(h.Cart, h.Cart.OrderCode!);
+        Assert.Equal(original.CommandId, h.Server.DepositCommands[^1].CommandId);
+        Assert.Single(h.Server.DepositCommands.Select(item => item.CommandId).Distinct());
+        Assert.Equal(21_600m, Assert.Single(replay.Session.Lines).Amount);
+        Assert.Contains("khôi phục sau gián đoạn", replay.Status);
+        Assert.DoesNotContain(ConfiguredLanClient.CheckoutDepositIntentKey, h.Storage.Values.Keys);
+    }
+
+    [Fact]
+    public async Task Deposit_is_refused_without_a_booking_a_changed_cart_or_an_exhausted_balance()
+    {
+        // No booking on the cart: nothing is sent.
+        var h = Harness.Create();
+        await h.Gateway.OpenAsync(h.Cart);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => h.Gateway.ApplyDepositAsync(h.Cart, h.Cart.OrderCode!));
+        Assert.Empty(h.Server.DepositCommands);
+
+        // A booking whose deposit is exhausted is a typed refusal that clears the intent instead of retrying forever.
+        var exhausted = Harness.Create(booking: true);
+        await exhausted.Gateway.OpenAsync(exhausted.Cart);
+        exhausted.Server.DepositBalance = 0m;
+        var refused = await Assert.ThrowsAsync<CheckoutOperationException>(() => exhausted.Gateway.ApplyDepositAsync(exhausted.Cart, exhausted.Cart.OrderCode!));
+        Assert.Contains("tiền cọc", refused.Message);
+        Assert.False(refused.OutcomeUnknown);
+        Assert.DoesNotContain(ConfiguredLanClient.CheckoutDepositIntentKey, exhausted.Storage.Values.Keys);
+
+        // A cart that changed after the session was prepared cannot apply a deposit against it.
+        exhausted.Cart.AddConfigured(new Product("extra", "Extra", 10_000m, "Drinks"), [], "", 1);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => exhausted.Gateway.ApplyDepositAsync(exhausted.Cart, exhausted.Cart.OrderCode!));
+    }
+
+    [Fact]
     public async Task Commit_lost_reply_is_recovered_by_the_exact_receipt_with_one_command()
     {
         var h = Harness.Create();
@@ -496,14 +561,15 @@ public sealed class LanCheckoutGatewayClientTests
     // ---------------------------------------------------------------- unsupported / complete / holds
 
     [Fact]
-    public async Task Deposit_qr_edc_provider_split_are_explicit_unsupported_with_no_server_traffic()
+    public async Task Qr_edc_provider_split_are_explicit_unsupported_with_no_server_traffic()
     {
         var h = Harness.Create();
         await h.Gateway.OpenAsync(h.Cart);
         h.Log.Clear();
         var failures = new[]
         {
-            await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.ApplyDepositAsync(h.Cart, "ORD-1")),
+            // The deposit used to be on this list; it is implemented now and has its own scenarios above.
+            await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.CreateQrAsync(h.Cart, "ORD-1", 1000m)),
             await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.CreateQrAsync(h.Cart, "ORD-1", 1000m)),
             await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.CreateEdcAsync(h.Cart, "ORD-1")),
             await Assert.ThrowsAsync<CheckoutOperationException>(() => h.Gateway.CheckProviderAsync(h.Cart, "ORD-1")),
@@ -626,18 +692,18 @@ public sealed class LanCheckoutGatewayClientTests
         public bool Table { get; init; }
         public LanCheckoutGateway Gateway { get; set; } = null!;
 
-        public static Harness Create(bool table = false, EdcMode cardMode = EdcMode.Independent)
+        public static Harness Create(bool table = false, EdcMode cardMode = EdcMode.Independent, bool booking = false)
         {
             var log = new List<string>();
             var storage = new CheckoutClientSecureStorage(log);
-            var (cart, bill) = SavedBill(table);
+            var (cart, bill) = SavedBill(table, booking);
             var server = new FakeCheckoutServer(log, storage, bill, cardMode);
             var h = new Harness
             {
                 Log = log, Storage = storage, Server = server, Session = new CheckoutClientSession(), Release = new FakeReleaseStore(log),
                 Intents = NewIntents(storage), Cart = cart, Table = table
             };
-            h.Gateway = new(server, h.Intents, h.Intents, h.Release, h.Session);
+            h.Gateway = new(server, h.Intents, h.Intents, h.Release, h.Session, h.Intents);
             return h;
         }
 
@@ -649,18 +715,20 @@ public sealed class LanCheckoutGatewayClientTests
             // The same saved bill as the server holds it now (open, locked or paid), tracked at its current revision.
             var fresh = SavedBill(Table).Cart;
             fresh.TrackBill(Server.Bill);
-            Gateway = new(Server, Intents, Intents, Release, Session);
+            Gateway = new(Server, Intents, Intents, Release, Session, Intents);
             return new(fresh, Gateway);
         }
 
         private static ConfiguredLanClient NewIntents(CheckoutClientSecureStorage storage) =>
             new(["app", "--lan-server=https://127.0.0.1:8443", "--lan-cert-sha256=" + new string('A', 64)], storage);
 
-        private static (Cart Cart, OpenBill Bill) SavedBill(bool table)
+        private static (Cart Cart, OpenBill Bill) SavedBill(bool table, bool booking = false)
         {
             var cart = new Cart();
             cart.Add(new Product("tea", "Tea", 20000m, "Drinks"));
             if (table) cart.AttachDiningTable(new DiningTableSnapshot("t1", "Bàn 1", "a1", "Khu A"));
+            // A booking is part of the payment snapshot, so the saved bill must carry it too.
+            if (booking) cart.AttachReservation(new ReservationSnapshot("booking-1", "Khách", "0900***", null, null, null, null, 50_000m));
             cart.AssignOrderCode("ORD-1");
             var bill = OpenBill.Capture("bill-1", cart, 1);
             cart.TrackBill(bill);
@@ -752,6 +820,7 @@ internal sealed class FakeCheckoutServer(List<string> log, CheckoutClientSecureS
     private readonly Dictionary<Guid, LanCheckoutPreparationResult> _prepareLedger = [];
     private readonly Dictionary<Guid, (LanSettlePreparedCheckoutCommand Command, LanCashPaymentResult Result)> _settleLedger = [];
     private readonly Dictionary<Guid, LanReleasePaymentCommand> _releaseLedger = [];
+    private readonly Dictionary<Guid, LanApplyDepositResult> _depositLedger = [];
     private PaymentSession? _session;
 
     public OpenBill Bill { get; private set; } = bill;
@@ -761,7 +830,10 @@ internal sealed class FakeCheckoutServer(List<string> log, CheckoutClientSecureS
     public List<LanSettlePreparedCheckoutCommand> SettleCommands { get; } = [];
     public List<LanSettlePreparedCheckoutCommand> SettleReceiptLookups { get; } = [];
     public List<LanReleasePaymentCommand> ReleaseCommands { get; } = [];
-    public FakeServerMode PrepareMode { get; set; }
+    public List<LanApplyDepositCommand> DepositCommands { get; } = [];
+    public List<LanApplyDepositCommand> DepositReceiptLookups { get; } = [];
+    public FakeServerMode DepositMode { get; set; }
+    public decimal DepositBalance { get; set; } = 50_000m;    public FakeServerMode PrepareMode { get; set; }
     public FakeServerMode SettleMode { get; set; }
     public FakeServerMode ReleaseMode { get; set; }
     public bool ReceiptsDown { get; set; }
@@ -852,6 +924,37 @@ internal sealed class FakeCheckoutServer(List<string> log, CheckoutClientSecureS
         return Task.FromResult<LanCashPaymentResult?>(SettleMode == FakeServerMode.CommitButLoseReply ? null : result);
     }
 
+    // ---- booking deposit (fake server half) ----
+    public Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default)
+    {
+        log.Add("deposit.post");
+        DepositCommands.Add(command);
+        if (DepositMode == FakeServerMode.NotReached) return Task.FromResult<LanApplyDepositResult?>(null);
+        if (_depositLedger.TryGetValue(command.CommandId, out var receipt))
+            return Task.FromResult<LanApplyDepositResult?>(receipt with { Outcome = LanCashPaymentOutcome.Replayed });
+        if (_session is null || _session.Id != command.SessionId)
+            return Task.FromResult<LanApplyDepositResult?>(new LanApplyDepositResult(LanCashPaymentOutcome.Conflict, null, null, 0m));
+        var amount = Math.Min(DepositBalance, _session.Remaining);
+        if (amount <= 0m)
+            return Task.FromResult<LanApplyDepositResult?>(new LanApplyDepositResult(LanCashPaymentOutcome.Invalid, null, null, 0m,
+                "Booking không còn tiền cọc khả dụng."));
+        _session = _session.AddSucceededDeposit(command.ReservationId, amount, DateTimeOffset.Now);
+        var applied = new LanApplyDepositResult(LanCashPaymentOutcome.Applied, _session.OrderCode,
+            JsonSerializer.Serialize(_session, new JsonSerializerOptions(JsonSerializerDefaults.Web)), amount, null);
+        _depositLedger[command.CommandId] = applied;
+        // CommitButLoseReply: the Server stored it and nobody learns it from this reply.
+        return Task.FromResult<LanApplyDepositResult?>(DepositMode == FakeServerMode.CommitButLoseReply ? null : applied);
+    }
+
+    public Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default)
+    {
+        log.Add("deposit.receipt");
+        DepositReceiptLookups.Add(command);
+        if (ReceiptsDown) return Task.FromResult<LanApplyDepositResult?>(null);
+        return Task.FromResult(_depositLedger.TryGetValue(command.CommandId, out var receipt)
+            ? receipt with { Outcome = LanCashPaymentOutcome.Replayed }
+            : (LanApplyDepositResult?)null);
+    }
     public Task<LanCashPaymentResult?> FindPreparedCheckoutSettlementAsync(LanSettlePreparedCheckoutCommand command, CancellationToken cancellationToken = default)
     {
         log.Add("settle.receipt");

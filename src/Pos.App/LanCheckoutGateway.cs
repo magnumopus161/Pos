@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pos.Core;
 
 namespace Pos.App;
@@ -25,10 +26,12 @@ internal sealed class LanCheckoutGateway(
     ILanCheckoutPreparationIntentStore prepareIntents,
     ILanPreparedSettlementIntentStore settleIntents,
     ILanReleasePaymentIntentStore releaseIntents,
-    IPosSession auth) : ICheckoutGateway
+    IPosSession auth,
+    ILanPreparedDepositIntentStore? depositIntents = null) : ICheckoutGateway
 {
     internal const string UnsupportedPrefix = "Chưa hỗ trợ trên giao thức máy chủ (not supported by Server protocol yet): ";
 
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly Dictionary<string, Prepared> _prepared = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CheckoutConfirmRequest Request, CheckoutPaid Result)> _committed = new(StringComparer.Ordinal);
@@ -143,8 +146,97 @@ internal sealed class LanCheckoutGateway(
                 $"Đơn {committed.OrderCode} đã được máy chủ xác nhận thanh toán thành công (khôi phục sau gián đoạn). Không thu tiền lại; kiểm tra Lịch sử giao dịch.");
         }, cancellationToken);
 
+    /// <summary>
+    /// Applies the booking's deposit to the prepared session through the Server, which owns the available balance,
+    /// the CAS and the ledger effect. The Client sends intent only and never an amount.
+    ///
+    /// A lost reply is not a failure and not a success: the durable intent stays and pressing the action again
+    /// resends the SAME command id, so the Server answers from its exact receipt instead of applying twice. That
+    /// resend is the reconciliation for a deposit, which is why it does not use the payment reconcile surface.
+    /// </summary>
     public Task<CheckoutSessionUpdate> ApplyDepositAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
-        Task.FromException<CheckoutSessionUpdate>(Unsupported("áp dụng tiền cọc booking", orderCode));
+        Serialized(() => ApplyDepositInternalAsync(cart, orderCode, cancellationToken), cancellationToken);
+
+    private async Task<CheckoutSessionUpdate> ApplyDepositInternalAsync(Cart cart, string orderCode, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cart);
+        await BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (depositIntents is null) throw Unsupported("áp dụng tiền cọc booking", orderCode);
+        var state = _prepared.GetValueOrDefault(orderCode)
+            ?? throw new InvalidOperationException("Phiên thanh toán chưa được mở trên thiết bị này hoặc không khớp mã đơn. Mở lại thanh toán.");
+        if (cart.OpenBillId != state.BillId || cart.OpenBillRevision != state.BillRevision || cart.Total != state.Total ||
+            cart.PaymentSnapshotKey() != state.SnapshotKey)
+            throw new InvalidOperationException("Cart changed; reopen checkout.");
+        if (cart.Reservation is not { } reservation || string.IsNullOrWhiteSpace(reservation.Id))
+            throw new InvalidOperationException("Đơn không có booking để áp dụng tiền cọc.");
+
+        var pending = await depositIntents.LoadPendingPreparedDepositAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+        Authorize();
+        RequireUsable(pending);
+        LanApplyDepositCommand command;
+        if (pending.Command is { } original)
+        {
+            // The same intent may be resent; a different bill, session or booking cannot.
+            if (original.BillId != state.BillId || original.SessionId != state.SessionId ||
+                original.ReservationId != reservation.Id)
+                throw new CheckoutOperationException(
+                    "Đang có yêu cầu tiền cọc chưa rõ kết quả cho booking hoặc phiên khác. Gửi lại đúng yêu cầu cũ để máy chủ đối soát; không tạo yêu cầu mới.");
+            command = original;
+        }
+        else
+        {
+            command = new LanApplyDepositCommand(Guid.NewGuid(), state.BillId, state.BillRevision, state.SessionId,
+                state.SessionVersion, reservation.Id);
+            await depositIntents.SavePendingPreparedDepositAsync(command, _actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+        }
+
+        var result = await Try(() => client.ApplyPreparedDepositAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        Authorize();
+        if (result is { Outcome: LanCashPaymentOutcome.Applied or LanCashPaymentOutcome.Replayed })
+        {
+            if (!TryParseDepositSession(result, command, out var session))
+                throw new CheckoutOperationException(
+                    "Máy chủ trả về kết quả tiền cọc không khớp yêu cầu. Không áp dụng gì; liên hệ hỗ trợ để đối soát.")
+                { OutcomeUnknown = true };
+            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, command.CommandId).ConfigureAwait(false);
+            // Later steps (settle) must build on the session version the Server actually stored.
+            _prepared[orderCode] = state with { SessionVersion = session.Version };
+            var applied = result.Outcome == LanCashPaymentOutcome.Replayed
+                ? $"Tiền cọc {Money.Format(result.AppliedAmount)} đã được máy chủ ghi nhận trước đó (khôi phục sau gián đoạn)."
+                : $"Đã áp dụng {Money.Format(result.AppliedAmount)} tiền cọc. Khoản liability chỉ được khấu trừ khi đơn thanh toán thành công.";
+            return new CheckoutSessionUpdate(session, applied);
+        }
+        if (result is not null)
+        {
+            // A definite refusal changes nothing, so the intent is cleared and the reason reported as-is.
+            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, command.CommandId).ConfigureAwait(false);
+            throw new CheckoutOperationException(result.Outcome switch
+            {
+                LanCashPaymentOutcome.Invalid => result.Message ?? "Máy chủ từ chối áp dụng tiền cọc cho booking này.",
+                LanCashPaymentOutcome.Missing => "Phiên thanh toán hoặc đơn đã thay đổi trên máy chủ. Mở lại thanh toán.",
+                _ => "Yêu cầu tiền cọc đã thay đổi trên máy chủ. Mở lại thanh toán và thử lại."
+            });
+        }
+        throw new CheckoutOperationException(
+            "Chưa rõ máy chủ đã áp dụng tiền cọc hay chưa (mất kết nối/phản hồi). KHÔNG thu tiền lại. Gửi lại đúng yêu cầu để máy chủ đối soát.",
+            DisplaySession(state, PaymentSessionStatus.AwaitingPayment, state.SessionVersion)) { OutcomeUnknown = true };
+    }
+
+    /// <summary>Accepts only the session the Server stored for this exact intent, deposit line included.</summary>
+    private static bool TryParseDepositSession(LanApplyDepositResult result, LanApplyDepositCommand command,
+        out PaymentSession session)
+    {
+        session = null!;
+        if (result.SessionJson is null || result.AppliedAmount <= 0m) return false;
+        PaymentSession? parsed;
+        try { parsed = JsonSerializer.Deserialize<PaymentSession>(result.SessionJson, Json); }
+        catch (JsonException) { return false; }
+        if (parsed is null || parsed.Id != command.SessionId || parsed.OrderCode != result.OrderCode) return false;
+        if (!parsed.Lines.Any(line => line.Method == PaymentMethod.DepositCredit &&
+            line.Reference == command.ReservationId && line.Amount == result.AppliedAmount)) return false;
+        session = parsed;
+        return true;
+    }
 
     public Task<CheckoutSessionUpdate> CreateQrAsync(Cart cart, string orderCode, decimal amount, CancellationToken cancellationToken = default) =>
         Task.FromException<CheckoutSessionUpdate>(Unsupported("tạo QR PayOS", orderCode));
@@ -644,13 +736,15 @@ internal sealed class LanCheckoutGateway(
         catch (Exception) { /* A residual intent is resolved by its exact receipt on the next open; never mask a committed outcome. */ }
     }
 
-    /// <summary>Clears the prepare intent (and optionally the settle intent) after a terminal outcome. Best effort by design.</summary>
-    private async Task ClearBestEffortAsync(Guid settleCommandId, string billId, bool clearSettle)
+    /// <summary>Clears the prepare intent (and optionally the settle or deposit intent) after a terminal outcome. Best effort by design.</summary>
+    private async Task ClearBestEffortAsync(Guid settleCommandId, string billId, bool clearSettle, Guid depositCommandId = default)
     {
         // The ids captured at open, not whoever is current now: an intent is cleared by the identity that created it.
         if (_actorId is not { } actor || _shiftId is not { } shift) return;
         if (clearSettle && settleCommandId != Guid.Empty)
             await TryAsync(() => settleIntents.ClearPendingPreparedSettlementAsync(settleCommandId, actor, shift)).ConfigureAwait(false);
+        if (depositIntents is not null && depositCommandId != Guid.Empty)
+            await TryAsync(() => depositIntents.ClearPendingPreparedDepositAsync(depositCommandId, actor, shift)).ConfigureAwait(false);
         await TryAsync(async () =>
         {
             var loaded = await prepareIntents.LoadPendingCheckoutPreparationAsync(actor, shift).ConfigureAwait(false);

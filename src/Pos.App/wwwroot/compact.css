@@ -601,11 +601,11 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
     }
 }
 
-/* Mobile app navigation. The bar is the library BottomNavBar pill (demo pattern): icon tabs where
-   only the active tab shows its name, the tab look owned by the library recipe, not this file.
-   The nav stays a normal flex child of the page inset (never position:fixed) so a soft keyboard
-   shrinks the viewport instead of covering inputs; the safe-area inset keeps the pill clear of
-   the gesture bar. Hidden from 768px up, where the desktop sidebar takes over. */
+/* Mobile app navigation: the library FloatingDock (macOS-style shelf of round tiles). The tile
+   look and magnification belong to the library recipe; this file only places the dock — a normal
+   flex child of the page inset (never position:fixed) so a soft keyboard shrinks the viewport
+   instead of covering inputs, with the safe-area inset keeping it above the gesture bar.
+   Hidden from 768px up, where the desktop sidebar takes over. */
 .pos-bottom-nav {
     display: none;
 }
@@ -617,6 +617,27 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
         margin-top: 0.5rem;
         padding-bottom: env(safe-area-inset-bottom, 0px);
         background: transparent;
+    }
+    /* The dock's own recipe has no active voice: on a phone nothing else says which page you are
+       on, so the current destination fills with the brand colour. */
+    .pos-bottom-nav [data-slot="floating-dock-item"][aria-current="page"] [data-slot="floating-dock-tile"] {
+        background: var(--primary);
+        color: var(--primary-foreground);
+    }
+    /* No magnification on a touch screen: a tap must navigate, not zoom. The bridge also skips
+       compiling this subtree; this rule is the guard if a magnify ever runs anyway. */
+    .pos-bottom-nav [data-slot="floating-dock-item"],
+    .pos-bottom-nav [data-slot="floating-dock-tile"] {
+        transform: none !important;
+        scale: none !important;
+        transition: none !important;
+        animation: none !important;
+        -webkit-tap-highlight-color: transparent;
+    }
+    /* The shelf is a surface on the page inset; inset keeps it off the screen edges. */
+    .pos-bottom-nav [data-slot="floating-dock-desktop"] {
+        margin-inline: 1rem;
+        padding-inline: 0.5rem;
     }
 }
 
@@ -691,18 +712,18 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
     overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
-    [data-slot="bottom-nav-bar-item"],
+    [data-slot="floating-dock-item"],
     .pos-feature-tile {
         transition: none;
     }
 }
 @media (forced-colors: active) {
-    .pos-bottom-nav [data-slot="bottom-nav-bar-item"][aria-current="page"],
+    .pos-bottom-nav [data-slot="floating-dock-item"][aria-current="page"],
     .pos-feature-tile[aria-current="page"] {
         outline: 2px solid Highlight;
         outline-offset: -2px;
     }
-    .pos-bottom-nav [data-slot="bottom-nav-bar-item"]:focus-visible,
+    .pos-bottom-nav [data-slot="floating-dock-item"]:focus-visible,
     .pos-feature-tile:focus-visible {
         outline: 2px solid Highlight;
         outline-offset: 2px;

@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Hủy / hoàn tiền giao dịch" Description="Giao dịch gốc được giữ nguyên; hệ thống ghi một bản điều chỉnh liên kết để đảo tiền, kho và điểm khách hàng.">
+    <PosPageHeader Title="Hủy / hoàn tiền giao dịch">
         <Kicker><Badge Variant="outline"><Icon Name="repeat" /> Bản điều chỉnh bất biến</Badge></Kicker>
         <Actions>@if (Auth.HasPermission(PosPermission.FinancialCorrect)) { <DialogTrigger Target="financial-correction-editor"><Icon Name="plus" />Tạo hủy / hoàn tiền</DialogTrigger> }</Actions>
     </PosPageHeader>

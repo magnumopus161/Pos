@@ -308,7 +308,9 @@ public sealed partial class WebViewLanTwoDeviceTests
         // may need an explicit dispatch (a separate UAT gap). The committed order is the authority.
         if (await f.Server.Page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true }).CountAsync() > 0)
         {
-            await Assertions.Expect(f.Server.Page.GetByRole(AriaRole.Alert).First).ToContainTextAsync("Đã thanh toán đơn " + serverOrderCode, new() { Timeout = 20_000 });
+            // The Server's own UI is a separate process; in a loaded full-suite run its alert can take longer than the
+            // 20s this used to allow, so give it the same budget as the client-side waits around it.
+            await Assertions.Expect(f.Server.Page.GetByRole(AriaRole.Alert).First).ToContainTextAsync("Đã thanh toán đơn " + serverOrderCode, new() { Timeout = 45_000 });
             var backToSales = f.Server.Page.GetByRole(AriaRole.Button, new() { Name = "Quay lại bán hàng", Exact = true });
             await backToSales.WaitForAsync(new() { Timeout = 20_000 });
             await backToSales.EvaluateAsync("button => button.click()");

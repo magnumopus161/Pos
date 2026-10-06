@@ -9,7 +9,7 @@
 @inject NavigationManager Nav
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Bill đang mở" Description="Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán." ContainerClass="max-w-6xl">
+    <PosPageHeader Title="Bill đang mở" ContainerClass="max-w-6xl">
         <Actions><Button Variant="outline" Disabled="@_busy" OnClick="@(() => ReloadAsync(true))"><Icon Name="refresh-cw" />Lưu bill hiện tại / làm mới</Button><Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bill đang mở">

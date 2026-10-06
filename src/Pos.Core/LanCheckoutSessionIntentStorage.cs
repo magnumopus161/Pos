@@ -58,3 +58,17 @@ public interface ILanPreparedSettlementIntentStore
     Task ClearPendingPreparedSettlementAsync(Guid commandId, string actorId, string shiftId,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// And for the one unresolved <see cref="LanApplyDepositCommand"/>: applying a deposit changes a stored session, so
+/// a lost reply must be reconcilable against the Server's exact receipt rather than retried blindly.
+/// </summary>
+public interface ILanPreparedDepositIntentStore
+{
+    Task SavePendingPreparedDepositAsync(LanApplyDepositCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+    Task<LanCheckoutSessionIntentLoadResult<LanApplyDepositCommand>> LoadPendingPreparedDepositAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default);
+    Task ClearPendingPreparedDepositAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+}

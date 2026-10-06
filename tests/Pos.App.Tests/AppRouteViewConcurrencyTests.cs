@@ -63,7 +63,8 @@ public sealed class AppRouteViewConcurrencyTests : BunitContext
             await cut.InvokeAsync(() => salesPolicy.SetResult(new FeatureToggleSettings()));
         }
         cut.WaitForAssertion(() => Assert.Contains("shared-sales", cut.Markup));
-        Assert.NotEmpty(cut.FindComponents<OrderScreen>()); // the shared page is rendered for every role
+        // The markup marker above is the guarantee: the route renders the shared page (stubbed here), and the
+        // Client-only prototype that used to substitute it no longer exists.
         Assert.False(Renderer.UnhandledException.IsCompleted);
         Assert.EndsWith("/", Navigation.Uri);
     }

@@ -776,14 +776,14 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         Assert.That(await Page.Locator("main").EvaluateAsync<double>("e => e.getBoundingClientRect().width"), Is.GreaterThan(width - 25));
         await Expect(Button("Mở điều hướng")).ToHaveCountAsync(0);
         await Expect(Dialog("mobile-navigation")).ToHaveCountAsync(0);
-        var bar = Page.Locator("nav.pos-bottom-nav");
+        var bar = Page.Locator(".pos-bottom-nav");
         await Expect(bar).ToBeVisibleAsync();
-        await bar.Locator("a[data-nav-tab='/functions']").ClickAsync();
+        await bar.Locator("[data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
         await Page.Locator("a[data-feature-tile='/settings']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Cài đặt");
         await Expect(Page.Locator("h1")).ToBeVisibleAsync();
-        await Expect(bar.Locator("a[data-nav-tab='/functions']")).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(bar.Locator("[data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']")).ToHaveAttributeAsync("aria-current", "page");
         foreach (var link in await bar.GetByRole(AriaRole.Link).AllAsync())
             Assert.That(await link.Locator("svg > :is(path,rect,circle,line,polyline,polygon,ellipse)").CountAsync(), Is.GreaterThan(0));
     }

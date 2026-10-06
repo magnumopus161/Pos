@@ -9,7 +9,7 @@
 @implements IDisposable
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="QR tự gọi món" Description="Một QR cửa hàng dùng chung; khách chọn khu vực/bàn trên web và QR chỉ ngưng dùng khi nhân viên thu hồi hoặc phát hành lại.">
+    <PosPageHeader Title="QR tự gọi món">
         <Kicker><Badge Variant="outline"><Icon Name="qr-code" /> LAN tại quầy</Badge></Kicker>
         <Actions><Button Variant="outline" OnClick="RefreshAsync"><Icon Name="refresh-cw" />Làm mới danh sách</Button><DialogTrigger Target="self-order-session" Disabled="@(!LanHost.IsRunning)" @onclick="BeginIssue"><Icon Name="qr-code" />Tạo QR cửa hàng</DialogTrigger></Actions>
     </PosPageHeader>

@@ -31,6 +31,80 @@ Trạng thái đo được (chạy thật, `POS_RUN_WEBVIEW_E2E=1`, binary LanSe
 
 
 
+#### 2026-10-07 — GỠ BỎ quyết định sản phẩm: mắt nối đã có sẵn, chỉ thiếu nhánh trong đường draft
+
+Tra tiếp `Reservations.razor` (dòng 233, `CheckInAsync`) và `SqliteReservationStore` (148-171):
+
+- Khi **xếp bàn cho một booking**, trang Đặt bàn gắn vào cart **chính booking đó**: `Cart.AttachReservation(new(updated.Id, updated.CustomerName, updated.MaskedPhone, table.Id, table.Name, area.Id, area.Name, await BookingService.DepositBalanceAsync(updated.Id)))` — tức `cart.Reservation.Id` **là booking id** mà `DepositBalanceAsync` tra được, kèm số dư cọc thật. Đồng thời bàn được đặt `Occupied` với `CurrentOrderCode = orderCode` của booking.
+- Vì vậy **không cần thêm cột `BookingId`** và **không cần quyết định sản phẩm** nào: trong luồng này `LanSaveDraftBillCommand.ReservationId` **chính là booking id**, và **bằng chứng sở hữu** đã có sẵn (`booking.OrderCode` = order code của bàn do chính thao tác xếp bàn ghi).
+- Chỗ duy nhất còn thiếu là `SqliteOpenBillStore.LanDraft.cs` (54-65, 103-108): nó **chỉ** hiểu `ReservationId` như một dòng `lan_table_reservations`, nên một cart đã xếp bàn từ booking (bàn `Occupied` + `CurrentOrderCode` trùng, **không** có LAN reservation) bị trả `Conflict`.
+
+**Hình dạng bản sửa (không đổi schema, đúng hướng B):** trong `LanDraft.cs`, nếu `ReservationId` không phải dòng `lan_table_reservations` nhưng tra được **booking** (`reservations`) với `OrderCode` trùng order code mà bàn đang giữ và bàn `Occupied` không có LAN reservation, thì **chấp nhận**: dùng bàn theo đường `Occupied + CurrentOrderCode` và **gắn `ReservationSnapshot` của booking vào cart** trước `OpenBill.Capture` (kèm `DepositBalanceAsync`), để bill mang booking tới checkout. Đường LAN reservation hiện có giữ nguyên. Sau đó `LanCheckoutGateway.ApplyDepositAsync` chạy được thật, và cọc áp dụng đúng số dư.
+
+Tiếp theo: (1) viết nhánh draft này + test store (booking-seated cart lưu bill OK, bill mang booking, số dư khớp; booking của order code khác bị từ chối); (2) E2E native tiền cọc; (3) mở tiếp `Adjustments` với Server định giá.
+#### 2026-10-07 — Cần một QUYẾT ĐỊNH SẢN PHẨM: bill phải giữ danh tính booking
+
+Tra tiếp đường tạo bill (`SqliteOpenBillStore.LanDraft.cs` dòng 54-65 và 103-108) cho thấy: khi tạo bill cho bàn đã đặt, hệ thống **tiêu thụ** booking — `reservation.State = 2` và **xoá** `ReservationId/ReservationActorId/ReservationShiftId` trên bàn — đồng thời dựng cart **mới** (dòng 69) nên **cart không mang `ReservationSnapshot`**.
+
+Hệ quả: cả projection mới **lẫn** nhánh prepare mới (đã code + test ở mức đơn vị) **chưa thể tới được trong luồng thật**, và `LanCheckoutGateway.ApplyDepositAsync` sẽ luôn ném "Đơn không có booking" vì `cart.Reservation` luôn null. Nói cách khác: tiền cọc đã xong ở cả 4 tầng nhưng **thiếu mắt nối** giữa booking và bill.
+
+Hai hướng, cần chốt trước khi làm tiếp:
+- **(A) Giữ booking sống trên bàn tới khi thanh toán**: bill tạo ra vẫn để bàn giữ reservation (state 0) và gắn `ReservationSnapshot` vào cart; prepare nhận như nhánh mới đã viết; khi thanh toán xong mới tiêu thụ. Ưu: đơn giản, đúng với cách Local mong đợi (`cart.Reservation`), cọc áp dụng được ngay; Nhược: "bàn đã đặt" vẫn hiện là đã đặt trong lúc đang có bill mở (cần rõ nghĩa UI), và phải chỉnh luồng nhả/tiêu thụ.
+- **(B) Tiêu thụ ngay như hiện tại nhưng mang booking id vào bill/cart** (ví dụ lưu `ReservationId` trên bill): prepare kiểm tra theo **bill** thay vì theo cột trên bàn; cọc vẫn tra được số dư theo booking. Ưu: không đổi vòng đời reservation; Nhược: cần thêm cột/đường kiểm tra sở hữu chặt hơn (booking đã tiêu thụ phải chứng minh thuộc đúng bill này).
+
+**Đính chính sau khi tra thêm (khuyến nghị đổi sang B):** "bàn có bill thì không còn reservation sống" là **bất biến toàn hệ thống** — có **ba** đường code cùng thực thi nó: `LanDraft.cs` 103-108, `SqliteOpenBillStore.cs` 868-877 (tạo bill thường) và 1126-1133. Vì vậy hướng (A) sẽ phải phá bất biến ở cả ba nơi ⇒ rủi ro cao. **Chọn (B)**: vẫn tiêu thụ reservation như hiện tại, nhưng **bill/cart mang booking**.
+
+Việc (B) cần, theo thứ tự:
+1. `SaveDraftBillAsync` (và đường tạo bill thường) **gắn `ReservationSnapshot` vào cart** trước khi `OpenBill.Capture`, thay vì bỏ đi. Projection đã mang được booking (xong, có test) và nhánh prepare đã được **chỉnh cho khớp dữ liệu thật**: giờ nó tra **dòng booking** (`lan_table_reservations`) chứ không tra cột trên bàn (vì cột đã bị xoá), yêu cầu cùng actor + ca, `State ∈ {0, 2}` và `CurrentTableId` đúng bàn.
+2. **Ánh xạ booking id**: `DepositBalanceAsync` tra bảng **booking** (`reservations`), còn `LanTableReservationRow` **không có** trường booking id ⇒ hiện không có cách nối từ đặt bàn LAN sang booking mang tiền cọc. Cần thêm `BookingId` vào `lan_table_reservations` (hoặc bảng ánh xạ) và điền lúc đặt bàn; nếu không, cọc luôn tra ra 0 và bị từ chối "Booking không còn tiền cọc khả dụng".
+3. Sau đó: E2E native áp dụng cọc + ca thiếu quyền.
+
+Bằng chứng hiện tại sau khi chỉnh cổng: `LanCheckoutPreparationTests` + `LanCheckoutGatewayClientTests` + `LanPreparedDepositTests` + `LanSalesBillWorkspaceTests` + `LanDraftBillTests` = **103/103 PASS**.
+### 2026-10-07 — Cổng đã MỞ cho booking (bước 1 của mục "mở projection + Server định giá")
+
+- `LanSalesBillSnapshot` nay mang `ReservationSnapshot`; `FromBill` không còn từ chối giỏ có reservation; `RestoreBill` gắn lại booking **sau khi kiểm tra** (id khác rỗng/đã trim, độ dài, số dư ≥ 0 và ≤ 1 tỷ) nên **khoá snapshot thanh toán giữ nguyên qua vòng round-trip**. Booking chỉ là *danh tính/hiển thị*: Client vẫn không định giá và **không bao giờ gửi số tiền**, nhưng lệnh cọc cần nêu được booking.
+- `PrepareCheckoutAsync` phía Server chỉ nhận bàn có reservation khi: giỏ nêu **đúng** booking đó, booking **còn hiệu lực** (`State = 0`), và cả cột reservation trên bàn lẫn dòng `lan_table_reservations` thuộc **đúng actor + ca**; bàn không có booking vẫn từ chối giỏ có booking; booking không có bàn (không có bằng chứng sở hữu) vẫn bị từ chối; các trường hợp khác vẫn `Conflict`. Customer/giảm giá/applied prices/phụ phí/combo/giá ghi đè/nguồn-chi nhánh khác **vẫn bị từ chối như cũ**.
+- Bằng chứng: `LanCheckoutGatewayClientTests` + `LanSalesBillWorkspaceTests` + `LanCheckoutPreparationTests` + `LanPreparedDepositTests` = **85/85**. Đường cọc nay chạy qua gateway thật (với fake server): áp dụng và **chặn theo phần còn lại** của phiên (21.600 trên bill 20.000 + VAT 8%), mất phản hồi ⇒ dấu "chưa rõ kết quả" và **gửi lại đúng intent** ⇒ replay receipt, không áp dụng hai lần; giỏ không booking / booking hết cọc / giỏ đổi sau khi prepare đều bị từ chối.
+- **Còn lại của bước này:** (a) test store cho nhánh prepare mới — fixture `dineIn` hiện **không** để lại booking trên bàn ở thời điểm prepare, cần fixture dựng đúng trạng thái "bill đã tạo nhưng bàn vẫn giữ booking"; (b) **E2E native** áp dụng cọc qua checkout dùng chung (kèm ca thiếu quyền `ReservationsDeposits` ⇒ 401); (c) mở tiếp cho `CustomerSnapshot`, `Adjustments` (giảm giá), `AppliedServiceCharges`, combo, giá ghi đè — mỗi thứ cần Server định giá/adjudicate tương ứng.
+## 2026-10-07 — CHẶN LỚN phát hiện khi test tiền cọc: projection bill từ chối booking/giảm giá/khách hàng
+
+`LanSalesBillSnapshot.FromBill` (`src/Pos.Core/LanSalesBillSnapshot.cs`) trả **null** khi giỏ có **bất kỳ** thứ sau: `Reservation`, `CustomerSnapshot`, `Adjustments`, `AppliedPrices`, `AppliedServiceCharges`, `Source != Counter`, `BranchId != "*"`, combo, `OverrideUnitPrice`/`ScheduledUnitPrice`/`PriceOverride`/`InventoryOverride`, hoặc line có `PreparationStatus != New`.
+
+Hệ quả — đây là **cổng chặn nằm TRƯỚC** mọi tính năng đã/cần làm:
+- LAN Client **không mở được phiên thanh toán** cho bill có booking ⇒ **tiền cọc không thể tới được** qua UI dù cả 3 tầng (store/route/gateway) đã xong.
+- Cùng cổng đó chặn luôn: **giỏ có giảm giá** (`Adjustments`), bill có **khách hàng**, **phụ phí dịch vụ**, **combo**, **giá ghi đè**, bill từ nguồn/chi nhánh khác.
+- Vì vậy "Server tính lại giá khi Client lưu bill" chính là **điều kiện tiên quyết** của nhóm hạng mục này: projection phải mang được các trường đó (kèm **danh tính booking** để Client dựng lệnh cọc) và **Server phải là bên định giá/adjudicate**, chứ không phải Client.
+
+Trạng thái code khi phát hiện: `LanCheckoutGatewayClientTests` có ca `Deposit_is_unreachable_until_the_bill_projection_carries_the_booking` ghi nhận đúng hành vi hiện tại (mở phiên bị từ chối, không có lệnh cọc nào được gửi, không có intent nào bị bỏ lại) — **39/39 PASS**. Fake server trong test đã có sẵn đường cọc (ledger + mode + receipt) để lượt sau dùng ngay khi mở cổng.
+
+**Thứ tự đề xuất (đã đổi so với trước):** (1) mở projection + Server định giá/adjudicate cho các trường trên, mang cả booking id; (2) E2E tiền cọc (đã sẵn 3 tầng); (3) giỏ có giảm giá; (4) QR/chia tiền (kèm provider synthetic); (5) EDC tích hợp; (6) in/xuất hoá đơn; (7) cart crash-recovery + realtime.
+## 2026-10-07 — Kiểm kê khoảng trống `LanCheckoutGateway` (đã tra code; thiết kế để thi hành)
+
+`LanCheckoutGateway` hiện trả `Unsupported` cho: `ApplyDepositAsync` (dòng 146), `CreateQrAsync` (150), `CreateEdcAsync` (153), `CheckProviderAsync` (156); `CommitAsync` từ chối tender `Qr`/`Split` (390) và EDC tích hợp (451); `CompleteAsync` không có lệnh in từ Server. Prepare cũng từ chối giỏ có `adjustments` (giảm giá).
+
+**1. Tiền cọc (làm trước — không cần provider, ngữ nghĩa đã có ở Local):**
+- Local (`LocalCheckoutGateway.ApplyDepositInternalAsync`): yêu cầu quyền `PosPermission.ReservationsDeposits`; từ chối nếu session đã có line `PaymentMethod.DepositCredit`; yêu cầu `cart.Reservation`; `available = IReservationService.DepositBalanceAsync(reservationId)`; `amount = min(available, session.Remaining)` phải > 0; `session.AddSucceededDeposit(reservationId, amount, now)`; lưu session.
+- Phía Server đã có sẵn: `SqliteReservationStore.DepositBalanceAsync` (dòng 191), `PaymentSession.AddSucceededDeposit` (`Payment.cs` 416-418), `SqliteReservationStore.ApplyDeposits` (khấu trừ liability khi đơn thanh toán, dòng 246), quyền `ReservationsDeposits` (`Authentication.cs` 389) và guard trong `AuthorizedStores` 695.
+- Cần thêm: DTO `LanApplyDepositCommand(CommandId, BillId, ExpectedBillRevision, SessionId, ExpectedSessionVersion, ReservationId)` + kết quả mang **session đã cập nhật**; store `SqliteOrderStore.ApplyPreparedDepositAsync` theo đúng khuôn `LanPreparedSettlement.cs`: receipt bền vững trong `lan_cash_payment_commands` với prefix riêng `prepared-deposit.v1:`, chặn tái dùng CommandId chéo loại, CAS bill (revision + `PaymentInProgress`) và CAS session (`SessionId`, `Version==ExpectedSessionVersion`, chưa có line cọc, `CashierId/WorkSessionId` khớp actor/ca), rồi cộng line cọc và trả về session mới.
+- Route `POST /api/v1/payments/session/deposit`: dùng `AuthorizeBusinessAsync(context, PosPermission.SalesCheckout, requireTables: true)` **và** kiểm tra thêm `ReservationsDeposits` trên actor trước khi gọi store; thêm vào hợp đồng route inventory (`LanRouteContractTests`).
+- Client: intent bền vững như settle (`ConfiguredLanClient.CheckoutSession.cs`), map mất phản hồi thành `CheckoutOperationException { OutcomeUnknown = true }`, trả `CheckoutSessionUpdate`.
+- Test: unit store (áp dụng đúng/sai quyền/đã có cọc/không còn cọc/CAS sai/tái dùng), host route (200/400/401/403/409 + không rò rỉ), E2E native (client áp dụng cọc trên checkout dùng chung; Server là authority; replay idempotent; từ chối khi thiếu quyền).
+
+- **Tiến độ 2026-10-07 (nửa phía Server đã xong):** đã có `LanApplyDepositCommand`/`LanApplyDepositResult` + `LanPreparedDepositValidation`, và `SqliteOrderStore.ApplyPreparedDepositAsync`/`FindPreparedDepositAsync` với receipt bền vững prefix `prepared-deposit.v1:`, CAS bill+session, chặn tái dùng chéo loại, `Find` chỉ đọc. Test `LanPreparedDepositTests` **3/3**: cọc 50.000 bị chặn ở 43.200 (= 2×20.000 + VAT 8%), replay đúng, changed intent/actor khác/stale/malformed/hết cọc đều bị từ chối, **không có bút toán tiền mặt và không tạo order**. Hai dữ kiện phát hiện khi test: (a) đặt bàn LAN (`lan_table_reservations`) **khác** booking mang tiền cọc ⇒ lệnh phải nêu rõ booking id; (b) cọc phủ hết phần còn lại làm session thành `Paid` nhưng bill vẫn `PaymentInProgress` và chưa có order — đúng bản chất liability, nên UI phải hiểu "Paid" ở đây là "đã đủ tiền", không phải "đã bán". Còn lại: route `POST /api/v1/payments/session/deposit` (+ phân loại trong `LanRouteContractTests`), intent phía Client trong `ConfiguredLanClient`, và E2E native.
+**2. QR động + chia tiền (cần provider):** `CreateQrAsync` cần route tạo QR cho session đã prepare (server gọi provider, lưu `AddPendingProvider`), `CheckProviderAsync` cần route tra trạng thái; `CommitAsync` với tender `Qr`/`Split` cần settle QR trên Server. Phụ thuộc: harness E2E phải có provider QR synthetic (đã ghi ở mục EDC/split).
+
+**3. EDC tích hợp:** `CreateEdcAsync` cần route gửi yêu cầu sang EDC của Server; `CommitAsync` chặn EDC tích hợp ở dòng 451 — cần mở khi Server có `IntegratedEdcAvailable`.
+
+**4. In / xuất hoá đơn:** `CompleteAsync` của gateway trả thông báo "Server chưa có lệnh in" — cần lệnh in/xuất hoá đơn phía Server (máy in gắn Server) trước khi Client có thể yêu cầu.
+
+**5. Giỏ có giảm giá:** prepare từ chối cart có `adjustments`; cần cho phép và để Server tính lại giá (trùng hạng mục "Server tính lại giá khi Client lưu bill").
+## 2026-10-07 — ĐÃ XOÁ prototype `LanClientSales` (hoàn tất hạng mục di trú E2E)
+
+- Đã xoá: `src/Pos.App/Components/Pages/LanClientSales.razor`, `LanClientSales.Checkout.cs`, `tests/Pos.App.Tests/LanClientSalesPageTests.cs`. Việc xoá chỉ thực hiện sau khi các bộ E2E nhắm prototype được viết lại sang trang dùng chung.
+- Bằng chứng sau khi xoá: app build đủ ba role Windows không còn tham chiếu DI/route; `Pos.App.Tests` **726/731** (4 skip; 1 fail là flake tranh cổng đã biết của `LanServerHostOneTapPairingTests`, chạy riêng 2/2 PASS); E2E trọng tâm sau xoá **16/16** (LanEnrollment, LanParity, LanRoleIsolation, LanPendingSession, WebViewLanClientRoleTests).
+- Số liệu các bộ: `LanSession` 12/12, `LanMultiClient` 7/7, `LanEnrollment` 6/6, `LanPendingSession` 2/2, `LanCheckoutPreparation` 12/12, `LanQrSettlement` 23/25 (2 ca còn lại là tranh chấp khi chạy song song — đã `[NonParallelizable]` + retry seed), `Windows_checkout_edc_and_split...` 4/4 hai lần (nhánh Thẻ trên trang dùng chung; nhánh chia tiền ở mức API vì trang dùng chung chia tiền = tiền mặt + QR PayOS, harness không có provider). Lần chạy trọn bộ chính thức: **100/104** rồi **103/105**; các ca còn lại là flake hạ tầng/thời gian, đều PASS khi chạy riêng (một chờ 20 s cho UI Server đã nâng lên 45 s).
+- Giữ `LanClientCatalogReadAdapters.cs` (nguồn danh mục qua HTTPS ghim cho trang bán hàng dùng chung; chỉ trùng tên cũ).
+- **Tiếp theo (hạng mục lớn còn lại):** khoảng trống `LanCheckoutGateway` (tiền cọc, QR, EDC tích hợp, chia tiền, in/xuất hoá đơn, giỏ có giảm giá) và phần Server tính lại giá khi Client lưu bill + cart crash-recovery + sự kiện realtime trên Client.
 ## P0 — Ghép máy 1 chạm (đã triển khai và đo trên máy thật, 2026-10-06)
 
 Chủ sản phẩm chốt: bỏ thao tác đọc–nhập mã 6 số. Giữ nguyên tính chất “máy chủ phải đồng ý” (không TOFU, theo [ADR-001](ADR-001-AUTHORITY-AND-CONTRACT.md)).

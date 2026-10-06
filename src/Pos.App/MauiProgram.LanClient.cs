@@ -23,6 +23,7 @@ public static partial class MauiProgram
         builder.Services.AddSingleton<ILanDraftBillIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanCheckoutPreparationIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanPreparedSettlementIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+    builder.Services.AddSingleton<ILanPreparedDepositIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanServiceInvoker>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         // Shared remote service layer: every page and component is the Server's own; each service contract
         // they use is a pinned-HTTPS proxy executed by the Server for this bearer's actor.
@@ -104,6 +105,7 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
             (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutIntentKey);
             (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutPrepareIntentKey);
             (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutSettleIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutDepositIntentKey);
         }
         if (args.Contains("--e2e-reset-lan-bill-edit-intent"))
             (_billEditStorage ?? SecureStorage.Default).Remove(BillEditIntentKey);
