@@ -167,7 +167,7 @@ public sealed class LanSessionQrTests
     // WIP (round 62): the CREATE half passes - the terminal funds the session in one call, the line is Card and the QR
     // gate correctly does not apply - but the SETTLE that follows still answers Conflict, so the already-funded branch
     // of the settlement path is not yet proven. Skipped rather than committed red; see REMAINING-WORK.
-    [Fact(Skip = "EDC settle of an already-funded session is still being proven (the create half passes).")]
+    [Fact]
     public async Task An_integrated_terminal_funds_the_session_in_one_call_and_the_qr_gate_does_not_apply_to_it()
     {
         // A shop with an integrated terminal and QR off: the EDC kind must use the card settings, not the QR ones.
@@ -186,7 +186,7 @@ public sealed class LanSessionQrTests
 
             var terminal = new SyntheticTerminalProvider();
             var orders = new SqliteOrderStore(path);
-            var created = await new LanSessionQrCreation(orders, terminal).CreateAsync(
+            var created = await new LanSessionQrCreation(orders, null, terminal).CreateAsync(
                 new(Guid.NewGuid(), prepared.BillId!, prepared.BillRevision!.Value, prepared.Session!.Id,
                     prepared.Session.Version, 0m, LanSessionProviderKind.Edc), "actor", "Actor", "shift");
 
@@ -198,10 +198,11 @@ public sealed class LanSessionQrTests
             Assert.Equal(21_600m, line.Amount);
             Assert.Equal(1, terminal.Creates);
 
-            // Settling it asks the terminal to confirm, then commits through the paid-order path.
+            // Settling it asks the terminal nothing new (the funding is already there) and commits the order. The
+            // version is the one the Server returned: an immediate terminal result advances the session twice.
             var settled = await orders.SettleSessionQrAsync(
                 new(Guid.NewGuid(), prepared.BillId!, prepared.BillRevision!.Value, prepared.Session.Id,
-                    prepared.Session.Version + 1), "actor", "Actor", "shift", terminal);
+                    created.Session.Version, 0m, 0m, LanSessionProviderKind.Edc), "actor", "Actor", "shift", terminal);
             Assert.Equal(LanQrRecoveryOutcome.Recorded, settled.Outcome);
             Assert.Equal(1, new SQLite.SQLiteConnection(path).ExecuteScalar<int>("SELECT COUNT(*) FROM orders"));
 

@@ -108,13 +108,25 @@ public interface ILanSessionQrSettlementStore
 /// Server-only orchestration for settling a QR session: the provider is asked by the store (it owns the transaction and
 /// the receipt), and this type only fixes the adapter the Server will accept.
 /// </summary>
-public sealed class LanSessionQrSettlement(ILanSessionQrSettlementStore store, IPaymentProvider provider)
+public sealed class LanSessionQrSettlement(ILanSessionQrSettlementStore store, IPaymentProvider provider,
+    IPaymentProvider? edcProvider = null)
 {
+    /// <summary>The adapter for this kind; an absent one refuses the settlement rather than borrowing the other.</summary>
+    private IPaymentProvider? Provider(LanSessionProviderKind kind) =>
+        kind == LanSessionProviderKind.Edc ? edcProvider : provider;
+
     public Task<LanSessionQrResult> SettleAsync(LanSettleSessionQrCommand command, string actorId, string actorName,
-        string shiftId, CancellationToken cancellationToken = default) =>
-        !string.Equals(provider.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
-            ? Task.FromResult(new LanSessionQrResult(LanQrRecoveryOutcome.Unknown))
-            : store.SettleSessionQrAsync(command, actorId, actorName, shiftId, provider, cancellationToken);
+        string shiftId, CancellationToken cancellationToken = default)
+    {
+            var adapter = Provider(command.Kind);
+            if (adapter is null) return Task.FromResult(new LanSessionQrResult(LanQrRecoveryOutcome.Unknown));
+            var acceptable = command.Kind == LanSessionProviderKind.Qr
+                ? string.Equals(adapter.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
+                : !string.IsNullOrWhiteSpace(adapter.Key);
+            return acceptable
+                ? store.SettleSessionQrAsync(command, actorId, actorName, shiftId, adapter, cancellationToken)
+                : Task.FromResult(new LanSessionQrResult(LanQrRecoveryOutcome.Unknown));
+        }
 
     /// <summary>Read-only receipt lookup: never queries the provider and never commits anything.</summary>
     public Task<LanSessionQrResult?> FindAsync(LanSettleSessionQrCommand command, string actorId, string shiftId,
@@ -151,8 +163,22 @@ public interface ILanSessionQrStore
 /// call the provider exactly once, record the answer. An incompatible adapter is refused before any durable lock, a
 /// transported reply is never invented, and every ambiguous failure stays Unknown - neither success nor failure.
 /// </summary>
-public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvider provider)
+public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvider provider,
+    IPaymentProvider? edcProvider = null)
 {
+    /// <summary>
+    /// The adapter for this kind. An absent one (no integrated terminal configured) refuses the request rather than
+    /// borrowing the QR adapter: a terminal request must never travel to the transfer provider.
+    /// </summary>
+    private IPaymentProvider? Provider(LanSessionProviderKind kind) =>
+        kind == LanSessionProviderKind.Edc ? edcProvider : provider;
+
+    /// <summary>True when the Server mounted a transfer adapter: the honest answer the Client needs before offering QR.</summary>
+    public bool CanCreateQr => provider is not null;
+
+    /// <summary>True when the Server mounted an integrated terminal adapter.</summary>
+    public bool CanAdvanceEdc => edcProvider is not null;
+
     /// <summary>
     /// Exact read-only receipt lookup of the original request. Null is unresolved - never a failure and never proof
     /// that the QR exists - so a Client recovering from a lost reply cannot mistake "not found" for "not created".
@@ -165,13 +191,16 @@ public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvi
         string actorName, string shiftId, CancellationToken cancellationToken = default)
     {
         // A QR transfer must be a PayOS adapter; an integrated terminal is whatever adapter the Server configured for it
-        // (resolved from its own registry), so any non-empty key is accepted there.
+        // (resolved from its own registry), so any non-empty key is accepted there. An absent adapter for this kind - a
+        // shop without an integrated terminal - is refused here, before any durable lock.
+        var adapter = Provider(command.Kind);
+        if (adapter is null) return new(LanQrRecoveryOutcome.Unknown);
         if (command.Kind == LanSessionProviderKind.Qr
-            ? !string.Equals(provider.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
-            : string.IsNullOrWhiteSpace(provider.Key))
+            ? !string.Equals(adapter.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
+            : string.IsNullOrWhiteSpace(adapter.Key))
             return new(LanQrRecoveryOutcome.Unknown);
         cancellationToken.ThrowIfCancellationRequested();
-        var prepared = await store.PrepareSessionQrAsync(command, actorId, actorName, shiftId, provider.Key, cancellationToken)
+        var prepared = await store.PrepareSessionQrAsync(command, actorId, actorName, shiftId, adapter.Key, cancellationToken)
             .ConfigureAwait(false);
         switch (prepared.Outcome)
         {
@@ -190,7 +219,7 @@ public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvi
         }
         if (prepared.Request is null || prepared.Session is null) return new(LanQrRecoveryOutcome.Unknown);
         PaymentProviderResult observation;
-        try { observation = await provider.CreateAsync(prepared.Request, cancellationToken).ConfigureAwait(false); }
+        try { observation = await adapter.CreateAsync(prepared.Request, cancellationToken).ConfigureAwait(false); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { return new(LanQrRecoveryOutcome.Unknown); }
         catch (Exception exception) when (exception is HttpRequestException or IOException or System.Text.Json.JsonException

@@ -34,7 +34,11 @@ public sealed partial class SqliteOrderStore : ILanSessionQrSettlementStore
         var normalized = LanCreateSessionQrValidation.Normalize(command);
         if (normalized is null || !LanCreateSessionQrValidation.IsIdentity(actorId, shiftId) ||
             string.IsNullOrWhiteSpace(actorName) || actorName.Length > 256 || actorName.Any(char.IsControl) ||
-            !string.Equals(provider.Key, "PayOS", StringComparison.OrdinalIgnoreCase))
+            // Same rule as the create path: QR needs the PayOS adapter, an integrated terminal is whatever adapter the
+            // Server configured for it and only ever passes its own.
+            (normalized.Kind == LanSessionProviderKind.Qr
+                ? !string.Equals(provider.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
+                : string.IsNullOrWhiteSpace(provider.Key)))
             return new(LanQrRecoveryOutcome.Conflict);
         var json = JsonSerializer.Serialize(normalized);
         await ReadyAsync();
@@ -60,15 +64,17 @@ public sealed partial class SqliteOrderStore : ILanSessionQrSettlementStore
             }
             var row = connection.Find<OpenBillRow>(normalized.BillId);
             if (row is null) return;
-            if (row.Revision != normalized.ExpectedBillRevision || connection.Find<OrderRow>(row.OrderCode) is not null) return;
+            if (row.Revision != normalized.ExpectedBillRevision) { return; }
+            if (connection.Find<OrderRow>(row.OrderCode) is not null) { return; }
             var sessionRow = connection.Table<PaymentSessionRow>().FirstOrDefault(item => item.OrderCode == row.OrderCode);
-            if (sessionRow is null || sessionRow.Id != normalized.SessionId) return;
+            if (sessionRow is null) { return; }
+            if (sessionRow.Id != normalized.SessionId) { return; }
             PaymentSession? stored;
             try { stored = JsonSerializer.Deserialize<PaymentSession>(sessionRow.SessionJson); }
             catch (JsonException) { stored = null; }
             if (stored is null || stored.Id != sessionRow.Id || stored.OrderCode != row.OrderCode ||
                 stored.Version != normalized.ExpectedSessionVersion || stored.CashierId != actorId ||
-                stored.WorkSessionId != shiftId) return;
+                stored.WorkSessionId != shiftId) { return; }
             // The provider must have a pending attempt to confirm; an empty session belongs to the tender path.
             var attempt = stored.Lines.SelectMany(line => line.Attempts)
                 .FirstOrDefault(item => item.Status is PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending);
@@ -78,7 +84,8 @@ public sealed partial class SqliteOrderStore : ILanSessionQrSettlementStore
                 // only an already-funded session may settle this way, and its evidence is the succeeded attempt.
                 var funded = stored.Lines.SelectMany(line => line.Attempts)
                     .FirstOrDefault(item => item.Status == PaymentAttemptStatus.Succeeded);
-                if (funded is null || stored.Status != PaymentSessionStatus.Paid) return;
+                if (funded is null) { return; }
+                if (stored.Status != PaymentSessionStatus.Paid) { return; }
                 connection.Insert(new LanSessionQrSettlementRow
                 {
                     CommandId = key, CommandJson = json, ActorId = actorId, ShiftId = shiftId, OrderCode = row.OrderCode,

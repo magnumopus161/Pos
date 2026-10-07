@@ -248,15 +248,17 @@ internal sealed class LanCheckoutGateway(
     /// answers from its exact receipt instead of issuing a second QR. That resend IS the reconciliation for a QR.
     /// </summary>
     public Task<CheckoutSessionUpdate> CreateQrAsync(Cart cart, string orderCode, decimal amount, CancellationToken cancellationToken = default) =>
-        Serialized(() => CreateQrInternalAsync(cart, orderCode, amount, cancellationToken), cancellationToken);
+        Serialized(() => CreateProviderInternalAsync(cart, orderCode, LanSessionProviderKind.Qr, cancellationToken, amount), cancellationToken);
 
-    private async Task<CheckoutSessionUpdate> CreateQrInternalAsync(Cart cart, string orderCode, decimal amount,
-        CancellationToken cancellationToken)
+    private async Task<CheckoutSessionUpdate> CreateProviderInternalAsync(Cart cart, string orderCode,
+        LanSessionProviderKind kind, CancellationToken cancellationToken, decimal? requestedAmount = null)
     {
         ArgumentNullException.ThrowIfNull(cart);
         await BeginAsync(cancellationToken).ConfigureAwait(false);
         if (qrIntents is null) throw Unsupported("tạo QR PayOS", orderCode);
         var state = RequirePrepared(cart, orderCode);
+        // A terminal takes the whole remaining; a QR transfer takes what the cashier asked for (split sends less).
+        var amount = kind == LanSessionProviderKind.Edc ? state.Remaining : requestedAmount ?? 0m;
         if (amount <= 0m || amount > state.Remaining)
             throw new InvalidOperationException("Số tiền QR phải lớn hơn 0 và không vượt phần còn lại của phiên.");
         // The Server derives qr = remaining - cash, so the Client sends the cash part it is NOT charging by transfer.
@@ -275,7 +277,7 @@ internal sealed class LanCheckoutGateway(
         }
         else
         {
-            command = new(Guid.NewGuid(), state.BillId, state.BillRevision, state.SessionId, state.SessionVersion, cashPart);
+            command = new(Guid.NewGuid(), state.BillId, state.BillRevision, state.SessionId, state.SessionVersion, cashPart, kind);
             await qrIntents.SavePendingSessionQrAsync(command, _actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
         }
 
@@ -333,9 +335,12 @@ internal sealed class LanCheckoutGateway(
             DisplaySession(state, PaymentSessionStatus.AwaitingPayment, state.SessionVersion)) { OutcomeUnknown = true };
     }
 
-    /// <summary>Integrated EDC is a later tranche: the Server has no terminal-control command yet.</summary>
+    /// <summary>
+    /// Sends the whole remaining to the Server's integrated terminal. Intent only: the terminal is the authority on
+    /// whether the card was charged, and the Server records exactly what the terminal answered.
+    /// </summary>
     public Task<CheckoutSessionUpdate> CreateEdcAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
-        Task.FromException<CheckoutSessionUpdate>(Unsupported("gửi yêu cầu sang EDC tích hợp", orderCode));
+        Serialized(() => CreateProviderInternalAsync(cart, orderCode, LanSessionProviderKind.Edc, cancellationToken), cancellationToken);
     /// <summary>The prepared facts for this bill, or a refusal that never invents session state.</summary>
     private Prepared RequirePrepared(Cart cart, string orderCode)
     {
@@ -468,6 +473,11 @@ internal sealed class LanCheckoutGateway(
         // Allowlisted display flags only. No provider endpoints, accounts or secret references ever reach the Client.
         var settings = new PaymentSettings(CashEnabled: caps.CashEnabled, QrEnabled: caps.QrEnabled, CardEnabled: caps.CardEnabled,
             SplitCashQrEnabled: caps.SplitCashQrEnabled, CardMode: caps.CardMode);
+        // Configured is not implemented: the Server reports which operations IT can perform, and the shared page hides a
+        // payment mode whose operation the Server did not claim. Reporting false here is what used to hide the dynamic QR,
+        // the integrated terminal and the cash+QR split on every LAN client even when the Server could serve them.
+        var qrAvailable = caps.QrEnabled && caps.CanCreateQr;
+        var integratedEdc = caps.CardEnabled && caps.CardMode == EdcMode.Integrated && caps.CanAdvanceCard;
         string? message = null;
         if (settle.Command is { } waiting)
             message = $"Đang có yêu cầu thanh toán chưa rõ kết quả ({Describe(waiting.Tender)}). Không thu tiền lại; xác nhận lại ĐÚNG yêu cầu này để máy chủ đối soát.";
@@ -475,7 +485,8 @@ internal sealed class LanCheckoutGateway(
             message = "Đã khôi phục phiên thanh toán đã chuẩn bị của ca hiện tại.";
         return new CheckoutOpenResult(prepared.OrderCode,
             DisplaySession(prepared, PaymentSessionStatus.AwaitingPayment, prepared.SessionVersion),
-            new CheckoutCapabilities(settings, QrAvailable: false, IntegratedEdcAvailable: false, SplitFeatureEnabled: false),
+            new CheckoutCapabilities(settings, QrAvailable: qrAvailable, IntegratedEdcAvailable: integratedEdc,
+                SplitFeatureEnabled: qrAvailable && caps.SplitCashQrEnabled),
             resumed, message);
     }
 
@@ -578,12 +589,22 @@ internal sealed class LanCheckoutGateway(
             if (done.Request != request) throw new InvalidOperationException("Changed replay refused.");
             return done.Result; // exact in-instance replay; the Server receipt is the durable authority
         }
-        if (request.Tender == CheckoutTender.Qr)
+        // Provider settlements share one path: the Server confirms the funding with ITS provider and commits the order
+        // from the session. That covers a QR transfer, a cash+QR split, and a card charged on an integrated terminal -
+        // for the last one the Server settles from the terminal's own confirmation, never from the Client's word.
+        var providerKind = request.Tender switch
         {
-            // A QR settlement is its own path: the Server confirms the funding with the provider and commits the order
-            // from the session. The Client states identity only and never claims that the money arrived.
+            CheckoutTender.Qr or CheckoutTender.Split => LanSessionProviderKind.Qr,
+            CheckoutTender.Card when _prepared.GetValueOrDefault(request.OrderCode)?.Capabilities.CardMode == EdcMode.Integrated
+                => LanSessionProviderKind.Edc,
+            _ => (LanSessionProviderKind?)null
+        };
+        if (providerKind is { } kind)
+        {
             if (qrSettlementIntents is null)
-                throw Unsupported(request.Tender == CheckoutTender.Qr ? "thanh toán QR PayOS" : "thanh toán kết hợp tiền mặt + QR", request.OrderCode);
+                throw Unsupported(kind == LanSessionProviderKind.Edc ? "thanh toán EDC tích hợp"
+                    : request.Tender == CheckoutTender.Split ? "thanh toán kết hợp tiền mặt + QR" : "thanh toán QR PayOS",
+                    request.OrderCode);
             var qrState = RequirePrepared(cart, request.OrderCode);
             var qrPending = await qrSettlementIntents.LoadPendingSessionQrSettlementAsync(_actorId!, _shiftId!, cancellationToken)
                 .ConfigureAwait(false);
@@ -592,17 +613,18 @@ internal sealed class LanCheckoutGateway(
             LanSettleSessionQrCommand qrCommand;
             if (qrPending.Command is { } originalQr)
             {
-                if (originalQr.BillId != qrState.BillId || originalQr.SessionId != qrState.SessionId)
+                if (originalQr.BillId != qrState.BillId || originalQr.SessionId != qrState.SessionId ||
+                    originalQr.Kind != kind)
                     throw new CheckoutOperationException(
-                        "Đang có yêu cầu quyết toán QR chưa rõ kết quả cho phiên khác. Gửi lại đúng yêu cầu cũ để máy chủ đối soát.");
+                        "Đang có yêu cầu quyết toán chưa rõ kết quả cho phiên hoặc phương thức khác. Gửi lại đúng yêu cầu cũ để máy chủ đối soát.");
                 qrCommand = originalQr;
             }
             else
             {
-                // Split sends the cash part as intent; the Server checks it against the funded QR on its own session.
+                // Only a split carries a cash part; the Server checks it against the funded provider line on its own session.
                 qrCommand = new(Guid.NewGuid(), qrState.BillId, qrState.BillRevision, qrState.SessionId, qrState.SessionVersion,
                     request.Tender == CheckoutTender.Split ? request.CashAllocation : 0m,
-                    request.Tender == CheckoutTender.Split ? request.SplitTendered : 0m);
+                    request.Tender == CheckoutTender.Split ? request.SplitTendered : 0m, kind);
                 await qrSettlementIntents.SavePendingSessionQrSettlementAsync(qrCommand, _actorId!, _shiftId!, cancellationToken)
                     .ConfigureAwait(false);
             }

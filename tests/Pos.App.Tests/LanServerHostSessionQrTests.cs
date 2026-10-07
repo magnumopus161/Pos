@@ -112,6 +112,18 @@ public sealed class LanServerHostSessionQrTests
     }
     private sealed record LoginResponse(string Token);
 
+    [Fact]
+    public async Task The_prepare_response_claims_the_operations_the_server_can_actually_perform()
+    {
+        using var f = await Fixture.CreateAsync();
+        // The fixture mounts a QR adapter, so the claim must say so; the default card mode is INDEPENDENT (operator
+        // confirms on the terminal), which needs no adapter - so the card operation is claimable while the derived
+        // "integrated EDC available" the Client shows stays false because the mode is not integrated.
+        Assert.True(f.Caps!.CanCreateQr, "a Server with a mounted QR adapter must claim the dynamic QR");
+        Assert.True(f.Caps.CanComplete, "the Server can commit the order");
+        Assert.True(f.Caps.CanAdvanceCard, "independent card confirmation needs no adapter");
+        Assert.Equal(EdcMode.Independent, f.Caps.CardMode);
+    }
     private sealed class SyntheticQrProvider : IPaymentProvider
     {
         public string Key => "PayOS"; // the Server refuses any other key, including a synthetic one
@@ -149,6 +161,8 @@ public sealed class LanServerHostSessionQrTests
         public int SessionVersion { get; private set; }
         public int BillRevision { get; private set; }
         public Guid LastCommandId { get; private set; }
+        /// <summary>The capabilities the Server reported for the LIVE prepare (not the frozen receipt).</summary>
+        public LanCheckoutCapabilities? Caps { get; private set; }
         public LanServerHost Host { get; private set; } = null!;
         public HttpClient Client { get; private set; } = null!;
         public string Token { get; private set; } = null!;
@@ -232,6 +246,7 @@ public sealed class LanServerHostSessionQrTests
                 await prepared.Content.ReadAsStringAsync(), Json)!;
             Assert.Equal(LanCheckoutPreparationOutcome.Applied, session.Outcome);
             BillId = saved.BillId!;
+            Caps = session.Capabilities;
             BillRevision = session.BillRevision!.Value;
             SessionId = session.Session!.Id;
             SessionVersion = session.Session.Version;

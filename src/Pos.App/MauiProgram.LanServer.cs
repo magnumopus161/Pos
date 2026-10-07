@@ -121,6 +121,10 @@ internal sealed class LanServerPosAppRuntime(
     /// </summary>
     internal static IPaymentProvider? ResolveQrProvider(IServiceProvider services)
     {
+#if DEBUG
+        // The disposable E2E bootstrap mounts a synthetic transfer adapter instead of a real merchant account.
+        if (E2eLanSyntheticProviders.IsEnabled(Environment.GetCommandLineArgs())) return E2eLanSyntheticProviders.Qr();
+#endif
         try
         {
             var settings = services.GetRequiredService<ISettingsStore>().GetPaymentSettingsAsync().GetAwaiter().GetResult();
@@ -133,6 +137,31 @@ internal sealed class LanServerPosAppRuntime(
         }
     }
 
+    /// <summary>The Server's own integrated-terminal adapter, or null when none is configured.</summary>
+    internal static IPaymentProvider? ResolveEdcProvider(IServiceProvider services)
+    {
+#if DEBUG
+        if (E2eLanSyntheticProviders.IsEnabled(Environment.GetCommandLineArgs())) return E2eLanSyntheticProviders.Edc();
+#endif
+        try
+        {
+            var settings = services.GetRequiredService<ISettingsStore>().GetPaymentSettingsAsync().GetAwaiter().GetResult();
+            return services.GetRequiredService<IPaymentProviderRegistry>().ResolveEdc(settings);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static T? WithProviders<T>(IServiceProvider services, Func<IPaymentProvider?, IPaymentProvider?, T> build)
+        where T : class
+    {
+        var qr = ResolveQrProvider(services);
+        var edc = ResolveEdcProvider(services);
+        // Nothing configured at all: mount no provider route, so the Client is told the capability is absent.
+        return qr is null && edc is null ? null : build(qr, edc);
+    }
     internal static LanSessionQrCreation? SessionQr(IServiceProvider services) =>
         ResolveQrProvider(services) is { } provider
             ? new LanSessionQrCreation(services.GetRequiredService<SqliteOrderStore>(), provider) : null;
