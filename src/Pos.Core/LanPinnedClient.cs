@@ -81,7 +81,17 @@ public interface ILanBusinessClient
     /// <summary>Applies a booking deposit to the prepared session. Unknown requires exact receipt lookup before any resend.</summary>
     Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanApplyDepositResult?>(null);
-    /// <summary>Read-only exact receipt lookup of the deposit; null is unresolved, never proof the POST failed.</summary>
+    /// <summary>Asks the Server for a QR on the prepared session. A payment intent: Unknown requires the exact receipt.</summary>
+    Task<LanSessionQrResult?> CreateSessionQrAsync(LanCreateSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Settles the QR-funded session. A settlement intent: Unknown requires the exact receipt before resend.</summary>
+    Task<LanSessionQrResult?> SettleSessionQrAsync(LanSettleSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Read-only exact receipt lookup of the settlement; null is unresolved, never proof the POST failed.</summary>
+    Task<LanSessionQrResult?> FindSessionQrSettlementAsync(LanSettleSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);    /// <summary>Read-only exact receipt lookup of the session QR; null is unresolved, never proof the POST failed.</summary>
+    Task<LanSessionQrResult?> FindSessionQrAsync(LanCreateSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);    /// <summary>Read-only exact receipt lookup of the deposit; null is unresolved, never proof the POST failed.</summary>
     Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanApplyDepositResult?>(null);
     Task<LanWorkspaceSnapshot?> WorkspaceSnapshotAsync(CancellationToken cancellationToken = default);

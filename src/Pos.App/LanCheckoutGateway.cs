@@ -27,7 +27,9 @@ internal sealed class LanCheckoutGateway(
     ILanPreparedSettlementIntentStore settleIntents,
     ILanReleasePaymentIntentStore releaseIntents,
     IPosSession auth,
-    ILanPreparedDepositIntentStore? depositIntents = null) : ICheckoutGateway
+    ILanPreparedDepositIntentStore? depositIntents = null,
+    ILanSessionQrIntentStore? qrIntents = null,
+    ILanSessionQrSettlementIntentStore? qrSettlementIntents = null) : ICheckoutGateway
 {
     internal const string UnsupportedPrefix = "Chưa hỗ trợ trên giao thức máy chủ (not supported by Server protocol yet): ";
 
@@ -41,8 +43,8 @@ internal sealed class LanCheckoutGateway(
 
     /// <summary>Server-issued facts about one prepared session. Display/command-building input only; never persisted here.</summary>
     private sealed record Prepared(string BillId, string OrderCode, int BillRevision, string? TableId, string? TableRevision,
-        string SessionId, int SessionVersion, decimal Total, LanCheckoutCapabilities Capabilities, string SnapshotKey,
-        DateTimeOffset ObservedAt);
+        string SessionId, int SessionVersion, decimal Total, decimal Remaining, LanCheckoutCapabilities Capabilities,
+        string SnapshotKey, DateTimeOffset ObservedAt);
 
     // ---- identity guards ----------------------------------------------------------------------------------------
 
@@ -238,14 +240,112 @@ internal sealed class LanCheckoutGateway(
         return true;
     }
 
+    /// <summary>
+    /// Asks the Server for a provider QR on the prepared session. The Client sends the SPLIT INTENT - the cash part the
+    /// customer pays - derived from the remaining the Server last reported; the Server derives the QR amount itself.
+    ///
+    /// A lost reply keeps the durable intent: pressing the action again resends the SAME command id, so the Server
+    /// answers from its exact receipt instead of issuing a second QR. That resend IS the reconciliation for a QR.
+    /// </summary>
     public Task<CheckoutSessionUpdate> CreateQrAsync(Cart cart, string orderCode, decimal amount, CancellationToken cancellationToken = default) =>
-        Task.FromException<CheckoutSessionUpdate>(Unsupported("tạo QR PayOS", orderCode));
+        Serialized(() => CreateQrInternalAsync(cart, orderCode, amount, cancellationToken), cancellationToken);
 
+    private async Task<CheckoutSessionUpdate> CreateQrInternalAsync(Cart cart, string orderCode, decimal amount,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cart);
+        await BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (qrIntents is null) throw Unsupported("tạo QR PayOS", orderCode);
+        var state = RequirePrepared(cart, orderCode);
+        if (amount <= 0m || amount > state.Remaining)
+            throw new InvalidOperationException("Số tiền QR phải lớn hơn 0 và không vượt phần còn lại của phiên.");
+        // The Server derives qr = remaining - cash, so the Client sends the cash part it is NOT charging by transfer.
+        var cashPart = state.Remaining - amount;
+
+        var pending = await qrIntents.LoadPendingSessionQrAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+        Authorize();
+        RequireUsable(pending);
+        LanCreateSessionQrCommand command;
+        if (pending.Command is { } original)
+        {
+            if (original.BillId != state.BillId || original.SessionId != state.SessionId)
+                throw new CheckoutOperationException(
+                    "Đang có yêu cầu QR chưa rõ kết quả cho phiên khác. Gửi lại đúng yêu cầu cũ để máy chủ đối soát; không tạo yêu cầu mới.");
+            command = original;
+        }
+        else
+        {
+            command = new(Guid.NewGuid(), state.BillId, state.BillRevision, state.SessionId, state.SessionVersion, cashPart);
+            await qrIntents.SavePendingSessionQrAsync(command, _actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+        }
+
+        var result = await Try(() => client.CreateSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        Authorize();
+        if (result is { Outcome: LanQrRecoveryOutcome.Recorded } && result.Session is not null)
+        {
+            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, qrCommandId: command.CommandId).ConfigureAwait(false);
+            _prepared[orderCode] = state with { SessionVersion = result.Session.Version, Remaining = result.Session.Remaining };
+            // The page renders TransientQrPayload, not the status line: putting the payload in Status would hide the QR.
+            return new CheckoutSessionUpdate(result.Session, null, result.Payload);
+        }
+        if (result is { Outcome: LanQrRecoveryOutcome.Conflict or LanQrRecoveryOutcome.Missing })
+        {
+            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, qrCommandId: command.CommandId).ConfigureAwait(false);
+            throw new CheckoutOperationException(result.Outcome == LanQrRecoveryOutcome.Missing
+                ? "Phiên thanh toán hoặc đơn đã thay đổi trên máy chủ. Mở lại thanh toán."
+                : "Máy chủ từ chối tạo QR cho phiên này (QR hoặc chia tiền có thể đang tắt, hoặc phiên đã đổi). Mở lại thanh toán.");
+        }
+        throw new CheckoutOperationException(
+            "Chưa rõ máy chủ đã tạo QR hay chưa (mất kết nối/phản hồi). Gửi lại đúng yêu cầu để máy chủ đối soát.",
+            DisplaySession(state, PaymentSessionStatus.AwaitingPayment, state.SessionVersion)) { OutcomeUnknown = true };
+    }
+
+    /// <summary>
+    /// Reconciles the pending QR against the Server's exact receipt: a recorded QR is returned with its payload, and
+    /// anything unresolved stays unknown rather than being reported as a QR the customer could scan.
+    /// </summary>
+    public Task<CheckoutSessionUpdate> CheckProviderAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
+        Serialized(() => CheckProviderInternalAsync(cart, orderCode, cancellationToken), cancellationToken);
+
+    private async Task<CheckoutSessionUpdate> CheckProviderInternalAsync(Cart cart, string orderCode,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cart);
+        await BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (qrIntents is null) throw Unsupported("kiểm tra giao dịch nhà cung cấp (QR/EDC)", orderCode);
+        var state = RequirePrepared(cart, orderCode);
+        var pending = await qrIntents.LoadPendingSessionQrAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+        Authorize();
+        RequireUsable(pending);
+        if (pending.Command is not { } command)
+            throw new CheckoutOperationException("Không có yêu cầu QR nào đang chờ để kiểm tra trên thiết bị này.");
+        var result = await Try(() => client.FindSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        Authorize();
+        if (result is { Outcome: LanQrRecoveryOutcome.Recorded } && result.Session is not null)
+        {
+            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, qrCommandId: command.CommandId).ConfigureAwait(false);
+            _prepared[orderCode] = state with { SessionVersion = result.Session.Version, Remaining = result.Session.Remaining };
+            // The page renders TransientQrPayload, not the status line: putting the payload in Status would hide the QR.
+            return new CheckoutSessionUpdate(result.Session, null, result.Payload);
+        }
+        throw new CheckoutOperationException(
+            "Máy chủ chưa xác nhận được QR của phiên này. KHÔNG thu tiền mặt cho phần QR. Thử lại sau hoặc mở lại thanh toán.",
+            DisplaySession(state, PaymentSessionStatus.AwaitingPayment, state.SessionVersion)) { OutcomeUnknown = true };
+    }
+
+    /// <summary>Integrated EDC is a later tranche: the Server has no terminal-control command yet.</summary>
     public Task<CheckoutSessionUpdate> CreateEdcAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
         Task.FromException<CheckoutSessionUpdate>(Unsupported("gửi yêu cầu sang EDC tích hợp", orderCode));
-
-    public Task<CheckoutSessionUpdate> CheckProviderAsync(Cart cart, string orderCode, CancellationToken cancellationToken = default) =>
-        Task.FromException<CheckoutSessionUpdate>(Unsupported("kiểm tra giao dịch nhà cung cấp (QR/EDC)", orderCode));
+    /// <summary>The prepared facts for this bill, or a refusal that never invents session state.</summary>
+    private Prepared RequirePrepared(Cart cart, string orderCode)
+    {
+        var state = _prepared.GetValueOrDefault(orderCode)
+            ?? throw new InvalidOperationException("Phiên thanh toán chưa được mở trên thiết bị này hoặc không khớp mã đơn. Mở lại thanh toán.");
+        if (cart.OpenBillId != state.BillId || cart.OpenBillRevision != state.BillRevision ||
+            cart.PaymentSnapshotKey() != state.SnapshotKey)
+            throw new InvalidOperationException("Cart changed; reopen checkout.");
+        return state;
+    }
 
     /// <summary>No Server print/invoice command exists. Never fabricates a printed/invoiced state.</summary>
     public Task<CheckoutReceiptResult> CompleteAsync(string orderCode, CancellationToken cancellationToken = default) =>
@@ -416,7 +516,7 @@ internal sealed class LanCheckoutGateway(
             result.Session is not { } session || result.Capabilities is not { } capabilities)
             throw new CheckoutOperationException("Máy chủ trả về phiên thanh toán không đầy đủ. Không thu tiền; đối soát.");
         return new(result.BillId, result.OrderCode, billRevision, result.TableId, result.TableRevision, session.Id, session.Version,
-            session.Total, capabilities, snapshotKey, DateTimeOffset.UtcNow);
+            session.Total, session.Remaining, capabilities, snapshotKey, DateTimeOffset.UtcNow);
     }
 
     /// <summary>
@@ -478,8 +578,59 @@ internal sealed class LanCheckoutGateway(
             if (done.Request != request) throw new InvalidOperationException("Changed replay refused.");
             return done.Result; // exact in-instance replay; the Server receipt is the durable authority
         }
-        if (request.Tender is CheckoutTender.Qr or CheckoutTender.Split)
-            throw Unsupported(request.Tender == CheckoutTender.Qr ? "thanh toán QR PayOS" : "thanh toán kết hợp tiền mặt + QR", request.OrderCode);
+        if (request.Tender == CheckoutTender.Qr)
+        {
+            // A QR settlement is its own path: the Server confirms the funding with the provider and commits the order
+            // from the session. The Client states identity only and never claims that the money arrived.
+            if (qrSettlementIntents is null)
+                throw Unsupported(request.Tender == CheckoutTender.Qr ? "thanh toán QR PayOS" : "thanh toán kết hợp tiền mặt + QR", request.OrderCode);
+            var qrState = RequirePrepared(cart, request.OrderCode);
+            var qrPending = await qrSettlementIntents.LoadPendingSessionQrSettlementAsync(_actorId!, _shiftId!, cancellationToken)
+                .ConfigureAwait(false);
+            Authorize();
+            RequireUsable(qrPending);
+            LanSettleSessionQrCommand qrCommand;
+            if (qrPending.Command is { } originalQr)
+            {
+                if (originalQr.BillId != qrState.BillId || originalQr.SessionId != qrState.SessionId)
+                    throw new CheckoutOperationException(
+                        "Đang có yêu cầu quyết toán QR chưa rõ kết quả cho phiên khác. Gửi lại đúng yêu cầu cũ để máy chủ đối soát.");
+                qrCommand = originalQr;
+            }
+            else
+            {
+                // Split sends the cash part as intent; the Server checks it against the funded QR on its own session.
+                qrCommand = new(Guid.NewGuid(), qrState.BillId, qrState.BillRevision, qrState.SessionId, qrState.SessionVersion,
+                    request.Tender == CheckoutTender.Split ? request.CashAllocation : 0m,
+                    request.Tender == CheckoutTender.Split ? request.SplitTendered : 0m);
+                await qrSettlementIntents.SavePendingSessionQrSettlementAsync(qrCommand, _actorId!, _shiftId!, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            var settled = await Try(() => client.SettleSessionQrAsync(qrCommand, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            Authorize();
+            if (settled is { Outcome: LanQrRecoveryOutcome.Recorded, Session: { } paidSession })
+            {
+                await ClearBestEffortAsync(Guid.Empty, qrState.BillId, clearSettle: false,
+                    qrSettlementCommandId: qrCommand.CommandId).ConfigureAwait(false);
+                var qrPaid = new CheckoutPaid(paidSession.OrderCode, paidSession, false, null);
+                _committed[request.OrderCode] = (request, qrPaid);
+                _prepared.Remove(request.OrderCode);
+                Authorize();
+                return qrPaid;
+            }
+            if (settled is { Outcome: LanQrRecoveryOutcome.Conflict or LanQrRecoveryOutcome.Missing })
+            {
+                await ClearBestEffortAsync(Guid.Empty, qrState.BillId, clearSettle: false,
+                    qrSettlementCommandId: qrCommand.CommandId).ConfigureAwait(false);
+                throw new CheckoutOperationException(settled.Outcome == LanQrRecoveryOutcome.Missing
+                    ? "Phiên thanh toán hoặc đơn đã thay đổi trên máy chủ. Mở lại thanh toán."
+                    : "Máy chủ từ chối quyết toán QR cho phiên này (QR có thể chưa được khách trả hoặc phiên đã đổi). Kiểm tra thanh toán trước khi thử lại.");
+            }
+            throw new CheckoutOperationException(
+                "Chưa rõ máy chủ đã ghi nhận thanh toán QR hay chưa (mất kết nối/phản hồi). KHÔNG thu tiền lại. Kiểm tra kết quả thanh toán.",
+                DisplaySession(qrState, PaymentSessionStatus.AwaitingPayment, qrState.SessionVersion)) { OutcomeUnknown = true };
+        }
         var state = _prepared.GetValueOrDefault(request.OrderCode)
             ?? throw new InvalidOperationException("Phiên thanh toán chưa được mở trên thiết bị này hoặc không khớp mã đơn. Mở lại thanh toán.");
         if (cart.OpenBillId != state.BillId || cart.OpenBillRevision != state.BillRevision || cart.Total != state.Total ||
@@ -737,7 +888,8 @@ internal sealed class LanCheckoutGateway(
     }
 
     /// <summary>Clears the prepare intent (and optionally the settle or deposit intent) after a terminal outcome. Best effort by design.</summary>
-    private async Task ClearBestEffortAsync(Guid settleCommandId, string billId, bool clearSettle, Guid depositCommandId = default)
+    private async Task ClearBestEffortAsync(Guid settleCommandId, string billId, bool clearSettle, Guid depositCommandId = default,
+        Guid qrCommandId = default, Guid qrSettlementCommandId = default)
     {
         // The ids captured at open, not whoever is current now: an intent is cleared by the identity that created it.
         if (_actorId is not { } actor || _shiftId is not { } shift) return;
@@ -745,6 +897,11 @@ internal sealed class LanCheckoutGateway(
             await TryAsync(() => settleIntents.ClearPendingPreparedSettlementAsync(settleCommandId, actor, shift)).ConfigureAwait(false);
         if (depositIntents is not null && depositCommandId != Guid.Empty)
             await TryAsync(() => depositIntents.ClearPendingPreparedDepositAsync(depositCommandId, actor, shift)).ConfigureAwait(false);
+        if (qrIntents is not null && qrCommandId != Guid.Empty)
+            await TryAsync(() => qrIntents.ClearPendingSessionQrAsync(qrCommandId, actor, shift)).ConfigureAwait(false);
+        if (qrSettlementIntents is not null && qrSettlementCommandId != Guid.Empty)
+            await TryAsync(() => qrSettlementIntents.ClearPendingSessionQrSettlementAsync(qrSettlementCommandId, actor, shift))
+                .ConfigureAwait(false);
         await TryAsync(async () =>
         {
             var loaded = await prepareIntents.LoadPendingCheckoutPreparationAsync(actor, shift).ConfigureAwait(false);

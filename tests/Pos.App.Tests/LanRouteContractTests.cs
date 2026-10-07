@@ -69,7 +69,12 @@ public sealed class LanRouteContractTests
             "/api/v1/payments/session/prepare", "/api/v1/payments/session/settle",
             // A booking deposit records a liability line on the prepared session; it moves no drawer money and has
             // its own exact-intent receipt, so it is a mutation like the other money-path commands.
-            "/api/v1/payments/session/deposit" };
+            "/api/v1/payments/session/deposit",
+            // The session QR asks the provider for a QR on the session the Server prepared; the amount is derived
+            // server-side, which is why it is a money-path mutation like the others.
+            "/api/v1/payments/qr/session",
+            // Settling the QR confirms the funding with the provider and commits the order; intent only.
+            "/api/v1/payments/qr/session/settle" };
         var reservations = new[] { "/api/v1/tables/reservations", "/api/v1/tables/reservations/move",
             "/api/v1/tables/reservations/release" };
         // Shared remote service layer: executes an allowlisted Server service contract for the bearer actor

@@ -50,7 +50,12 @@ public static partial class MauiProgram
             draftBills: sp.GetRequiredService<SqliteOpenBillStore>(),
             checkoutPreparation: sp.GetRequiredService<SqliteOpenBillStore>(),
             preparedSettlement: sp.GetRequiredService<SqliteOrderStore>(),
-            preparedDeposit: sp.GetRequiredService<SqliteOrderStore>()
+            preparedDeposit: sp.GetRequiredService<SqliteOrderStore>(),
+            // Production QR: the Server mounts the session-QR routes only when its own settings resolve a provider, so a
+            // shop without PayOS credentials simply has no QR route instead of a fake one. The provider is resolved once
+            // at startup from the persisted settings, so changing QR/PayOS settings requires a Server restart.
+            sessionQr: LanServerPosAppRuntime.SessionQr(sp),
+            sessionQrSettlement: LanServerPosAppRuntime.SessionQrSettlement(sp)
 #if DEBUG
             , qrPayments: E2eLanQrSettlement.IsEnabled(Environment.GetCommandLineArgs())
                 ? sp.GetRequiredService<SqliteOrderStore>() : null
@@ -109,6 +114,33 @@ internal sealed class LanServerPosAppRuntime(
     CloudSyncCoordinator cloudSync,
     LanServerHost server) : IPosAppRuntime
 {
+    /// <summary>
+    /// The Server's own QR provider, or null when the shop has no usable PayOS configuration. Null is deliberate: the
+    /// host then mounts no QR route at all, so the Client is told the capability is absent instead of being handed a
+    /// QR that no provider ever created.
+    /// </summary>
+    internal static IPaymentProvider? ResolveQrProvider(IServiceProvider services)
+    {
+        try
+        {
+            var settings = services.GetRequiredService<ISettingsStore>().GetPaymentSettingsAsync().GetAwaiter().GetResult();
+            return services.GetRequiredService<IPaymentProviderRegistry>().ResolveQr(settings);
+        }
+        catch (Exception)
+        {
+            // Unreadable or invalid settings mean no provider: the capability stays absent and the routes stay unmounted.
+            return null;
+        }
+    }
+
+    internal static LanSessionQrCreation? SessionQr(IServiceProvider services) =>
+        ResolveQrProvider(services) is { } provider
+            ? new LanSessionQrCreation(services.GetRequiredService<SqliteOrderStore>(), provider) : null;
+
+    internal static LanSessionQrSettlement? SessionQrSettlement(IServiceProvider services) =>
+        ResolveQrProvider(services) is { } provider
+            ? new LanSessionQrSettlement(services.GetRequiredService<SqliteOrderStore>(), provider) : null;
+
     public PosAppRole Role => PosAppRole.LanServer;
 
     public void Start()

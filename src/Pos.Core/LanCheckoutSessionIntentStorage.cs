@@ -72,3 +72,31 @@ public interface ILanPreparedDepositIntentStore
     Task ClearPendingPreparedDepositAsync(Guid commandId, string actorId, string shiftId,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// And for the one unresolved <see cref="LanCreateSessionQrCommand"/>: a QR request is a payment intent, so a lost
+/// reply must be reconciled against the Server's exact receipt - never re-requested, which could issue a second QR.
+/// </summary>
+public interface ILanSessionQrIntentStore
+{
+    Task SavePendingSessionQrAsync(LanCreateSessionQrCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+    Task<LanCheckoutSessionIntentLoadResult<LanCreateSessionQrCommand>> LoadPendingSessionQrAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default);
+    Task ClearPendingSessionQrAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// And for the one unresolved <see cref="LanSettleSessionQrCommand"/>: a settlement is a payment intent too, so a lost
+/// reply must be answered from the Server's exact receipt rather than retried into a second commit.
+/// </summary>
+public interface ILanSessionQrSettlementIntentStore
+{
+    Task SavePendingSessionQrSettlementAsync(LanSettleSessionQrCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+    Task<LanCheckoutSessionIntentLoadResult<LanSettleSessionQrCommand>> LoadPendingSessionQrSettlementAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default);
+    Task ClearPendingSessionQrSettlementAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default);
+}

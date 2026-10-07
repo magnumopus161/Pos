@@ -44,6 +44,8 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     private readonly ILanCheckoutPreparationStore? _checkoutPreparation;
     private readonly ILanPreparedSettlementStore? _preparedSettlement;
     private readonly ILanPreparedDepositStore? _preparedDeposit;
+    private readonly LanSessionQrCreation? _sessionQr;
+    private readonly LanSessionQrSettlement? _sessionQrSettlement;
     private Webserver? _server;
 
     internal LanServerHost(
@@ -70,11 +72,15 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         ILanDraftBillStore? draftBills = null,
         ILanCheckoutPreparationStore? checkoutPreparation = null,
         ILanPreparedSettlementStore? preparedSettlement = null,
-        ILanPreparedDepositStore? preparedDeposit = null)
+        ILanPreparedDepositStore? preparedDeposit = null,
+        LanSessionQrCreation? sessionQr = null,
+        LanSessionQrSettlement? sessionQrSettlement = null)
     {
         _checkoutPreparation = checkoutPreparation;
         _preparedSettlement = preparedSettlement;
         _preparedDeposit = preparedDeposit;
+        _sessionQr = sessionQr;
+        _sessionQrSettlement = sessionQrSettlement;
         _draftBills = draftBills;
         _salesCatalog = salesCatalog;
         _sessions = sessions;
@@ -939,6 +945,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         RegisterCheckoutPreparationRoutes(server);
         RegisterPreparedSettlementRoutes(server);
         RegisterPreparedDepositRoutes(server);
+        RegisterSessionQrRoutes(server);
         // The pairing server needs the host's own identity up front: a join request is what raises the operator's
         // prompt, so nothing has to be armed in advance any more.
         Pairing.Configure(Origin.AbsoluteUri, CertificateSha256);
