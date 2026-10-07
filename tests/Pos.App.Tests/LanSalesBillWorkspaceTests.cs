@@ -59,6 +59,46 @@ public sealed class LanSalesBillWorkspaceTests
     }
 
     [Fact]
+    public async Task Save_sends_the_manual_discount_as_intent_and_adopts_the_server_computed_amount()
+    {
+        var cart = Coded(TakeawayCart());
+        // The cart shows a provisional (deliberately wrong) discount amount while the operator works.
+        cart.ApplyAdjustment(new PriceAdjustment(Guid.NewGuid().ToString("N"), PriceAdjustmentSource.Manual,
+            PriceAdjustmentKind.Percentage, "Giảm 10%", 10m, 1m, "Khuyến mãi", "a", "A"));
+        using var f = new Fixture(cart);
+        // The Server recomputes 10% of 40.000 = 4.000 and returns its own bill.
+        var serverCart = Coded(TakeawayCart());
+        serverCart.ApplyAdjustment(DiscountCalculator.ManualPercentage(serverCart, 10m, "Khuyến mãi", Actor()));
+        f.Business.PostResult = new(LanDraftBillOutcome.Applied, "bill-1", "LAN-1", 1, serverCart.Total, .08m);
+        f.Business.Snapshot = new LanSalesBillSnapshot("bill-1", "LAN-1", 1, OpenBillState.Open,
+            [new(Tea(), 2, [], "ít đá")], .08m, serverCart.Total, null, null, serverCart.Adjustments.ToArray());
+
+        var saved = Assert.IsType<OpenBill>(await f.Workspace.SaveCurrentAsync());
+
+        var intent = Assert.Single(f.Business.LastCommand!.Discounts!);
+        Assert.Equal(LanDraftDiscountKind.ManualPercentage, intent.Kind);
+        Assert.Equal(10m, intent.Value);
+        Assert.Equal("Khuyến mãi", intent.Reason);
+        // The request carries no money for the discount, and the cart adopts the Server's amount, not its own guess.
+        var json = JsonSerializer.Serialize(f.Business.LastCommand);
+        Assert.DoesNotContain("\"Amount\"", json);
+        Assert.Equal(4_000m, Assert.Single(f.Cart.Adjustments).Amount);
+        Assert.Equal(serverCart.Total, saved.RestoreCart().Total);
+    }
+
+    [Fact]
+    public async Task Save_refuses_a_discount_source_the_protocol_cannot_express()
+    {
+        var cart = Coded(TakeawayCart());
+        cart.ApplyAdjustment(new PriceAdjustment(Guid.NewGuid().ToString("N"), PriceAdjustmentSource.Coupon,
+            PriceAdjustmentKind.Percentage, "Coupon", 10m, 4_000m, "coupon", "a", "A"));
+        using var f = new Fixture(cart);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => f.Workspace.SaveCurrentAsync());
+        Assert.Equal(0, f.Business.Posts);
+        Assert.Null(f.Store.Pending);
+    }
+    [Fact]
     public async Task Save_carries_the_booking_when_the_table_was_seated_from_one()
     {
         var bookingId = Guid.NewGuid().ToString("N");
@@ -264,7 +304,7 @@ public sealed class LanSalesBillWorkspaceTests
     }
 
     [Theory]
-    [InlineData("combo")] [InlineData("customer")] [InlineData("discount")] [InlineData("delivery-channel")] [InlineData("waiter-source")]
+    [InlineData("combo")] [InlineData("customer")] [InlineData("delivery-channel")] [InlineData("waiter-source")]
     public async Task Unsupported_cart_context_fails_closed_without_posting_caller_totals(string shape)
     {
         var cart = TakeawayCart();
@@ -277,9 +317,8 @@ public sealed class LanSalesBillWorkspaceTests
             case "customer":
                 cart.AttachCustomer(new CustomerSnapshot("c1", "Khách", "0900***123", "Bạc"));
                 break;
-            case "discount":
-                cart.ApplyAdjustment(DiscountCalculator.ManualPercentage(cart, 10m, "test", Actor()));
-                break;
+            // "discount" used to be refused here; the Server now computes it from an intent, so it is supported and has
+            // its own coverage (Snapshot_export_is_purpose_bound... and LanDraftBillDiscountTests).
             case "delivery-channel":
                 cart.SetSalesChannel(SalesChannel.Delivery);
                 break;
@@ -356,8 +395,30 @@ public sealed class LanSalesBillWorkspaceTests
             Reservation = booking with { DepositBalance = -1m }
         }).RestoreBill());
 
-        var discounted = Coded(TakeawayCart());        discounted.ApplyAdjustment(DiscountCalculator.ManualPercentage(discounted, 10m, "test", Actor()));
-        Assert.Null(LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-2", discounted)));
+        // A Server-computed discount now travels through the projection, and the payment snapshot key must survive it.
+        var discounted = Coded(TakeawayCart());
+        discounted.ApplyAdjustment(DiscountCalculator.ManualPercentage(discounted, 10m, "test", Actor()));
+        var discountedSnapshot = Assert.IsType<LanSalesBillSnapshot>(
+            LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-2", discounted)));
+        var adjustment = Assert.Single(discountedSnapshot.Adjustments!);
+        Assert.Equal(4_000m, adjustment.Amount);
+        Assert.Equal(discounted.PaymentSnapshotKey(), discountedSnapshot.RestoreBill().RestoreCart().PaymentSnapshotKey());
+        Assert.Throws<InvalidOperationException>(() => (discountedSnapshot with
+        {
+            Adjustments = [adjustment with { Amount = 0m }]
+        }).RestoreBill());
+        Assert.Throws<InvalidOperationException>(() => (discountedSnapshot with
+        {
+            Adjustments = [adjustment with { Kind = (PriceAdjustmentKind)99 }]
+        }).RestoreBill());
+        Assert.Throws<InvalidOperationException>(() => (discountedSnapshot with
+        {
+            Adjustments = [adjustment with { Label = new string('x', 121) }]
+        }).RestoreBill());
+        Assert.Throws<InvalidOperationException>(() => (discountedSnapshot with
+        {
+            Adjustments = [adjustment with { Allocations = [new AdjustmentAllocation("a", " ", 1m, 0m)] }]
+        }).RestoreBill());
 
         var customerCart = Coded(TakeawayCart());
         customerCart.AttachCustomer(new CustomerSnapshot("c1", "Khách", "0900***123", "Bạc"));

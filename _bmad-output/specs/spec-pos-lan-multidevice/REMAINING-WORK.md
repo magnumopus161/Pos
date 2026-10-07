@@ -105,7 +105,57 @@ Hệ quả — đây là **cổng chặn nằm TRƯỚC** mọi tính năng đã
 Trạng thái code khi phát hiện: `LanCheckoutGatewayClientTests` có ca `Deposit_is_unreachable_until_the_bill_projection_carries_the_booking` ghi nhận đúng hành vi hiện tại (mở phiên bị từ chối, không có lệnh cọc nào được gửi, không có intent nào bị bỏ lại) — **39/39 PASS**. Fake server trong test đã có sẵn đường cọc (ledger + mode + receipt) để lượt sau dùng ngay khi mở cổng.
 
 **Thứ tự đề xuất (đã đổi so với trước):** (1) mở projection + Server định giá/adjudicate cho các trường trên, mang cả booking id; (2) E2E tiền cọc (đã sẵn 3 tầng); (3) giỏ có giảm giá; (4) QR/chia tiền (kèm provider synthetic); (5) EDC tích hợp; (6) in/xuất hoá đơn; (7) cart crash-recovery + realtime.
-## 2026-10-07 — Kiểm kê khoảng trống `LanCheckoutGateway` (đã tra code; thiết kế để thi hành)
+## 2026-10-07 — QR ĐỘNG + CHIA TIỀN: kiểm kê + thiết kế (đã tra code, chưa viết)
+
+**Máy móc phía Server ĐÃ CÓ, chỉ thiếu đường LAN cho việc TẠO QR:**
+- `LanQrPaymentCreation(ILanQrPaymentStore, IOrderStore, IPaymentProvider).CreateAsync(LanCreateQrPaymentCommand command, actorId, actorName, shiftId)` — có sẵn, và **từ chối mọi provider có `Key != "PayOS"`** ⇒ provider synthetic cho harness **phải tự khai `Key => "PayOS"`** (đúng cách các test hiện có làm: `FakeQrProvider`, `CreationProvider`, `QueryProvider`).
+- Lệnh tạo QR **không mang số tiền**: `LanCreateQrPaymentCommand(Guid CommandId, string BillId, int ExpectedBillRevision)` — tiền do Server lấy từ bill/phiên đã prepare ⇒ khớp nguyên tắc "Server là thẩm quyền".
+- Kết quả: `LanQrRecoveryResult(LanQrRecoveryOutcome { Recorded, Unknown, Conflict, Missing }, PaymentSession? Session)`; **session mang QR đang chờ kèm payload** để trang hiển thị.
+- Host hiện có `POST /api/v1/payments/qr/recover`, `/qr/settle`, `/qr/settle/receipt` — **thiếu `/qr/create`**.
+
+**Việc còn lại, theo thứ tự:**
+1. **Route `POST /api/v1/payments/qr/create`**: authorize `SalesCheckout` (+ tables khi bill có bàn) như các route checkout khác; gọi `LanQrPaymentCreation`; map `Recorded`⇒200 (session), `Conflict`⇒409, `Missing`⇒404, `Unknown`⇒**503 (chưa rõ, không bao giờ coi là thành công)**; phân loại trong `LanRouteContractTests`. Cần thêm tham số constructor `ILanPreparedDepositStore`-kiểu cho `LanQrPaymentCreation` (dựng từ `LocalPaymentProviderRegistry.ResolveQr(settings)` trong composition).
+2. **Harness**: provider synthetic `Key = "PayOS"` bật bằng cờ E2E cho **cả** role Local/LanServer khi chạy test (để E2E lái được tiền mặt + QR trên trang dùng chung).
+3. **Client**: `LanPinnedClient.CreateQrPaymentAsync` (+ receipt), intent bền vững (idempotent theo `CommandId`), `LanCheckoutGateway.CreateQrAsync(cart, orderCode, amount)`: dựng lệnh từ phiên đã prepare, POST, trả `CheckoutSessionUpdate` với `TransientQrPayload`; `CheckProviderAsync` ⇒ route recover; `CommitAsync` với tender `Qr` ⇒ settle QR (`LanSettlePreparedCheckoutCommand`/QR settle).
+4. **Chia tiền**: chế độ "Kết hợp" của trang dùng chung là **tiền mặt + QR PayOS** (`#cash-allocation`, `#split-tendered`); cần bật `PaymentMethod.Combined` + `SplitCashQrEnabled` trong settings của Server + nhánh settle tương ứng; E2E: tiền mặt một phần + QR phần còn lại, Server là thẩm quyền, replay idempotent.
+5. Sau đó: **EDC tích hợp** (`CreateEdcAsync` + nhánh `CommitAsync` đang chặn ở dòng 451) → **in/xuất hoá đơn** (cần lệnh in phía Server) → **cart crash-recovery + realtime**.
+
+**Ghi chú kỹ thuật đã kiểm chứng:** provider synthetic hoạt động được vì `LanQrPaymentCreation` chỉ kiểm `Key`; nếu provider thật không khả dụng thì `ResolveQr` trả null ⇒ phải fail closed (503/Unsupported) chứ không tạo QR giả.
+## 2026-10-07 — GIẢM GIÁ & "Server tính lại giá": kiểm kê cổng + thiết kế (đã tra code)
+
+Cùng một họ cổng với booking, nhưng **chạm tiền**, nên thứ tự và kỷ luật quan trọng hơn.
+
+**Bốn cổng hiện chặn giỏ có giảm giá (đúng thứ tự đi qua):**
+1. **`LanSalesBillSnapshot.FromBill`** trả `null` khi `Adjustments`/`AppliedPrices`/`AppliedServiceCharges`/`CustomerSnapshot` khác rỗng (cùng chỗ đã mở cho booking).
+2. **`LanSalesBillWorkspace.RequireSupported`** (Client) từ chối đúng danh sách đó ⇒ không bao giờ POST.
+3. **`LanSaveDraftBillCommand`** chưa chuyển được ý định giảm giá (nay đã có trường `Discounts`).
+4. **`SqliteOpenBillStore.LanDraft.cs`** dựng cart **chỉ từ lines** ("base prices + assigned options + VAT only") ⇒ không áp dụng giảm giá; và prepare/settle chỉ nhận bill mà projection mô tả được.
+
+**Nguyên tắc bất di bất dịch:** Client chỉ gửi **ý định**; **Server tự tính tiền**. Vì vậy KHÔNG bao giờ nhận `Amount`/`Label`/`Allocations` từ Client — chỉ nhận `Kind` + `Value` + `Reason`, rồi để Server gọi `DiscountCalculator` (đã có: `ManualPercentage`, `ManualFixed`, …) với **actor đã authorize** (quyền `DiscountApply`) và chính sách của Server.
+
+**Hợp đồng đã land (commit `daf6d39`+):** `LanDraftDiscountKind { ManualPercentage, ManualFixed }`, `LanDraftDiscount(Kind, Value, Reason)`, trường `Discounts` trên `LanSaveDraftBillCommand`, và validation biên (≤ 2 ý định; phần trăm 0–100, 2 chữ số thập phân; số tiền cố định > 0 và tròn đồng; `Reason` 3–200 ký tự, đã trim, không ký tự điều khiển). Enum cố ý **chỉ** khai báo hai loại đã hiện thực — coupon/promotion sẽ thêm sau kèm luật riêng.
+
+**Tiến độ 2026-10-07 (bước 1 + 2 đã xong):**
+- **Bước 1 — Server re-price:** `LanDraft.cs` áp từng ý định giảm giá **trong cùng transaction** bằng `DiscountCalculator` (actor + quyền thật đọc từ `SqliteUserStore` của chính Server; tài khoản thiếu/không hoạt động ⇒ `Invalid`), rồi `cart.ApplyAdjustment`. Test `LanDraftBillDiscountTests` **4/4**: 10% trên subtotal 40.000 ⇒ Server tính 4.000 ⇒ tổng **38.880** (VAT 8%); 5.000 cố định ⇒ 37.800; 100.000 (vượt bill) ⇒ từ chối; thiếu `DiscountApply` hoặc actor lạ ⇒ từ chối, không ghi bill; biên của ý định (0%, 100,5%, reason ngắn/trim/ký tự điều khiển, số lẻ đồng, >2 ý định) đều không tới storage.
+- **Bước 2 — Projection mang giảm giá:** `LanSalesBillSnapshot` mang `Adjustments`; `FromBill` không còn từ chối; `RestoreBill` kiểm tra biên (enum hợp lệ, số tiền dương có biên, text có biên, phân bổ ≤32 và hợp lệ) rồi `ApplyAdjustment` **nguyên trạng** ⇒ **khoá snapshot thanh toán giữ nguyên qua round-trip** (đã kiểm chứng) ⇒ prepare/settle chấp nhận bill có giảm giá. Bộ workspace 18/18; chọn lọc rộng LAN/checkout/host **308/309** (1 ca là flake tranh cổng đã biết của fixture one-tap, chạy riêng 2/2).
+- Một kỳ vọng cũ đã **đổi có chủ đích**: ca "unsupported cart context" trước liệt kê `discount` là hình dạng phải fail-closed; nay giảm giá được Server tính nên ca đó bỏ khỏi danh sách và trỏ sang coverage mới.
+
+**Bước 3 + 4 ĐÃ XONG (commit `29f7962`):** `LanSalesBillWorkspace` nhận giảm giá thủ công và **chuyển thành ý định** (kind/value/reason) — **không bao giờ gửi số tiền**; nguồn chưa biểu diễn được (coupon/promotion/loyalty) bị **từ chối rõ ràng** thay vì âm thầm bỏ; `Matches()` so cả ý định; sau khi lưu, giỏ **nhận số tiền của Server**.
+Bằng chứng: workspace **20/20** (giỏ hiển thị số tiền tạm sai lệch (1 đồng) nhưng lệnh gửi 10% và **JSON không có amount**; giỏ kết thúc bằng **4.000 do Server tính**; coupon-source bị từ chối trước khi POST). `LanServerHostDiscountTests` **2/2** trên host HTTPS thật: Server định giá ý định 10% (38.880), adjustment lưu tách *ý định* khỏi *số tiền*, **bill có giảm giá prepare được**, và actor thiếu quyền ⇒ **400 + không tạo bill**. Chọn lọc rộng LAN/checkout/host **312/313** (1 ca flake tranh cổng đã biết, chạy riêng 2/2).
+
+**Affordance hoá ra ĐÃ CÓ SẴN (commit `e133e93`):** trang bán hàng dùng chung vốn có dialog "Giảm giá & khuyến mãi" (`data-target='discounts-promotions'`, `#discount-percent`/`#discount-amount`/`#discount-reason`, nút "Áp dụng" ở footer) và **Client render chính trang đó** ⇒ không cần UI mới; thứ còn thiếu chỉ là bằng chứng tiền. **E2E native đã xanh (14 s)**: 2 ly cà phê (2×30.000), mở dialog dùng chung, nhập 10% + lý do, áp dụng, lưu bill qua trang open-bills, rồi khẳng định **Server đã lưu**: một adjustment thủ công với `RequestedValue = 10` (ý định đã đi) và `Amount = 6.000` (tiền Server tính), tổng **58.320**; mở lại trang bán hàng thấy đúng **6.000** của Server ⇒ hiển thị của Client khớp thẩm quyền của Server.
+⇒ **Hạng mục giảm giá + "Server tính lại giá" hoàn tất** (store 4/4, projection/workspace 20/20, host 2/2, native E2E 1/1). Còn lại chỉ là coupon/promotion khi có luật + provider.
+
+**Còn lại của giảm giá:** affordance trên trang bán hàng dùng chung (nút/ô nhập giảm giá sinh ra đúng các ý định này); sau đó coupon/promotion khi có luật + provider.
+
+**Còn lại của giảm giá:** cổng Client (`RequireSupported`/`Matches` + transport ý định) rồi host/E2E. Sau đó: customer, coupon/promotion.
+
+**Việc còn lại, theo thứ tự (mỗi bước phải làm cùng nhau mới thấy được):**
+1. **Server re-price trong `LanDraft.cs`**: sau khi dựng cart từ lines, áp từng ý định bằng `DiscountCalculator` (actor/ca đã authorize; thiếu quyền `DiscountApply` ⇒ `Invalid`), rồi mới `OpenBill.Capture` — tổng trả về là **giá do Server tính**.
+2. **Projection mang `Adjustments`** (`LanSalesBillSnapshot` + `RestoreBill`) đủ trường để tái tạo **đúng** `PaymentSnapshotKey`: `Source, Kind, Label, RequestedValue, Amount, Reason, ActorId, ApproverId, RuleId, RuleVersion, CouponCodeMasked, Allocations[LineId, Amount]`; kiểm tra biên như đã làm cho booking.
+3. **Client `RequireSupported`/`Matches`** cho phép adjustments, và transport ý định giảm giá trong lệnh draft.
+4. **Test**: store (`LanDraftBillDiscountTests`: phần trăm/số tiền cố định được tính đúng bởi Server; vượt biên ⇒ Invalid; thiếu quyền ⇒ Invalid; giỏ có giảm giá lưu + prepare được; key round-trip khớp) và host/E2E (`/api/v1/bills/draft` với ý định giảm giá, Server là bên định giá, client không gửi số tiền nào).
+5. Sau đó mới tới **customer** (cùng họ) và **coupon/promotion** (cần luật + provider).## 2026-10-07 — Kiểm kê khoảng trống `LanCheckoutGateway` (đã tra code; thiết kế để thi hành)
 
 `LanCheckoutGateway` hiện trả `Unsupported` cho: `ApplyDepositAsync` (dòng 146), `CreateQrAsync` (150), `CreateEdcAsync` (153), `CheckProviderAsync` (156); `CommitAsync` từ chối tender `Qr`/`Split` (390) và EDC tích hợp (451); `CompleteAsync` không có lệnh in từ Server. Prepare cũng từ chối giỏ có `adjustments` (giảm giá).
 

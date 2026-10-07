@@ -4,9 +4,19 @@ namespace Pos.Core;
 public sealed record LanDraftBillLine(string ProductId, int Quantity,
     IReadOnlyList<LanBillOptionSelection> Selections, string Note = "", string? ComboId = null);
 
+/// <summary>
+/// A discount the operator asked for, as INTENT only: no amount, label, allocation or approver identity travels. The
+/// Server recomputes the money with its own calculator, against its own policy and the authorized actor, and the bill
+/// it returns is the quotation — the Client never proves a price.
+/// </summary>
+public enum LanDraftDiscountKind { ManualPercentage, ManualFixed }
+
+public sealed record LanDraftDiscount(LanDraftDiscountKind Kind, decimal Value, string Reason);
+
 /// <summary>Creates a NEW bill. Table-bound drafts must prove their existing actor/shift-owned reservation.</summary>
 public sealed record LanSaveDraftBillCommand(Guid CommandId, IReadOnlyList<LanDraftBillLine> Lines,
-    string? TableId = null, string? ExpectedTableRevision = null, Guid? ReservationId = null);
+    string? TableId = null, string? ExpectedTableRevision = null, Guid? ReservationId = null,
+    IReadOnlyList<LanDraftDiscount>? Discounts = null);
 
 public enum LanDraftBillOutcome { Applied, Replayed, Conflict, Invalid }
 
@@ -38,6 +48,26 @@ public static class LanDraftBillValidation
             line.ComboId is null && line.Note is { Length: <= 500 } &&
             !line.Note.Any(character => char.IsControl(character) && character is not '\n' and not '\r' and not '\t') &&
             line.Selections is { Count: <= 64 } && line.Selections.All(selection => selection is not null && Id(selection.GroupId) && Id(selection.ValueId)) &&
-            line.Selections.Distinct().Count() == line.Selections.Count);
+            line.Selections.Distinct().Count() == line.Selections.Count) && ValidDiscounts(command.Discounts);
+    }
+
+    /// <summary>
+    /// Discount intents are bounded and never carry money: a percentage is 0-100 with two decimals, a fixed amount is a
+    /// positive VND figure, the reason is required text, and at most two may be requested. Whether they are allowed at
+    /// all, and how much they are worth, is the Server's decision.
+    /// </summary>
+    private static bool ValidDiscounts(IReadOnlyList<LanDraftDiscount>? discounts)
+    {
+        if (discounts is null) return true;
+        if (discounts.Count is < 1 or > 2) return false;
+        return discounts.All(discount => discount is not null && discount.Kind switch
+        {
+            LanDraftDiscountKind.ManualPercentage => discount.Value > 0m && discount.Value <= 100m &&
+                discount.Value == decimal.Round(discount.Value, 2),
+            LanDraftDiscountKind.ManualFixed => discount.Value > 0m && discount.Value <= 1_000_000_000m &&
+                discount.Value == decimal.Round(discount.Value, 0),
+            _ => false
+        } && discount.Reason is { Length: >= 3 and <= 200 } && discount.Reason == discount.Reason.Trim() &&
+            !discount.Reason.Any(char.IsControl));
     }
 }

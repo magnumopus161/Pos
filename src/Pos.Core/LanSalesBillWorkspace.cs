@@ -75,7 +75,8 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
                     }
                 }
                 RequireUnchanged(actor.Id, shift.Id, originalKey);
-                command = new(Guid.NewGuid(), Lines(cart), cart.DiningTable?.TableId, tableRevision, reservationId);
+                command = new(Guid.NewGuid(), Lines(cart), cart.DiningTable?.TableId, tableRevision, reservationId,
+                    DiscountIntents(cart));
                 result = await workflow.SaveAsync(command).ConfigureAwait(false);
             }
             if (result.State != LanDraftBillWorkflowState.Committed || result.Receipt is not { } receipt)
@@ -104,23 +105,50 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
     private static IReadOnlyList<LanDraftBillLine> Lines(Cart draft) => draft.Lines.Select(line =>
         new LanDraftBillLine(line.Product.Id, line.Quantity,
             line.SelectedOptions.Select(option => new LanBillOptionSelection(option.GroupId, option.ValueId)).ToArray(), line.Note)).ToArray();
+    /// <summary>
+    /// The cart's manual discounts as INTENT only. The Client displays a provisional amount while the operator works,
+    /// but it never proves a price: the Server recomputes every one of them on save. A discount from a source the
+    /// protocol cannot express yet (coupon, promotion, loyalty) is refused rather than silently dropped.
+    /// </summary>
+    private static IReadOnlyList<LanDraftDiscount>? DiscountIntents(Cart draft)
+    {
+        if (draft.Adjustments.Count == 0) return null;
+        var intents = new List<LanDraftDiscount>(draft.Adjustments.Count);
+        foreach (var adjustment in draft.Adjustments)
+        {
+            if (adjustment.Source != PriceAdjustmentSource.Manual)
+                throw new NotSupportedException("Giảm giá từ coupon/khuyến mãi/chương trình chưa được gửi lên máy chủ. Không lưu sai dữ liệu.");
+            intents.Add(new(adjustment.Kind switch
+            {
+                PriceAdjustmentKind.Percentage => LanDraftDiscountKind.ManualPercentage,
+                PriceAdjustmentKind.FixedAmount => LanDraftDiscountKind.ManualFixed,
+                _ => throw new NotSupportedException("Loại giảm giá này chưa được gửi lên máy chủ.")
+            }, adjustment.RequestedValue, adjustment.Reason));
+        }
+        return intents;
+    }
+
     private static bool Matches(Cart draft, LanSaveDraftBillCommand command)
     {
         try { RequireSupported(draft); }
         catch (NotSupportedException) { return false; }
-        return draft.DiningTable?.TableId == command.TableId &&
-            JsonSerializer.Serialize(Lines(draft)) == JsonSerializer.Serialize(command.Lines);
+        if (draft.DiningTable?.TableId != command.TableId) return false;
+        if (JsonSerializer.Serialize(Lines(draft)) != JsonSerializer.Serialize(command.Lines)) return false;
+        try { return JsonSerializer.Serialize(DiscountIntents(draft)) == JsonSerializer.Serialize(command.Discounts); }
+        catch (NotSupportedException) { return false; }
     }
     private static void RequireSupported(Cart draft)
     {
-        // A booking (the check-in that seated the table) IS supported: the Server carries it onto the bill. A customer
-        // record is still refused, because the draft protocol does not transport it yet, so a booking that also has a
-        // linked customer cannot be billed from a Client until that widening lands.
-        if (draft.CustomerSnapshot is not null || draft.Adjustments.Count != 0 ||
+        // A booking (the check-in that seated the table) IS supported: the Server carries it onto the bill. Manual
+        // discounts are supported too, as intents the Server recomputes. A customer record is still refused, because
+        // the draft protocol does not transport it yet, so a booking that also has a linked customer cannot be billed
+        // from a Client until that widening lands.
+        if (draft.CustomerSnapshot is not null ||
             draft.AppliedPrices.Count != 0 || draft.AppliedServiceCharges.Count != 0 || draft.Source != OrderSource.Counter ||
             draft.SalesChannel is not (SalesChannel.Takeaway or SalesChannel.DineIn) ||
             draft.Lines.Any(line => line.IsCombo || line.OverrideUnitPrice is not null || line.ScheduledUnitPrice is not null ||
                 line.PriceOverride is not null || line.InventoryOverride is not null || line.PreparationStatus != PreparationLineStatus.New))
             throw new NotSupportedException("Hợp đồng lưu giỏ với combo/khách hàng/điều chỉnh/chính sách tương ứng chưa hoàn tất. Không lưu sai dữ liệu.");
+        _ = DiscountIntents(draft); // refuses a source the protocol cannot express
     }
 }

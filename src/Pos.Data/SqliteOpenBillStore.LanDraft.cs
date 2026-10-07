@@ -40,6 +40,12 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
         await _db.CreateTableAsync<ReservationRow>();
         await _db.CreateTableAsync<ReservationDepositRow>();
         await _db.CreateTableAsync<LanDraftBillCommandRow>();
+        // A requested discount needs the actor's REAL permissions, so they are read from this Server's own user store
+        // before the transaction; a missing or inactive account fails closed instead of discounting on trust.
+        var actorAccount = command.Discounts is { Count: > 0 }
+            ? await ((IUserStore)new SqliteUserStore(databasePath)).FindByIdAsync(actorId)
+            : null;
+        if (command.Discounts is { Count: > 0 } && actorAccount is null) return new(LanDraftBillOutcome.Invalid);
         var result = new LanDraftBillResult(LanDraftBillOutcome.Conflict);
         await _db.RunInTransactionAsync(connection =>
         {
@@ -114,6 +120,30 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 if (cart.Lines.Any(item => item.Quantity > 100)) { result = new(LanDraftBillOutcome.Invalid); return; }
             }
             // Allocate only after all policy/catalogue checks; allocation, bill and receipt share the transaction.
+            // A discount is recomputed by the SERVER with its own calculator, its own policy and the actor's real
+            // permissions read from this Server's user store - the Client sends intent and never an amount.
+            if (command.Discounts is { Count: > 0 } requestedDiscounts)
+            {
+                if (actorAccount is null) { result = new(LanDraftBillOutcome.Invalid); return; }
+                foreach (var discount in requestedDiscounts)
+                {
+                    try
+                    {
+                        var adjustment = discount.Kind switch
+                        {
+                            LanDraftDiscountKind.ManualPercentage => DiscountCalculator.ManualPercentage(cart,
+                                discount.Value, discount.Reason, actorAccount),
+                            LanDraftDiscountKind.ManualFixed => DiscountCalculator.ManualFixed(cart, discount.Value,
+                                discount.Reason, actorAccount),
+                            _ => throw new InvalidOperationException("Loại giảm giá chưa được hỗ trợ.")
+                        };
+                        cart.ApplyAdjustment(adjustment);
+                    }
+                    catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException
+                        or InvalidOperationException)
+                    { result = new(LanDraftBillOutcome.Invalid); return; }
+                }
+            }
             // A seated booking already owns its order code: the table, the booking and the bill must agree, so the bill
             // adopts it instead of minting a second one, and only when nothing else has claimed it.
             var code = booking?.OrderCode ?? "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
