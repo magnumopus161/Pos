@@ -37,6 +37,8 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
         await _db.CreateTableAsync<OptionValueRow>();
         await _db.CreateTableAsync<SettingRow>();
         await _db.CreateTableAsync<LanTableReservationRow>();
+        await _db.CreateTableAsync<ReservationRow>();
+        await _db.CreateTableAsync<ReservationDepositRow>();
         await _db.CreateTableAsync<LanDraftBillCommandRow>();
         var result = new LanDraftBillResult(LanDraftBillOutcome.Conflict);
         await _db.RunInTransactionAsync(connection =>
@@ -51,17 +53,36 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             DiningTableRow? table = null;
             DiningAreaRow? area = null;
             LanTableReservationRow? reservation = null;
+            ReservationRow? booking = null;
             if (command.TableId is not null)
             {
                 table = connection.Find<DiningTableRow>(command.TableId);
-                reservation = connection.Find<LanTableReservationRow>(command.ReservationId!.Value.ToString("D"));
+                var reservationKey = command.ReservationId!.Value.ToString("D");
+                reservation = connection.Find<LanTableReservationRow>(reservationKey);
                 if (table is null || table.IsArchived || table.Status != (int)DiningTableStatus.Occupied ||
-                    !string.IsNullOrEmpty(table.CurrentOrderCode) || table.UpdatedAt != command.ExpectedTableRevision ||
-                    table.ReservationId != command.ReservationId.Value.ToString("D") || table.ReservationActorId != actorId ||
-                    table.ReservationShiftId != shiftId || reservation is not { State: 0 } || reservation.ActorId != actorId ||
-                    reservation.ShiftId != shiftId || reservation.CurrentTableId != table.Id) return;
+                    table.UpdatedAt != command.ExpectedTableRevision) return;
                 area = connection.Find<DiningAreaRow>(table.AreaId);
                 if (area is null || area.IsArchived) return;
+                if (reservation is not null)
+                {
+                    if (!string.IsNullOrEmpty(table.CurrentOrderCode) || table.ReservationId != reservationKey ||
+                        table.ReservationActorId != actorId || table.ReservationShiftId != shiftId ||
+                        reservation is not { State: 0 } || reservation.ActorId != actorId ||
+                        reservation.ShiftId != shiftId || reservation.CurrentTableId != table.Id) return;
+                }
+                else
+                {
+                    // A booking seated by the shared reservations page: no LAN table reservation exists, the table
+                    // already carries that booking's order code, and the command's reservation id IS the booking, so
+                    // ownership is provable without a new column. A booking-bearing cart without that proof is refused.
+                    // Bookings are stored with their id in "N" form while LAN reservations use "D", so both are looked up.
+                    booking = connection.Find<ReservationRow>(reservationKey) ??
+                        connection.Find<ReservationRow>(command.ReservationId.Value.ToString("N"));
+                    if (booking is null) return;
+                    if (booking.Status != (int)ReservationStatus.Seated ||
+                        booking.TableId != table.Id || string.IsNullOrWhiteSpace(booking.OrderCode) ||
+                        booking.OrderCode != table.CurrentOrderCode || !string.IsNullOrEmpty(table.ReservationId)) return;
+                }
             }
             // This first tranche supports base prices + assigned options + VAT only. Do not silently
             // bypass contextual pricing, automatic promotions or inventory sale policy in configured shops.
@@ -93,9 +114,19 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 if (cart.Lines.Any(item => item.Quantity > 100)) { result = new(LanDraftBillOutcome.Invalid); return; }
             }
             // Allocate only after all policy/catalogue checks; allocation, bill and receipt share the transaction.
-            var code = "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+            // A seated booking already owns its order code: the table, the booking and the bill must agree, so the bill
+            // adopts it instead of minting a second one, and only when nothing else has claimed it.
+            var code = booking?.OrderCode ?? "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+            if (booking is not null &&
+                (connection.Find<OrderRow>(code) is not null || connection.Table<PaymentSessionRow>().Any(item => item.OrderCode == code)))
+                return;
             cart.AssignOrderCode(code);
             if (table is not null) cart.AttachDiningTable(new(table.Id, table.Name, area!.Id, area.Name));
+            if (booking is not null)
+                // The booking is carried on the bill so the checkout can apply its deposit; the phone stays masked and
+                // the balance is read inside this same transaction.
+                cart.AttachReservation(new(booking.Id, booking.CustomerName, CustomerPrivacy.MaskPhone(booking.NormalizedPhone),
+                    table!.Id, table.Name, area!.Id, area.Name, SqliteReservationStore.DepositBalance(connection, booking.Id)));
             var bill = OpenBill.Capture(Guid.NewGuid().ToString("N"), cart, 1);
             if (table is not null)
             {
@@ -105,9 +136,12 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 table.ReservationShiftId = null;
                 table.UpdatedAt = SqliteDiningTableStore.NextRevision(table.UpdatedAt).ToString("O");
                 connection.Update(table);
-                reservation!.State = 2;
-                reservation.ResultRevision = table.UpdatedAt;
-                connection.Update(reservation);
+                if (reservation is not null)
+                {
+                    reservation.State = 2;
+                    reservation.ResultRevision = table.UpdatedAt;
+                    connection.Update(reservation);
+                }
                 SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.status_changed");
             }
             connection.Insert(ToRow(bill));

@@ -31,6 +31,33 @@ Trạng thái đo được (chạy thật, `POS_RUN_WEBVIEW_E2E=1`, binary LanSe
 
 
 
+**Cổng 1 ĐÃ XONG (commit `97e4a41`).** `LanSalesBillWorkspace` không còn từ chối cart mang booking: khi bàn **không** có LAN table reservation (đúng trạng thái sau khi xếp bàn từ booking), nó lấy `reservationId` **từ chính booking** và `ExpectedTableRevision` từ danh sách bàn của Server; đường LAN reservation giữ nguyên. **Customer vẫn bị từ chối có chủ đích** (giao thức draft chưa chuyển customer) — nghĩa là booking **có** khách hàng liên kết chưa lưu bill được từ Client cho tới khi mở rộng đó; đã ghi ngay cạnh điều kiện trong code.
+Bằng chứng: `LanSalesBillWorkspaceTests` **19/19** (2 ca mới: cart booking lưu thành công với booking id + revision của bàn trên lệnh, cart sau khi hydrate vẫn giữ booking; cart booking **có** customer bị từ chối trước khi POST). Toàn bộ bộ App ảnh hưởng **208/208**.
+
+**Hạn chế môi trường (đã chẩn đoán bằng skill ACL):** `tests/Pos.Core.Tests` **không chạy được trong phiên này** — testhost chết với "Access is denied" trước khi chạy test nào; skill báo `NOT_THIS_CLASS` (thư mục đã cấp toàn quyền cho user hiện tại, có `WRITE_DAC`/`WRITE_OWNER`, không có ACE gói) ⇒ đây là **hạn chế thi hành ở mức máy**, không phải lỗi quyền, và skill không thay đổi gì (`FIXED=0`). `Pos.App.Tests` phủ cùng các đường code này.
+
+**E2E TIỀN CỌC ĐÃ XONG (commit `daf6d39`).** `LanServerHostDepositTests` **3/3** trên host HTTPS thật + client thật: booking có cọc 50.000 được xếp bàn → Client lưu bill mang booking qua `/api/v1/bills/draft` → prepare → `/api/v1/payments/session/deposit` áp dụng **21.600** (chặn theo phần còn lại), receipt replay đúng, bill vẫn khoá, **không** order, **không** thêm bút toán tiền mặt; thiếu quyền `ReservationsDeposits` ⇒ **401** và không ghi gì; intent dị dạng ⇒ 400; version/revision cũ ⇒ **409**; booking không tồn tại ⇒ 400. Chọn lọc rộng các bộ LAN/checkout host: **317/317**.
+Hai lỗi của chính tôi đã sửa trong quá trình test (đã ghi trong code): cổng prepare tra sở hữu booking **sai bảng** (LAN table reservation thay vì booking) và đòi actor/ca mà bảng booking **không lưu** — nay chứng minh bằng **order code** mà thao tác xếp bàn đã ghi; và revision bàn phải đọc **sau** khi lưu draft vì việc lưu làm tăng revision.
+
+**Tiếp theo:** E2E native tiền cọc (áp dụng cọc qua checkout dùng chung, replay, thiếu quyền ⇒ 401); sau đó mở tiếp `Adjustments`/giảm giá với Server định giá và customer.
+**Cổng 2 ĐÃ XONG (commit `f68530b`).** `SqliteOpenBillStore.LanDraft.cs` nay hiểu `ReservationId` theo **hai** đường: LAN table reservation (như cũ) **hoặc** booking — và chỉ nhận booking khi `Seated`, trỏ đúng bàn này, mang **đúng** order code mà bàn đang giữ, còn cột reservation trên bàn rỗng. Bill **nhận order code của booking** (không sinh mã thứ hai) sau khi kiểm tra chưa bị chiếm (`orders` + `payment_sessions`), và **gắn booking vào cart** (tên khách, điện thoại **che theo đúng luật của sản phẩm**, bàn/khu, **số dư cọc đọc trong cùng transaction** qua helper mới `SqliteReservationStore.DepositBalance`). Việc tiêu thụ LAN reservation nay có guard (đồng thời gỡ một lỗi tiềm ẩn NRE trên đường booking). **Bài học tốn thời gian:** booking lưu id dạng `"N"` còn LAN reservation dùng `"D"` — tra sai dạng nên nhánh im lặng từ chối; nay tra cả hai.
+Bằng chứng: `LanDraftBillBookingTests` **2/2** (nhận code, bill mang booking + số dư 50.000 + phone che, bàn giữ code, booking vẫn `Seated`; booking không phải cái đang ngồi bàn đó hoặc bàn giữ code khác ⇒ `Conflict`, không tạo bill). Toàn bộ bộ ảnh hưởng: **190/190**.
+
+**Còn lại:** (1) **Cổng 1 phía Client** — `LanSalesBillWorkspace.SaveAsync`: cho `RequireSupported` nhận booking (và customer đi kèm, đã che) và lấy `reservationId` từ `cart.Reservation.Id` khi không có LAN table reservation; (2) E2E native tiền cọc; (3) mở tiếp `Adjustments` với Server định giá.
+#### 2026-10-07 — CHUỖI CỔNG đầy đủ cho bill xếp bàn từ booking (đã tra hết; kế hoạch chính xác)
+
+Một cart "xếp bàn từ booking" trên **máy khách LAN** mang **booking + customer** (do `Reservations.razor:233` gắn cả hai) và bàn ở trạng thái `Occupied` với `CurrentOrderCode = order code của booking`. Đi qua ba cổng, theo thứ tự:
+
+1. **Lưu bill phía Client — `LanSalesBillWorkspace.SaveAsync`**: (a) `RequireSupported(cart)` **từ chối** `cart.Reservation`/`cart.CustomerSnapshot` (ném `NotSupportedException`); (b) id reservation cho lệnh draft lấy từ `client.FindCurrentTableReservationAsync()` — tức **LAN table reservation** — nên bàn xếp từ booking (không có LAN reservation) ⇒ ném "Không có quyền giữ bàn của tài khoản/ca hiện tại." **Không có POST nào được gửi.**
+2. **Lưu draft phía Server — `SqliteOpenBillStore.LanDraft.cs` (54-65, 103-111)**: đòi `command.ReservationId` phải là dòng `lan_table_reservations` `State = 0` và `table.CurrentOrderCode` **rỗng** ⇒ trả `Conflict`. Ngoài ra dòng 108 `reservation!.State = 2` sẽ **NRE** nếu không phải đường LAN reservation, và dòng 96 tự sinh order code `LAN-…` **khác** order code mà booking/bàn đang giữ.
+3. **Projection + prepare**: **đã mở cho booking** (commit `84211b7`, `45be13b`) và cổng prepare chứng minh sở hữu trên **dòng booking**.
+
+Bản sửa đúng hướng B (không đổi schema), làm theo đúng thứ tự trên:
+- **Cổng 1**: cho `RequireSupported` nhận booking (và customer đi kèm — dữ liệu này cần được **che** như projection đang làm), đồng thời lấy `reservationId` từ **`cart.Reservation.Id`** khi cart có booking mà không có LAN table reservation; nếu có LAN reservation thì giữ nguyên đường cũ.
+- **Cổng 2**: nhánh booking trong `LanDraft.cs` như đã ghi ở mục trên, **cộng hai điều chỉnh bắt buộc**: (i) guard `if (reservation is not null)` trước khi `State = 2`; (ii) dùng **`booking.OrderCode`** làm order code của bill (không tự sinh `LAN-…`), sau khi kiểm tra code đó chưa bị chiếm (`orders`/`payment_sessions`), để bàn + booking + bill cùng một order code.
+- Sau đó: **E2E native** tiền cọc (áp dụng cọc, replay, thiếu quyền ⇒ 401) và mở tiếp `Adjustments`/giảm giá với Server định giá.
+
+1 và 2 phải làm **cùng nhau**: mở cổng 1 mà chưa mở cổng 2 thì bill vẫn bị Server trả `Conflict`; mở cổng 2 mà chưa mở cổng 1 thì Client không bao giờ gửi lệnh.
 #### 2026-10-07 — GỠ BỎ quyết định sản phẩm: mắt nối đã có sẵn, chỉ thiếu nhánh trong đường draft
 
 Tra tiếp `Reservations.razor` (dòng 233, `CheckInAsync`) và `SqliteReservationStore` (148-171):

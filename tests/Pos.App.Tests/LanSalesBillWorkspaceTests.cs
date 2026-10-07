@@ -25,16 +25,18 @@ public sealed class LanSalesBillWorkspaceTests
     /// <summary>Server-authoritative projection: the same lines as the draft, but the server's own price.</summary>
     private static LanSalesBillSnapshot Authoritative(string billId = "bill-1", string code = "LAN-1",
         int quantity = 2, decimal price = 20_000m, string note = "ít đá", decimal vat = .08m,
-        DiningTableSnapshot? table = null, int revision = 1, OpenBillState state = OpenBillState.Open)
+        DiningTableSnapshot? table = null, int revision = 1, OpenBillState state = OpenBillState.Open,
+        ReservationSnapshot? reservation = null)
     {
         var cart = new Cart();
         cart.SetVatRate(vat);
         cart.AddConfigured(Tea(price), [], note, quantity);
         if (table is not null) cart.AttachDiningTable(table);
+        if (reservation is not null) cart.AttachReservation(reservation);
         cart.AssignOrderCode(code);
         return new LanSalesBillSnapshot(billId, code, revision, state,
             cart.Lines.Select(line => new LanSalesBillLine(line.Product, line.Quantity, line.SelectedOptions, line.Note)).ToArray(),
-            vat, cart.Total, table);
+            vat, cart.Total, table, reservation);
     }
 
     private sealed class Fixture : IDisposable
@@ -56,6 +58,47 @@ public sealed class LanSalesBillWorkspaceTests
         public void Dispose() => Workflow.Dispose();
     }
 
+    [Fact]
+    public async Task Save_carries_the_booking_when_the_table_was_seated_from_one()
+    {
+        var bookingId = Guid.NewGuid().ToString("N");
+        var booking = new ReservationSnapshot(bookingId, "Khách", "0900***123", "table-1", "Bàn 1", "area-1", "Khu A", 50_000m);
+        var cart = Coded(TakeawayCart());
+        cart.AttachDiningTable(new DiningTableSnapshot("table-1", "Bàn 1", "area-1", "Khu A"));
+        cart.AttachReservation(booking);
+        using var f = new Fixture(cart);
+        // A table seated from a booking has no LAN table reservation, so the booking id and the table's own revision
+        // are what the draft command must carry.
+        f.Business.Tables = new LanTablesSnapshot([],
+            [new LanTableSummary("table-1", "area-1", "Bàn 1", DiningTableStatus.Occupied, 4, "rev-7")]);
+        f.Business.PostResult = new(LanDraftBillOutcome.Applied, "bill-1", "LAN-1", 1, cart.Total, .08m);
+        f.Business.Snapshot = Authoritative(reservation: booking,
+            table: new DiningTableSnapshot("table-1", "Bàn 1", "area-1", "Khu A"));
+
+        var saved = Assert.IsType<OpenBill>(await f.Workspace.SaveCurrentAsync());
+
+        var command = Assert.IsType<LanSaveDraftBillCommand>(f.Business.LastCommand);
+        Assert.Equal(Guid.ParseExact(bookingId, "N"), command.ReservationId);
+        Assert.Equal("table-1", command.TableId);
+        Assert.Equal("rev-7", command.ExpectedTableRevision);
+        Assert.Equal("bill-1", saved.Id);
+        Assert.Equal(booking, f.Cart.Reservation);
+    }
+
+    [Fact]
+    public async Task Save_still_refuses_a_customer_record_on_a_booking_cart()
+    {
+        // The booking itself is supported now, but the draft protocol does not transport the customer record that a
+        // booking with a linked customer attaches at check-in, so that case stays explicitly refused.
+        var cart = Coded(TakeawayCart());
+        cart.AttachDiningTable(new DiningTableSnapshot("table-1", "Bàn 1", "area-1", "Khu A"));
+        cart.AttachReservation(new ReservationSnapshot("booking-1", "Khách", "0900***123", "table-1", "Bàn 1", "area-1", "Khu A", 0m));
+        cart.AttachCustomer(new CustomerSnapshot("c1", "Khách", "0900***123", "Bạc"));
+        using var f = new Fixture(cart);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => f.Workspace.SaveCurrentAsync());
+        Assert.Equal(0, f.Business.Posts);
+    }
     [Fact]
     public async Task Save_persists_before_post_and_hydrates_only_server_prices_then_acknowledges()
     {
@@ -353,6 +396,7 @@ public sealed class LanSalesBillWorkspaceTests
         public LanDraftBillResult? LookupReceipt, PostResult;
         public LanSalesBillSnapshot? Snapshot;
         public LanTableReservationResult? Reservation;
+        public LanTablesSnapshot? Tables;
         public Action? OnSnapshot;
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
@@ -373,6 +417,8 @@ public sealed class LanSalesBillWorkspaceTests
                     return Task.FromResult(Snapshot is not null && Snapshot.BillId == (string?)args![0] ? Snapshot : null);
                 case nameof(ILanBusinessClient.FindCurrentTableReservationAsync):
                     return Task.FromResult(Reservation);
+                case nameof(ILanBusinessClient.TablesAsync):
+                    return Task.FromResult(Tables);
                 default:
                     throw new NotSupportedException(method.Name);
             }

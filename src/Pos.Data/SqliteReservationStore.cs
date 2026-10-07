@@ -195,6 +195,13 @@ public sealed class SqliteReservationStore(string databasePath) : IReservationSt
         return rows.Sum(Delta);
     }
 
+    /// <summary>
+    /// The same balance for callers that already hold a transaction (a bill save must freeze the booking and its
+    /// balance in one commit, so it cannot await another store's connection).
+    /// </summary>
+    internal static decimal DepositBalance(SQLiteConnection connection, string reservationId) =>
+        connection.Table<ReservationDepositRow>().Where(x => x.ReservationId == reservationId).ToList().Sum(Delta);
+
     public async Task<DepositLedgerEntry> RecordDepositAsync(DepositEntryType type, DepositCommand command, string actorId,
         string actorName, string workSessionId, CancellationToken cancellationToken = default)
     {

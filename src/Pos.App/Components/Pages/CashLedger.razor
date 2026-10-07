@@ -13,6 +13,9 @@
         <div class="ui-page-content ui-form-surface">
 
             @if (_message is not null) { <Alert Variant="@(_error ? "destructive" : "default")"><AlertDescription>@_message</AlertDescription></Alert> }
+            @* Kept one metric per row on phones on purpose (2026-10-07): a two-column grid at 320px
+               truncated the money value ("500.000…" instead of "500.000 đ"). An operator must never
+               see a cut amount, so the extra height is the correct trade for this screen. *@
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Metric Label="Tiền đầu ca" Value="@Money.Format(_summary.OpeningCash)" Icon="wallet" />
                 <Metric Label="Bán hàng tiền mặt" Value="@Money.Format(_summary.CashSales - _summary.Change)" Icon="receipt" />

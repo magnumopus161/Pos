@@ -60,13 +60,18 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
                 // A booking rides with the bill. Creating the bill consumes the booking and clears the table's
                 // reservation columns (three separate flows enforce that), so ownership is proven by the booking row
                 // itself: same actor and shift, still active or already consumed, and pointing at this very table.
-                // A booking-bearing cart is refused whenever that proof is missing.
-                if (cart.Reservation is { } held)
+                // A booking-bearing cart is refused whenever that proof is missing. The booking lives in the bookings
+                // table (a LAN table reservation is a different record), its id may be spelled with or without dashes,
+                // and the bookings table records neither the acting user nor the shift. The ownership proof is instead
+                // the order code: seating a booking writes that Server-generated code onto the booking and onto the
+                // table, the draft bill adopts it, so a booking that names this very bill cannot be invented.
+                if (cart.Reservation is { } held && Guid.TryParse(held.Id, out var heldBookingId))
                 {
-                    if (connection.Find<LanTableReservationRow>(held.Id) is not { } booking ||
-                        booking.ActorId != actorId || booking.ShiftId != shiftId ||
-                        booking.CurrentTableId != table.Id || booking.State is not (0 or 2))
-                        return;
+                    var booking = connection.Find<ReservationRow>(heldBookingId.ToString("D")) ??
+                        connection.Find<ReservationRow>(heldBookingId.ToString("N"));
+                    if (booking is null || booking.Status != (int)ReservationStatus.Seated ||
+                        booking.TableId != table.Id || string.IsNullOrWhiteSpace(booking.OrderCode) ||
+                        booking.OrderCode != row.OrderCode) return;
                 }
             }
             // A booking without a table has no ownership proof on the Server, so it is not preparable.

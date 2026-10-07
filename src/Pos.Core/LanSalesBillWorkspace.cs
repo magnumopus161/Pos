@@ -50,13 +50,29 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
                 string? tableRevision = null;
                 if (cart.DiningTable is { } table)
                 {
-                    var reservation = await client.FindCurrentTableReservationAsync().ConfigureAwait(false);
-                    if (reservation is not { Outcome: LanTableReservationOutcome.Applied or LanTableReservationOutcome.Replayed,
-                        ReservationId: { } reservedId, TableRevision.Length: > 0 } ||
-                        reservation.TableId != table.TableId || reservedId == Guid.Empty)
-                        throw new InvalidOperationException("Không có quyền giữ bàn của tài khoản/ca hiện tại.");
-                    reservationId = reservation.ReservationId;
-                    tableRevision = reservation.TableRevision;
+                    // A cart seated by the shared reservations page carries THE BOOKING and no LAN table reservation;
+                    // the Server accepts that booking as the table's owner (it must be Seated on this very table with
+                    // the same order code), so the booking id is what the draft command must carry.
+                    if (cart.Reservation is { Id: { } bookingId } && Guid.TryParseExact(bookingId, "N", out var booking) &&
+                        booking != Guid.Empty)
+                    {
+                        var snapshot = await client.TablesAsync().ConfigureAwait(false);
+                        var row = snapshot?.Tables.FirstOrDefault(candidate => candidate.Id == table.TableId);
+                        if (row?.Revision is not { Length: > 0 } tableCurrentRevision)
+                            throw new InvalidOperationException("Không tải được bàn từ máy chủ. Tải lại trước khi lưu bill.");
+                        reservationId = booking;
+                        tableRevision = tableCurrentRevision;
+                    }
+                    else
+                    {
+                        var reservation = await client.FindCurrentTableReservationAsync().ConfigureAwait(false);
+                        if (reservation is not { Outcome: LanTableReservationOutcome.Applied or LanTableReservationOutcome.Replayed,
+                            ReservationId: { } reservedId, TableRevision.Length: > 0 } ||
+                            reservation.TableId != table.TableId || reservedId == Guid.Empty)
+                            throw new InvalidOperationException("Không có quyền giữ bàn của tài khoản/ca hiện tại.");
+                        reservationId = reservation.ReservationId;
+                        tableRevision = reservation.TableRevision;
+                    }
                 }
                 RequireUnchanged(actor.Id, shift.Id, originalKey);
                 command = new(Guid.NewGuid(), Lines(cart), cart.DiningTable?.TableId, tableRevision, reservationId);
@@ -97,7 +113,10 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
     }
     private static void RequireSupported(Cart draft)
     {
-        if (draft.CustomerSnapshot is not null || draft.Reservation is not null || draft.Adjustments.Count != 0 ||
+        // A booking (the check-in that seated the table) IS supported: the Server carries it onto the bill. A customer
+        // record is still refused, because the draft protocol does not transport it yet, so a booking that also has a
+        // linked customer cannot be billed from a Client until that widening lands.
+        if (draft.CustomerSnapshot is not null || draft.Adjustments.Count != 0 ||
             draft.AppliedPrices.Count != 0 || draft.AppliedServiceCharges.Count != 0 || draft.Source != OrderSource.Counter ||
             draft.SalesChannel is not (SalesChannel.Takeaway or SalesChannel.DineIn) ||
             draft.Lines.Any(line => line.IsCombo || line.OverrideUnitPrice is not null || line.ScheduledUnitPrice is not null ||
