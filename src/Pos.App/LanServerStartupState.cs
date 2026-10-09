@@ -1,9 +1,9 @@
 namespace Pos.App;
 
 /// <summary>
-/// Android bootstrap boundary: host construction can fail before a listener exists (no shop LAN,
+/// Cross-platform bootstrap boundary: host construction can fail before a listener exists (no shop LAN,
 /// certificate unavailable). Keep the local application usable, never publish a stale endpoint,
-/// and never block the main thread while Android SecureStorage or TLS initializes.
+/// and never block the main thread while SecureStorage or TLS initializes.
 /// A failed attempt is retained until the operator either reopens the app or explicitly rotates
 /// the server identity; nothing here rotates, retries writes or bypasses key protection silently.
 /// </summary>

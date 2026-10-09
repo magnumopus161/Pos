@@ -32,7 +32,128 @@ public sealed class LanDraftBillDiscountTests
     }
 
     private static LanSaveDraftBillCommand Command(params LanDraftDiscount[] discounts) =>
-        new(Guid.NewGuid(), [new("tea", 2, [], "")], Discounts: discounts);
+        new(Guid.NewGuid(), [new("tea", 2, [], "")], Discounts: discounts.Length == 0 ? null : discounts);
+
+    [Fact]
+    public async Task Server_recomputes_coupon_and_obeys_non_combinable_promotion_stacking()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await new SqlitePromotionStore(path).SaveAsync(new PromotionRule("promo", "Khai trương",
+                PriceAdjustmentKind.Percentage, 10m, now.AddDays(-1), now.AddDays(1), IsActive: true));
+            await new SqliteCouponStore(path).SaveAsync(new Coupon("coupon", "SAVE20", "Coupon 20%",
+                PriceAdjustmentKind.Percentage, 20m, now.AddDays(-1), now.AddDays(1), IsActive: true, Combinable: false));
+
+            var result = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], CouponId: "coupon"), "admin", "shift");
+
+            Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
+            Assert.Equal(34_560m, result.Total);
+            var saved = (await bills.FindAsync(result.BillId!))!.RestoreCart();
+            var coupon = Assert.Single(saved.Adjustments);
+            Assert.Equal(PriceAdjustmentSource.Coupon, coupon.Source);
+            Assert.Equal("coupon", coupon.RuleId);
+            Assert.DoesNotContain(saved.Adjustments, item => item.Source == PriceAdjustmentSource.Promotion);
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Server_recomputes_automatic_promotions_from_current_rules()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await new SqlitePromotionStore(path).SaveAsync(new PromotionRule("promo", "Khai trương",
+                PriceAdjustmentKind.Percentage, 10m, now.AddDays(-1), now.AddDays(1), IsActive: true));
+
+            var result = await bills.SaveDraftBillAsync(Command(), "admin", "shift");
+
+            Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
+            Assert.Equal(38_880m, result.Total);
+            var adjustment = Assert.Single((await bills.FindAsync(result.BillId!))!.RestoreCart().Adjustments);
+            Assert.Equal(PriceAdjustmentSource.Promotion, adjustment.Source);
+            Assert.Equal("promo", adjustment.RuleId);
+            Assert.Equal(4_000m, adjustment.Amount);
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Server_recomputes_loyalty_redemption_from_customer_policy_and_reserved_ledger()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            const string customerId = "member-1";
+            var orderCode = await new SqliteOrderStore(path).NextCodeAsync();
+            var now = DateTimeOffset.UtcNow;
+            var policy = new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m);
+            await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+            await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(policy);
+            var actor = (await ((IUserStore)new SqliteUserStore(path)).FindByIdAsync("admin"))!;
+            var ledger = new SqliteLoyaltyLedger(path);
+            await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-balance", now);
+            await ledger.ReserveRedemptionAsync(customerId, orderCode, 5, policy, actor, "shift", "reserve-1", now);
+
+            var result = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift");
+
+            Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
+            Assert.Equal(orderCode, result.OrderCode);
+            Assert.Equal(37_800m, result.Total);
+            var saved = (await bills.FindAsync(result.BillId!))!.RestoreCart();
+            Assert.Equal(customerId, saved.CustomerSnapshot?.Id);
+            var adjustment = Assert.Single(saved.Adjustments);
+            Assert.Equal(PriceAdjustmentSource.Loyalty, adjustment.Source);
+            Assert.Equal(5m, adjustment.RequestedValue);
+            Assert.Equal(5_000m, adjustment.Amount);
+            Assert.Equal("admin", adjustment.ActorId);
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Requested_order_code_must_match_the_server_current_issuer()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            var issued = await new SqliteOrderStore(path).NextCodeAsync();
+            var applied = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: issued), "admin", "shift");
+            Assert.Equal(LanDraftBillOutcome.Applied, applied.Outcome);
+            Assert.Equal(issued, applied.OrderCode);
+
+            var forged = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: issued + "-FORGED"), "admin", "shift");
+            Assert.Equal(LanDraftBillOutcome.Invalid, forged.Outcome);
+            Assert.Single(await bills.ActiveAsync());
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Server_rejects_loyalty_intent_without_matching_live_reservation()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            const string customerId = "member-1";
+            await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+            await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(new LoyaltyPolicy());
+
+            var result = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: "LOYALTY-ORDER-2", CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift");
+
+            Assert.Equal(LanDraftBillOutcome.Invalid, result.Outcome);
+            Assert.Empty(await bills.ActiveAsync());
+        }
+        finally { TryDelete(path); }
+    }
 
     [Fact]
     public async Task Server_computes_a_manual_percentage_discount_from_the_intent_alone()

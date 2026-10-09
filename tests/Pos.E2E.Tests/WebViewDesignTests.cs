@@ -163,6 +163,26 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Standalone_field_errors_and_alert_descriptions_use_compact_feedback_type()
+    {
+        await Start(null, "/setup");
+        await Button("Tạo tài khoản quản trị").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        var feedback = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const alert = document.querySelector('[data-slot="alert-description"]');
+                const fieldError = document.createElement('div');
+                fieldError.dataset.slot = 'field-error';
+                fieldError.className = 'text-control font-normal text-destructive';
+                document.body.append(fieldError);
+                return [getComputedStyle(alert).fontSize, getComputedStyle(fieldError).fontSize,
+                        String(!!fieldError.closest('dialog,[data-slot="dialog-content"],.ui-form-surface'))];
+            }
+            """);
+        Assert.That(feedback, Is.EqualTo(new[] { "12px", "12px", "false" }));
+    }
+
+    [Test]
     public async Task Menu_editor_errors_are_attached_to_and_highlight_the_specific_fields()
     {
         await Start();

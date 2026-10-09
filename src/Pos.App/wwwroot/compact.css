@@ -390,9 +390,15 @@ html[data-density="compact"] :is(
     line-height: 1.25;
 }
 
-html[data-density="compact"] :is([data-slot="dialog-content"], .ui-form-surface) :is(
-    [data-slot="field-description"],
-    [data-slot="field-error"]
+html[data-density="compact"] :is([data-slot="dialog-content"], .ui-form-surface) [data-slot="field-description"] {
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+/* Feedback copy uses the compact helper scale everywhere, including standalone form errors and alerts. */
+html[data-density="compact"] :is(
+    [data-slot="field-error"],
+    [data-slot="alert-description"]
 ) {
     font-size: 0.75rem;
     line-height: 1.25;
@@ -633,8 +639,16 @@ html[data-density="compact"] [class~="bg-primary"] [class*="text-primary-foregro
         background: var(--primary);
         color: var(--primary-foreground);
     }
-    /* No magnification on a touch screen: a tap must navigate, not zoom. The bridge also skips
-       compiling this subtree; this rule is the guard if a magnify ever runs anyway. */
+    /* This app keeps a static 40px tile row on phones. FloatingDock's compiler animates width/height
+       inline, so transform:none alone cannot stop its magnification; lock the resting dimensions. */
+    .pos-bottom-nav [data-slot="floating-dock-tile"] {
+        width: 2.5rem !important;
+        height: 2.5rem !important;
+    }
+    .pos-bottom-nav [data-slot="floating-dock-icon"] {
+        width: 1.25rem !important;
+        height: 1.25rem !important;
+    }
     .pos-bottom-nav [data-slot="floating-dock-item"],
     .pos-bottom-nav [data-slot="floating-dock-tile"] {
         transform: none !important;

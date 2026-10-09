@@ -14,7 +14,7 @@ namespace Pos.E2E.Tests;
 
 // Native Server + native Client boundary coverage ONLY. The commands below are exercised through
 // pinned HTTPS while both real WebViews are running. This does NOT prove shared OrderScreen/Checkout
-// page parity, combo/customer/discount support, or durable Client UI intent recovery.
+// page parity, combo/override/kitchen/inventory intent support, or durable Client UI intent recovery.
 public sealed partial class WebViewLanTwoDeviceTests
 {
     private const string DraftRoute = "api/v1/bills/draft";
@@ -40,6 +40,112 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(receipt?.BillId, Is.EqualTo(applied!.BillId));
         await f.AssertCommittedAsync(intent, receipt!);
         Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_recomputes_published_price_book_and_service_charge_on_server()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var now = DateTimeOffset.UtcNow;
+        var actor = (await ((IUserStore)new SqliteUserStore(f.Database)).FindByIdAsync(f.Actor.UserId))!;
+        var pricing = new SqlitePricingStore(f.Database);
+        var book = new PriceBook("draft-book", "DRAFTBOOK", "Draft E2E price book", [SalesChannel.Takeaway],
+            [new ProductPrice("draft-tea", 22_000m)], now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Local.Id,
+            Enum.GetValues<DayOfWeek>(), new(0, 0), new(23, 59), 10, Status: PricingRuleStatus.Draft);
+        await pricing.SavePriceBookAsync(book, actor, "E2E create");
+        await pricing.SavePriceBookAsync(book with { Status = PricingRuleStatus.Published }, actor, "E2E publish");
+        var charge = new ServiceChargeRule("draft-charge", "DRAFTSERVICE", "Draft E2E service charge",
+            [SalesChannel.Takeaway], ServiceChargeKind.FixedAmount, 1_000m, ServiceChargeVatTreatment.Taxable,
+            now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Local.Id, Enum.GetValues<DayOfWeek>(),
+            new(0, 0), new(23, 59), Status: PricingRuleStatus.Draft);
+        await pricing.SaveServiceChargeAsync(charge, actor, "E2E create");
+        await pricing.SaveServiceChargeAsync(charge with { Status = PricingRuleStatus.Published }, actor, "E2E publish");
+        var intent = await f.IntentAsync(false);
+
+        var applied = await f.Api.SaveDraftBillAsync(intent);
+
+        Assert.That(applied?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(applied!.Total, Is.EqualTo(59_400m));
+        var cart = (await new SqliteOpenBillStore(f.Database).FindAsync(applied.BillId!))!.RestoreCart();
+        Assert.That(cart.SalesChannel, Is.EqualTo(SalesChannel.Takeaway));
+        Assert.That(cart.AppliedPrices.Single().AppliedUnitPrice, Is.EqualTo(22_000m));
+        Assert.That(cart.Lines.Single().UnitPrice, Is.EqualTo(27_000m));
+        Assert.That(cart.AppliedServiceCharges.Single().Amount, Is.EqualTo(1_000m));
+        Assert.That(cart.Tax, Is.EqualTo(4_400m));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_recomputes_promotion_and_coupon_stack_and_survives_restart()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var now = DateTimeOffset.UtcNow;
+        await new SqlitePromotionStore(f.Database).SaveAsync(new PromotionRule("draft-promo", "Launch promotion",
+            PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), IsActive: true));
+        await new SqliteCouponStore(f.Database).SaveAsync(new Coupon("draft-coupon", "SAVE20", "Coupon 20%",
+            PriceAdjustmentKind.Percentage, 20m, now.AddHours(-1), now.AddHours(1), IsActive: true,
+            UsageLimit: 1, Combinable: false));
+        var intent = (await f.IntentAsync(false)) with { CouponId = "draft-coupon" };
+
+        var applied = await f.Api.SaveDraftBillAsync(intent);
+
+        Assert.That(applied?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(applied!.Total, Is.EqualTo(43_200m)); // 50,000 - coupon 20% (10,000), then 8% VAT.
+        var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(applied.BillId!))!;
+        var cart = bill.RestoreCart();
+        Assert.That(cart.Adjustments, Has.Count.EqualTo(1));
+        Assert.That(cart.Adjustments.Single().Source, Is.EqualTo(PriceAdjustmentSource.Coupon));
+        Assert.That(cart.Adjustments.Single().RuleId, Is.EqualTo("draft-coupon"));
+        Assert.That(cart.Adjustments.Single().Amount, Is.EqualTo(10_000m));
+        using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponApply'"), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='PromotionApply'"), Is.Zero);
+        }
+        var committed = f.Counts();
+        Assert.That((await f.Api.SaveDraftBillAsync(intent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        Assert.That(f.Counts(), Is.EqualTo(committed));
+        await f.RestartBothAsync();
+        Assert.That((await f.Api.FindDraftBillReceiptAsync(intent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        Assert.That(f.Counts(), Is.EqualTo(committed));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_accepts_current_server_code_and_rejects_forged_order_code()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var issued = await new SqliteOrderStore(f.Database).NextCodeAsync();
+        var valid = (await f.IntentAsync(false)) with { RequestedOrderCode = issued };
+        var applied = await f.Api.SaveDraftBillAsync(valid);
+        Assert.That(applied?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(applied!.OrderCode, Is.EqualTo(issued));
+        var before = f.Counts();
+        var forged = (await f.IntentAsync(false)) with { RequestedOrderCode = issued + "-FORGED" };
+        using var response = await f.Raw.PostAsJsonAsync(DraftRoute, forged);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await f.Api.FindDraftBillReceiptAsync(forged), Is.Null);
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_rejects_unknown_or_expired_coupon_without_persisting_a_bill()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteCouponStore(f.Database).SaveAsync(new Coupon("expired-coupon", "OLD10", "Expired coupon",
+            PriceAdjustmentKind.Percentage, 10m, now.AddDays(-2), now.AddDays(-1), IsActive: true));
+        var before = f.Counts();
+        foreach (var couponId in new[] { "missing-coupon", "expired-coupon" })
+        {
+            var intent = (await f.IntentAsync(false)) with { CouponId = couponId };
+            using var response = await f.Raw.PostAsJsonAsync(DraftRoute, intent);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await f.Api.FindDraftBillReceiptAsync(intent), Is.Null);
+            Assert.That(f.Counts(), Is.EqualTo(before));
+        }
     }
 
     [Test]
@@ -260,7 +366,8 @@ public sealed partial class WebViewLanTwoDeviceTests
                 var pin = await CertificatePinAsync(port);
                 var origin = new Uri($"https://127.0.0.1:{port}/");
                 client = await WebViewApp.StartAsync(childArguments: [$"--lan-server={origin}", $"--lan-cert-sha256={pin}",
-                    "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent"],
+                    "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent",
+                    "--e2e-reset-lan-draft-intent", "--e2e-reset-lan-qr-intent"],
                     executablePath: clientExe);
                 await LoginLanClientAsync(client);
                 api = new(origin, pin);

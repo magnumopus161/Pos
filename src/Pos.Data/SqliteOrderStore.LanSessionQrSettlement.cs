@@ -85,7 +85,28 @@ public sealed partial class SqliteOrderStore : ILanSessionQrSettlementStore
                 var funded = stored.Lines.SelectMany(line => line.Attempts)
                     .FirstOrDefault(item => item.Status == PaymentAttemptStatus.Succeeded);
                 if (funded is null) { return; }
+                var expectedMethod = normalized.Kind == LanSessionProviderKind.Edc ? PaymentMethod.Card : PaymentMethod.QrTransfer;
+                if (!stored.Lines.Any(line => line.Method == expectedMethod && line.Provider == provider.Key &&
+                    line.Attempts.Any(item => item.Id == funded.Id))) return;
+                // Live refresh funds ONLY the provider portion. Cash is added only by explicit settlement, with the
+                // same exact-remaining/settings gates as the pending-provider settlement path below.
+                if (normalized.IsSplit)
+                {
+                    PaymentSettings settings;
+                    try
+                    {
+                        var raw = connection.Find<SettingRow>("payment-settings")?.TextValue;
+                        settings = raw is null ? new PaymentSettings() : JsonSerializer.Deserialize<PaymentSettings>(raw)!;
+                        settings.Validate();
+                        if (stored.Remaining != normalized.CashAmount || !settings.CashEnabled ||
+                            !settings.IsEnabled(PaymentMethod.Combined) || !settings.SplitCashQrEnabled) return;
+                        stored = stored.AddSucceededCash(normalized.CashAmount, normalized.CashTendered, DateTimeOffset.Now);
+                    }
+                    catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+                    { return; }
+                }
                 if (stored.Status != PaymentSessionStatus.Paid) { return; }
+                SaveSession(connection, stored, committingOrder: false);
                 connection.Insert(new LanSessionQrSettlementRow
                 {
                     CommandId = key, CommandJson = json, ActorId = actorId, ShiftId = shiftId, OrderCode = row.OrderCode,

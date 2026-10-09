@@ -53,8 +53,9 @@ public sealed partial class LanPinnedClient
         // A recorded QR must actually carry the pending transfer attempt it claims; a conflict need not.
         if (result.Outcome == LanQrRecoveryOutcome.Recorded)
         {
-            if (string.IsNullOrWhiteSpace(result.Payload)) return false;
-            var line = result.Session.Lines.FirstOrDefault(item => item.Method == PaymentMethod.QrTransfer);
+            if (command.Kind == LanSessionProviderKind.Qr && string.IsNullOrWhiteSpace(result.Payload)) return false;
+            var method = command.Kind == LanSessionProviderKind.Edc ? PaymentMethod.Card : PaymentMethod.QrTransfer;
+            var line = result.Session.Lines.FirstOrDefault(item => item.Method == method);
             if (line is null || line.Attempts.Count == 0) return false;
         }
         try

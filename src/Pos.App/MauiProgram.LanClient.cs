@@ -31,8 +31,9 @@ public static partial class MauiProgram
         // they use is a pinned-HTTPS proxy executed by the Server for this bearer's actor.
         LanRemoteServiceRegistration.AddRemoteServices(builder.Services);
         builder.Services.AddSingleton<IPosSession, LanClientPosSession>();
-        // Same sales workflow classes as the Server, composed over the remote contracts above.
-        builder.Services.AddSingleton<ISalesBillWorkspace, OpenBillWorkspace>();
+        // Shared pages, but saves carry intent only: generic remote IOpenBillStore.SaveAsync
+        // must never be used to persist the Client's provisional prices or totals.
+        builder.Services.AddSingleton<ISalesBillWorkspace, LanSalesBillWorkspace>();
         builder.Services.AddSingleton<ISalesOrderCodeIssuer, OrderStoreCodeIssuer>();
         builder.Services.AddSingleton<CustomerLookupService>();
         builder.Services.AddSingleton<CustomerPurchaseHistoryService>();
@@ -113,6 +114,13 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
         }
         if (args.Contains("--e2e-reset-lan-bill-edit-intent"))
             (_billEditStorage ?? SecureStorage.Default).Remove(BillEditIntentKey);
+        // These two keys are the ones a scenario most easily leaves behind, and a leftover intent naming another
+        // server correctly blocks checkout ("Yêu cầu thuộc máy chủ/chứng chỉ khác"). MAUI SecureStorage is per OS
+        // user, so every native scenario that wants a clean device must be able to clear them explicitly.
+        if (args.Contains("--e2e-reset-lan-draft-intent"))
+            (_billEditStorage ?? SecureStorage.Default).Remove(ConfiguredLanClient.DraftIntentKey);
+        if (args.Contains("--e2e-reset-lan-qr-intent"))
+            (_billEditStorage ?? SecureStorage.Default).Remove(ConfiguredLanClient.QrIntentKey);
 #endif
         _argumentEndpoint = Read(args, "--lan-server=");
         _argumentPin = Read(args, "--lan-cert-sha256=");

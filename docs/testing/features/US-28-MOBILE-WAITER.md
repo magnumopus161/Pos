@@ -1,3 +1,5 @@
+**Capability:** US-28 LAN mobile waiter · **App/schema:** current Development / schema 1, LAN protocol 2 · **Owner:** Product QA · **Last verified:** historical automated evidence 2026-09-30; current shared checkout changes require retest · **Manual:** NOT RUN / RETEST REQUIRED.
+
 > **LAN Client–Server cash restart follow-up — 2026-09-30:** The replacement Client UI now has focused Windows role-binary WebView evidence for lost cash response + restart + exact receipt recovery (`restart_e2e_impl-lan-cash-lost-response-rerun6.trx`) in addition to the safe path. Android, physical two-device LAN, signed package and manual waiter replacement acceptance remain NOT RUN/RETEST REQUIRED.
 > **LAN Client–Server cash E2E follow-up — 2026-09-30:** Focused Windows role-binary WebView E2E now covers the replacement Client UI safe path through create+lock+cash and no client `pos.db3` (`cash_e2e-lan-cash-webview-pass.trx`, 1/1). Lost response + client restart + exact restored receipt, Android, physical two-device LAN, signed package and manual waiter replacement acceptance remain NOT RUN/RETEST REQUIRED.
 

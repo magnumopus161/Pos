@@ -36,6 +36,7 @@ internal sealed class LanCheckoutGateway(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly Dictionary<string, Prepared> _prepared = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LanSessionQrStatusCommand> _providerChecks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CheckoutConfirmRequest Request, CheckoutPaid Result)> _committed = new(StringComparer.Ordinal);
     private string? _actorId;
     private string? _actorName;
@@ -285,7 +286,7 @@ internal sealed class LanCheckoutGateway(
         Authorize();
         if (result is { Outcome: LanQrRecoveryOutcome.Recorded } && result.Session is not null)
         {
-            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, qrCommandId: command.CommandId).ConfigureAwait(false);
+            // Keep the bound creation intent until settlement: it is the restart/lost-status-reply recovery anchor.
             _prepared[orderCode] = state with { SessionVersion = result.Session.Version, Remaining = result.Session.Remaining };
             // The page renders TransientQrPayload, not the status line: putting the payload in Status would hide the QR.
             return new CheckoutSessionUpdate(result.Session, null, result.Payload);
@@ -321,14 +322,34 @@ internal sealed class LanCheckoutGateway(
         RequireUsable(pending);
         if (pending.Command is not { } command)
             throw new CheckoutOperationException("Không có yêu cầu QR nào đang chờ để kiểm tra trên thiết bị này.");
-        var result = await Try(() => client.FindSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (command.BillId != state.BillId || command.SessionId != state.SessionId)
+            throw new CheckoutOperationException("Yêu cầu nhà cung cấp đang chờ thuộc phiên khác. Không thu lại tiền.");
+        // Receipt is recovery only, NEVER a live provider query. On restart it supplies the current SERVER version,
+        // so a lost observation reply cannot strand the client on an obsolete CAS or trigger another create/charge.
+        var recovered = await Try(() => client.FindSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
         Authorize();
-        if (result is { Outcome: LanQrRecoveryOutcome.Recorded } && result.Session is not null)
+        if (recovered is { Outcome: LanQrRecoveryOutcome.Recorded, Session: { } observed })
         {
-            await ClearBestEffortAsync(Guid.Empty, state.BillId, clearSettle: false, qrCommandId: command.CommandId).ConfigureAwait(false);
-            _prepared[orderCode] = state with { SessionVersion = result.Session.Version, Remaining = result.Session.Remaining };
-            // The page renders TransientQrPayload, not the status line: putting the payload in Status would hide the QR.
-            return new CheckoutSessionUpdate(result.Session, null, result.Payload);
+            state = state with { SessionVersion = observed.Version, Remaining = observed.Remaining };
+            _prepared[orderCode] = state;
+            if (!_providerChecks.TryGetValue(orderCode, out var statusCommand))
+                _providerChecks[orderCode] = statusCommand = new(Guid.NewGuid(), state.BillId, state.BillRevision,
+                    state.SessionId, state.SessionVersion, command.Kind);
+            var result = await Try(() => client.FindSessionQrStatusAsync(statusCommand, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            result ??= await Try(() => client.RefreshSessionQrAsync(statusCommand, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            Authorize();
+            if (result is { Outcome: LanQrRecoveryOutcome.Recorded, Session: { } refreshed })
+            {
+                _providerChecks.Remove(orderCode);
+                _prepared[orderCode] = state with { SessionVersion = refreshed.Version, Remaining = refreshed.Remaining };
+                return new CheckoutSessionUpdate(refreshed, null, result.Payload ?? recovered.Payload);
+            }
+            if (result is { Outcome: LanQrRecoveryOutcome.Conflict }) _providerChecks.Remove(orderCode);
+            // The creation receipt already proves this QR exists. Status is a best-effort upgrade, not a prerequisite
+            // for showing a recoverable payload. Pending remains pending; no claim of payment or order commit.
+            return new CheckoutSessionUpdate(observed, null, recovered.Payload);
         }
         throw new CheckoutOperationException(
             "Máy chủ chưa xác nhận được QR của phiên này. KHÔNG thu tiền mặt cho phần QR. Thử lại sau hoặc mở lại thanh toán.",
@@ -628,6 +649,13 @@ internal sealed class LanCheckoutGateway(
                 await qrSettlementIntents.SavePendingSessionQrSettlementAsync(qrCommand, _actorId!, _shiftId!, cancellationToken)
                     .ConfigureAwait(false);
             }
+            // A command this device cannot even encode must never be reported as an unknown network outcome: the
+            // request was never sent, so offering "reconcile the payment" invites the cashier to chase a payment that
+            // does not exist. The pinned client would return null for it, which is indistinguishable from a lost reply.
+            if (LanCreateSessionQrValidation.Normalize(qrCommand) is null)
+                throw new CheckoutOperationException(
+                    "Yêu cầu quyết toán chưa hợp lệ trên máy này (phiên " + qrState.SessionId + ", phiên bản "
+                    + qrState.SessionVersion + ", bill rev " + qrState.BillRevision + "). Chưa gửi lên máy chủ và chưa thu tiền; mở lại thanh toán.");
             var settled = await Try(() => client.SettleSessionQrAsync(qrCommand, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
             Authorize();
@@ -635,6 +663,14 @@ internal sealed class LanCheckoutGateway(
             {
                 await ClearBestEffortAsync(Guid.Empty, qrState.BillId, clearSettle: false,
                     qrSettlementCommandId: qrCommand.CommandId).ConfigureAwait(false);
+                if (qrIntents is not null)
+                {
+                    var created = await qrIntents.LoadPendingSessionQrAsync(_actorId!, _shiftId!, cancellationToken).ConfigureAwait(false);
+                    if (created.Command is { } completed && completed.SessionId == paidSession.Id)
+                        await ClearBestEffortAsync(Guid.Empty, qrState.BillId, clearSettle: false,
+                            qrCommandId: completed.CommandId).ConfigureAwait(false);
+                }
+                _providerChecks.Remove(request.OrderCode);
                 var qrPaid = new CheckoutPaid(paidSession.OrderCode, paidSession, false, null);
                 _committed[request.OrderCode] = (request, qrPaid);
                 _prepared.Remove(request.OrderCode);

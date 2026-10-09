@@ -8,7 +8,9 @@ internal sealed partial class ConfiguredLanClient
 {
     // Process-wide because multiple configured wrappers can address the same device storage key.
     private static readonly SemaphoreSlim DraftIntentGate = new(1, 1);
-    private const string DraftIntentKey = "pos.lan.client.draft-intent.v1";
+    // Internal so the DEBUG-only test seam in MauiProgram can clear it; a leaked intent for another server is
+    // correct fail-closed product behaviour and must NOT be cleared by product code.
+    internal const string DraftIntentKey = "pos.lan.client.draft-intent.v1";
     private const int MaxDraftIntentBytes = 65536;
     private static readonly JsonSerializerOptions DraftIntentJson = new(JsonSerializerDefaults.Web);
     private sealed record StoredDraftIntent(int Version, string Endpoint, string CertificateSha256,
@@ -41,9 +43,9 @@ internal sealed partial class ConfiguredLanClient
                     throw new InvalidOperationException("Another exact draft intent is pending; reconcile it first.");
                 return; // Exact repeat does not rewrite storage or replace its binding.
             }
-            var binding = await CurrentBindingAsync(cancellationToken).ConfigureAwait(false)
+            var (Endpoint, Pin) = await CurrentBindingAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("LAN client is not configured.");
-            var payload = JsonSerializer.Serialize(new StoredDraftIntent(1, binding.Endpoint, binding.Pin, actorId, shiftId, frozen), DraftIntentJson);
+            var payload = JsonSerializer.Serialize(new StoredDraftIntent(1, Endpoint, Pin, actorId, shiftId, frozen), DraftIntentJson);
             if (Encoding.UTF8.GetByteCount(payload) > MaxDraftIntentBytes)
                 throw new InvalidOperationException("LAN draft recovery payload exceeds its size limit.");
             cancellationToken.ThrowIfCancellationRequested();

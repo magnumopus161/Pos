@@ -1,4 +1,6 @@
-> **2026-10-03 — luồng dùng chung đang phát triển, chưa nghiệm thu:** Client và Server phải dùng cùng trang bán hàng/checkout; phần mới hiện là hợp đồng máy chủ tạo bill, chưa phải luồng hoàn chỉnh cho thu ngân. Khi chưa rõ kết quả tạo bill, giữ nguyên profile và lệnh ban đầu, nối lại đúng máy chủ để kiểm tra biên nhận; không tạo lại đơn, không thu tiền để thử, không xóa trạng thái. Các tính năng chưa có API phải được triển khai đầy đủ, không coi nút bị tắt riêng trên Client là tương đương Server. US01/02/25/33 cần kiểm thử lại; không dùng kết quả 31/31 cũ làm nghiệm thu hiện tại.
+> **LAN cross-register drafts and checkout — 2026-10-08 (Development; manual retest required):** The Server is the authority for all bill money. A Client draft can use current Server price books/service charges, automatic promotions, coupon/customer IDs, loyalty points with the matching Server ledger reservation, and authorized manual discounts; the Client never submits totals or discount amounts. Coupon usage is reserved when checkout is prepared, released when the session is cancelled, and consumed only with the settled order. Inventory-enabled checkout checks current recipes/stock before preparation and records stock movement atomically at settlement; a shortage requiring an unsupported Client approval fails closed. Combos, per-line price/inventory override approvals, and kitchen-sent lines remain unsupported. If a Server rule changes before payment, stop and reload/reconcile; never force a total, create a replacement bill or collect again. Automated tests are not manual UAT, WiFi, two-device or hardware acceptance. See [LAN bill test and recovery cases](../testing/LAN-DRAFT-BILL.md) and [shared-page evidence](../testing/LAN-SHARED-UI-PARITY.md).
+
+> **Historical checkpoint — 2026-10-03:** The shared flow was still developing at that point. Its earlier warning that draft/checkout parity had not landed is superseded by the 2026-10-08 entry above; manual US-01/02/25/33 and independent acceptance remain RETEST REQUIRED.
 >
 > **LAN sửa ghi chú dòng bill đã lưu — 2026-09-30 (Development, chưa nghiệm thu):** Trên Client LAN, bill `Đang mở` có thể sửa hoặc xóa ghi chú của dòng đã lưu khi nút ghi chú bật, kể cả khi nút +/- của dòng đó bị khóa do ghi chú/options/cấu hình. Không sửa lựa chọn option từ Client. Nếu hiện cảnh báo chưa rõ kết quả, giữ nguyên profile, nối lại đúng server và dùng nút kiểm tra/thử lại; không tạo bill mới, không thu tiền lại, không xóa storage. WebView/Android/hai thiết bị/physical/manual/signed-package vẫn RETEST REQUIRED.
 
@@ -13,7 +15,7 @@
 > **LAN cash restart recovery — 2026-09-30:** If a LAN Client restarts after pressing **Thu tiền mặt**, the cash screen may show an unresolved payment. Do not take another payment or change the tender. Press **Kiểm tra kết quả thanh toán** after reconnecting to the same server. If the app says the stored payment belongs to another server or is unreadable, stop selling on that client and call support for reconciliation; do not delete app data unless instructed. Manual UAT remains RETEST REQUIRED.
 
 
-> **LAN cash prototype note — 2026-09-30:** On a LAN Client, cash checkout is available only after a bill is locked and shows `Đang thanh toán`. Enter the cash tendered; the server, not the client, calculates total and change. If the result is unknown, stop and use **Kiểm tra kết quả thanh toán** for the same intent; do not collect again or change the tender until a manager/server reconciliation is complete. Printing, drawer, QR, EDC, split and refund are not part of this LAN slice. Manual UAT remains RETEST REQUIRED.
+> **Historical LAN cash-only prototype note — 2026-09-30:** This described the early payment slice only; it is superseded for automated Windows flows by the shared cash/QR/EDC/split and cross-register bill tests linked above. It remains correct that provider/terminal hardware, printer/drawer, refund and manual UAT are not accepted by those synthetic tests.
 # Hướng dẫn Thu ngân
 
 ## Điều hướng màn hình nhỏ — Development 2026-10-04
@@ -24,7 +26,7 @@ Số tab phụ thuộc quyền, licence và tính năng được bật — khôn
 
 > LAN options — bản phát triển/schema 1 (Development/Product QA): bill đang mở có nút **Sửa lựa chọn** cạnh dòng món. Chọn trong danh sách tìm kiếm; nhóm chọn nhiều cho phép thêm từng lựa chọn và bấm **Bỏ** để gỡ. Nhóm không bắt buộc có thể bỏ hết; nhóm bắt buộc phải chọn đủ. Lỗi hiển thị ngay dưới nhóm. Bấm **Lưu lựa chọn**, đợi kết quả máy chủ. Nếu chưa rõ kết quả, chỉ dùng **Kiểm tra và thử lại sửa đơn**; không tạo thao tác mới. Không coi cập nhật danh mục hay thông báo đồng bộ là xác nhận sửa đơn. Luôn chờ kết quả/receipt của máy chủ; không xóa dữ liệu máy khách khi còn yêu cầu chưa xác nhận. Chưa nghiệm thu thao tác options trên thiết bị thật.
 
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
+**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Automated evidence:** 2026-10-08 · **Independent manual dry-run:** NOT RUN
 
 ## Sau bản cập nhật thư viện giao diện (2026-09-28)
 

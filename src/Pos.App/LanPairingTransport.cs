@@ -33,25 +33,6 @@ internal sealed class LanPairingTransport : IDisposable
         };
         _http = new(handler) { BaseAddress = _origin, Timeout = TimeSpan.FromSeconds(8) };
     }
-    internal async Task<LanPairingEnrollment?> PairOtpAsync(string otp, CancellationToken token)
-    {
-        var hint = await GetAsync<LanPairingHint>("api/v1/pairing/hint", token);
-        if (hint is null || !SameIdentity(hint.Endpoint, hint.CertificateSha256)) return null;
-        var client = new LanPairingClient(hint, otp);
-        var begin = await PostAsync<LanPairingBeginRequest, LanPairingBeginReply>("api/v1/pairing/begin", client.BeginRequest, token);
-        if (begin is null) return null;
-        var evidence = client.ComputeEvidence(begin);
-        if (evidence is null) return null;
-        var proof = await PostAsync<LanPairingEvidenceRequest, LanPairingEvidenceReply>("api/v1/pairing/prove", evidence, token);
-        return proof is null ? null : client.VerifyServerEvidence(proof);
-    }
-    internal async Task<LanPairingEnrollment?> PairQrAsync(LanPairingQrCommand command, CancellationToken token)
-    {
-        if (!SameIdentity(command.Endpoint, command.CertificateSha256)) return null;
-        var result = await PostAsync<LanPairingQrCommand, LanPairingEnrollment>("api/v1/pairing/qr", command, token);
-        return result is not null && SameIdentity(result.Endpoint, result.CertificateSha256) ? result : null;
-    }
-
     /// <summary>
     /// One-tap enrolment: ask to join inside the operator-opened window, then wait for the operator's decision.
     /// The approved secret arrives exactly once, is used for the same SRP proof, and is never shown to anyone.
@@ -88,11 +69,6 @@ internal sealed class LanPairingTransport : IDisposable
     private bool SameIdentity(string endpoint, string pin) =>
         Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri == _origin &&
         string.Equals(pin, _observedPin, StringComparison.OrdinalIgnoreCase);
-    private async Task<T?> GetAsync<T>(string path, CancellationToken token)
-    {
-        using var reply = await _http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
-        return await ReadAsync<T>(reply, token);
-    }
     private async Task<T?> PostAsync<TRequest, T>(string path, TRequest request, CancellationToken token)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(request, options: Json) };

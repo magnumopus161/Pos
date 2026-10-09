@@ -10,14 +10,9 @@ internal sealed partial class LanServerHost
     private LanDiscoveryResponder? _discovery;
     private readonly Guid _discoveryId = Guid.NewGuid();
 
-    internal LanPairingIssuance IssuePairing()
-    {
-        if (_server is null || CertificateSha256 is null)
-            throw new InvalidOperationException("Máy chủ chưa sẵn sàng.");
-        return Pairing.Issue(Origin.AbsoluteUri, CertificateSha256);
-    }
-
     // ---- one-tap enrolment: a joining device raises a prompt on the server instead of the operator typing a code ----
+    // There is deliberately no API that issues a code or QR for an operator to read out: the one-time secret is
+    // generated inside ApproveJoin and handed only to the requesting device. See Pairing.ApproveJoin.
 
     /// <summary>Shop-level switch for accepting new devices. On by default.</summary>
     internal bool PairingEnabled
@@ -50,12 +45,9 @@ internal sealed partial class LanServerHost
 
     private void RegisterPairingRoutes(Webserver server)
     {
-        server.Routes.PreAuthentication.Static.Add(WatsonHttpMethod.GET, "/api/v1/pairing/hint", async context =>
-        {
-            var hint = Pairing.GetHint();
-            if (hint is null) { await EmptyAsync(context, 404); return; }
-            await JsonAsync(context, 200, hint);
-        });
+        // Only the one-tap exchange is reachable. There is no route that hands out a code, a QR payload or the
+        // endpoint+pin hint: those existed for the manual flow the product rejected, and keeping an unauthenticated
+        // GET that reveals the server identity is exactly the exposure that flow needed.
         server.Routes.PreAuthentication.Static.Add(WatsonHttpMethod.POST, "/api/v1/pairing/begin", async context =>
         {
             var request = await BodyAsync<LanPairingBeginRequest>(context);
@@ -70,15 +62,6 @@ internal sealed partial class LanServerHost
             if (result is null) { await EmptyAsync(context, 409); return; }
             await JsonAsync(context, 200, result);
         });
-        server.Routes.PreAuthentication.Static.Add(WatsonHttpMethod.POST, "/api/v1/pairing/qr", async context =>
-        {
-            var request = await BodyAsync<LanPairingQrCommand>(context);
-            var result = request is null ? null : Pairing.ConsumeQr(request);
-            if (result is null) { await EmptyAsync(context, 409); return; }
-            await JsonAsync(context, 200, result);
-        });
-        // One-tap enrolment: the client asks to join while the operator's window is open, then polls its own
-        // request. The approved secret is handed over exactly once, only to the request id that asked.
         server.Routes.PreAuthentication.Static.Add(WatsonHttpMethod.POST, "/api/v1/pairing/request", async context =>
         {
             var request = await BodyAsync<LanJoinRequestCommand>(context);

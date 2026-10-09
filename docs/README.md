@@ -29,6 +29,8 @@
 - [Quy trình manual UAT](testing/README.md)
 - [US roadmap và foundational test guides](testing/features/)
 - [Automated WebView coverage](../tests/Pos.E2E.Tests/COVERAGE.md)
+- [LAN draft, shared bill and cross-register settlement test guide](testing/LAN-DRAFT-BILL.md)
+- [Physical Android LAN E2E scope/evidence](testing/LAN-PHYSICAL-ANDROID.md)
 
 ## Triển khai và cấu hình
 

@@ -39,13 +39,19 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
         await _db.CreateTableAsync<LanTableReservationRow>();
         await _db.CreateTableAsync<ReservationRow>();
         await _db.CreateTableAsync<ReservationDepositRow>();
+        await _db.CreateTableAsync<CustomerRow>();
+        await _db.CreateTableAsync<CouponRow>();
+        await _db.CreateTableAsync<CouponReservationRow>();
+        await _db.CreateTableAsync<CouponConsumptionRow>();
+        await _db.CreateTableAsync<CouponReversalRow>();
+        await _db.CreateTableAsync<PromotionRuleRow>();
+        await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
+        await _db.CreateTableAsync<DiscountAuditEventRow>();
         await _db.CreateTableAsync<LanDraftBillCommandRow>();
-        // A requested discount needs the actor's REAL permissions, so they are read from this Server's own user store
-        // before the transaction; a missing or inactive account fails closed instead of discounting on trust.
-        var actorAccount = command.Discounts is { Count: > 0 }
-            ? await ((IUserStore)new SqliteUserStore(databasePath)).FindByIdAsync(actorId)
-            : null;
-        if (command.Discounts is { Count: > 0 } && actorAccount is null) return new(LanDraftBillOutcome.Invalid);
+        // Permission-bearing calculations use the actor's real Server account; caller-supplied approval claims are never read.
+        var actorAccount = await ((IUserStore)new SqliteUserStore(databasePath)).FindByIdAsync(actorId);
+        if ((command.Discounts is { Count: > 0 } || command.LoyaltyPoints is not null) && actorAccount is null)
+            return new(LanDraftBillOutcome.Invalid);
         var result = new LanDraftBillResult(LanDraftBillOutcome.Conflict);
         await _db.RunInTransactionAsync(connection =>
         {
@@ -90,13 +96,21 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                         booking.OrderCode != table.CurrentOrderCode || !string.IsNullOrEmpty(table.ReservationId)) return;
                 }
             }
-            // This first tranche supports base prices + assigned options + VAT only. Do not silently
-            // bypass contextual pricing, automatic promotions or inventory sale policy in configured shops.
-            if (DraftHasUnsupportedPolicy(connection)) { result = new(LanDraftBillOutcome.Invalid); return; }
+            // Published pricing and automatic promotions are recomputed from current Server rules. Inventory is a
+            // payment-time concern; malformed policy settings fail closed, while drafts never consume stock.
+            if (HasInvalidInventorySettings(connection)) { result = new(LanDraftBillOutcome.Invalid); return; }
             var cart = new Cart();
             var vat = connection.Find<SettingRow>("vat-rate")?.DecimalValue ?? Vat.DefaultRate;
             if (vat is < 0 or > 1) { result = new(LanDraftBillOutcome.Invalid); return; }
             cart.SetVatRate(vat);
+            cart.SetSalesChannel(table is null ? SalesChannel.Takeaway : SalesChannel.DineIn);
+            try
+            {
+                var (priceBooks, serviceCharges) = CurrentServerPricingRules(connection);
+                cart.ConfigurePricing(priceBooks, serviceCharges);
+            }
+            catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
+            { result = new(LanDraftBillOutcome.Invalid); return; }
             var groups = connection.Table<OptionGroupRow>().ToList().Select(group => new MenuOptionGroup(
                 group.Id, group.Label, Enum.TryParse<OptionSelectionMode>(group.Mode, out var mode) ? mode : (OptionSelectionMode)(-1),
                 group.MinSelections, group.MaxSelections, group.SortOrder, group.IsAvailable, group.IsArchived,
@@ -119,9 +133,87 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                     product.IsAvailable, product.IsArchived, product.CategoryId), selected, line.Note, line.Quantity);
                 if (cart.Lines.Any(item => item.Quantity > 100)) { result = new(LanDraftBillOutcome.Invalid); return; }
             }
-            // Allocate only after all policy/catalogue checks; allocation, bill and receipt share the transaction.
-            // A discount is recomputed by the SERVER with its own calculator, its own policy and the actor's real
-            // permissions read from this Server's user store - the Client sends intent and never an amount.
+            if (command.CustomerId is { } customerId)
+            {
+                var customer = connection.Find<CustomerRow>(customerId);
+                if (customer is null || customer.Status != (int)CustomerStatus.Active ||
+                    string.IsNullOrWhiteSpace(customer.DisplayName) || string.IsNullOrWhiteSpace(customer.NormalizedPhone))
+                { result = new(LanDraftBillOutcome.Invalid); return; }
+                cart.AttachCustomer(new Customer(customer.Id, customer.NormalizedPhone, customer.DisplayName,
+                    customer.TierName, CustomerStatus.Active).ToSnapshot());
+            }
+            // A seated booking already owns its code. Otherwise, an optional requested code must still equal the current
+            // Server issuer's next value; this lets a Client bind a loyalty reservation without trusting its own code claim.
+            if (booking is not null && command.RequestedOrderCode is not null && command.RequestedOrderCode != booking.OrderCode)
+            { result = new(LanDraftBillOutcome.Invalid); return; }
+            var code = booking?.OrderCode ?? command.RequestedOrderCode ?? "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+            if (connection.Find<OrderRow>(code) is not null ||
+                connection.Table<PaymentSessionRow>().Any(item => item.OrderCode == code) ||
+                connection.Table<OpenBillRow>().Any(item => item.OrderCode == code)) return;
+            if (booking is null && command.RequestedOrderCode is not null &&
+                !string.Equals(command.RequestedOrderCode, CurrentServerNextOrderCode(connection), StringComparison.Ordinal))
+            { result = new(LanDraftBillOutcome.Invalid); return; }
+            cart.AssignOrderCode(code);
+            if (table is not null) cart.AttachDiningTable(new(table.Id, table.Name, area!.Id, area.Name));
+            if (booking is not null)
+                cart.AttachReservation(new(booking.Id, booking.CustomerName, CustomerPrivacy.MaskPhone(booking.NormalizedPhone),
+                    table!.Id, table.Name, area!.Id, area.Name, SqliteReservationStore.DepositBalance(connection, booking.Id)));
+
+            // Automatic promotions are evaluated with the same canonical engine as the shared OrderScreen, but against
+            // Server pricing and live Server rules. The Client's adjustment amounts are never used.
+            var now = DateTimeOffset.Now;
+            var promotionRules = CurrentServerPromotions(connection);
+            if (promotionRules.Length > 0)
+            {
+                if (actorAccount is null) { result = new(LanDraftBillOutcome.Invalid); return; }
+                try
+                {
+                    var promotions = PromotionEvaluationService.Evaluate(cart, actorAccount, now, promotionRules).Applied;
+                    cart.ReplaceAdjustments(PriceAdjustmentSource.Promotion, promotions);
+                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException)
+                { result = new(LanDraftBillOutcome.Invalid); return; }
+            }
+
+            if (command.CouponId is { } couponId)
+            {
+                try
+                {
+                    var coupon = CurrentServerCoupon(connection, couponId);
+                    if (coupon is null) { result = new(LanDraftBillOutcome.Invalid); return; }
+                    if (!coupon.Combinable) cart.RemoveAdjustments(PriceAdjustmentSource.Promotion);
+                    cart.ApplyAdjustment(DiscountCalculator.Coupon(cart, coupon, now));
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException or OverflowException)
+                { result = new(LanDraftBillOutcome.Invalid); return; }
+            }
+
+            if (command.LoyaltyPoints is { } points)
+            {
+                if (actorAccount is null || command.CustomerId is null || command.RequestedOrderCode is null)
+                { result = new(LanDraftBillOutcome.Invalid); return; }
+                var ledger = connection.Table<LoyaltyLedgerEntryRow>().Where(entry => entry.CustomerId == command.CustomerId &&
+                    entry.OrderId == code).ToList();
+                var reservations = ledger.Where(entry => entry.Type == (int)LoyaltyLedgerEntryType.Reserve && entry.Points == -points &&
+                    entry.ActorId == actorId && entry.WorkSessionId == shiftId &&
+                    !ledger.Any(terminal => terminal.ReservationId == entry.Id &&
+                        (terminal.Type == (int)LoyaltyLedgerEntryType.Release || terminal.Type == (int)LoyaltyLedgerEntryType.Redeem))).ToArray();
+                if (reservations.Length != 1) { result = new(LanDraftBillOutcome.Invalid); return; }
+                try
+                {
+                    var policyJson = connection.Find<SettingRow>("loyalty-policy")?.StringValue;
+                    var policy = string.IsNullOrWhiteSpace(policyJson) ? new LoyaltyPolicy() :
+                        (JsonSerializer.Deserialize<LoyaltyPolicy>(policyJson) ?? new LoyaltyPolicy()).Validate();
+                    var adjustment = DiscountCalculator.LoyaltyRedemption(cart, points, policy, command.CustomerId, actorAccount);
+                    if (reservations[0].MonetaryValue != points * policy.RedemptionVndPerPoint)
+                    { result = new(LanDraftBillOutcome.Invalid); return; }
+                    cart.ApplyAdjustment(adjustment);
+                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException)
+                { result = new(LanDraftBillOutcome.Invalid); return; }
+            }
+
+            // Manual discount intent is recomputed by the Server with its own calculator and real actor permissions.
             if (command.Discounts is { Count: > 0 } requestedDiscounts)
             {
                 if (actorAccount is null) { result = new(LanDraftBillOutcome.Invalid); return; }
@@ -139,24 +231,11 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                         };
                         cart.ApplyAdjustment(adjustment);
                     }
-                    catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException
-                        or InvalidOperationException)
+                    catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException)
                     { result = new(LanDraftBillOutcome.Invalid); return; }
                 }
             }
-            // A seated booking already owns its order code: the table, the booking and the bill must agree, so the bill
-            // adopts it instead of minting a second one, and only when nothing else has claimed it.
-            var code = booking?.OrderCode ?? "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
-            if (booking is not null &&
-                (connection.Find<OrderRow>(code) is not null || connection.Table<PaymentSessionRow>().Any(item => item.OrderCode == code)))
-                return;
-            cart.AssignOrderCode(code);
-            if (table is not null) cart.AttachDiningTable(new(table.Id, table.Name, area!.Id, area.Name));
-            if (booking is not null)
-                // The booking is carried on the bill so the checkout can apply its deposit; the phone stays masked and
-                // the balance is read inside this same transaction.
-                cart.AttachReservation(new(booking.Id, booking.CustomerName, CustomerPrivacy.MaskPhone(booking.NormalizedPhone),
-                    table!.Id, table.Name, area!.Id, area.Name, SqliteReservationStore.DepositBalance(connection, booking.Id)));
+            if (cart.Adjustments.Count > 8) { result = new(LanDraftBillOutcome.Invalid); return; }
             var bill = OpenBill.Capture(Guid.NewGuid().ToString("N"), cart, 1);
             if (table is not null)
             {
@@ -176,6 +255,7 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             }
             connection.Insert(ToRow(bill));
             WriteAudit(connection, bill, actorId, shiftId, "draft_created");
+            WriteDraftDiscountAudit(connection, cart, command.CommandId, actorId, shiftId, actorAccount, now);
             SqliteLanWorkspaceStore.Append(connection, "bill", bill.Id, bill.Revision.ToString(CultureInfo.InvariantCulture), "bill.refetch");
             connection.Insert(new LanDraftBillCommandRow { CommandId = command.CommandId.ToString("D"), CommandJson = json,
                 ActorId = actorId, ShiftId = shiftId, BillId = bill.Id, OrderCode = code, Revision = bill.Revision,
@@ -198,19 +278,264 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             row.CommandJson == JsonSerializer.Serialize(command) ? DraftReceipt(row) : null);
     }
 
-    internal static bool DraftHasUnsupportedPolicy(SQLiteConnection connection)
+    private static string CurrentServerNextOrderCode(SQLiteConnection connection)
     {
-        bool Exists(string table) => connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) != 0;
-        if (Exists("pricing_rules") && connection.ExecuteScalar<int>("SELECT COUNT(*) FROM pricing_rules WHERE Status=?", (int)PricingRuleStatus.Published) != 0) return true;
-        if (Exists("promotion_rules") && connection.ExecuteScalar<int>("SELECT COUNT(*) FROM promotion_rules WHERE IsActive=1") != 0) return true;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var dateKey = today.ToString("yyMMdd", CultureInfo.InvariantCulture);
+        var prefix = $"ORD-{dateKey}-";
+        var placedDate = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var orderCodes = connection.Table<OrderRow>().ToList().Where(row => row.PlacedDate == placedDate).Select(row => row.Code);
+        var sessionCodes = connection.Table<PaymentSessionRow>().ToList().Select(row => row.OrderCode);
+        var billCodes = connection.Table<OpenBillRow>().ToList().Select(row => row.OrderCode);
+        IEnumerable<string> reservationCodes = TableExists(connection, "reservations")
+            ? connection.Table<ReservationRow>().ToList().Where(row => row.OrderCode is not null).Select(row => row.OrderCode!)
+            : Array.Empty<string>();
+        var last = orderCodes.Concat(sessionCodes).Concat(billCodes).Concat(reservationCodes)
+            .Where(code => code.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(code => int.TryParse(code[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
+                ? sequence : 0)
+            .DefaultIfEmpty(0).Max();
+        return $"{prefix}{last + 1:D3}";
+    }
+
+    internal static FeatureToggleSettings CurrentServerFeatureToggles(SQLiteConnection connection)
+    {
         var json = connection.Find<SettingRow>("feature-toggles")?.StringValue;
-        if (string.IsNullOrWhiteSpace(json)) return false;
+        if (string.IsNullOrWhiteSpace(json)) return new FeatureToggleSettings();
+        return (JsonSerializer.Deserialize<FeatureToggleSettings>(json) ?? throw new InvalidOperationException("Invalid feature settings.")).Validate();
+    }
+
+    internal static bool HasInvalidInventorySettings(SQLiteConnection connection)
+    {
+        try { _ = CurrentServerFeatureToggles(connection); return false; }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException) { return true; }
+    }
+
+    /// <summary>Runs the canonical sale stock/approval policy inside a rolled-back savepoint before payment is opened.</summary>
+    internal static bool InventorySaleCanPrepare(SQLiteConnection connection, Cart cart, string orderCode,
+        UserAccount? actor, bool inventoryLicensed)
+    {
         try
         {
-            var features = JsonSerializer.Deserialize<FeatureToggleSettings>(json);
-            return features is null || features.InventoryEnabled || features.RecipeEnabled || features.HardBlockOutOfStock;
+            var features = CurrentServerFeatureToggles(connection);
+            if (!inventoryLicensed) features = features with { InventoryEnabled = false, RecipeEnabled = false };
+            if (!features.InventoryEnabled || !features.RecipeEnabled) return true;
+            if (actor is null || connection.Find<InventorySaleSnapshotRow>(orderCode) is not null) return false;
+            var order = Order.From(cart, orderCode, DateTimeOffset.UtcNow, PaymentMethod.Cash, cart.Total,
+                cart.CustomerSnapshot?.DisplayName ?? string.Empty, string.Empty, actor);
+            const string savepoint = "lan_inventory_preflight";
+            connection.Execute($"SAVEPOINT {savepoint}");
+            try
+            {
+                SqliteInventoryStore.RecordSale(connection, order, features);
+                return true;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or SQLiteException or JsonException or FormatException or OverflowException)
+            { return false; }
+            finally
+            {
+                connection.Execute($"ROLLBACK TO {savepoint}");
+                connection.Execute($"RELEASE {savepoint}");
+            }
         }
-        catch (JsonException) { return true; }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or SQLiteException or JsonException or FormatException or OverflowException)
+        { return false; }
+    }
+
+    private static PromotionRule[] CurrentServerPromotions(SQLiteConnection connection)
+    {
+        if (!TableExists(connection, "promotion_rules")) return [];
+        return connection.Table<PromotionRuleRow>().ToList().Select(row =>
+            new PromotionRule(row.Id, row.Label, (PriceAdjustmentKind)row.Kind, row.Value,
+                DateTimeOffset.Parse(row.StartsAt, CultureInfo.InvariantCulture), DateTimeOffset.Parse(row.EndsAt, CultureInfo.InvariantCulture),
+                row.IsActive, row.MinimumSpend, row.StackingGroup, row.Combinable, row.Priority, row.Version)).ToArray();
+    }
+
+    private static Coupon? CurrentServerCoupon(SQLiteConnection connection, string id)
+    {
+        var row = connection.Find<CouponRow>(id);
+        if (row is null || !Enum.IsDefined((PriceAdjustmentKind)row.Kind) || row.Version < 1) return null;
+        var reversed = connection.Table<CouponReversalRow>().ToList().Select(item => item.ConsumptionId).ToHashSet(StringComparer.Ordinal);
+        var used = connection.Table<CouponConsumptionRow>().Where(item => item.CouponId == id).ToList()
+            .Count(item => !reversed.Contains(item.Id));
+        return new Coupon(row.Id, row.Code, row.Label, (PriceAdjustmentKind)row.Kind, row.Value,
+            DateTimeOffset.Parse(row.StartsAt, CultureInfo.InvariantCulture), DateTimeOffset.Parse(row.EndsAt, CultureInfo.InvariantCulture),
+            row.IsActive, row.MinimumSpend, row.UsageLimit, used, row.Combinable, row.Version);
+    }
+
+    private static void WriteDraftDiscountAudit(SQLiteConnection connection, Cart cart, Guid commandId,
+        string actorId, string shiftId, UserAccount? actor, DateTimeOffset now)
+    {
+        var remaining = cart.Subtotal;
+        foreach (var (adjustment, index) in cart.Adjustments.Select((adjustment, index) => (adjustment, index)))
+        {
+            var action = adjustment.Source switch
+            {
+                PriceAdjustmentSource.Manual => "DiscountApply",
+                PriceAdjustmentSource.Promotion => "PromotionApply",
+                PriceAdjustmentSource.Coupon => "CouponApply",
+                PriceAdjustmentSource.Loyalty => "LoyaltyApply",
+                _ => "DiscountApply",
+            };
+            var id = $"lan-draft-discount:{commandId:D}:{index}";
+            if (connection.Find<DiscountAuditEventRow>(id) is null)
+                connection.Insert(new DiscountAuditEventRow
+                {
+                    Id = id,
+                    Action = action,
+                    QuoteKey = cart.PaymentSnapshotKey(),
+                    ActorId = actorId,
+                    ActorRoleId = actor?.RoleId ?? "",
+                    WorkSessionId = shiftId,
+                    Timestamp = now.ToString("O"),
+                    Reason = adjustment.Reason,
+                    OrderCode = cart.OrderCode,
+                    ApproverId = adjustment.ApproverId,
+                    Source = (int)adjustment.Source,
+                    RuleId = adjustment.RuleId,
+                    RuleVersion = adjustment.RuleVersion,
+                    BeforeAmount = remaining,
+                    AfterAmount = Math.Max(0m, remaining - adjustment.Amount),
+                    SafeReference = adjustment.CouponCodeMasked ?? adjustment.Label,
+                });
+            remaining = Math.Max(0m, remaining - adjustment.Amount);
+        }
+    }
+
+    /// <summary>Rebuilds every supported discount source from live Server policy and verifies the stored bill snapshot.</summary>
+    internal static bool ServerDiscountsMatchStored(SQLiteConnection connection, Cart stored,
+        IReadOnlyDictionary<string, UserAccount> users, DateTimeOffset now)
+    {
+        try
+        {
+            if (stored.Adjustments.All(adjustment => adjustment.Source == PriceAdjustmentSource.Manual)) return true;
+            if (stored.Adjustments.Any(adjustment => adjustment.Source is not (PriceAdjustmentSource.Manual or
+                    PriceAdjustmentSource.Promotion or PriceAdjustmentSource.Coupon or PriceAdjustmentSource.Loyalty))) return false;
+            var storedPromotions = stored.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Promotion).ToArray();
+            var storedCoupons = stored.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon).ToArray();
+            var storedLoyalty = stored.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Loyalty).ToArray();
+            if (storedCoupons.Length > 1 || storedLoyalty.Length > 1) return false;
+            var coupon = storedCoupons.Length == 0 ? null : CurrentServerCoupon(connection, storedCoupons[0].RuleId ?? "");
+            if (storedCoupons.Length > 0 && (coupon is null || storedCoupons[0].RuleVersion != coupon.Version)) return false;
+
+            var probe = new Cart();
+            probe.RestoreRecoverySnapshot(stored.CaptureRecoverySnapshot());
+            probe.ClearAdjustments();
+            var rules = CurrentServerPromotions(connection);
+            IReadOnlyList<PriceAdjustment> expectedPromotions = [];
+            if (rules.Length > 0)
+            {
+                var promotionActor = users.Values.FirstOrDefault(user => user.Permissions.Contains(PosPermission.SalesAccess));
+                if (promotionActor is null) return false;
+                expectedPromotions = PromotionEvaluationService.Evaluate(probe, promotionActor, now, rules).Applied;
+            }
+            if (coupon is { Combinable: false }) expectedPromotions = [];
+            if (!SameAdjustmentSnapshot(storedPromotions, expectedPromotions)) return false;
+            foreach (var adjustment in expectedPromotions) probe.ApplyAdjustment(adjustment);
+
+            if (coupon is not null)
+            {
+                var expectedCoupon = DiscountCalculator.Coupon(probe, coupon, now);
+                if (!SameAdjustmentSnapshot(storedCoupons, [expectedCoupon])) return false;
+                probe.ApplyAdjustment(expectedCoupon);
+            }
+
+            if (storedLoyalty.Length == 1)
+            {
+                var actual = storedLoyalty[0];
+                if (actual.ApproverId is not null || stored.CustomerSnapshot is null || actual.Reason != stored.CustomerSnapshot.Id ||
+                    actual.Kind != PriceAdjustmentKind.Points || actual.RequestedValue is < 1m or > 1_000_000m ||
+                    decimal.Truncate(actual.RequestedValue) != actual.RequestedValue || string.IsNullOrWhiteSpace(actual.ActorId)) return false;
+                var points = (int)actual.RequestedValue;
+                var ledger = connection.Table<LoyaltyLedgerEntryRow>().Where(entry => entry.CustomerId == stored.CustomerSnapshot.Id &&
+                    entry.OrderId == stored.OrderCode).ToList();
+                var reservations = ledger.Where(entry => entry.Type == (int)LoyaltyLedgerEntryType.Reserve && entry.Points == -points &&
+                    entry.ActorId == actual.ActorId && !ledger.Any(terminal => terminal.ReservationId == entry.Id &&
+                        (terminal.Type == (int)LoyaltyLedgerEntryType.Release || terminal.Type == (int)LoyaltyLedgerEntryType.Redeem))).ToArray();
+                if (reservations.Length != 1 || !users.TryGetValue(actual.ActorId, out var loyaltyActor)) return false;
+                var policyJson = connection.Find<SettingRow>("loyalty-policy")?.StringValue;
+                var policy = string.IsNullOrWhiteSpace(policyJson) ? new LoyaltyPolicy() :
+                    (JsonSerializer.Deserialize<LoyaltyPolicy>(policyJson) ?? new LoyaltyPolicy()).Validate();
+                if (reservations[0].MonetaryValue != points * policy.RedemptionVndPerPoint) return false;
+                var expectedLoyalty = DiscountCalculator.LoyaltyRedemption(probe, points, policy,
+                    stored.CustomerSnapshot.Id, loyaltyActor);
+                if (!SameAdjustmentSnapshot(storedLoyalty, [expectedLoyalty])) return false;
+                probe.ApplyAdjustment(expectedLoyalty);
+            }
+
+            // Manual discounts were already authorized and computed by this Server when the bill was saved. Preserve
+            // their original order and immutable money snapshot; applying them here proves the resulting total still fits.
+            foreach (var manual in stored.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Manual))
+                probe.ApplyAdjustment(manual);
+            return probe.PaymentSnapshotKey() == stored.PaymentSnapshotKey() && probe.Total == stored.Total;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or FormatException or OverflowException)
+        { return false; }
+    }
+
+    private static bool SameAdjustmentSnapshot(IReadOnlyList<PriceAdjustment> left, IReadOnlyList<PriceAdjustment> right)
+    {
+        static object[] Canonical(IEnumerable<PriceAdjustment> values) => values.Select(value => new
+        {
+            value.Source, value.Kind, value.Label, value.RequestedValue, value.Amount, value.Reason,
+            value.ActorId, value.ApproverId, value.RuleId, value.RuleVersion, value.CouponCodeMasked,
+            Allocations = value.Allocations.OrderBy(allocation => allocation.LineId, StringComparer.Ordinal)
+                .Select(allocation => new { allocation.LineId, allocation.Amount, allocation.TaxableBaseEffect }).ToArray()
+        }).Cast<object>().ToArray();
+        return JsonSerializer.Serialize(Canonical(left)) == JsonSerializer.Serialize(Canonical(right));
+    }
+
+    private static (PriceBook[] PriceBooks, ServiceChargeRule[] ServiceCharges) CurrentServerPricingRules(SQLiteConnection connection)
+    {
+        if (!TableExists(connection, "pricing_rules")) return ([], []);
+        var rows = connection.Table<PricingRuleRow>().ToList();
+        var books = rows.Where(row => row.RuleType == "PriceBook").Select(row =>
+            JsonSerializer.Deserialize<PriceBook>(row.RuleJson) ?? throw new InvalidOperationException("Invalid price book.")).ToArray();
+        var charges = rows.Where(row => row.RuleType == "ServiceCharge").Select(row =>
+            JsonSerializer.Deserialize<ServiceChargeRule>(row.RuleJson) ?? throw new InvalidOperationException("Invalid service-charge rule.")).ToArray();
+        return (books, charges);
+    }
+
+    private static bool TableExists(SQLiteConnection connection, string table) =>
+        connection.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) != 0;
+
+    /// <summary>Proves a stored Server-priced bill still has exactly the prices the Server's CURRENT rules produce.
+    /// This is intentionally run inside the same SQLite transaction that checks the bill/session CAS, so neither the
+    /// bill nor its pricing rules can drift between proof and settlement.</summary>
+    internal static bool ServerPricingMatchesStored(SQLiteConnection connection, Cart stored)
+    {
+        try
+        {
+            var books = TableExists(connection, "pricing_rules")
+                ? connection.Table<PricingRuleRow>().Where(row => row.RuleType == "PriceBook").ToList()
+                    .Select(row => JsonSerializer.Deserialize<PriceBook>(row.RuleJson) ?? throw new InvalidOperationException("Invalid price book."))
+                    .ToArray()
+                : [];
+            var charges = TableExists(connection, "pricing_rules")
+                ? connection.Table<PricingRuleRow>().Where(row => row.RuleType == "ServiceCharge").ToList()
+                    .Select(row => JsonSerializer.Deserialize<ServiceChargeRule>(row.RuleJson) ?? throw new InvalidOperationException("Invalid service-charge rule."))
+                    .ToArray()
+                : [];
+            var preview = PricingEngine.Evaluate(stored, books, charges, stored.SalesChannel, stored.BranchId,
+                DateTimeOffset.UtcNow);
+            static IEnumerable<AppliedPriceRuleSnapshot> CanonicalPrices(IEnumerable<AppliedPriceRuleSnapshot> values) =>
+                values.Select(value => value with { EvaluatedAt = default })
+                    .OrderBy(value => value.ProductId, StringComparer.Ordinal).ThenBy(value => value.RuleId, StringComparer.Ordinal);
+            static IEnumerable<AppliedServiceChargeSnapshot> CanonicalCharges(IEnumerable<AppliedServiceChargeSnapshot> values) =>
+                values.Select(value => value with { EvaluatedAt = default })
+                    .OrderBy(value => value.RuleId, StringComparer.Ordinal);
+            if (!CanonicalPrices(stored.AppliedPrices).SequenceEqual(CanonicalPrices(preview.Prices)) ||
+                !CanonicalCharges(stored.AppliedServiceCharges).SequenceEqual(CanonicalCharges(preview.ServiceCharges)) ||
+                preview.Total != stored.Total) return false;
+            foreach (var line in stored.Lines)
+            {
+                var expected = preview.Prices.FirstOrDefault(price => price.ProductId == line.Product.Id)?.AppliedUnitPrice;
+                if (line.ScheduledUnitPrice != expected) return false;
+            }
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
+        { return false; }
     }
 
     private static LanDraftBillResult DraftReceipt(LanDraftBillCommandRow row) =>

@@ -533,7 +533,8 @@ public sealed partial class WebViewLanTwoDeviceTests
                 var origin = new Uri($"https://127.0.0.1:{port}/");
                 client = await WebViewApp.StartAsync(childArguments:
                     [$"--lan-server={origin}", $"--lan-cert-sha256={pin}",
-                     "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent"],
+                     "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent",
+                     "--e2e-reset-lan-draft-intent", "--e2e-reset-lan-qr-intent"],
                     executablePath: clientExe);
                 await LoginLanClientAsync(client);
                 foreach (var page in new[] { server.Page, client.Page })

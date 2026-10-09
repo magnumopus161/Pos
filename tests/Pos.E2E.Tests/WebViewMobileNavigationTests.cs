@@ -183,6 +183,33 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Mobile_dock_tiles_stay_at_resting_size_when_motion_writes_inline_magnification()
+    {
+        await StartAsAdmin("/orders");
+        await Resize(390);
+        await Expect(Bar).ToBeVisibleAsync();
+        await Expect(Bar.Locator("[data-slot='floating-dock-tile']").First).ToBeVisibleAsync();
+
+        // FloatingDock's desktop compiler writes 80px/40px inline when the pointer nears a tile.
+        // On the phone bar those dimensions must not override the fixed 40px/20px touch layout.
+        var sizes = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const tile = document.querySelector('.pos-bottom-nav [data-slot="floating-dock-tile"]');
+                const icon = document.querySelector('.pos-bottom-nav [data-slot="floating-dock-icon"]');
+                tile.style.width = tile.style.height = '80px';
+                icon.style.width = icon.style.height = '40px';
+                return [getComputedStyle(tile).width, getComputedStyle(tile).height,
+                        getComputedStyle(icon).width, getComputedStyle(icon).height];
+            }
+            """);
+        Assert.That(sizes, Is.EqualTo(new[] { "40px", "40px", "20px", "20px" }));
+
+        await Tab("/bills").ClickAsync();
+        await ExpectPath("/bills");
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
+    }
+
+    [Test]
     public async Task Pages_outside_the_tabs_make_the_functions_tab_current_and_the_title_matches()
     {
         await StartAsAdmin("/orders");

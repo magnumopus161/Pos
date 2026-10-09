@@ -192,6 +192,8 @@ public sealed partial class DesignSystemContractTests
         Assert.Contains(":is([data-slot=\"card-description\"], [data-slot=\"item-description\"])", css);
         Assert.Contains("color: var(--card-foreground)", css);
         Assert.Contains("color: var(--muted-foreground)", css);
+        var normalizedCss = Regex.Replace(css, @"\s+", " ");
+        Assert.Contains("html[data-density=\"compact\"] :is( [data-slot=\"field-error\"], [data-slot=\"alert-description\"] ) { font-size: 0.75rem; line-height: 1.25; }", normalizedCss);
     }
 
     [Fact]

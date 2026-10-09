@@ -300,8 +300,13 @@
     private string SelectedLabel => AllMethods.First(item => item.Value == _mode).Label;
     private bool ManualReady => _manualConfirmed && !string.IsNullOrWhiteSpace(_reference);
     private bool SplitReady => CashAllocation > 0m && SplitTendered >= CashAllocation
+        && _paymentSession is { Status: PaymentSessionStatus.PartiallyPaid } session
+        && session.Remaining == CashAllocation
         && ProviderSucceededLine is { } qrLine
-        && CashAllocation + qrLine.Amount == (_paymentSession?.Total ?? Order.Total);
+        && qrLine.Attempts.Any(attempt => attempt.Status == PaymentAttemptStatus.Succeeded
+            && attempt.Verification != PaymentVerificationLevel.Unverified
+            && !string.IsNullOrWhiteSpace(attempt.ProviderTransactionId))
+        && CashAllocation + qrLine.Amount == session.Total;
     private bool CanUseDynamicQr => _initialized && _capabilities.QrAvailable;
     private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line =>
         line.Method == (_mode == CheckoutMethod.Card ? PaymentMethod.Card : PaymentMethod.QrTransfer)

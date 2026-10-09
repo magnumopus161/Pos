@@ -77,7 +77,8 @@ public sealed partial class WebViewLanTwoDeviceTests
         await PairFixture.AddItemToCartAsync(client.Page, WaterName);
         await client.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
         await Assertions.Expect(client.Page.Locator("[data-checkout-stage='ready']")).ToBeVisibleAsync(new() { Timeout = 45_000 });
-        await Assertions.Expect(client.Page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 20_000 });
+        await Assertions.Expect(client.Page.Locator("header p"))
+            .ToContainTextAsync(new System.Text.RegularExpressions.Regex("(?:ORD|LAN)-[0-9A-Z]"), new() { Timeout = 20_000 });
         var cash = client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiền mặt", Exact = true });
         if (await cash.CountAsync() > 0) await cash.ClickAsync();
         await client.Page.Locator("[data-checkout-stage='ready'] button.rounded-full").First.ClickAsync();

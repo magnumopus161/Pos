@@ -29,7 +29,7 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(await f.Api.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
         await f.LoginRawAsync(f.Raw, "admin-e2e", "E2e-secure-123!");
         var draft = await f.Api.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
-            [new(CoffeeName, 1, [], "")]));
+            [new(CoffeeId, 1, [], "")]));
         Assert.That(draft, Is.Not.Null, "the pinned client must answer the draft");
         Assert.That(draft!.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied), $"draft outcome was {draft.Outcome}");
         var prepared = await f.Api.PrepareCheckoutAsync(new(Guid.NewGuid(), draft.BillId!, draft.Revision!.Value));
@@ -40,13 +40,10 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(prepared.Capabilities.QrEnabled, Is.True, "the Server's own settings gate the capability");
     }
 
-    // WIP (round 73): with the republished roles this scenario cannot even start - "POS exited with -1073741189" - and
-    // the previously green LanEnrollment suite now fails the same way, so the published binaries are the problem, not
-    // this scenario. The working tree contains another session's WIP (ConfiguredLanClient.Draft.cs, in the CLIENT
-    // composition), and a publish includes it; the next attempt must publish from a clean worktree of HEAD.
+    // Real shared-page creation/settlement acceptance. Startup failures are failures, not skipped evidence;
+    // the unrelated tuple-syntax worktree change is not an established cause of the historical crash.
     [Test]
     [Category("LanQrUi")]
-    [Ignore("WIP: the published roles crash at startup while the working tree carries another session's WIP; publish from a clean worktree.")]
     public async Task Windows_client_creates_the_dynamic_qr_and_the_server_confirms_the_money_before_one_order_commits()
     {
         await using var f = await PairFixture.CreateAsync(
@@ -73,14 +70,17 @@ public sealed partial class WebViewLanTwoDeviceTests
             await Assertions.Expect(client.Page.Locator("[data-payment-qr]"))
                 .ToBeVisibleAsync(new() { Timeout = 60_000 });
 
-            // The page asks the Server, the Server asks the provider, and the provider reports the money arrived - so
-            // the order becomes confirmable without the cashier ever asserting that the customer paid.
-            var confirm = client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true });
-            await Assertions.Expect(confirm).ToBeEnabledAsync(new() { Timeout = 90_000 });
-            await confirm.ClickAsync();
-
-            // Exactly one committed order, and the whole bill sits on its QR payment.
-            var order = await WaitForOrderAsync(f.Database, bill.OrderCode!, TimeSpan.FromSeconds(45));
+            // The page commits BY ITSELF as soon as the Server observes the funded QR, so the confirm button may
+            // already be gone by the time we look (it becomes "In lại" once the order is committed). Settle through
+            // the UI only when it is still offered, then require the committed order either way.
+            Pos.Core.Order? order = null;
+            try { order = await WaitForOrderAsync(f.Database, bill.OrderCode!, TimeSpan.FromSeconds(20)); }
+            catch (TimeoutException)
+            {
+                var confirm = client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true });
+                if (await confirm.CountAsync() > 0) await confirm.ClickAsync(new() { Timeout = 30_000 });
+                order = await WaitForOrderAsync(f.Database, bill.OrderCode!, TimeSpan.FromSeconds(60));
+            }
             Assert.That(order, Is.Not.Null, "the QR settlement must commit the order");
             Assert.That(order!.Payments.Where(item => item.Method == PaymentMethod.QrTransfer).Sum(item => item.Amount),
                 Is.EqualTo(order.Total), "the QR payment must carry the whole bill");

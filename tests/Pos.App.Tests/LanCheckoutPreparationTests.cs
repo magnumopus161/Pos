@@ -114,7 +114,7 @@ public sealed class LanCheckoutPreparationTests
     [InlineData("session")]
     [InlineData("policy")]
     [InlineData("settings")]
-    public async Task Conflicts_and_unsupported_policy_never_mutate_bill_table_or_receipt(string kind)
+    public async Task Conflicts_or_inventory_shortage_never_mutate_bill_table_or_receipt(string kind)
     {
         var (path, store, command) = await Fixture(true);
         using var db = new SQLiteConnection(path);
@@ -128,8 +128,15 @@ public sealed class LanCheckoutPreparationTests
                 var code = (await store.FindAsync(command.BillId))!.OrderCode;
                 db.Execute("INSERT INTO payment_sessions(Id,OrderCode,Status,SessionJson,UpdatedAt) VALUES(?,?,0,'{}','')", "existing", code);
                 break;
-            case "policy": db.Execute("INSERT OR REPLACE INTO settings(Key,StringValue) VALUES('feature-toggles',?)",
-                JsonSerializer.Serialize(new FeatureToggleSettings(InventoryEnabled: true))); break;
+            case "policy":
+            {
+                var inventory = new SqliteInventoryStore(path);
+                await inventory.SaveIngredientAsync(new Ingredient("flour", "Flour", "g", "Dry", 0m));
+                await inventory.SaveRecipeAsync(new RecipeItem("recipe-tea", RecipeTargetType.Product, "tea", "flour", 1m));
+                db.Execute("INSERT OR REPLACE INTO settings(Key,StringValue) VALUES('feature-toggles',?)",
+                    JsonSerializer.Serialize(new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true)));
+                break;
+            }
             case "settings": db.Execute("INSERT OR REPLACE INTO settings(Key,TextValue) VALUES('payment-settings','broken')"); break;
         }
         var result = await store.PrepareCheckoutAsync(command, "actor", "Actor", "shift");

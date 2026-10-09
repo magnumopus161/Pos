@@ -1,6 +1,6 @@
 # Release known issues
 
-_Last reviewed: 2026-09-09_
+_Last reviewed: 2026-10-08 (LAN evidence updated; this is not candidate sign-off)_
 
 ## Release blockers
 
@@ -11,6 +11,7 @@ _Last reviewed: 2026-09-09_
 | HW-CERT | P0 gate | Physical devices | TCP/emulator evidence exists, but no physical receipt printer, label printer, or drawer is certified in the compatibility matrix. |
 | NATIVE-SMOKE | P0 gate | Windows UI | Production-like resize/DPI/high-contrast/manual keyboard sign-off is pending for the candidate. |
 | RELEASE-SIGNOFF | P0 gate | Governance | Candidate-specific security, rollback, known-issue, and final multi-role approval files are not signed. |
+| LAN-MULTIDEVICE | Release gate | LAN shared checkout | Current Windows Server/Client and one Android-over-USB suite pass; WiFi, ≥2 physical devices, cashier UAT, provider/printer/drawer hardware, signed package, independent restore/rollback and candidate-specific approval remain unverified. Existing saved bills with Server-computed prices can settle only when current Server rules reproduce exact snapshots/line prices/total; manual `Source == Manual` discounts are supported; new Client drafts under published pricing policy and non-manual coupon/promo/loyalty, combo/override/kitchen-sent/inventory policies remain fail-closed. |
 
 ## Closed blockers
 

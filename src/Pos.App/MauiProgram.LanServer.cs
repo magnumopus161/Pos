@@ -65,26 +65,25 @@ public static partial class MauiProgram
         // registered services (with their Authorized* wrappers) for the bearer's actor on every call.
         builder.Services.AddSingleton<ILanRemoteSessionService>(sp => new LanRemoteSessionService(sp.GetRequiredService<AuthSession>()));
         builder.Services.AddSingleton(sp => new LanRemoteServiceDispatcher(sp.GetService));
-#if ANDROID
-        builder.Services.AddSingleton(sp => new LanServerStartupState(sp.GetRequiredService<LanServerHost>, async () =>
+        builder.Services.AddSingleton(sp => new LanServerStartupState(() => sp.GetRequiredService<LanServerHost>(), async () =>
         {
             var session = sp.GetRequiredService<IPosSession>();
             await session.RefreshAsync().ConfigureAwait(false);
             return session.IsAuthenticated && session.HasPermission(PosPermission.SettingsManage);
         }));
         builder.Services.AddSingleton<ILanServerInfo>(sp => sp.GetRequiredService<LanServerStartupState>());
+#if ANDROID
         builder.Services.AddSingleton<IPosAppRuntime>(sp => new AndroidLanServerPosAppRuntime(
             sp.GetRequiredService<BackupScheduler>(),
             sp.GetRequiredService<SelfOrderLanHost>(),
             sp.GetRequiredService<CloudSyncCoordinator>(),
             sp.GetRequiredService<LanServerStartupState>()));
 #else
-        builder.Services.AddSingleton<ILanServerInfo>(sp => sp.GetRequiredService<LanServerHost>());
         builder.Services.AddSingleton<IPosAppRuntime>(sp => new LanServerPosAppRuntime(
             sp.GetRequiredService<BackupScheduler>(),
             sp.GetRequiredService<SelfOrderLanHost>(),
             sp.GetRequiredService<CloudSyncCoordinator>(),
-            sp.GetRequiredService<LanServerHost>()));
+            sp.GetRequiredService<LanServerStartupState>()));
 #endif
     }
 }
@@ -112,7 +111,7 @@ internal sealed class LanServerPosAppRuntime(
     BackupScheduler backupScheduler,
     SelfOrderLanHost selfOrderLanHost,
     CloudSyncCoordinator cloudSync,
-    LanServerHost server) : IPosAppRuntime
+    LanServerStartupState startup) : IPosAppRuntime
 {
     /// <summary>
     /// The Server's own QR provider, or null when the shop has no usable PayOS configuration. Null is deliberate: the
@@ -163,12 +162,12 @@ internal sealed class LanServerPosAppRuntime(
         return qr is null && edc is null ? null : build(qr, edc);
     }
     internal static LanSessionQrCreation? SessionQr(IServiceProvider services) =>
-        ResolveQrProvider(services) is { } provider
-            ? new LanSessionQrCreation(services.GetRequiredService<SqliteOrderStore>(), provider) : null;
+        WithProviders(services, (qr, edc) =>
+            new LanSessionQrCreation(services.GetRequiredService<SqliteOrderStore>(), qr, edc));
 
     internal static LanSessionQrSettlement? SessionQrSettlement(IServiceProvider services) =>
-        ResolveQrProvider(services) is { } provider
-            ? new LanSessionQrSettlement(services.GetRequiredService<SqliteOrderStore>(), provider) : null;
+        WithProviders(services, (qr, edc) =>
+            new LanSessionQrSettlement(services.GetRequiredService<SqliteOrderStore>(), qr, edc));
 
     public PosAppRole Role => PosAppRole.LanServer;
 
@@ -177,6 +176,6 @@ internal sealed class LanServerPosAppRuntime(
         _ = selfOrderLanHost.StartAsync();
         cloudSync.Start();
         GC.KeepAlive(backupScheduler);
-        server.StartAsync().GetAwaiter().GetResult();
+        _ = startup.StartAsync(); // Contains constructor/TLS/listener failures without blocking the UI.
     }
 }

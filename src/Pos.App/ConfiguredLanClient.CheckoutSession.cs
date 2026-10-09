@@ -53,6 +53,18 @@ internal sealed partial class ConfiguredLanClient : ILanCheckoutPreparationInten
     public async Task<LanSessionQrResult?> FindSessionQrAsync(LanCreateSessionQrCommand command,
         CancellationToken cancellationToken = default) =>
         await Delegate<LanSessionQrResult?>(null, x => x.FindSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    // Without these two delegations the LAN Client silently fell through to the ILanBusinessClient DEFAULT methods,
+    // which answer null without sending anything. The shared checkout then reported a payment outcome "unknown" for a
+    // request that was never made, and the order was never committed. Every sibling above/below is delegated; these
+    // two were missed. Keep them here, next to the QR create/receipt pair they belong to.
+    public async Task<LanSessionQrResult?> SettleSessionQrAsync(LanSettleSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.SettleSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    public async Task<LanSessionQrResult?> FindSessionQrSettlementAsync(LanSettleSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.FindSessionQrSettlementAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
     public async Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command,
         CancellationToken cancellationToken = default) =>
         await Delegate<LanApplyDepositResult?>(null, x => x.ApplyPreparedDepositAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);

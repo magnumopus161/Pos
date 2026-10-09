@@ -2,10 +2,11 @@ using System.Text.Json;
 
 namespace Pos.Core;
 
-/// <summary>Remote implementation of the common bill-save boundary. Only the bounded new-draft
-/// tranche is implemented: other workflows remain explicit failures, never local bill authority.</summary>
-public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
-    ILanDraftBillIntentStore intents, LanDraftBillWorkflow workflow, IPosSession session) : ISalesBillWorkspace
+/// <summary>Server-authoritative shared bill saves. Bounded drafts and single-line edits carry
+/// intent only; unsupported workflows fail explicitly, never fall back to generic bill persistence.</summary>
+public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
+    ILanDraftBillIntentStore intents, LanDraftBillWorkflow workflow, IPosSession session,
+    ILanBillEditIntentStore? editIntents = null) : ISalesBillWorkspace
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -33,18 +34,11 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
             }
             else
             {
-                if (cart.IsEmpty) return null;
                 if (cart.OpenBillId is not null)
-                {
-                    var snapshot = await client.SalesBillSnapshotAsync(cart.OpenBillId).ConfigureAwait(false)
-                        ?? throw new InvalidOperationException("Không thể tải bill hiện tại từ máy chủ.");
-                    var tracked = snapshot.RestoreBill();
-                    RequireUnchanged(actor.Id, shift.Id, originalKey);
-                    if (tracked.Revision != cart.OpenBillRevision || tracked.RestoreCart().PaymentSnapshotKey() != originalKey)
-                        throw new InvalidOperationException("Bill/giỏ đã thay đổi. Hợp đồng lưu sửa toàn giỏ chưa hoàn tất; không ghi đè.");
-                    cart.TrackBill(tracked);
-                    return tracked;
-                }
+                    return await SaveTrackedAsync(actor.Id, shift.Id, originalKey).ConfigureAwait(false);
+                if (editIntents is not null && (await editIntents.LoadPendingBillEditAsync().ConfigureAwait(false)).Status != LanBillEditIntentLoadStatus.None)
+                    throw new InvalidOperationException("Có yêu cầu sửa bill đang chờ đối soát. Không tạo bill mới.");
+                if (cart.IsEmpty) return null;
                 RequireSupported(cart);
                 Guid? reservationId = null;
                 string? tableRevision = null;
@@ -53,7 +47,7 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
                     // A cart seated by the shared reservations page carries THE BOOKING and no LAN table reservation;
                     // the Server accepts that booking as the table's owner (it must be Seated on this very table with
                     // the same order code), so the booking id is what the draft command must carry.
-                    if (cart.Reservation is { Id: { } bookingId } && Guid.TryParseExact(bookingId, "N", out var booking) &&
+                    if (cart.Reservation is { Id: { } bookingId } && Guid.TryParse(bookingId, out var booking) &&
                         booking != Guid.Empty)
                     {
                         var snapshot = await client.TablesAsync().ConfigureAwait(false);
@@ -76,7 +70,7 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
                 }
                 RequireUnchanged(actor.Id, shift.Id, originalKey);
                 command = new(Guid.NewGuid(), Lines(cart), cart.DiningTable?.TableId, tableRevision, reservationId,
-                    DiscountIntents(cart));
+                    DiscountIntents(cart), cart.OrderCode, cart.CustomerSnapshot?.Id, CouponIntent(cart), LoyaltyPointsIntent(cart));
                 result = await workflow.SaveAsync(command).ConfigureAwait(false);
             }
             if (result.State != LanDraftBillWorkflowState.Committed || result.Receipt is not { } receipt)
@@ -105,19 +99,16 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
     private static IReadOnlyList<LanDraftBillLine> Lines(Cart draft) => draft.Lines.Select(line =>
         new LanDraftBillLine(line.Product.Id, line.Quantity,
             line.SelectedOptions.Select(option => new LanBillOptionSelection(option.GroupId, option.ValueId)).ToArray(), line.Note)).ToArray();
-    /// <summary>
-    /// The cart's manual discounts as INTENT only. The Client displays a provisional amount while the operator works,
-    /// but it never proves a price: the Server recomputes every one of them on save. A discount from a source the
-    /// protocol cannot express yet (coupon, promotion, loyalty) is refused rather than silently dropped.
-    /// </summary>
+    /// <summary>Manual discounts travel as intent only; automatic promotions are recomputed by the Server.</summary>
     private static IReadOnlyList<LanDraftDiscount>? DiscountIntents(Cart draft)
     {
-        if (draft.Adjustments.Count == 0) return null;
-        var intents = new List<LanDraftDiscount>(draft.Adjustments.Count);
+        var intents = new List<LanDraftDiscount>();
         foreach (var adjustment in draft.Adjustments)
         {
+            if (adjustment.Source is PriceAdjustmentSource.Promotion or PriceAdjustmentSource.Coupon or PriceAdjustmentSource.Loyalty)
+                continue; // These sources have dedicated IDs/points and are independently recomputed/validated.
             if (adjustment.Source != PriceAdjustmentSource.Manual)
-                throw new NotSupportedException("Giảm giá từ coupon/khuyến mãi/chương trình chưa được gửi lên máy chủ. Không lưu sai dữ liệu.");
+                throw new NotSupportedException("Nguồn giảm giá chưa được hỗ trợ. Không lưu sai dữ liệu.");
             intents.Add(new(adjustment.Kind switch
             {
                 PriceAdjustmentKind.Percentage => LanDraftDiscountKind.ManualPercentage,
@@ -125,7 +116,27 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
                 _ => throw new NotSupportedException("Loại giảm giá này chưa được gửi lên máy chủ.")
             }, adjustment.RequestedValue, adjustment.Reason));
         }
-        return intents;
+        return intents.Count == 0 ? null : intents;
+    }
+
+    private static string? CouponIntent(Cart draft)
+    {
+        var coupons = draft.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon).ToArray();
+        if (coupons.Length == 0) return null;
+        if (coupons.Length != 1 || string.IsNullOrWhiteSpace(coupons[0].RuleId) || coupons[0].RuleVersion < 1)
+            throw new NotSupportedException("Coupon thiếu mã rule hợp lệ. Không lưu sai dữ liệu.");
+        return coupons[0].RuleId;
+    }
+
+    private static int? LoyaltyPointsIntent(Cart draft)
+    {
+        var redemptions = draft.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Loyalty).ToArray();
+        if (redemptions.Length == 0) return null;
+        if (redemptions.Length != 1 || redemptions[0].Kind != PriceAdjustmentKind.Points ||
+            redemptions[0].RequestedValue is < 1m or > 1_000_000m || decimal.Truncate(redemptions[0].RequestedValue) != redemptions[0].RequestedValue ||
+            draft.CustomerSnapshot?.Id != redemptions[0].Reason)
+            throw new NotSupportedException("Đổi điểm thiếu khách hàng hoặc số điểm hợp lệ. Không lưu sai dữ liệu.");
+        return (int)redemptions[0].RequestedValue;
     }
 
     private static bool Matches(Cart draft, LanSaveDraftBillCommand command)
@@ -133,22 +144,30 @@ public sealed class LanSalesBillWorkspace(Cart cart, ILanBusinessClient client,
         try { RequireSupported(draft); }
         catch (NotSupportedException) { return false; }
         if (draft.DiningTable?.TableId != command.TableId) return false;
+        if (draft.Reservation is { } booking && (!Guid.TryParse(booking.Id, out var bookingId) || bookingId != command.ReservationId))
+            return false;
         if (JsonSerializer.Serialize(Lines(draft)) != JsonSerializer.Serialize(command.Lines)) return false;
-        try { return JsonSerializer.Serialize(DiscountIntents(draft)) == JsonSerializer.Serialize(command.Discounts); }
+        if (draft.CustomerSnapshot?.Id != command.CustomerId ||
+            (command.RequestedOrderCode is not null && draft.OrderCode != command.RequestedOrderCode)) return false;
+        try
+        {
+            return JsonSerializer.Serialize(DiscountIntents(draft)) == JsonSerializer.Serialize(command.Discounts) &&
+                CouponIntent(draft) == command.CouponId && LoyaltyPointsIntent(draft) == command.LoyaltyPoints;
+        }
         catch (NotSupportedException) { return false; }
     }
     private static void RequireSupported(Cart draft)
     {
-        // A booking (the check-in that seated the table) IS supported: the Server carries it onto the bill. Manual
-        // discounts are supported too, as intents the Server recomputes. A customer record is still refused, because
-        // the draft protocol does not transport it yet, so a booking that also has a linked customer cannot be billed
-        // from a Client until that widening lands.
-        if (draft.CustomerSnapshot is not null ||
-            draft.AppliedPrices.Count != 0 || draft.AppliedServiceCharges.Count != 0 || draft.Source != OrderSource.Counter ||
-            draft.SalesChannel is not (SalesChannel.Takeaway or SalesChannel.DineIn) ||
-            draft.Lines.Any(line => line.IsCombo || line.OverrideUnitPrice is not null || line.ScheduledUnitPrice is not null ||
+        // Applied prices/service charges are provisional and recomputed by the Server; customer, coupon, promotion and
+        // loyalty carry only identifiers/points. Combo, override and kitchen writes still need dedicated safe intents.
+        if ((draft.Reservation is not null && (draft.DiningTable is null ||
+                draft.Reservation.TableId != draft.DiningTable.TableId ||
+                !Guid.TryParse(draft.Reservation.Id, out var bookingId) || bookingId == Guid.Empty)) ||
+            draft.Lines.Any(line => line.IsCombo || line.OverrideUnitPrice is not null ||
                 line.PriceOverride is not null || line.InventoryOverride is not null || line.PreparationStatus != PreparationLineStatus.New))
-            throw new NotSupportedException("Hợp đồng lưu giỏ với combo/khách hàng/điều chỉnh/chính sách tương ứng chưa hoàn tất. Không lưu sai dữ liệu.");
-        _ = DiscountIntents(draft); // refuses a source the protocol cannot express
+            throw new NotSupportedException("Luồng combo, override và bếp chưa hỗ trợ trên LAN. Không lưu sai dữ liệu.");
+        _ = DiscountIntents(draft);
+        _ = CouponIntent(draft);
+        _ = LoyaltyPointsIntent(draft);
     }
 }

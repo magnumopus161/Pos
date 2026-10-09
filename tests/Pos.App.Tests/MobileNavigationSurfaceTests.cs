@@ -132,11 +132,12 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     {
         var css = Normalized(File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css")));
 
-        // Hidden on wide screens, a flex child below 768px, never pinned over the content. The tab
-        // look itself is the library BottomNavBar recipe (demo pattern); this file only places it.
+        // Hidden on wide screens; on phones it remains a static, in-flow FloatingDock tile row.
         Assert.Contains(".pos-bottom-nav { display: none; }", css);
         Assert.Contains("@media (max-width: 767.98px) { .pos-bottom-nav { display: flex;", css);
         Assert.Contains("padding-bottom: env(safe-area-inset-bottom, 0px);", css);
+        Assert.Contains(".pos-bottom-nav [data-slot=\"floating-dock-tile\"] { width: 2.5rem !important; height: 2.5rem !important; }", Normalized(css));
+        Assert.Contains(".pos-bottom-nav [data-slot=\"floating-dock-icon\"] { width: 1.25rem !important; height: 1.25rem !important; }", Normalized(css));
         Assert.DoesNotContain(".pos-bottom-nav-item", css);
 
         // Exactly two columns under 360px and three from 360px, so labels stay readable.

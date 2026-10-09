@@ -195,7 +195,11 @@ public sealed partial class WebViewLanTwoDeviceTests
             var client = await WebViewApp.StartAsync(childArguments:
             [
                 $"--lan-server={Origin}", $"--lan-cert-sha256={pin ?? Pin}",
+                // MAUI SecureStorage is per OS user, so a scenario that saves a draft or opens a QR session leaves
+                // a durable intent that the NEXT scenario's different server/certificate correctly rejects. Clear
+                // every durable intent key here so each scenario starts from a clean device.
                 "--e2e-reset-lan-cash-intent", "--e2e-reset-lan-checkout-intent", "--e2e-reset-lan-bill-edit-intent",
+                "--e2e-reset-lan-draft-intent", "--e2e-reset-lan-qr-intent",
                 .. extraArguments ?? []
             ], executablePath: ClientExe);
             _clients.Add(client);
@@ -304,7 +308,11 @@ public sealed partial class WebViewLanTwoDeviceTests
         {
             await app.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
             await Assertions.Expect(app.Page.Locator("[data-checkout-stage='ready']")).ToBeVisibleAsync(new() { Timeout = 45_000 });
-            await Assertions.Expect(app.Page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 20_000 });
+            // The header shows the code the SERVER issued: the Server's own local save issues ORD-..., while a LAN
+            // Client save adopts the Server's authoritative draft code LAN-.... Both are server-issued; this only
+            // waits for a code to be present, and the exact code is read back below and verified against the store.
+            await Assertions.Expect(app.Page.Locator("header p"))
+                .ToContainTextAsync(new System.Text.RegularExpressions.Regex("(?:ORD|LAN)-[0-9A-Z]"), new() { Timeout = 20_000 });
             var cash = app.Page.GetByRole(AriaRole.Button, new() { Name = "Tiền mặt", Exact = true });
             if (await cash.CountAsync() > 0) await cash.ClickAsync();
             if (tendered is { } amount)
@@ -433,7 +441,33 @@ public sealed partial class WebViewLanTwoDeviceTests
             return null!;
         }
 
+        /// <summary>Waits for the active bill the Server persisted under this exact code. Prefer this over a bill
+        /// COUNT when the assertion is about one specific bill: a count is satisfied by any new bill, so another
+        /// bill created in the same fixture makes it pass with the wrong row.</summary>
+        public async Task<OpenBill?> WaitForActiveBillAsync(string orderCode)
+        {
+            var store = new SqliteOpenBillStore(Database);
+            for (var attempt = 0; attempt < 300; attempt++)
+            {
+                var match = (await store.ActiveAsync())
+                    .FirstOrDefault(item => string.Equals(item.OrderCode, orderCode, StringComparison.Ordinal));
+                if (match is not null) return match;
+                await Task.Delay(100);
+            }
+            return null;
+        }
+
         public T Value<T>(string sql, params object[] args) => Scalar<T>(Database, sql, args);
+
+        /// <summary>Counts rows in a LAZY table without creating it: the production stores create each ledger on first
+        /// use, so a fresh Server legitimately has no such table yet and a direct query throws "no such table". An
+        /// absent ledger safely counts as zero, never as a failure to read the database.</summary>
+        public int Count(string table, string? where = null, params object[] args)
+        {
+            using var db = new SQLiteConnection(Database, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.SharedCache);
+            if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) == 0) return 0;
+            return db.ExecuteScalar<int>("SELECT COUNT(*) FROM " + table + (where is null ? "" : " WHERE " + where), args);
+        }
 
         public int BillAuditCount(string billId) => Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=?", billId);
 

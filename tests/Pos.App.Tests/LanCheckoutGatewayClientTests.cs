@@ -421,7 +421,7 @@ public sealed class LanCheckoutGatewayClientTests
         var qrLine = Assert.Single(update.Session.Lines);
         Assert.Equal(PaymentMethod.QrTransfer, qrLine.Method);
         Assert.Equal(remaining, qrLine.Amount);
-        Assert.DoesNotContain(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
+        Assert.Contains(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
 
         // Split: asking for less than the remaining means the rest is cash, and the Server derives the QR part.
         var split = Harness.Create();
@@ -454,7 +454,7 @@ public sealed class LanCheckoutGatewayClientTests
         Assert.Equal(original.CommandId, h.Server.SessionQrCommands[^1].CommandId);
         Assert.Single(h.Server.SessionQrCommands.Select(item => item.CommandId).Distinct());
         Assert.Equal("0002010102122610...vietqr", reconciled.TransientQrPayload);
-        Assert.DoesNotContain(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
+        Assert.Contains(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
 
         // The explicit check reconciles a pending intent from the receipt, and refuses honestly when nothing is pending.
         var check = Harness.Create();
@@ -464,8 +464,52 @@ public sealed class LanCheckoutGatewayClientTests
             () => check.Gateway.CreateQrAsync(check.Cart, check.Cart.OrderCode!, check.Server.Session!.Remaining));
         var checkedUpdate = await check.Gateway.CheckProviderAsync(check.Cart, check.Cart.OrderCode!);
         Assert.Equal("0002010102122610...vietqr", checkedUpdate.TransientQrPayload);
-        Assert.DoesNotContain(ConfiguredLanClient.CheckoutSessionQrIntentKey, check.Storage.Values.Keys);
-        await Assert.ThrowsAsync<CheckoutOperationException>(() => check.Gateway.CheckProviderAsync(check.Cart, check.Cart.OrderCode!));
+        Assert.Contains(ConfiguredLanClient.CheckoutSessionQrIntentKey, check.Storage.Values.Keys);
+        Assert.Equal(PaymentSessionStatus.Paid, checkedUpdate.Session.Status);
+        await check.Gateway.CheckProviderAsync(check.Cart, check.Cart.OrderCode!);
+        Assert.Single(check.Server.SessionQrCommands); // checks never create/recharge
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Live_qr_status_unavailable_or_unknown_keeps_the_recovered_payload_pending_and_intent(bool unknown)
+    {
+        var h = Harness.Create();
+        await h.Gateway.OpenAsync(h.Cart);
+        await h.Gateway.CreateQrAsync(h.Cart, h.Cart.OrderCode!, h.Server.Session!.Remaining);
+        h.Server.SessionQrStatusUnavailable = !unknown;
+        h.Server.SessionQrStatusUnknown = unknown;
+        var update = await h.Gateway.CheckProviderAsync(h.Cart, h.Cart.OrderCode!);
+        Assert.Equal("0002010102122610...vietqr", update.TransientQrPayload);
+        Assert.Equal(PaymentSessionStatus.AwaitingPayment, update.Session.Status);
+        Assert.Contains(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
+        Assert.Single(h.Server.SessionQrCommands);
+        Assert.Empty(h.Server.SessionQrSettleCommands);
+        await h.Gateway.CheckProviderAsync(h.Cart, h.Cart.OrderCode!);
+        Assert.Single(h.Server.SessionQrStatusCommands.Select(item => item.CommandId).Distinct());
+        h.Server.SessionQrStatusUnavailable = false;
+        h.Server.SessionQrStatusUnknown = false;
+        var paid = await h.Gateway.CheckProviderAsync(h.Cart, h.Cart.OrderCode!);
+        Assert.Equal(PaymentSessionStatus.Paid, paid.Session.Status);
+        Assert.Empty(h.Server.SessionQrSettleCommands); // observing payment never commits an order
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10000)]
+    public async Task Live_qr_status_upgrades_server_funding_and_returns_split_remaining_without_settlement(int cashPart)
+    {
+        var h = Harness.Create();
+        await h.Gateway.OpenAsync(h.Cart);
+        await h.Gateway.CreateQrAsync(h.Cart, h.Cart.OrderCode!, h.Server.Session!.Remaining - cashPart);
+        var update = await h.Gateway.CheckProviderAsync(h.Cart, h.Cart.OrderCode!);
+        Assert.Equal(cashPart == 0 ? PaymentSessionStatus.Paid : PaymentSessionStatus.PartiallyPaid, update.Session.Status);
+        Assert.Equal(cashPart, update.Session.Remaining);
+        Assert.Single(h.Server.SessionQrCommands);
+        Assert.Single(h.Server.SessionQrStatusCommands);
+        Assert.Empty(h.Server.SessionQrSettleCommands);
+        Assert.Contains(ConfiguredLanClient.CheckoutSessionQrIntentKey, h.Storage.Values.Keys);
     }
 
     [Fact]
@@ -1169,7 +1213,34 @@ internal sealed class FakeCheckoutServer(List<string> log, CheckoutClientSecureS
         SessionQrReceiptLookups.Add(command);
         if (ReceiptsDown) return Task.FromResult<LanSessionQrResult?>(null);
         return Task.FromResult(_sessionQrLedger.TryGetValue(command.CommandId, out var receipt)
-            ? receipt with { Outcome = LanQrRecoveryOutcome.Recorded } : (LanSessionQrResult?)null);
+            ? receipt with { Outcome = LanQrRecoveryOutcome.Recorded, Session = _session } : (LanSessionQrResult?)null);
+    }
+
+    public bool SessionQrStatusUnavailable { get; set; }
+    public bool SessionQrStatusUnknown { get; set; }
+    public List<LanSessionQrStatusCommand> SessionQrStatusCommands { get; } = [];
+    private readonly Dictionary<Guid, LanSessionQrResult> _sessionQrStatusLedger = [];
+    public Task<LanSessionQrResult?> FindSessionQrStatusAsync(LanSessionQrStatusCommand command,
+        CancellationToken cancellationToken = default) => Task.FromResult(
+            _sessionQrStatusLedger.TryGetValue(command.CommandId, out var result) ? result : null);
+    public Task<LanSessionQrResult?> RefreshSessionQrAsync(LanSessionQrStatusCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        SessionQrStatusCommands.Add(command);
+        if (SessionQrStatusUnavailable) return Task.FromResult<LanSessionQrResult?>(null);
+        if (SessionQrStatusUnknown) return Task.FromResult<LanSessionQrResult?>(new(LanQrRecoveryOutcome.Unknown));
+        if (_session is null || _session.Id != command.SessionId || _session.Version != command.ExpectedSessionVersion)
+            return Task.FromResult<LanSessionQrResult?>(new(LanQrRecoveryOutcome.Conflict));
+        var line = _session.Lines.Single();
+        var attempt = line.Attempts.Single();
+        _session = _session.ApplyProviderResult(attempt.Id, new PaymentProviderResult(
+            SessionQrFunded ? PaymentAttemptStatus.Succeeded : PaymentAttemptStatus.Pending,
+            attempt.ProviderReference, string.IsNullOrWhiteSpace(attempt.ProviderTransactionId) ? "TXN-1" : attempt.ProviderTransactionId,
+            QrPayload, Amount: line.Amount,
+            Verification: PaymentVerificationLevel.ProviderApi), DateTimeOffset.Now);
+        var result = new LanSessionQrResult(LanQrRecoveryOutcome.Recorded, _session, QrPayload);
+        _sessionQrStatusLedger[command.CommandId] = result;
+        return Task.FromResult<LanSessionQrResult?>(result);
     }
 
     // ---- session QR settlement (fake server half): the provider is the authority on the money ----

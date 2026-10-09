@@ -880,7 +880,12 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
         if (Order.IsPaymentLocked) { Nav.NavigateTo("/checkout"); return; }
         try
         {
-            if (Pricing is not null)
+            // A TRACKED bill keeps the pricing context it was captured with. Re-configuring here would replace the
+            // bill's own branch (and recompute its applied prices/service charges) with this device's local shop
+            // configuration, which is exactly what the VAT line below already refuses to do. On a LAN Client that
+            // turned a bill created by another flow - a waiter/self-order/online bill, or any bill in a
+            // branch-configured shop - into a context mismatch that blocked checkout entirely.
+            if (Pricing is not null && Order.OpenBillId is null)
                 Order.ConfigurePricing(await Pricing.PriceBooksAsync(), await Pricing.ServiceChargesAsync());
             if (Order.OpenBillId is null) Order.SetVatRate(await Settings.GetVatRateAsync());
             _products = await Products.SellableAsync();

@@ -107,7 +107,8 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<IWaiterDeviceStore>(sp => sp.GetRequiredService<SqliteWaiterStore>());
 		builder.Services.AddSingleton<IReservationStore>(_ => new SqliteReservationStore(databasePath));
 		builder.Services.AddSingleton<IReservationService, ReservationService>();
-		builder.Services.AddSingleton(_ => new SqliteOpenBillStore(databasePath));
+		builder.Services.AddSingleton(sp => new SqliteOpenBillStore(databasePath, licenseStatus: async () =>
+            (await sp.GetRequiredService<LocalDistributionService>().GetStatusAsync()).License));
 		builder.Services.AddSingleton<IOpenBillStore>(sp => new AuthorizedOpenBillStore(sp.GetRequiredService<SqliteOpenBillStore>(), sp.GetRequiredService<AuthSession>()));
 		builder.Services.AddSingleton<OpenBillWorkspace>();
 		builder.Services.AddSingleton<ISalesBillWorkspace>(sp => sp.GetRequiredService<OpenBillWorkspace>());

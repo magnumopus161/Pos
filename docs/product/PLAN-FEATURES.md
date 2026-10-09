@@ -1,6 +1,7 @@
 
 > **2026-09-30 LAN cash-only payment prototype:** Feature matrix status remains Development / not GA. The LAN Client–Server slice now includes cash-only payment for locked `PaymentInProgress` bills with server-calculated total/change and exact receipt recovery, but QR/EDC/split/refund/printing/drawer, persisted client unknown-intent recovery after restart, physical two-device UAT, signed packages and operator sign-off remain open. Do not market as available until LAN gates close.
 > **2026-10-04 navigation di động:** trạng thái **Development / chưa GA**, không phải paid module hoặc entitlement mới. Bottom bar + /functions dùng chung visibility với sidebar; không mở thêm business route cho LAN Client, không chứng minh Client/Server parity hoàn tất. Windows E2E đang nghiệm thu; physical Android, bàn phím mềm, safe-area, signed update và UAT độc lập còn mở. Owner Product/QA; schema 1. [Ma trận/bằng chứng mobile](../testing/MOBILE-NAVIGATION-E2E.md).
+> **2026-10-08 LAN shared sales update:** Client-created drafts now support current Server price books/service charges, promotions/coupons, customer/loyalty reservations, and inventory preflight/atomic settlement; this is Development-only, not a package-tier decision or release acceptance. Focused App tests pass, while fresh native E2E is blocked before TLS readiness by Low-integrity published binaries; see [LAN draft acceptance](../testing/LAN-DRAFT-BILL.md). Combos, overrides and kitchen-sent lines remain fail-closed.
 
 # Ma trận gói POS — đề xuất chuyển sang thuê bao định kỳ (2026-09-24)
 

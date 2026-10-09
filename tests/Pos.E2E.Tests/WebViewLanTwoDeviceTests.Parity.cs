@@ -45,8 +45,10 @@ public sealed partial class WebViewLanTwoDeviceTests
         if (string.IsNullOrWhiteSpace(clientExe) || !File.Exists(clientExe)) Assert.Ignore("Set POS_E2E_LAN_CLIENT_APP_PATH.");
         var port = FreePort();
         await using var client = await WebViewApp.StartAsync(childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={port}", "--e2e-reset-lan-enrollment"], executablePath: clientExe);
-        // An unenrolled Client first shows the separate pairing screen; account login only follows pairing.
-        await client.Page.Locator("#lan-pairing-code").WaitForAsync(new() { Timeout = 30_000 });
+        // An unenrolled Client first shows discovery + one-tap approval; account login only follows enrollment.
+        await client.Page.Locator("#lan-discover").WaitForAsync(new() { Timeout = 30_000 });
+        // The one-tap action is available with nothing selected; this asserts the pairing screen, not a gate.
+        await Assertions.Expect(client.Page.Locator("#lan-pairing-one-tap")).ToBeVisibleAsync();
         Assert.That(await client.Page.Locator("[data-login-input='start']").CountAsync(), Is.Zero);
         await AssertNothingListensAsync(port);
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
@@ -166,7 +168,19 @@ public sealed partial class WebViewLanTwoDeviceTests
             await Assertions.Expect(page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart", Exact = true })).ToContainTextAsync(ParityName);
             await page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Thanh toán", Exact = true }), $"{role}: shared checkout route").ToBeVisibleAsync(new() { Timeout = 20_000 });
-            await Assertions.Expect(page.Locator("header p")).ToContainTextAsync("ORD-", new() { Timeout = 15_000 });
+            // Bind the assertion to the code the checkout header actually shows and require the SERVER to have
+            // persisted exactly that active bill: the Server's own local save issues ORD-..., while a LAN Client save
+            // adopts the Server's authoritative draft code (LAN-...). Waiting for a bill COUNT instead is satisfied by
+            // any new bill, which is how this previously compared the page against a different role's bill.
+            var headerCode = "";
+            for (var attempt = 0; attempt < 150 && headerCode.Length == 0; attempt++)
+            {
+                headerCode = (await page.Locator("header p").InnerTextAsync()).Trim();
+                if (headerCode.Length == 0) await Task.Delay(100);
+            }
+            Assert.That(headerCode, Is.Not.Empty, $"{role}: the checkout header must name the bill being paid.");
+            var savedBill = await f.WaitForActiveBillAsync(headerCode);
+            Assert.That(savedBill, Is.Not.Null, $"{role}: the Server never persisted an active bill named {headerCode}.");
             await page.GetByRole(AriaRole.Button, new() { Name = "Quay lại bán hàng", Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Xóa toàn bộ giỏ hàng", Exact = true }).ClickAsync();
         }

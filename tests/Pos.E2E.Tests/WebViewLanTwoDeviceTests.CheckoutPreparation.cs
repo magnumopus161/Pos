@@ -51,6 +51,148 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [Test]
     [Category("LanCheckoutPreparation")]
+    public async Task Windows_coupon_reservation_is_consumed_by_settlement_and_receipt_replays_after_restart()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteCouponStore(f.Database).SaveAsync(new Coupon("e2e-coupon", "SAVE20", "Coupon 20%",
+            PriceAdjustmentKind.Percentage, 20m, now.AddHours(-1), now.AddHours(1), IsActive: true, UsageLimit: 1));
+        var intent = (await f.IntentAsync(false)) with { CouponId = "e2e-coupon" };
+        var saved = (await f.Api.SaveDraftBillAsync(intent))!;
+        Assert.That(saved.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(saved.Total, Is.EqualTo(43_200m));
+        var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(saved.BillId!))!;
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), bill.Id, bill.Revision);
+        var prepared = await PreparationResultAsync(f, PreparationRoute, prepare);
+        Assert.That(prepared.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
+        using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_reservations WHERE PaymentSessionId=? AND Status=?",
+                prepared.Session!.Id, (int)CouponReservationStatus.Reserved), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponReserve'"), Is.EqualTo(1));
+        }
+        var session = prepared.Session!;
+        var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), bill.Id, prepared.BillRevision!.Value,
+            session.Id, session.Version, new(session.Total, session.Total, 0m, null));
+        var settled = await f.Api.SettlePreparedCheckoutAsync(settle);
+        Assert.That(settled?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Applied));
+        using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_consumptions WHERE OrderCode=?", settled!.OrderCode), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT Status FROM coupon_reservations WHERE PaymentSessionId=?", session.Id),
+                Is.EqualTo((int)CouponReservationStatus.Consumed));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponConsume'"), Is.EqualTo(1));
+        }
+        await f.RestartBothAsync();
+        Assert.That((await f.Api.FindPreparedCheckoutSettlementAsync(settle))?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Replayed));
+    }
+
+    [Test]
+    [Category("LanCheckoutPreparation")]
+    public async Task Windows_loyalty_redemption_requires_matching_server_reservation_and_commits_once()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        const string customerId = "e2e-member";
+        var now = DateTimeOffset.UtcNow;
+        var code = await new SqliteOrderStore(f.Database).NextCodeAsync();
+        var actor = (await ((IUserStore)new SqliteUserStore(f.Database)).FindByIdAsync(f.Actor.UserId))!;
+        await new SqliteCustomerStore(f.Database).SaveAsync(new Customer(customerId, "0912345678", "LAN Loyalty", "Silver"));
+        var policy = new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m);
+        await new SqliteSettingsStore(f.Database).SetLoyaltyPolicyAsync(policy);
+        var ledger = new SqliteLoyaltyLedger(f.Database);
+        await ledger.AdjustAsync(customerId, 100, "E2E seed", actor, f.Actor.WorkSessionId!, "e2e-loyalty-seed", now);
+        await ledger.ReserveRedemptionAsync(customerId, code, 5, policy, actor, f.Actor.WorkSessionId!, "e2e-loyalty-reserve", now);
+        var intent = (await f.IntentAsync(false)) with { RequestedOrderCode = code, CustomerId = customerId, LoyaltyPoints = 5 };
+
+        var saved = (await f.Api.SaveDraftBillAsync(intent))!;
+
+        Assert.That(saved.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(saved.OrderCode, Is.EqualTo(code));
+        Assert.That(saved.Total, Is.EqualTo(37_800m));
+        var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(saved.BillId!))!;
+        Assert.That(bill.RestoreCart().CustomerSnapshot?.Id, Is.EqualTo(customerId));
+        Assert.That(bill.RestoreCart().Adjustments.Single().Amount, Is.EqualTo(5_000m));
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), bill.Id, bill.Revision);
+        var prepared = await PreparationResultAsync(f, PreparationRoute, prepare);
+        Assert.That(prepared.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
+        var session = prepared.Session!;
+        var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), bill.Id, prepared.BillRevision!.Value,
+            session.Id, session.Version, new(session.Total, session.Total, 0m, null));
+        var settled = await f.Api.SettlePreparedCheckoutAsync(settle);
+        Assert.That(settled?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Applied));
+        using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
+                code, (int)LoyaltyLedgerEntryType.Redeem), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
+                code, (int)LoyaltyLedgerEntryType.Earn), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action IN ('LoyaltyApply','LoyaltyRedeem')"), Is.EqualTo(2));
+        }
+        await f.RestartBothAsync();
+        Assert.That((await f.Api.FindPreparedCheckoutSettlementAsync(settle))?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Replayed));
+    }
+
+    [Test]
+    [Category("LanCheckoutPreparation")]
+    public async Task Windows_inventory_shortage_refuses_preparation_without_payment_state()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var inventory = new SqliteInventoryStore(f.Database);
+        await inventory.SaveIngredientAsync(new Ingredient("e2e-flour", "Flour", "g", "Dry", 0m));
+        await inventory.SaveRecipeAsync(new RecipeItem("e2e-tea-recipe", RecipeTargetType.Product, "draft-tea", "e2e-flour", 1m));
+        await new SqliteSettingsStore(f.Database).SetFeatureToggleSettingsAsync(
+            new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+        var draft = await f.IntentAsync(false);
+        var saved = (await f.Api.SaveDraftBillAsync(draft))!;
+        Assert.That(saved.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(saved.BillId!))!;
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), bill.Id, bill.Revision);
+        var before = PreparationState(f);
+
+        using var response = await f.Raw.PostAsJsonAsync(PreparationRoute, prepare);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(PreparationState(f), Is.EqualTo(before));
+        Assert.That((await new SqliteOpenBillStore(f.Database).FindAsync(bill.Id))!.State, Is.EqualTo(OpenBillState.Open));
+        Assert.That((await inventory.StockAsync()).Single(x => x.Ingredient.Id == "e2e-flour").OnHand, Is.Zero);
+    }
+
+    [Test]
+    [Category("LanCheckoutPreparation")]
+    public async Task Windows_inventory_preflight_does_not_deduct_until_settlement_and_replay_does_not_deduct_twice()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var inventory = new SqliteInventoryStore(f.Database);
+        await inventory.SaveIngredientAsync(new Ingredient("e2e-flour", "Flour", "g", "Dry", 0m));
+        await inventory.SaveRecipeAsync(new RecipeItem("e2e-tea-recipe", RecipeTargetType.Product, "draft-tea", "e2e-flour", 1m));
+        await inventory.AddMovementAsync(new InventoryMovement("e2e-seed", "e2e-flour", InventoryMovementType.Receive,
+            10m, 100m, "E2E seed", null, null, f.Actor.UserId, f.Actor.WorkSessionId, "e2e-seed-stock", DateTimeOffset.UtcNow));
+        await new SqliteSettingsStore(f.Database).SetFeatureToggleSettingsAsync(
+            new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+        var draft = await f.IntentAsync(false);
+        var saved = (await f.Api.SaveDraftBillAsync(draft))!;
+        Assert.That(saved.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(saved.BillId!))!;
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), bill.Id, bill.Revision);
+        var prepared = await PreparationResultAsync(f, PreparationRoute, prepare);
+        Assert.That(prepared.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
+        Assert.That((await inventory.StockAsync()).Single(x => x.Ingredient.Id == "e2e-flour").OnHand, Is.EqualTo(10m));
+
+        var session = prepared.Session!;
+        var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), bill.Id, prepared.BillRevision!.Value,
+            session.Id, session.Version, new(session.Total, session.Total, 0m, null));
+        var settled = await f.Api.SettlePreparedCheckoutAsync(settle);
+        Assert.That(settled?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Applied));
+        Assert.That((await inventory.StockAsync()).Single(x => x.Ingredient.Id == "e2e-flour").OnHand, Is.EqualTo(8m));
+        Assert.That((await inventory.MovementsAsync("e2e-flour")).Count(x => x.Type == InventoryMovementType.Sale), Is.EqualTo(1));
+        await f.RestartBothAsync();
+        Assert.That((await f.Api.FindPreparedCheckoutSettlementAsync(settle))?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Replayed));
+        Assert.That((await inventory.StockAsync()).Single(x => x.Ingredient.Id == "e2e-flour").OnHand, Is.EqualTo(8m));
+        Assert.That((await inventory.MovementsAsync("e2e-flour")).Count(x => x.Type == InventoryMovementType.Sale), Is.EqualTo(1));
+    }
+
+    [Test]
+    [Category("LanCheckoutPreparation")]
     public async Task Windows_checkout_preparation_discarded_response_recovers_exact_receipt_after_both_restarts()
     {
         await using var f = await DraftNativeFixture.CreateAsync();
@@ -334,10 +476,14 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(result.Session.Paid, Is.Zero);
         Assert.That(result.Session.Remaining, Is.EqualTo(54000m));
         Assert.That(result.Capabilities, Is.Not.Null);
-        Assert.That(result.Capabilities!.CanAdvanceCash, Is.False);
-        Assert.That(result.Capabilities.CanAdvanceCard, Is.False);
+        // The live 200 response advertises the operations the Server can ACTUALLY perform right now: cash follows
+        // the shop settings and completion is always possible, while QR stays absent because this fixture mounts no
+        // provider adapter. Only the immutable stored receipt keeps the configuration-only projection with every
+        // Can* false (asserted on the receipt lookup paths).
+        Assert.That(result.Capabilities!.CanAdvanceCash, Is.True);
+        Assert.That(result.Capabilities.CanAdvanceCard, Is.EqualTo(result.Capabilities.CardEnabled));
         Assert.That(result.Capabilities.CanCreateQr, Is.False);
-        Assert.That(result.Capabilities.CanComplete, Is.False);
+        Assert.That(result.Capabilities.CanComplete, Is.True);
         var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(command.BillId))!;
         Assert.That(bill.State, Is.EqualTo(OpenBillState.PaymentInProgress));
         Assert.That(bill.Revision, Is.EqualTo(result.BillRevision));

@@ -110,6 +110,51 @@ public sealed class LanServerHostSessionQrTests
             (await q.PostAsync(SettleRoute, JsonContent.Create(q.SettleCommand()), q.Token)).StatusCode);
         Assert.Equal(0, q.Rows("orders"));
     }
+    [Fact]
+    public async Task Live_status_authorizes_and_observes_payment_without_order_or_cash_audit_and_receipt_is_read_only()
+    {
+        using var f = await Fixture.CreateAsync();
+        // Baseline before any provider observation: the fixture's own shift-opening rows are not this test's effect.
+        var cashBefore = f.Rows("cash_movements");
+        var created = await f.QrAsync(f.Command(), f.Token, HttpStatusCode.OK);
+        var command = new LanSessionQrStatusCommand(Guid.NewGuid(), f.BillId, f.BillRevision,
+            f.SessionId, created.Session!.Version);
+        const string statusRoute = Route + "/status";
+        const string statusReceipt = statusRoute + "/receipt";
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await f.PostAsync(statusRoute, JsonContent.Create(command), null)).StatusCode);
+        var limited = await f.LoginAsync("limited");
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await f.PostAsync(statusRoute, JsonContent.Create(command), limited)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await f.PostAsync(statusRoute, JsonContent.Create(command with { SessionId = "bad" }), f.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.PostAsync(statusRoute,
+            JsonContent.Create(command with { ExpectedSessionVersion = command.ExpectedSessionVersion + 1 }), f.Token)).StatusCode);
+        Assert.Equal(0, f.Provider.StatusQueries);
+        f.Provider.FailStatus = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await f.PostAsync(statusRoute, JsonContent.Create(command), f.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await f.PostAsync(statusReceipt, JsonContent.Create(command), f.Token)).StatusCode);
+        Assert.Equal(1, f.Provider.StatusQueries);
+        f.Provider.FailStatus = false;
+        using var observed = await f.PostAsync(statusRoute, JsonContent.Create(command), f.Token);
+        Assert.Equal(HttpStatusCode.OK, observed.StatusCode);
+        var result = await observed.Content.ReadFromJsonAsync<LanSessionQrResult>(Json);
+        Assert.Equal(PaymentSessionStatus.Paid, result!.Session!.Status);
+        // Orders must not appear from an observation, and the observation must not move cash. The fixture's own two
+        // work sessions legitimately write their `cash-opening:<shift>` movement rows, so cash is compared to the
+        // baseline taken before the refresh instead of to an absolute zero.
+        Assert.Equal(0, f.Rows("orders"));
+        Assert.Equal(cashBefore, f.Rows("cash_movements"));
+        Assert.Equal(1, f.Provider.Creates);
+        var queries = f.Provider.StatusQueries;
+        Assert.Equal(HttpStatusCode.OK, (await f.PostAsync(statusReceipt, JsonContent.Create(command), f.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.PostAsync(statusRoute, JsonContent.Create(command), f.Token)).StatusCode);
+        Assert.Equal(queries, f.Provider.StatusQueries);
+        Assert.Equal(0, f.Rows("orders"));
+    }
+
     private sealed record LoginResponse(string Token);
 
     [Fact]

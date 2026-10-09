@@ -1,4 +1,149 @@
 # LAN — đã làm và việc tiếp theo
+
+**Đã sửa trong cùng ngày — lỗi QR động (trước đó ghi là "còn MỞ"):**
+
+- **Nguyên nhân gốc:** `ILanBusinessClient` khai báo `SettleSessionQrAsync` (và một số anh em) bằng **default interface
+  method** trả `null` — thiếu implementation **không** phải lỗi biên dịch. `ConfiguredLanClient` uỷ quyền cho mọi anh
+  em của cặp session-QR (create, hai receipt, status refresh) **nhưng thiếu `SettleSessionQrAsync` và
+  `FindSessionQrSettlementAsync`**, nên trên máy khách LAN lời gọi trả `null` **tức thì, không hề gửi HTTP**; gateway
+  hiểu là "chưa rõ kết quả", báo thu ngân *"Kết quả thanh toán chưa rõ … KHÔNG thu tiền lại"* trong khi đơn **không hề
+  được commit**. Test dùng pinned client trực tiếp không thể bắt được vì `LanPinnedClient` **có** hiện thực các thành
+  viên đó — chỉ trang thanh toán dùng chung qua `ConfiguredLanClient` mới lộ.
+- **Sửa:** thêm hai uỷ quyền cạnh các anh em trong `ConfiguredLanClient.CheckoutSession.cs`, kèm contract test phản
+  chiếu `ConfiguredLanClientDelegationContractTests` duyệt **mọi** thành viên non-abstract của `ILanBusinessClient` và
+  fail nếu `ConfiguredLanClient` không tự khai báo, để lỗi này không tái diễn.
+- **Bằng chứng:** `Category=LanQrUi` **2/2 PASS** (`qrui-final.trx`) — QR động tạo trên trang dùng chung, Server tự
+  quan sát provider và commit **đúng một** đơn mang toàn bộ bill bằng QR, không tiền mặt. Nhóm App trọng tâm sau sửa
+  **281/282** (lỗi duy nhất vẫn là flake cổng đã biết, 2/2 khi chạy riêng).
+
+## 2026-10-08 — Trạng thái kiểm chứng hiện tại (đọc mục này trước)
+
+**Đã chạy và xanh trên source hiện tại:**
+
+- `Pos.Core.Tests` **718/718** sau khi sửa nhãn `testhost.exe` (Low→Medium, có snapshot/khôi phục) — trước đó suite
+  **abort trước khi chạy** vì `Win32Exception (5)`.
+- `Pos.App.Tests` nhóm LAN trọng tâm: **343/344**, lỗi duy nhất là flake cổng đã biết
+  (`LanServerHostOneTapPairingTests`, **2/2 khi chạy riêng**). Contract UI ghép máy/route **50/50**, typography
+  design-system + pairing **28/28**.
+- `Category=LanEnrollment` native Server+Client: **4/4 PASS** (`onetap-enrollment-4.trx`).
+- `Category=LanCheckoutPreparation`: **12/12 PASS** sau khi sửa kỳ vọng sai (xem dưới).
+- `Category=LanQrUi` (cả ba chế độ provider trên trang dùng chung): **4/4 PASS**, 2 m 28 s
+  (`lan-provider-modes-final.trx`). Hai test **mới** trong vòng này khoá lại phần đã bị bỏ trống:
+  `Windows_client_charges_the_integrated_terminal_and_the_server_commits_one_order` (EDC tích hợp) và
+  `Windows_client_splits_cash_and_qr_on_the_shared_checkout_and_commits_one_order` (chia tiền tiền mặt + QR, khẳng
+  định đúng một movement `CashSale` và một `Change`).
+- `Category=LanSessionSoak` (trước đây **chưa từng chạy**): **1/1 PASS**, 30 s — 6 vòng logout/đổi tài khoản trên
+  Client thật, renderer không lỗi (`lan-soak.trx`). Nay **mọi** category LAN đều đã chạy ít nhất một lần.
+- Nhóm LAN Windows rộng trước lần cuối mở gate policy (15 category, trừ soak): **114 test — 111 PASS trong lượt chạy dài,
+  3 test đỏ chạy riêng 8/8 PASS** ⇒ flake do tải (`lan-broad-windows-6.trx`, `broad6-failures-isolated.trx`).
+- Sau repricing/discount, targeted E2E **73 test — 72 PASS / 1 socket reset** ở QR invalid-boundary route; case lỗi chạy riêng
+  **2/2 PASS** (`pricing-and-payment-final.trx`, `qr-boundary-isolated-reprice.trx`). Sau khi thêm prepare-time refusal
+  cho coupon/promotion/loyalty, fresh matched Server/Client rerun **17/17 PASS**, gồm prep group, coupon refusal, manual
+  discount, current-rule repricing, customer and routing (`final-prepare-and-bill-e2e.trx`).
+- `Pos.App.Tests` full suite trước guard cuối: **819 passed / 1 failed / 4 skipped**; lỗi duy nhất là loopback-port race
+  `LanServerHostOneTapPairingTests`, **2/2 PASS** riêng (`ultimate-app.trx`, `final-onetap-isolated.trx`). Sau guard cuối,
+  impacted prepare/settlement suites **113/113 PASS** (`discount-source-prepare-gate.trx`). `Pos.Core.Tests` current:
+  **718/718 PASS** (`ultimate-core.trx`).
+- Local pricing/checkout/payment/cart/sales E2E sau khi sửa `OrderScreen`: **26/26 PASS**
+  (`local-pricing-checkout-after-orderScreen.trx`).
+- **Android thật vivo V2134 (Android 12), APK arm64 dựng lại từ post-guard source, USB `adb reverse`: 3 PASS / 1 SKIP /
+  0 FAIL** (`physical-android-final-current.trx`). SKIP là case ≥2 thiết bị — **không phải** bằng chứng multi-device;
+  USB **không phải** bằng chứng WiFi.
+
+**Hai nguyên nhân gây đỏ hàng loạt trong lần chạy rộng đầu tiên (69/110) — cả hai đều là test, đã sửa:**
+
+1. **Bất biến capabilities bị hiểu sai trong test.** Response 200 của `session/prepare` mang **operations LIVE**
+   (`CanAdvanceCash` theo settings, `CanAdvanceCard = CardEnabled`, `CanCreateQr` cần adapter, `CanComplete = true`);
+   chỉ **receipt lưu trữ** mới giữ projection cấu hình với mọi `Can* = false`. Sửa ở cả `Pos.App.Tests`
+   (2 test) và `Pos.E2E.Tests` (`AssertPreparedAsync`) ⇒ `LanCheckoutPreparation` 12/12.
+2. **Thiếu reset seam cho intent draft/QR.** `draft-intent.v1` và `qr-intent.v1` không có cờ reset, mà
+   SecureStorage của MAUI là **theo user Windows**, nên một scenario lưu draft/QR để lại intent trỏ máy chủ cũ và
+   **mọi** scenario mở checkout sau đó bị chặn đúng theo thiết kế (`Yêu cầu thuộc máy chủ/chứng chỉ khác`). Đã thêm
+   `--e2e-reset-lan-draft-intent` và `--e2e-reset-lan-qr-intent` (DEBUG-only) và dùng ở mọi điểm khởi động client LAN.
+
+**Còn MỞ (không được coi là đã nghiệm thu):**
+
+- Không còn lỗi sản phẩm đã biết trong nhóm LAN, và **mọi** category LAN E2E nay đã chạy ít nhất một lần (kể cả soak).
+  Các mục dưới đây là **khoảng trống chức năng hoặc chưa kiểm chứng**, không phải đã đạt.
+- **Đã mở thêm (2026-10-08):** **nguồn đơn / kênh bán / chi nhánh** nay đi kèm projection, nên bill do luồng khác tạo
+  (phục vụ/bàn, tự gọi món, đơn online) hoặc bill trong quán cấu hình chi nhánh **mở và thanh toán được trên máy
+  khác** — trước đây Server từ chối hydrate nên máy khách không mở nổi. Bằng chứng:
+  `Windows_client_opens_and_pays_a_bill_whose_routing_metadata_is_not_the_default` **PASS** (`routed-bill-final5.trx`).
+  Hai lỗi sản phẩm thật bị bắt và sửa trong cùng việc: chốt `RequireSupported` phía client theo luật projection cũ, và
+  `OrderScreen` cấu hình lại pricing của **bill đang theo dõi** (ghi đè chi nhánh của bill). Local flows đã chạy lại
+  **26/26 PASS** (`local-pricing-checkout-after-orderScreen.trx`).
+- **Cùng ngày, bill gắn KHÁCH HÀNG (không có quy tắc giá) nay thanh toán được từ máy khác:** projection mang
+  `CustomerSnapshot` đã che, và chính sách quyết toán **vốn không có** chốt khách hàng (bản ghi khách chỉ để hiển
+  thị/định danh; Server giữ bản ghi thật và tự accrual) — thứ duy nhất chặn trước đây là projection từ chối hydrate.
+  Bằng chứng: `Windows_client_pays_a_customer_bill_created_on_another_register` **PASS** (`customer-bill-payable.trx`).
+  Đồng thời **sửa chốt quá chặt do chính tôi thêm ở vòng trước** (nó từ chối cả khách hàng ở bước chuẩn bị).
+- **Bill theo QUY TẮC GIÁ (bảng giá/phụ phí) nay thanh toán được khi Server tự chứng minh tiền:** prepare và settle
+  chạy `PricingEngine` với **quy tắc Server hiện hành trong cùng transaction**; chỉ chấp nhận nếu `AppliedPrices`,
+  `AppliedServiceCharges`, `ScheduledUnitPrice` và `Total` khớp tuyệt đối với bill đã lưu (bỏ qua riêng `EvaluatedAt`).
+  Quy tắc đổi giữa lúc tạo bill và lúc mở/settle ⇒ fail closed, không tạo session/order. Bằng chứng unit:
+  `Server_reprices_a_rule_priced_bill_and_settles_only_the_exact_current_money` +
+  `Server_refuses_to_settle_when_current_price_rules_no_longer_reproduce_the_stored_bill` **2/2 PASS**
+  (`server-reprice-tests-2.trx`); native E2E `Windows_client_pays_a_bill_repriced_exactly_by_the_server`
+  **PASS** cùng customer/routing cases **3/3 PASS** (`rule-reprice-shared-ui.trx`).
+- **Còn bị từ chối có chủ đích / chưa hoàn tất:** manual discount nguồn `Manual` do Server tính và lưu **nay thanh toán được** (`Windows_client_pays_a_server_approved_manual_discount_bill` PASS); chỉ coupon/promotion/loyalty adjustments (policy khác engine) còn bị từ chối; combo và line price/inventory override; dòng đã gửi bếp; inventory hard-block. Mỗi nguồn chưa được hỗ trợ cần audit/permission/side-effect tests trước khi mở.
+- **In/xuất hoá đơn:** Server chưa có lệnh in; trang báo trung thực là chưa in và hiện nút **In lại**.
+- **WiFi thật giữa hai máy**, thiết bị thứ hai (case ≥2 máy bị SKIP), PayOS/EDC/máy in/ngăn kéo thật, TalkBack, gói
+  ký, chết tiến trình do thiếu bộ nhớ, và UAT độc lập: **chưa chạy**.
+- Manual US-00/01/02/25/33/34 và các guide LAN: **RETEST REQUIRED**.
+
+## 2026-10-07 (tối) — Ghép máy CHỈ còn 1 chạm; đã xoá hẳn đường mã 6 số/QR
+
+Người dùng bác bỏ dứt khoát cách ghép bằng mã: *"không dùng cách này … chỉ cần máy client tìm máy chủ, rồi máy chủ
+hiển thị dialog cho phép connect"*. Vì vậy đường đó **bị xoá khỏi sản phẩm**, không chỉ ẩn:
+
+- `LanServerPairingCard` (Cài đặt) chỉ còn công tắc **Cho phép ghép thiết bị mới** + trạng thái chờ; không còn
+  nút tạo mã, ô mã, QR, nút huỷ mã.
+- `ConnectServer` chỉ còn: **Tìm máy chủ trong mạng** → danh sách máy chủ tìm thấy → ô **Máy chủ đã chọn**
+  (dự phòng khi mạng chặn tự tìm / dùng USB `adb reverse`) → **Xin kết nối máy chủ**. Không còn ô mã, không
+  quét QR, không camera.
+- Xoá `LanServerHost.IssuePairing()`, `LanPairingTransport.PairOtpAsync`/`PairQrAsync`, và hai route
+  `GET /api/v1/pairing/hint` + `POST /api/v1/pairing/qr`. Chỉ còn `begin`, `prove`, `request`, `request/status`.
+- Bí mật dùng-một-lần vẫn do Server sinh bên trong `ApproveJoin`, giao **đúng một lần** cho đúng request id,
+  không hiển thị, không nhập, không ghi log. `Pos.Core` giữ `Issue`/`ConsumeQr` làm primitive SRP mà chính
+  `ApproveJoin` dùng; không surface nào chạm tới.
+
+**Bằng chứng đã chạy:** `Category=LanEnrollment` native Server+Client thật **4/4 PASS** (`onetap-enrollment-4.trx`).
+Ba lần chạy đỏ trước đó **bắt được 3 lỗi thật, đã sửa và có test chống tái phát**:
+
+1. `Switch` của thư viện **không có tham số `Disabled`**, nên `Disabled="_busy"` bị đẩy qua
+   `AdditionalAttributes` và render thành attribute literal `disabled="_busy"` ⇒ **công tắc ghép máy bị vô hiệu
+   vĩnh viễn** với người vận hành. Nay có contract test
+   `Pairing_switch_never_passes_a_disabled_attribute_the_library_cannot_bind`.
+2. Tìm máy chủ xong **xoá mất địa chỉ người dùng vừa nhập/chọn**; nay chỉ điền khi ô đang trống.
+3. Nút 1 chạm bị khoá theo giá trị ô nhập, nhưng `Input` của thư viện bind `@bind-Value` vào **`change`**, nên
+   nút "chết" cho tới khi người dùng bấm ra chỗ khác; nay nút luôn bấm được và lỗi hiện **ngay dưới ô nhập**.
+
+Ghi chú vận hành: ghép lại **đúng là bị chặn** khi còn lệnh tiền chưa được Server xác nhận, và SecureStorage của
+MAUI là **theo user Windows**, nên kịch bản E2E enrollment phải khởi động với
+`--e2e-reset-lan-enrollment --e2e-reset-lan-cash-intent --e2e-reset-lan-checkout-intent --e2e-reset-lan-bill-edit-intent`.
+Rủi ro bảo mật còn lại (không còn bí mật do người nhập ⇒ tin chứng chỉ ở lần chạm đầu, MITM chủ động cùng L2 chưa
+bị loại trừ) đã ghi trung thực trong `docs/testing/LAN-PAIRING.md`; vẫn khuyến nghị SAS trước GA.
+
+Môi trường (không phải lỗi sản phẩm): `Pos.Core.Tests` nay chạy được — **718/718** — sau khi sửa nhãn
+`tests/Pos.Core.Tests/bin/Debug/net10.0/testhost.exe` từ Low lên Medium (**đã được người dùng cho phép**, có
+snapshot + xác nhận SHA/ACL không đổi). EXE publish mới thừa hưởng nhãn **Low** nên Server **không mở được TLS**
+(Bằng chứng A/B: Low = tiến trình sống nhưng TLS không lên; Medium = TLS lên); công cụ
+`artifacts/set-lane2e-exe-integrity.ps1` (đúng 3 file, snapshot, `-Restore`) áp nhãn Medium cho binary test.
+
+## 2026-10-07 — Kiểm kê lại hiện hành, đang hoàn tất theo yêu cầu người dùng
+
+**Không dùng các checkpoint lịch sử bên dưới như bằng chứng nghiệm thu hiện tại.** Source audit phát hiện:
+- Shared Client đăng ký `OpenBillWorkspace`, chưa dùng `LanSalesBillWorkspace`: đường lưu bill generic chưa chứng minh Server định giá. Đang sửa wiring và coverage.
+- EDC resolver đã có nhưng `SessionQr`/`SessionQrSettlement` chỉ truyền QR. Đã sửa truyền cả hai adapter; **chờ unit/host/native E2E**, không nhận là Done.
+- Server startup eager/synchronous có thể làm chết UI; đã đổi lazy factory + observed startup state trên cả Windows/Android. **Chờ kiểm tra thực thi**; không khẳng định đây là nguyên nhân mọi Client crash.
+- Synthetic provider thiếu amount trong xác nhận; đã sửa reference/amount riêng mỗi giao dịch, chờ native QR/split/EDC.
+- Native QR UI đang bị Ignore, native deposit, split QR, integrated EDC, durable generic mutation receipts, customer/combo/pricing context, unsaved-cart recovery, live events, in/xuất hoá đơn và Android lifecycle vẫn cần hoàn tất/kiểm chứng.
+- Android thật vivo V2134 đã online; sẽ dùng application id lane2e riêng, không xoá dữ liệu app đang có. Core LAN test mới **ABORTED trước khi chạy** vì testhost Access denied, không phải PASS.
+- Quy kết WIP tuple syntax `ConfiguredLanClient.Draft.cs` gây crash ở vòng 73 **chưa có bằng chứng**, không được coi root cause. File được giữ nguyên.
+
+Manual US-00/01/02/25/33/34 và LAN feature guides: **RETEST REQUIRED** cho startup/provider/save changes. Bộ E2E phải chạy opt-in trên binary mới; hardware merchant/terminal/printer, độc lập UAT và triển khai sạch không được suy ra từ provider synthetic.
+
+## Lịch sử (có mục đã bị thay thế bởi kiểm kê trên)
 **Vòng 73 — BINARY PUBLISH HỎNG vì WIP của phiên khác (nguyên nhân crash `-1073741189`):** sau khi publish lại cả hai role (vòng 72), **cả 6 test `LanEnrollment`** — vốn xanh ở các vòng trước — nay **đều crash** `POS exited with -1073741189` (0xC000027B, lỗi WinUI/bên trong ứng dụng), và kịch bản QR cũng crash tại `StartClientAsync`. `git status` cho thấy cây làm việc có **WIP của một phiên khác**: `src/Pos.App/ConfiguredLanClient.Draft.cs` (nằm trong **composition của client**). Publish của tôi **gồm cả file WIP đó** ⇒ binary bị hỏng lúc khởi động. **Tuyệt đối không sửa/stash file của phiên khác.**
 **Cách làm đúng (bước kế tiếp):** `git worktree add <tmp> HEAD` rồi publish 3 role **từ worktree sạch đó** vào `artifacts/qr_settlement_e2e/<role>` (chỉ chứa code đã commit), sau đó chạy lại `Category=LanEnrollment` để xác nhận binary lành, rồi mới chạy kịch bản QR. Đây cũng là **giả thuyết cho hiện tượng "silent exit" đã ghi trong MEMORY**: binary E2E được build từ cây bẩn.
 Kịch bản QR vẫn `[Ignore]` + lý do (không phải bằng chứng).

@@ -10,6 +10,7 @@ internal sealed partial class LanServerHost
     private void RegisterSessionQrRoutes(Webserver server)
     {
         if (_sessionQr is null) return;
+        RegisterSessionQrStatusRoutes(server);
         server.Routes.PreAuthentication.Static.Add(WatsonHttpMethod.POST, "/api/v1/payments/qr/session",
             async context =>
             {

@@ -36,12 +36,21 @@ public sealed class LanPinnedClientCheckoutSessionTests
         Assert.Equal(applied.Session.Total, applied.Session.Remaining);
         Assert.True(applied.Capabilities!.CashEnabled);
         Assert.Equal(EdcMode.Independent, applied.Capabilities.CardMode);
-        Assert.False(applied.Capabilities.CanAdvanceCash || applied.Capabilities.CanCreateQr || applied.Capabilities.CanComplete);
+        // The 200 response advertises the operations the Server can ACTUALLY perform right now: cash follows the
+        // settings and completion is always possible, while QR/terminal stay absent because this fixture mounts no
+        // provider adapter. The immutable receipt below deliberately keeps the configuration-only projection.
+        Assert.True(applied.Capabilities.CanAdvanceCash);
+        Assert.Equal(applied.Capabilities.CardEnabled, applied.Capabilities.CanAdvanceCard);
+        Assert.False(applied.Capabilities.CanCreateQr);
+        Assert.True(applied.Capabilities.CanComplete);
         Assert.Equal(OpenBillState.PaymentInProgress, (await f.Store.FindAsync(f.BillId))!.State);
 
-        var replayed = applied with { Outcome = LanCheckoutPreparationOutcome.Replayed };
-        Assert.Equal(replayed, await client.FindCheckoutPreparationReceiptAsync(command));
-        Assert.Equal(replayed, await client.PrepareCheckoutAsync(command));
+        var replay = applied with { Outcome = LanCheckoutPreparationOutcome.Replayed };
+        // Both HTTP answers are stamped with the Server's LIVE operations (the stored receipt itself stays the
+        // configuration-only projection with every Can* false, which the prepare store asserts on replay), so a
+        // Client reconciling after a restart learns what it can do now, exactly as on the first call.
+        Assert.Equal(replay, await client.FindCheckoutPreparationReceiptAsync(command));
+        Assert.Equal(replay, await client.PrepareCheckoutAsync(command));
         Assert.Equal(1, f.Rows("payment_sessions"));
 
         // Same command ID with another payload is a typed 409; its receipt stays unresolved (null), never inferred.

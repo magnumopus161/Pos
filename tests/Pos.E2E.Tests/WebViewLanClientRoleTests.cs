@@ -18,8 +18,11 @@ public sealed class WebViewLanClientRoleTests
         if (string.IsNullOrWhiteSpace(clientExe) || !File.Exists(clientExe))
             Assert.Ignore("Set POS_E2E_LAN_CLIENT_APP_PATH to a fresh immutable LanClient build.");
         await using var app = await WebViewApp.StartAsync(childArguments: ["--e2e-reset-lan-enrollment"], executablePath: clientExe);
-        // An unenrolled Client's entry point is the separate pairing screen; account login only follows pairing.
-        await app.Page.Locator("#lan-pairing-code").WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+        // An unenrolled Client's entry point is discovery + one-tap approval; no code/QR enrollment UI exists.
+        await app.Page.Locator("#lan-discover").WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
+        // The one-tap action stays available with nothing selected (the library Input raises its value on `change`,
+        // so a value-gated button would stay dead until blur); being on this screen at all is what this asserts.
+        await Assertions.Expect(app.Page.Locator("#lan-pairing-one-tap")).ToBeVisibleAsync();
         Assert.That(await app.Page.Locator("[data-login-input='start']").CountAsync(), Is.Zero);
         Assert.That(File.Exists(Path.Combine(app.DataDirectory, "pos.db3")), Is.False);
         Assert.That(Directory.Exists(app.DataDirectory) && Directory.EnumerateFiles(app.DataDirectory, "*.db*", SearchOption.AllDirectories).Any(), Is.False);

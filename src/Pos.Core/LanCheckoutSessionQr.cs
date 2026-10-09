@@ -41,8 +41,25 @@ public sealed record LanSettleSessionQrCommand(Guid CommandId, string BillId, in
     public bool IsSplit => CashAmount > 0m;
 }
 
+/// <summary>Identity-only observation request. Never creates a provider request or commits an order.</summary>
+public sealed record LanSessionQrStatusCommand(Guid CommandId, string BillId, int ExpectedBillRevision,
+    string SessionId, int ExpectedSessionVersion, LanSessionProviderKind Kind = LanSessionProviderKind.Qr);
+
+public interface ILanSessionQrStatusStore
+{
+    Task<LanSessionQrResult> RefreshSessionQrAsync(LanSessionQrStatusCommand command, string actorId,
+        string shiftId, IPaymentProvider provider, CancellationToken cancellationToken = default);
+    Task<LanSessionQrResult?> FindSessionQrStatusAsync(LanSessionQrStatusCommand command, string actorId,
+        string shiftId, CancellationToken cancellationToken = default);
+}
+
 public static class LanCreateSessionQrValidation
 {
+    public static LanSessionQrStatusCommand? Normalize(LanSessionQrStatusCommand? command) =>
+        command is not null && Enum.IsDefined(command.Kind) && Normalize(new LanCreateSessionQrCommand(
+            command.CommandId, command.BillId, command.ExpectedBillRevision, command.SessionId,
+            command.ExpectedSessionVersion, 0m, command.Kind)) is not null ? command : null;
+
     public const decimal MaximumAmount = 1_000_000_000m;
 
     /// <summary>
@@ -108,7 +125,7 @@ public interface ILanSessionQrSettlementStore
 /// Server-only orchestration for settling a QR session: the provider is asked by the store (it owns the transaction and
 /// the receipt), and this type only fixes the adapter the Server will accept.
 /// </summary>
-public sealed class LanSessionQrSettlement(ILanSessionQrSettlementStore store, IPaymentProvider provider,
+public sealed class LanSessionQrSettlement(ILanSessionQrSettlementStore store, IPaymentProvider? provider,
     IPaymentProvider? edcProvider = null)
 {
     /// <summary>The adapter for this kind; an absent one refuses the settlement rather than borrowing the other.</summary>
@@ -163,7 +180,7 @@ public interface ILanSessionQrStore
 /// call the provider exactly once, record the answer. An incompatible adapter is refused before any durable lock, a
 /// transported reply is never invented, and every ambiguous failure stays Unknown - neither success nor failure.
 /// </summary>
-public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvider provider,
+public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvider? provider,
     IPaymentProvider? edcProvider = null)
 {
     /// <summary>
@@ -186,6 +203,24 @@ public sealed class LanSessionQrCreation(ILanSessionQrStore store, IPaymentProvi
     public Task<LanSessionQrResult?> FindAsync(LanCreateSessionQrCommand command, string actorId, string shiftId,
         CancellationToken cancellationToken = default) =>
         store.FindSessionQrAsync(command, actorId, shiftId, cancellationToken);
+
+    /// <summary>Live provider observation only; exact receipt lookup remains strictly read-only.</summary>
+    public Task<LanSessionQrResult> RefreshAsync(LanSessionQrStatusCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default)
+    {
+        var adapter = Provider(command.Kind);
+        if (adapter is null || store is not ILanSessionQrStatusStore status ||
+            (command.Kind == LanSessionProviderKind.Qr
+                ? !string.Equals(adapter.Key, "PayOS", StringComparison.OrdinalIgnoreCase)
+                : string.IsNullOrWhiteSpace(adapter.Key)))
+            return Task.FromResult(new LanSessionQrResult(LanQrRecoveryOutcome.Unknown));
+        return status.RefreshSessionQrAsync(command, actorId, shiftId, adapter, cancellationToken);
+    }
+
+    public Task<LanSessionQrResult?> FindStatusAsync(LanSessionQrStatusCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) => store is ILanSessionQrStatusStore status
+        ? status.FindSessionQrStatusAsync(command, actorId, shiftId, cancellationToken)
+        : Task.FromResult<LanSessionQrResult?>(null);
 
     public async Task<LanSessionQrResult> CreateAsync(LanCreateSessionQrCommand command, string actorId,
         string actorName, string shiftId, CancellationToken cancellationToken = default)

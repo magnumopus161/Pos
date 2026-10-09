@@ -54,7 +54,7 @@ public sealed class LanRouteContractTests
         var endpoints = Regex.Matches(source,
             "Static\\.Add\\(WatsonHttpMethod\\.(GET|POST), \\\"([^\\\"]+)\\\"")
             .Select(m => (Method: m.Groups[1].Value, Path: m.Groups[2].Value)).ToArray();
-        var reads = new[] { "/api/v1/pairing/hint", "/api/v1/health", "/api/v1/session", "/api/v1/license",
+        var reads = new[] { "/api/v1/health", "/api/v1/session", "/api/v1/license",
             "/api/v2/workspace/snapshot", "/api/v1/tables", "/api/v1/menu", "/api/v1/catalog", "/api/v1/bills/active",
             "/api/v1/bills/events/snapshot", "/api/v1/tables/reservations/current" };
         var queries = new[] { "/api/v2/workspace/events", "/api/v1/bills/detail", "/api/v1/bills/sales-snapshot", "/api/v1/bills/events" };
@@ -84,9 +84,11 @@ public sealed class LanRouteContractTests
         var expected = reads.Select(p => (Method: "GET", Path: p))
             .Concat(queries.Concat(optionalRecovery).Concat(mutations).Concat(reservations).Concat(sharedServices)
                 .Concat(mutations.Select(p => p + "/receipt"))
-                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove", "/api/v1/pairing/qr",
-                    // One-tap enrolment: a client asks to join inside the operator-opened window, then polls its
-                    // own request. Neither creates business state and neither carries a secret before approval.
+                .Concat(new[] { "/api/v1/pairing/begin", "/api/v1/pairing/prove",
+                    // One-tap enrolment is the ONLY reachable pairing exchange: the client asks to join inside the
+                    // operator-opened window, then polls its own request. There is deliberately no route that hands
+                    // out a code, a QR payload or the endpoint+pin hint, and neither of these carries a secret
+                    // before the operator approves.
                     "/api/v1/pairing/request", "/api/v1/pairing/request/status",
                     "/api/v1/login", "/api/v1/logout", "/api/v1/tables/reservations/receipt" })
                 .Select(p => (Method: "POST", Path: p))).ToArray();

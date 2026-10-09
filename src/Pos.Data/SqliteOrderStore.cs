@@ -158,6 +158,8 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         await _db.CreateTableAsync<CouponRow>();
         await _db.CreateTableAsync<CouponReservationRow>();
         await _db.CreateTableAsync<CouponConsumptionRow>();
+        await _db.CreateTableAsync<CouponReversalRow>();
+        await _db.CreateTableAsync<PromotionRuleRow>();
         await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
         await _db.CreateTableAsync<DiscountAuditEventRow>();
         await _db.CreateTableAsync<PricingAuditRow>();
@@ -636,7 +638,9 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
             ?? throw new InvalidOperationException("Không tìm thấy coupon.");
         if (!coupon.IsActive || coupon.Version != reservationRow.CouponVersion || now < DateTimeOffset.Parse(coupon.StartsAt) || now > DateTimeOffset.Parse(coupon.EndsAt))
             throw new InvalidOperationException("Coupon không còn hiệu lực.");
-        var consumed = connection.Table<CouponConsumptionRow>().Count(row => row.CouponId == coupon.Id);
+        var reversedConsumptionIds = connection.Table<CouponReversalRow>().ToList().Select(row => row.ConsumptionId).ToHashSet(StringComparer.Ordinal);
+        var consumed = connection.Table<CouponConsumptionRow>().Where(row => row.CouponId == coupon.Id).ToList()
+            .Count(row => !reversedConsumptionIds.Contains(row.Id));
         if (coupon.UsageLimit > 0 && consumed >= coupon.UsageLimit)
             throw new InvalidOperationException("Coupon đã hết lượt sử dụng.");
         connection.Insert(new CouponConsumptionRow

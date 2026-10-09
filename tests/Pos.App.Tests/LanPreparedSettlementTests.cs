@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Pos.Core;
 using Pos.Data;
 using SQLite;
@@ -27,6 +27,64 @@ public sealed class LanPreparedSettlementTests
             if (current == point && Interlocked.Exchange(ref _fired, 1) == 0) throw exception;
         }
     }
+
+    private sealed record RuleFx(string Path, SqliteOpenBillStore Bills, SqliteOrderStore Orders,
+        SqlitePricingStore Pricing, PriceBook Book, Cart Cart, LanPrepareCheckoutCommand Prepare,
+        LanCheckoutPreparationResult Prepared);
+
+    private sealed record CouponFx(string Path, SqliteOpenBillStore Bills, SqliteOrderStore Orders,
+        LanPrepareCheckoutCommand Prepare, LanCheckoutPreparationResult Prepared);
+
+    private sealed record LoyaltyFx(string Path, SqliteOpenBillStore Bills, SqliteOrderStore Orders,
+        LanPrepareCheckoutCommand Prepare, LanCheckoutPreparationResult Prepared);
+
+    private sealed record InventoryFx(string Path, SqliteOpenBillStore Bills, SqliteOrderStore Orders,
+        SqliteInventoryStore Inventory, LanPrepareCheckoutCommand Prepare, LanCheckoutPreparationResult Prepared);
+
+    private static UserAccount PricingAdmin(DateTimeOffset now) => new("pricing-admin", "pricing-admin", "PRICING-ADMIN",
+        "Pricing admin", UserRole.Administrator, "hash", new HashSet<PosPermission> { PosPermission.PricingManage },
+        true, now, now);
+
+    private static async Task<RuleFx> RulePricedFixture()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-rule-priced-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        var pricing = new SqlitePricingStore(path);
+        var actor = PricingAdmin(now);
+        var book = new PriceBook("book", "BOOK", "Server book", [SalesChannel.Takeaway],
+            [new ProductPrice("tea", 22_000m)], now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Utc.Id,
+            Enum.GetValues<DayOfWeek>(), new(0, 0), new(23, 59), 10, Status: PricingRuleStatus.Draft);
+        await pricing.SavePriceBookAsync(book, actor, "Create test book");
+        await pricing.SavePriceBookAsync(book with { Status = PricingRuleStatus.Published }, actor, "Publish test book");
+        var charge = new ServiceChargeRule("charge", "SERVICE", "Server service charge", [SalesChannel.Takeaway],
+            ServiceChargeKind.FixedAmount, 1_000m, ServiceChargeVatTreatment.Taxable,
+            now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Utc.Id, Enum.GetValues<DayOfWeek>(),
+            new(0, 0), new(23, 59), Status: PricingRuleStatus.Draft);
+        await pricing.SaveServiceChargeAsync(charge, actor, "Create test charge");
+        await pricing.SaveServiceChargeAsync(charge with { Status = PricingRuleStatus.Published }, actor, "Publish test charge");
+
+        var cart = new Cart();
+        cart.SetVatRate(0.08m);
+        cart.ConfigurePricing(await pricing.PriceBooksAsync(), await pricing.ServiceChargesAsync(), "*");
+        cart.AddConfigured(new Product("tea", "Tea", 20_000m, "Drinks"), [], "", 1);
+        Assert.NotEmpty(cart.AppliedPrices);
+        Assert.NotEmpty(cart.AppliedServiceCharges);
+        cart.AssignOrderCode("LAN-PRICED-SETTLEMENT");
+        var bills = new SqliteOpenBillStore(path);
+        var saved = await bills.SaveAsync(OpenBill.Capture("priced-bill", cart), "actor", "shift");
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.Id, saved.Revision);
+        var prepared = await bills.PrepareCheckoutAsync(prepare, "actor", "Actor", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        Assert.Equal(cart.Total, prepared.Session!.Total);
+        return new(path, bills, new SqliteOrderStore(path), pricing, book with { Status = PricingRuleStatus.Published },
+            cart, prepare, prepared);
+    }
+
+    private static LanSettlePreparedCheckoutCommand RulePricedCash(RuleFx f) => new(Guid.NewGuid(), f.Prepare.BillId,
+        f.Prepared.BillRevision!.Value, f.Prepared.Session!.Id, f.Prepared.Session.Version,
+        new(f.Cart.Total, decimal.Ceiling(f.Cart.Total / 1_000m) * 1_000m, 0m, null));
 
     private static async Task<Fx> Fixture(bool dineIn = false, IOrderCommitFaultInjector? fault = null)
     {
@@ -59,6 +117,86 @@ public sealed class LanPreparedSettlementTests
         return new(path, bills, new SqliteOrderStore(path, fault), prepare, prepared, dineIn);
     }
 
+    private static async Task<CouponFx> CouponFixture()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-coupon-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        var users = new SqliteUserStore(path);
+        var hasher = new Pbkdf2PasswordHasher();
+        Assert.True(await users.TryCreateFirstAsync(new UserAccount("admin", "admin", "ADMIN", "Admin",
+            UserRole.Administrator, hasher.Hash("password"), PermissionClaimCatalog.EveryPermission, true, now, now)));
+        await new SqliteCouponStore(path).SaveAsync(new Coupon("coupon", "SAVE20", "Coupon 20%",
+            PriceAdjustmentKind.Percentage, 20m, now.AddDays(-1), now.AddDays(1), IsActive: true, UsageLimit: 1));
+        var bills = new SqliteOpenBillStore(path);
+        var draft = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")], CouponId: "coupon");
+        var saved = await bills.SaveDraftBillAsync(draft, "admin", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, saved.Outcome);
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.BillId!, saved.Revision!.Value);
+        var prepared = await bills.PrepareCheckoutAsync(prepare, "admin", "Admin", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        return new(path, bills, new SqliteOrderStore(path), prepare, prepared);
+    }
+
+    private static async Task<InventoryFx> InventoryFixture()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-inventory-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        await new SqliteSettingsStore(path).SetFeatureToggleSettingsAsync(
+            new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+        var inventory = new SqliteInventoryStore(path);
+        await inventory.SaveIngredientAsync(new Ingredient("flour", "Flour", "g", "Dry", 0m));
+        await inventory.SaveRecipeAsync(new RecipeItem("recipe-tea", RecipeTargetType.Product, "tea", "flour", 1m));
+        await inventory.AddMovementAsync(new InventoryMovement("seed-stock", "flour", InventoryMovementType.Receive,
+            10m, 100m, "Seed", null, null, "admin", "shift", "seed-stock-key", now));
+        var users = new SqliteUserStore(path);
+        var hasher = new Pbkdf2PasswordHasher();
+        Assert.True(await users.TryCreateFirstAsync(new UserAccount("admin", "admin", "ADMIN", "Admin",
+            UserRole.Administrator, hasher.Hash("password"), PermissionClaimCatalog.EveryPermission, true, now, now)));
+        var bills = new SqliteOpenBillStore(path);
+        var saved = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")]),
+            "admin", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, saved.Outcome);
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.BillId!, saved.Revision!.Value);
+        var prepared = await bills.PrepareCheckoutAsync(prepare, "admin", "Admin", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        return new(path, bills, new SqliteOrderStore(path), inventory, prepare, prepared);
+    }
+
+    private static async Task<LoyaltyFx> LoyaltyFixture()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-loyalty-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        const string customerId = "member-1";
+        var orderCode = await new SqliteOrderStore(path).NextCodeAsync();
+        var policy = new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m);
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(policy);
+        await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+        var users = new SqliteUserStore(path);
+        var hasher = new Pbkdf2PasswordHasher();
+        Assert.True(await users.TryCreateFirstAsync(new UserAccount("admin", "admin", "ADMIN", "Admin",
+            UserRole.Administrator, hasher.Hash("password"), PermissionClaimCatalog.EveryPermission, true, now, now)));
+        var actor = (await ((IUserStore)users).FindByIdAsync("admin"))!;
+        var ledger = new SqliteLoyaltyLedger(path);
+        await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-balance", now);
+        await ledger.ReserveRedemptionAsync(customerId, orderCode, 5, policy, actor, "shift", "reserve-1", now);
+
+        var bills = new SqliteOpenBillStore(path);
+        var draft = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")],
+            RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5);
+        var saved = await bills.SaveDraftBillAsync(draft, "admin", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, saved.Outcome);
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.BillId!, saved.Revision!.Value);
+        var prepared = await bills.PrepareCheckoutAsync(prepare, "admin", "Admin", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        return new(path, bills, new SqliteOrderStore(path), prepare, prepared);
+    }
+
     private static LanSettlePreparedCheckoutCommand Cash(Fx f, decimal tendered = 60_000m) => new(Guid.NewGuid(), f.Prepare.BillId,
         f.Prepared.BillRevision!.Value, f.Prepared.Session!.Id, f.Prepared.Session.Version,
         new(Total, tendered, 0m, null), "An", "table note");
@@ -73,6 +211,100 @@ public sealed class LanPreparedSettlementTests
         using var db = new SQLiteConnection(path);
         return db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", table) == 0
             ? 0 : db.ExecuteScalar<int>($"SELECT COUNT(*) FROM {table}");
+    }
+
+    [Fact]
+    public async Task Server_settles_a_manual_discount_it_already_authorized_and_stored()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-manual-discount-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        var cart = new Cart();
+        cart.SetVatRate(0.08m);
+        cart.AddConfigured(new Product("tea", "Tea", 20_000m, "Drinks"), [], "", 1);
+        var cashier = new UserAccount("actor", "actor", "ACTOR", "Cashier", UserRole.Cashier, "hash",
+            new HashSet<PosPermission> { PosPermission.DiscountApply }, true, now, now);
+        cart.ApplyAdjustment(DiscountCalculator.ManualPercentage(cart, 10m, "approved manual discount", cashier));
+        cart.AssignOrderCode("LAN-MANUAL-DISCOUNT");
+        var bills = new SqliteOpenBillStore(path);
+        var saved = await bills.SaveAsync(OpenBill.Capture("discounted-bill", cart), "actor", "shift");
+        var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.Id, saved.Revision);
+        var prepared = await bills.PrepareCheckoutAsync(prepare, "actor", "Cashier", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        Assert.Equal(cart.Total, prepared.Session!.Total);
+
+        var command = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), saved.Id, prepared.BillRevision!.Value,
+            prepared.Session.Id, prepared.Session.Version, new(cart.Total, cart.Total, 0m, null));
+        var orders = new SqliteOrderStore(path);
+        var result = await orders.SettlePreparedCheckoutAsync(command, "actor", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, result.Outcome);
+        var order = Assert.Single(await orders.ByDateAsync(DateOnly.FromDateTime(DateTime.Today)));
+        Assert.Equal(cart.Total, order.Total);
+        Assert.Equal(cart.DiscountTotal, order.DiscountTotal);
+        Assert.Equal("approved manual discount", Assert.Single(order.Adjustments).Reason);
+        Assert.Equal(1, Rows(path, "orders"));
+    }
+
+    [Fact]
+    public async Task Server_refuses_coupon_adjustments_before_opening_checkout()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"prepared-coupon-discount-{Guid.NewGuid():N}.db");
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProductStore(path).SaveAsync(new Product("tea", "Tea", 20_000m, "Drinks"));
+        await new SqliteSettingsStore(path).SetVatRateAsync(0.08m);
+        var cart = new Cart();
+        cart.SetVatRate(0.08m);
+        cart.AddConfigured(new Product("tea", "Tea", 20_000m, "Drinks"), [], "", 1);
+        var cashier = new UserAccount("actor", "actor", "ACTOR", "Cashier", UserRole.Cashier, "hash",
+            new HashSet<PosPermission> { PosPermission.DiscountApply }, true, now, now);
+        var coupon = DiscountCalculator.ManualFixed(cart, 1_000m, "coupon adjustment", cashier) with
+            { Source = PriceAdjustmentSource.Coupon };
+        cart.ApplyAdjustment(coupon);
+        cart.AssignOrderCode("LAN-COUPON-DISCOUNT");
+        var bills = new SqliteOpenBillStore(path);
+        var saved = await bills.SaveAsync(OpenBill.Capture("coupon-bill", cart), "actor", "shift");
+
+        var result = await bills.PrepareCheckoutAsync(new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.Id, saved.Revision),
+            "actor", "Cashier", "shift");
+
+        Assert.Equal(LanCheckoutPreparationOutcome.Invalid, result.Outcome);
+        Assert.Equal(0, Rows(path, "payment_sessions"));
+        Assert.Equal(0, Rows(path, "orders"));
+    }
+
+    [Fact]
+    public async Task Server_reprices_a_rule_priced_bill_and_settles_only_the_exact_current_money()
+    {
+        var f = await RulePricedFixture();
+        var command = RulePricedCash(f);
+
+        var result = await f.Orders.SettlePreparedCheckoutAsync(command, "actor", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, result.Outcome);
+        Assert.Equal(f.Prepared.OrderCode, result.OrderCode);
+        var order = (await f.Orders.ByDateAsync(DateOnly.FromDateTime(DateTime.Today)))
+            .Single(item => item.Code == result.OrderCode);
+        Assert.Equal(f.Cart.Total, order.Total);
+        Assert.Equal(f.Cart.ServiceChargeTotal, order.ServiceChargeTotal);
+        Assert.Equal("book", Assert.Single(order.Items).AppliedPrice!.RuleId);
+        Assert.Equal("charge", Assert.Single(order.ServiceCharges).RuleId);
+        Assert.Equal(1, Rows(f.Path, "orders"));
+        Assert.Equal(1, Rows(f.Path, "lan_cash_payment_commands"));
+    }
+
+    [Fact]
+    public async Task Server_refuses_to_settle_when_current_price_rules_no_longer_reproduce_the_stored_bill()
+    {
+        var f = await RulePricedFixture();
+        var changed = f.Book with { Version = f.Book.Version + 1, Prices = [new ProductPrice("tea", 25_000m)] };
+        await f.Pricing.SavePriceBookAsync(changed, PricingAdmin(DateTimeOffset.UtcNow), "Change price after prepare");
+
+        var result = await f.Orders.SettlePreparedCheckoutAsync(RulePricedCash(f), "actor", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Conflict, result.Outcome);
+        await AssertUntouched(new Fx(f.Path, f.Bills, f.Orders, f.Prepare, f.Prepared, false));
     }
 
     /// <summary>Nothing financial changed: still the prepared PaymentInProgress bill/session, no order/ledger/receipt.</summary>
@@ -425,10 +657,16 @@ public sealed class LanPreparedSettlementTests
                 case "table-status": db.Execute("UPDATE dining_tables SET Status=?", (int)DiningTableStatus.Available); break;
                 case "table-owner": db.Execute("UPDATE dining_tables SET CurrentOrderCode='other'"); break;
                 case "area-archived": db.Execute("UPDATE dining_areas SET IsArchived=1"); break;
-                default:
+                case "inventory-policy":
+                {
+                    var inventory = new SqliteInventoryStore(f.Path);
+                    await inventory.SaveIngredientAsync(new Ingredient("flour", "Flour", "g", "Dry", 0m));
+                    await inventory.SaveRecipeAsync(new RecipeItem("recipe-tea", RecipeTargetType.Product, "tea", "flour", 1m));
                     db.Execute("INSERT OR REPLACE INTO settings(Key,StringValue) VALUES('feature-toggles',?)",
-                        JsonSerializer.Serialize(new FeatureToggleSettings(InventoryEnabled: true)));
+                        JsonSerializer.Serialize(new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true)));
                     break;
+                }
+                default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
         var result = await f.Orders.SettlePreparedCheckoutAsync(command, "actor", "shift");
@@ -565,6 +803,107 @@ public sealed class LanPreparedSettlementTests
         Assert.Equal(LanCashPaymentOutcome.Applied, (await f.Orders.SettlePreparedCheckoutAsync(command, "actor", "shift")).Outcome);
         Assert.Equal(1, Rows(f.Path, "orders"));
         Assert.Equal(2, Rows(f.Path, "cash_movements"));
+    }
+
+    [Fact]
+    public async Task Coupon_is_reserved_on_prepare_consumed_on_settlement_and_audited_once()
+    {
+        var f = await CouponFixture();
+        var session = f.Prepared.Session!;
+        var command = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), f.Prepare.BillId,
+            f.Prepared.BillRevision!.Value, session.Id, session.Version,
+            new(session.Total, session.Total, 0m, null));
+
+        var settled = await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, settled.Outcome);
+        Assert.Equal(34_560m, session.Total);
+        using var db = new SQLiteConnection(f.Path);
+        Assert.Equal((int)CouponReservationStatus.Consumed,
+            db.ExecuteScalar<int>("SELECT Status FROM coupon_reservations WHERE PaymentSessionId=?", session.Id));
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_consumptions WHERE OrderCode=?", settled.OrderCode));
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponReserve'"));
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponConsume'"));
+    }
+
+    [Fact]
+    public async Task Releasing_prepared_payment_releases_coupon_reservation_for_retry()
+    {
+        var f = await CouponFixture();
+        var session = f.Prepared.Session!;
+
+        var released = await f.Bills.ReleasePaymentAsync(new LanReleasePaymentCommand(Guid.NewGuid(), f.Prepare.BillId,
+            f.Prepared.BillRevision!.Value, null, null), "admin", "shift");
+
+        Assert.Equal(LanReleasePaymentOutcome.Applied, released.Outcome);
+        using var db = new SQLiteConnection(f.Path);
+        Assert.Equal((int)CouponReservationStatus.Released,
+            db.ExecuteScalar<int>("SELECT Status FROM coupon_reservations WHERE PaymentSessionId=?", session.Id));
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action='CouponRelease'"));
+        db.Dispose();
+        var retried = await f.Bills.PrepareCheckoutAsync(new(Guid.NewGuid(), f.Prepare.BillId, released.BillRevision!.Value),
+            "admin", "Admin", "shift");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, retried.Outcome);
+        using var retryDb = new SQLiteConnection(f.Path);
+        Assert.Equal((int)CouponReservationStatus.Reserved,
+            retryDb.ExecuteScalar<int>("SELECT Status FROM coupon_reservations WHERE PaymentSessionId=?", retried.Session!.Id));
+    }
+
+    [Fact]
+    public async Task Coupon_usage_limit_is_atomically_reserved_against_competing_bills()
+    {
+        var f = await CouponFixture();
+        var second = await f.Bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+            [new("tea", 2, [], "")], CouponId: "coupon"), "admin", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, second.Outcome);
+
+        var attempt = await f.Bills.PrepareCheckoutAsync(new(Guid.NewGuid(), second.BillId!, second.Revision!.Value),
+            "admin", "Admin", "shift");
+
+        Assert.Equal(LanCheckoutPreparationOutcome.Invalid, attempt.Outcome);
+        Assert.Equal(OpenBillState.Open, (await f.Bills.FindAsync(second.BillId!))!.State);
+        Assert.Equal(1, Rows(f.Path, "coupon_reservations"));
+    }
+
+    [Fact]
+    public async Task Inventory_preflight_is_non_mutating_and_settlement_deducts_exactly_once()
+    {
+        var f = await InventoryFixture();
+        Assert.Equal(10m, (await f.Inventory.StockAsync()).Single(stock => stock.Ingredient.Id == "flour").OnHand);
+        var session = f.Prepared.Session!;
+        var command = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), f.Prepare.BillId,
+            f.Prepared.BillRevision!.Value, session.Id, session.Version,
+            new(session.Total, session.Total, 0m, null));
+
+        var settled = await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, settled.Outcome);
+        Assert.Equal(8m, (await f.Inventory.StockAsync()).Single(stock => stock.Ingredient.Id == "flour").OnHand);
+        Assert.Single(await f.Inventory.MovementsAsync("flour"), movement => movement.Type == InventoryMovementType.Sale);
+        Assert.Equal(LanCashPaymentOutcome.Replayed,
+            (await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift")).Outcome);
+        Assert.Equal(8m, (await f.Inventory.StockAsync()).Single(stock => stock.Ingredient.Id == "flour").OnHand);
+        Assert.Single(await f.Inventory.MovementsAsync("flour"), movement => movement.Type == InventoryMovementType.Sale);
+    }
+
+    [Fact]
+    public async Task Loyalty_reservation_is_committed_and_points_earned_with_prepared_settlement()
+    {
+        var f = await LoyaltyFixture();
+        var session = f.Prepared.Session!;
+        var command = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), f.Prepare.BillId,
+            f.Prepared.BillRevision!.Value, session.Id, session.Version,
+            new(session.Total, session.Total, 0m, null));
+
+        var settled = await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, settled.Outcome);
+        Assert.Equal(37_800m, session.Total);
+        using var db = new SQLiteConnection(f.Path);
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
+            settled.OrderCode, (int)LoyaltyLedgerEntryType.Redeem));
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
+            settled.OrderCode, (int)LoyaltyLedgerEntryType.Earn));
     }
 
     [Theory]

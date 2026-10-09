@@ -123,9 +123,10 @@ internal sealed class LanPlainBillCreateRow
     public int ResultRevision { get; set; }
 }
 
-/// <summary>Draft storage only; not wired into checkout until its payment lock is coordinated atomically.</summary>
-public sealed partial class SqliteOpenBillStore(string databasePath) : IOpenBillStore, ILanBillLockStore, ILanBillEditStore, ILanPlainBillCreateStore, ILanReleasePaymentStore, ILanBillLineOptionsStore, ILanBillLineRemovalStore, ILanBillLineAdditionStore
+/// <summary>Authoritative open-bill storage, checkout preparation, and LAN workspace command receipts.</summary>
+public sealed partial class SqliteOpenBillStore(string databasePath, Func<Task<LicenseStatus>>? licenseStatus = null) : IOpenBillStore, ILanBillLockStore, ILanBillEditStore, ILanPlainBillCreateStore, ILanReleasePaymentStore, ILanBillLineOptionsStore, ILanBillLineRemovalStore, ILanBillLineAdditionStore
 {
+    private readonly Func<Task<LicenseStatus>>? _licenseStatus = licenseStatus;
     private readonly SQLiteAsyncConnection _db = new(databasePath,
         SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
 
@@ -635,6 +636,8 @@ public sealed partial class SqliteOpenBillStore(string databasePath) : IOpenBill
             return new(LanReleasePaymentOutcome.Invalid);
         await ReadyAsync();
         await _db.CreateTableAsync<LanReleasePaymentRow>();
+        await _db.CreateTableAsync<CouponReservationRow>();
+        await _db.CreateTableAsync<DiscountAuditEventRow>();
         var result = new LanReleasePaymentResult(LanReleasePaymentOutcome.Conflict);
         await _db.RunInTransactionAsync(connection =>
         {
@@ -678,15 +681,40 @@ public sealed partial class SqliteOpenBillStore(string databasePath) : IOpenBill
             }
 
             var payment = connection.Table<PaymentSessionRow>().FirstOrDefault(item => item.OrderCode == row.OrderCode);
+            var releasedAt = DateTimeOffset.UtcNow;
             if (payment is not null)
             {
                 var session = System.Text.Json.JsonSerializer.Deserialize<PaymentSession>(payment.SessionJson);
                 if (session is null || session.Lines.Count != 0)
                 { result = CurrentReleaseState(connection, row, LanReleasePaymentOutcome.Conflict); return; }
+                foreach (var reservation in connection.Table<CouponReservationRow>()
+                    .Where(item => item.PaymentSessionId == session.Id && item.Status == (int)CouponReservationStatus.Reserved).ToList())
+                {
+                    reservation.Status = (int)(DateTimeOffset.Parse(reservation.ExpiresAt) <= releasedAt
+                        ? CouponReservationStatus.Expired : CouponReservationStatus.Released);
+                    connection.Update(reservation);
+                    var auditId = $"lan-coupon-release:{session.Id}";
+                    if (connection.Find<DiscountAuditEventRow>(auditId) is null)
+                        connection.Insert(new DiscountAuditEventRow
+                        {
+                            Id = auditId,
+                            Action = "CouponRelease",
+                            QuoteKey = session.SnapshotKey,
+                            ActorId = actorId,
+                            WorkSessionId = shiftId,
+                            Timestamp = releasedAt.ToString("O"),
+                            Reason = "Release coupon khi hủy thanh toán",
+                            OrderCode = row.OrderCode,
+                            Source = (int)PriceAdjustmentSource.Coupon,
+                            RuleId = reservation.CouponId,
+                            RuleVersion = reservation.CouponVersion,
+                            SafeReference = reservation.NormalizedCode.Length <= 4 ? "****" :
+                                $"{reservation.NormalizedCode[..2]}***{reservation.NormalizedCode[^2..]}",
+                        });
+                }
                 connection.Delete(payment);
             }
 
-            var releasedAt = DateTimeOffset.UtcNow;
             row.State = (int)OpenBillState.Open;
             row.Revision = checked(row.Revision + 1);
             connection.Update(row);

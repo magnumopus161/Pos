@@ -10,7 +10,7 @@
     <Dialog Id="lan-pairing-prompt" Dismissable="false" ShowCloseButton="false">
         <DialogHeader>
             <DialogTitle>Cho phép thiết bị kết nối?</DialogTitle>
-            <DialogDescription>Thiết bị này muốn ghép với máy chủ bán hàng. Chỉ cho phép khi bạn đang thêm máy mới của quán.</DialogDescription>
+            <DialogDescription>Thiết bị này muốn ghép với máy chủ bán hàng. Chỉ cho phép khi bạn đang thêm máy mới của quán. Bất kỳ nhân viên nào đang đứng ở máy chủ đều có thể quyết định — không cần tài khoản quản trị và không cần đăng nhập.</DialogDescription>
         </DialogHeader>
         @if (_pending is { } pending)
         {
@@ -65,6 +65,10 @@
         _busy = true;
         try
         {
+            // Deliberately NOT gated on SettingsManage or any admin permission: the operator standing at the Server is
+            // the authority on whether a physical device in their shop may join. Requiring an administrator would block
+            // pairing whenever no admin is on site, which is the situation this prompt exists for. The shop-level
+            // on/off policy stays in Settings behind the settings permission.
             Services.GetRequiredService<LanServerHost>().ApproveJoin(pending.RequestId);
             await CloseAsync();
         }
@@ -77,6 +81,7 @@
         _busy = true;
         try
         {
+            // Denial is equally permission-free and always available: refusing is the safe direction.
             Services.GetRequiredService<LanServerHost>().DenyJoin(pending.RequestId);
             await CloseAsync();
         }

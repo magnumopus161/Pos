@@ -501,10 +501,17 @@ public sealed class PromotionEvaluationService(IPromotionStore store)
     public async Task<PromotionEvaluationResult> ExplainAsync(Cart cart, UserAccount actor, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        var rules = await store.AllAsync(cancellationToken);
+        return Evaluate(cart, actor, now, rules);
+    }
+
+    /// <summary>Canonical synchronous evaluator for a transaction-scoped Server rule snapshot.</summary>
+    public static PromotionEvaluationResult Evaluate(Cart cart, UserAccount actor, DateTimeOffset now,
+        IReadOnlyList<PromotionRule> rules)
+    {
         if (!actor.Permissions.Contains(PosPermission.SalesAccess))
             throw new UnauthorizedAccessException("Tài khoản không có quyền xem khuyến mãi bán hàng.");
         if (cart.IsEmpty) return new([], []);
-        var rules = await store.AllAsync(cancellationToken);
         var notes = new List<PromotionEvaluationNote>();
         var candidates = new List<(PromotionRule Rule, decimal Benefit)>();
         foreach (var rule in rules.OrderBy(rule => rule.Id, StringComparer.Ordinal))

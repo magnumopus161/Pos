@@ -81,6 +81,12 @@ public interface ILanBusinessClient
     /// <summary>Applies a booking deposit to the prepared session. Unknown requires exact receipt lookup before any resend.</summary>
     Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanApplyDepositResult?>(null);
+    /// <summary>Asks the SERVER to observe the bound provider request; never creates or settles a payment.</summary>
+    Task<LanSessionQrResult?> RefreshSessionQrAsync(LanSessionQrStatusCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Read-only exact observation receipt; no provider call.</summary>
+    Task<LanSessionQrResult?> FindSessionQrStatusAsync(LanSessionQrStatusCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
     /// <summary>Asks the Server for a QR on the prepared session. A payment intent: Unknown requires the exact receipt.</summary>
     Task<LanSessionQrResult?> CreateSessionQrAsync(LanCreateSessionQrCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanSessionQrResult?>(null);
