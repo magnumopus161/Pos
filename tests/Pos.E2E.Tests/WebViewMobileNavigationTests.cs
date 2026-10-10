@@ -204,6 +204,26 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
             """);
         Assert.That(sizes, Is.EqualTo(new[] { "40px", "40px", "20px", "20px" }));
 
+        // Hold a real WebView pointer press on the tile and verify its active state stays unscaled.
+        var item = Bar.Locator("[data-slot='floating-dock-item']").First;
+        var bounds = await item.BoundingBoxAsync();
+        Assert.That(bounds, Is.Not.Null);
+        await Page.Mouse.MoveAsync(bounds!.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        await Page.Mouse.DownAsync();
+        try
+        {
+            var pressed = await item.EvaluateAsync<string[]>("""
+                e => {
+                    const tile = e.querySelector('[data-slot="floating-dock-tile"]');
+                    return [String(e.matches(':active')), getComputedStyle(e).transform, getComputedStyle(e).scale,
+                            getComputedStyle(tile).transform, getComputedStyle(tile).scale,
+                            getComputedStyle(tile).width, getComputedStyle(tile).height];
+                }
+                """);
+            Assert.That(pressed, Is.EqualTo(new[] { "true", "none", "none", "none", "none", "40px", "40px" }));
+        }
+        finally { await Page.Mouse.UpAsync(); }
+
         await Tab("/bills").ClickAsync();
         await ExpectPath("/bills");
         await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();

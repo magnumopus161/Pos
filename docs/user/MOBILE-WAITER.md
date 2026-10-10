@@ -4,6 +4,8 @@
 
 Authorized floor staff can use a phone or tablet on the shop LAN to view tables and the current sellable menu and update an unpaid table bill. Counter sales continue locally when the waiter network is unavailable.
 
+**Impact review 2026-10-10:** Strict draft JSON rejects unsupported fields only; the cashier/waiter screens, supported product/option choices, permissions and operator steps are unchanged. No configuration, database schema, migration or backup impact.
+
 ## Kết nối trong mạng nội bộ
 
 Thiết bị phục vụ sẵn sàng tự động, không có công tắc LAN riêng trong **Cài đặt**:

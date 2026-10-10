@@ -24,6 +24,37 @@ public sealed class LanDiscoveryTests
     public void Endpoint_validation_accepts_only_private_literal_ipv4_https_origins(string value, bool allowed) =>
         Assert.Equal(allowed, LanDiscovery.TryValidateEndpoint(value, Policy, out _));
 
+    // Real vivo V2134 evidence: Android's .NET reports wlan0 as NetworkInterfaceType.Unknown, so discovery found
+    // zero broadcast targets (status Unavailable) before it sent a single packet. Only exact Android names qualify.
+    [Theory]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211, "Wi-Fi", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Ethernet", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "wlan0", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "WLAN1", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "swlan0", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "wifi0", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "eth0", true)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "wlan", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "wlan0:1", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "wlan0x", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "rmnet_data0", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "tun0", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "lo", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Unknown, "", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Tunnel, "wlan0", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Ppp, "wlan0", false)]
+    [InlineData(System.Net.NetworkInformation.NetworkInterfaceType.Loopback, "lo", false)]
+    public void Only_wifi_ethernet_or_exact_android_names_for_unknown_type_are_eligible_for_discovery(
+        System.Net.NetworkInformation.NetworkInterfaceType type, string name, bool expected) =>
+        Assert.Equal(expected, LanDiscovery.IsEligibleInterface(type, name, allowAndroidNameFallback: true));
+
+    [Theory]
+    [InlineData("wlan0")]
+    [InlineData("eth0")]
+    public void Unknown_name_fallback_is_rejected_off_android(string name) =>
+        Assert.False(LanDiscovery.IsEligibleInterface(System.Net.NetworkInformation.NetworkInterfaceType.Unknown,
+            name, allowAndroidNameFallback: false));
+
     [Fact]
     public void Query_and_response_round_trip_only_for_the_same_nonce_and_sender()
     {

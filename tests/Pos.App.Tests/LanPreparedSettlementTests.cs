@@ -184,12 +184,11 @@ public sealed class LanPreparedSettlementTests
         var actor = (await ((IUserStore)users).FindByIdAsync("admin"))!;
         var ledger = new SqliteLoyaltyLedger(path);
         await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-balance", now);
-        await ledger.ReserveRedemptionAsync(customerId, orderCode, 5, policy, actor, "shift", "reserve-1", now);
 
         var bills = new SqliteOpenBillStore(path);
         var draft = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")],
             RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5);
-        var saved = await bills.SaveDraftBillAsync(draft, "admin", "shift");
+        var saved = await bills.SaveDraftBillAsync(draft, "admin", "shift", loyaltyAllowed: true);
         Assert.Equal(LanDraftBillOutcome.Applied, saved.Outcome);
         var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), saved.BillId!, saved.Revision!.Value);
         var prepared = await bills.PrepareCheckoutAsync(prepare, "admin", "Admin", "shift");
@@ -884,6 +883,26 @@ public sealed class LanPreparedSettlementTests
             (await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift")).Outcome);
         Assert.Equal(8m, (await f.Inventory.StockAsync()).Single(stock => stock.Ingredient.Id == "flour").OnHand);
         Assert.Single(await f.Inventory.MovementsAsync("flour"), movement => movement.Type == InventoryMovementType.Sale);
+    }
+
+    [Fact]
+    public async Task Settlement_uses_the_same_current_inventory_toggle_for_preflight_and_stock_recording()
+    {
+        var f = await InventoryFixture();
+        // The bill/session were prepared while inventory was enabled. A later Server toggle is authoritative at
+        // settlement, and the exact same transaction snapshot must govern both shortage preflight and stock writes.
+        await new SqliteSettingsStore(f.Path).SetFeatureToggleSettingsAsync(
+            new FeatureToggleSettings(InventoryEnabled: false, RecipeEnabled: false));
+        var session = f.Prepared.Session!;
+        var command = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), f.Prepare.BillId,
+            f.Prepared.BillRevision!.Value, session.Id, session.Version,
+            new(session.Total, session.Total, 0m, null));
+
+        var settled = await f.Orders.SettlePreparedCheckoutAsync(command, "admin", "shift");
+
+        Assert.Equal(LanCashPaymentOutcome.Applied, settled.Outcome);
+        Assert.Equal(10m, (await f.Inventory.StockAsync()).Single(stock => stock.Ingredient.Id == "flour").OnHand);
+        Assert.DoesNotContain(await f.Inventory.MovementsAsync("flour"), movement => movement.Type == InventoryMovementType.Sale);
     }
 
     [Fact]

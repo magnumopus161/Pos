@@ -64,8 +64,13 @@ internal sealed class LanServerStartupState(Func<ILanServerBootstrap> resolveHos
             await _host.StartAsync().ConfigureAwait(false);
             Volatile.Write(ref _snapshot, new Snapshot(_host, null, false));
         }
-        catch (Exception)
+        catch (Exception error)
         {
+#if DEBUG
+            // Native LAN E2E launches explicitly opt into redacted startup diagnostics. Never log exception
+            // messages, certificate material, secrets, or production startup failures.
+            E2eStartupEvidence.TryRecord(Environment.GetCommandLineArgs(), error);
+#endif
             // Never echo arbitrary exception text (file locations/key/provider details) to the UI.
             // The failure must not mint a new identity, fall back to plaintext or publish an address.
             var rotationOffered = _host?.IdentityRequiresRotation == true;

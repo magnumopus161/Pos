@@ -408,7 +408,8 @@ public sealed class LanSalesBillWorkspaceTests
                 replacement.AddConfigured(Tea(), [new("size", "Size", "large", "Large", 5_000m)], "", 1);
                 cart.LoadBill(OpenBill.Capture("bill-1", Coded(replacement), 3)); break;
             case LanBillEditIntentKind.LineAddition:
-                cart.AddConfigured(new Product("coffee", "Coffee", 30_000m, "Drinks"), [], "", 1); break;
+                cart.AddConfigured(new Product("coffee", "Coffee", 30_000m, "Drinks"),
+                    [new CartSelectedOption("size", "Size", "large", "Large", 5_000m)], "", 1); break;
             case LanBillEditIntentKind.LineRemoval: cart.Change(cart.Lines[1], -1); break;
         }
         var after = LanSalesBillSnapshot.FromBill(OpenBill.Capture("bill-1", cart, 4));
@@ -417,6 +418,21 @@ public sealed class LanSalesBillWorkspaceTests
         f.Business.OnEdit = () =>
         {
             Assert.Equal(kind, f.Store.Edit!.Kind);
+            var reloadedIntent = JsonSerializer.Deserialize<LanBillEditIntent>(JsonSerializer.Serialize(f.Store.Edit))!;
+            if (kind == LanBillEditIntentKind.LineOptions)
+            {
+                var sent = Assert.IsType<LanChangeBillLineOptionsCommand>(f.Business.LastEdit!.LineOptions);
+                var stored = Assert.IsType<LanChangeBillLineOptionsCommand>(reloadedIntent.LineOptions);
+                Assert.Equal(new LanBillOptionSelection("size", "large"), Assert.Single(sent.Selections));
+                Assert.Equal(sent.Selections, stored.Selections);
+            }
+            if (kind == LanBillEditIntentKind.LineAddition)
+            {
+                var sent = Assert.IsType<LanAddBillLineCommand>(f.Business.LastEdit!.LineAddition);
+                var stored = Assert.IsType<LanAddBillLineCommand>(reloadedIntent.LineAddition);
+                Assert.Equal(new LanBillOptionSelection("size", "large"), Assert.Single(sent.Selections));
+                Assert.Equal(sent.Selections, stored.Selections);
+            }
             f.Business.Snapshot = after;
             f.Business.EditReceipt = new(LanBillEditOutcome.Applied, 4);
         };
@@ -538,7 +554,7 @@ public sealed class LanSalesBillWorkspaceTests
         using var f = new Fixture(cart);
         f.Business.PostResult = new(LanDraftBillOutcome.Applied, "bill-1", "LAN-1", 1, 1m, .08m);
         f.Business.Snapshot = Authoritative();
-        await Assert.ThrowsAnyAsync<Exception>(() => f.Workspace.SaveCurrentAsync());
+        await Assert.ThrowsAsync<NotSupportedException>(() => f.Workspace.SaveCurrentAsync());
         Assert.Equal(0, f.Business.Posts); Assert.Null(f.Store.Pending); Assert.Null(LanSalesBillSnapshot.FromBill(OpenBill.Capture("x", Coded(cart))));
     }
 

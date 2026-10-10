@@ -83,7 +83,7 @@ public sealed class LanDraftBillDiscountTests
     }
 
     [Fact]
-    public async Task Server_recomputes_loyalty_redemption_from_customer_policy_and_reserved_ledger()
+    public async Task Server_creates_the_loyalty_reservation_atomically_from_current_customer_policy()
     {
         var (path, bills) = await Fixture();
         try
@@ -97,10 +97,9 @@ public sealed class LanDraftBillDiscountTests
             var actor = (await ((IUserStore)new SqliteUserStore(path)).FindByIdAsync("admin"))!;
             var ledger = new SqliteLoyaltyLedger(path);
             await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-balance", now);
-            await ledger.ReserveRedemptionAsync(customerId, orderCode, 5, policy, actor, "shift", "reserve-1", now);
 
             var result = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
-                [new("tea", 2, [], "")], RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift");
+                [new("tea", 2, [], "")], RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift", loyaltyAllowed: true);
 
             Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
             Assert.Equal(orderCode, result.OrderCode);
@@ -112,6 +111,39 @@ public sealed class LanDraftBillDiscountTests
             Assert.Equal(5m, adjustment.RequestedValue);
             Assert.Equal(5_000m, adjustment.Amount);
             Assert.Equal("admin", adjustment.ActorId);
+            var reservation = Assert.Single(await ledger.EntriesAsync(customerId), entry => entry.Type == LoyaltyLedgerEntryType.Reserve);
+            Assert.Equal(orderCode, reservation.OrderId);
+            Assert.Equal(-5, reservation.Points);
+            Assert.Equal(5_000m, reservation.MonetaryValue);
+            Assert.Equal("admin", reservation.ActorId);
+            Assert.Equal("shift", reservation.WorkSessionId);
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Server_does_not_persist_a_loyalty_hold_when_later_discount_validation_rejects_the_draft()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            const string customerId = "member-rollback";
+            var orderCode = await new SqliteOrderStore(path).NextCodeAsync();
+            var now = DateTimeOffset.UtcNow;
+            await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+            await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m));
+            var actor = (await ((IUserStore)new SqliteUserStore(path)).FindByIdAsync("admin"))!;
+            var ledger = new SqliteLoyaltyLedger(path);
+            await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-rollback", now);
+
+            var rejected = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")],
+                RequestedOrderCode: orderCode, CustomerId: customerId, LoyaltyPoints: 5,
+                Discounts: [new(LanDraftDiscountKind.ManualFixed, 100_000m, "Too large")]), "admin", "shift", loyaltyAllowed: true);
+
+            Assert.Equal(LanDraftBillOutcome.Invalid, rejected.Outcome);
+            Assert.Empty(await bills.ActiveAsync());
+            Assert.DoesNotContain(await ledger.EntriesAsync(customerId), entry => entry.Type == LoyaltyLedgerEntryType.Reserve);
+            Assert.Equal(100, await ledger.AvailablePointsAsync(customerId));
         }
         finally { TryDelete(path); }
     }
@@ -137,7 +169,7 @@ public sealed class LanDraftBillDiscountTests
     }
 
     [Fact]
-    public async Task Server_rejects_loyalty_intent_without_matching_live_reservation()
+    public async Task Server_rejects_loyalty_intent_with_a_fabricated_order_code()
     {
         var (path, bills) = await Fixture();
         try
@@ -147,10 +179,41 @@ public sealed class LanDraftBillDiscountTests
             await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(new LoyaltyPolicy());
 
             var result = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
-                [new("tea", 2, [], "")], RequestedOrderCode: "LOYALTY-ORDER-2", CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift");
+                [new("tea", 2, [], "")], RequestedOrderCode: "LOYALTY-ORDER-2", CustomerId: customerId, LoyaltyPoints: 5), "admin", "shift", loyaltyAllowed: true);
 
             Assert.Equal(LanDraftBillOutcome.Invalid, result.Outcome);
             Assert.Empty(await bills.ActiveAsync());
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Server_rejects_unentitled_and_over_policy_loyalty_intents_without_writing_points_or_bill()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            const string customerId = "member-1";
+            var orders = new SqliteOrderStore(path);
+            var code = await orders.NextCodeAsync();
+            var now = DateTimeOffset.UtcNow;
+            var policy = new LoyaltyPolicy(MaximumRedemptionPoints: 10);
+            await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+            await new SqliteSettingsStore(path).SetLoyaltyPolicyAsync(policy);
+            var actor = (await ((IUserStore)new SqliteUserStore(path)).FindByIdAsync("admin"))!;
+            var ledger = new SqliteLoyaltyLedger(path);
+            await ledger.AdjustAsync(customerId, 100, "Seed balance", actor, "shift", "seed-unentitled", now);
+
+            var unentitled = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: code, CustomerId: customerId, LoyaltyPoints: 5),
+                "admin", "shift"); // default entitlement is fail-closed
+            Assert.Equal(LanDraftBillOutcome.Invalid, unentitled.Outcome);
+            var overLimit = await bills.SaveDraftBillAsync(new LanSaveDraftBillCommand(Guid.NewGuid(),
+                [new("tea", 2, [], "")], RequestedOrderCode: code, CustomerId: customerId, LoyaltyPoints: 11), "admin", "shift", loyaltyAllowed: true);
+            Assert.Equal(LanDraftBillOutcome.Invalid, overLimit.Outcome);
+            Assert.Empty(await bills.ActiveAsync());
+            Assert.DoesNotContain(await ledger.EntriesAsync(customerId), entry => entry.Type == LoyaltyLedgerEntryType.Reserve);
+            Assert.Equal(100, await ledger.AvailablePointsAsync(customerId));
         }
         finally { TryDelete(path); }
     }
@@ -193,6 +256,68 @@ public sealed class LanDraftBillDiscountTests
             Assert.Equal(LanDraftBillOutcome.Invalid, (await bills.SaveDraftBillAsync(Command(
                 new LanDraftDiscount(LanDraftDiscountKind.ManualFixed, 100_000m, "Quá lớn")), "admin", "shift")).Outcome);
             Assert.Single(await bills.ActiveAsync());
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Promotions_are_omitted_without_entitlement_but_exact_existing_receipts_replay()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await new SqlitePromotionStore(path).SaveAsync(new PromotionRule("promo", "Khai trương",
+                PriceAdjustmentKind.Percentage, 10m, now.AddDays(-1), now.AddDays(1), IsActive: true));
+
+            var previouslyEntitled = Command();
+            var applied = await bills.SaveDraftBillAsync(previouslyEntitled, "admin", "shift", promotionsAllowed: true);
+            Assert.Equal(38_880m, applied.Total);
+            var replay = await bills.SaveDraftBillAsync(previouslyEntitled, "admin", "shift", promotionsAllowed: false);
+            Assert.Equal(LanDraftBillOutcome.Replayed, replay.Outcome);
+            Assert.Equal(applied.Total, replay.Total);
+
+            var noEntitlement = await bills.SaveDraftBillAsync(Command(), "admin", "shift", promotionsAllowed: false);
+            Assert.Equal(LanDraftBillOutcome.Applied, noEntitlement.Outcome);
+            Assert.Equal(43_200m, noEntitlement.Total);
+            Assert.Empty((await bills.FindAsync(noEntitlement.BillId!))!.RestoreCart().Adjustments);
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Coupon_intent_without_promotions_entitlement_is_refused_before_persistence()
+    {
+        var (path, bills) = await Fixture();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await new SqliteCouponStore(path).SaveAsync(new Coupon("coupon", "SAVE20", "Coupon 20%",
+                PriceAdjustmentKind.Percentage, 20m, now.AddDays(-1), now.AddDays(1), IsActive: true));
+            var command = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")], CouponId: "coupon");
+
+            Assert.Equal(LanDraftBillOutcome.Invalid,
+                (await bills.SaveDraftBillAsync(command, "admin", "shift", promotionsAllowed: false)).Outcome);
+            Assert.Empty(await bills.ActiveAsync());
+            Assert.Null(await bills.FindDraftBillReceiptAsync(command, "admin", "shift"));
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public async Task Customer_id_attachment_requires_server_actor_lookup_permission()
+    {
+        var (path, bills) = await Fixture(canDiscount: false);
+        try
+        {
+            const string customerId = "known-customer";
+            await new SqliteCustomerStore(path).SaveAsync(new Customer(customerId, "0912345678", "Member", "Silver"));
+            var command = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 1, [], "")], CustomerId: customerId);
+
+            Assert.Equal(LanDraftBillOutcome.Invalid,
+                (await bills.SaveDraftBillAsync(command, "limited", "shift")).Outcome);
+            Assert.Empty(await bills.ActiveAsync());
+            Assert.Null(await bills.FindDraftBillReceiptAsync(command, "limited", "shift"));
         }
         finally { TryDelete(path); }
     }

@@ -89,9 +89,71 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [Test]
     [Category("LanCheckoutPreparation")]
-    public async Task Windows_loyalty_redemption_requires_matching_server_reservation_and_commits_once()
+    public async Task Windows_coupon_reservation_requires_current_promotions_module_but_exact_receipts_replay()
     {
-        await using var f = await DraftNativeFixture.CreateAsync();
+        using var signer = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
+        { ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem() });
+        var now = DateTimeOffset.UtcNow;
+        var coupons = new SqliteCouponStore(f.Database);
+        await coupons.SaveAsync(new Coupon("licensed-coupon", "LICENSED", "Licensed coupon",
+            PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), IsActive: true));
+        await coupons.SaveAsync(new Coupon("denied-coupon", "DENIED", "Denied coupon",
+            PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), IsActive: true));
+
+        var licensedDraft = await f.Api.SaveDraftBillAsync((await f.IntentAsync(false)) with { CouponId = "licensed-coupon" });
+        var deniedDraft = await f.Api.SaveDraftBillAsync((await f.IntentAsync(false)) with { CouponId = "denied-coupon" });
+        Assert.That(licensedDraft?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(deniedDraft?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        var licensedBill = (await new SqliteOpenBillStore(f.Database).FindAsync(licensedDraft!.BillId!))!;
+        var deniedBill = (await new SqliteOpenBillStore(f.Database).FindAsync(deniedDraft!.BillId!))!;
+        var licensedPrepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), licensedBill.Id, licensedBill.Revision);
+        var deniedPrepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), deniedBill.Id, deniedBill.Revision);
+        var prepared = await PreparationResultAsync(f, PreparationRoute, licensedPrepare);
+        Assert.That(prepared.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
+        Assert.That(prepared.Session, Is.Not.Null);
+
+        var entitlement = new LicenseEntitlement("draft-coupon-prepare-module", "Sales and tables",
+            now.AddDays(-1), now.AddDays(30), 14,
+            Modules: [LicenseModules.Sales, LicenseModules.Tables, LicenseModules.Reports],
+            LastPaidOrderReference: "SYNTHETIC-COUPON-PREPARE");
+        await f.ImportLicenseAsync(entitlement, signer, "draft-coupon-prepare-module");
+
+        var beforeReplay = PreparationState(f);
+        var replay = await PreparationResultAsync(f, PreparationRoute, licensedPrepare);
+        Assert.That(replay.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Replayed));
+        Assert.That(replay.Session?.Id, Is.EqualTo(prepared.Session!.Id));
+        Assert.That(PreparationState(f), Is.EqualTo(beforeReplay));
+
+        var beforeDenied = PreparationState(f);
+        var denied = await PreparationResultAsync(f, PreparationRoute, deniedPrepare, HttpStatusCode.BadRequest);
+        Assert.That(denied.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Invalid));
+        Assert.That(PreparationState(f), Is.EqualTo(beforeDenied));
+        using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
+        {
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_reservations"), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM payment_sessions"), Is.EqualTo(1));
+        }
+
+        // Existing funded checkout remains settleable after Promotions expires; only new reservations are denied.
+        var session = prepared.Session!;
+        var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), licensedBill.Id, prepared.BillRevision!.Value,
+            session.Id, session.Version, new(session.Total, session.Total, 0m, null));
+        var settled = await f.Api.SettlePreparedCheckoutAsync(settle);
+        Assert.That(settled?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Applied));
+        using var afterSettlement = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly);
+        Assert.That(afterSettlement.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_consumptions WHERE OrderCode=?", settled!.OrderCode), Is.EqualTo(1));
+        Assert.That(afterSettlement.ExecuteScalar<int>("SELECT Status FROM coupon_reservations WHERE PaymentSessionId=?", session.Id),
+            Is.EqualTo((int)CouponReservationStatus.Consumed));
+    }
+
+    [Test]
+    [Category("LanCheckoutPreparation")]
+    public async Task Windows_loyalty_redemption_is_reserved_atomically_by_server_and_commits_once()
+    {
+        using var signer = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
+            { ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem() });
         const string customerId = "e2e-member";
         var now = DateTimeOffset.UtcNow;
         var code = await new SqliteOrderStore(f.Database).NextCodeAsync();
@@ -101,20 +163,30 @@ public sealed partial class WebViewLanTwoDeviceTests
         await new SqliteSettingsStore(f.Database).SetLoyaltyPolicyAsync(policy);
         var ledger = new SqliteLoyaltyLedger(f.Database);
         await ledger.AdjustAsync(customerId, 100, "E2E seed", actor, f.Actor.WorkSessionId!, "e2e-loyalty-seed", now);
-        await ledger.ReserveRedemptionAsync(customerId, code, 5, policy, actor, f.Actor.WorkSessionId!, "e2e-loyalty-reserve", now);
         var intent = (await f.IntentAsync(false)) with { RequestedOrderCode = code, CustomerId = customerId, LoyaltyPoints = 5 };
 
         var saved = (await f.Api.SaveDraftBillAsync(intent))!;
 
         Assert.That(saved.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
         Assert.That(saved.OrderCode, Is.EqualTo(code));
-        Assert.That(saved.Total, Is.EqualTo(37_800m));
+        Assert.That(saved.Total, Is.EqualTo(48_600m));
         var bill = (await new SqliteOpenBillStore(f.Database).FindAsync(saved.BillId!))!;
         Assert.That(bill.RestoreCart().CustomerSnapshot?.Id, Is.EqualTo(customerId));
         Assert.That(bill.RestoreCart().Adjustments.Single().Amount, Is.EqualTo(5_000m));
+        var draftReservations = (await ledger.EntriesAsync(customerId)).Where(entry => entry.Type == LoyaltyLedgerEntryType.Reserve).ToArray();
+        Assert.That(draftReservations, Has.Length.EqualTo(1));
+        var draftReservation = draftReservations[0];
+        Assert.That(draftReservation.OrderId, Is.EqualTo(code));
+        Assert.That(draftReservation.ActorId, Is.EqualTo(f.Actor.UserId));
+        Assert.That(draftReservation.WorkSessionId, Is.EqualTo(f.Actor.WorkSessionId));
         var prepare = new LanPrepareCheckoutCommand(Guid.NewGuid(), bill.Id, bill.Revision);
         var prepared = await PreparationResultAsync(f, PreparationRoute, prepare);
         Assert.That(prepared.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
+        var noLoyalty = new LicenseEntitlement("draft-loyalty-settlement-module", "Sales without loyalty",
+            now.AddDays(-1), now.AddDays(30), 14,
+            Modules: [LicenseModules.Sales, LicenseModules.Tables, LicenseModules.Reports],
+            LastPaidOrderReference: "SYNTHETIC-LOYALTY-SETTLEMENT");
+        await f.ImportLicenseAsync(noLoyalty, signer, "draft-loyalty-settlement-module");
         var session = prepared.Session!;
         var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), bill.Id, prepared.BillRevision!.Value,
             session.Id, session.Version, new(session.Total, session.Total, 0m, null));
@@ -125,7 +197,7 @@ public sealed partial class WebViewLanTwoDeviceTests
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
                 code, (int)LoyaltyLedgerEntryType.Redeem), Is.EqualTo(1));
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
-                code, (int)LoyaltyLedgerEntryType.Earn), Is.EqualTo(1));
+                code, (int)LoyaltyLedgerEntryType.Earn), Is.EqualTo(0)); // new earning is not entitled after module removal
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action IN ('LoyaltyApply','LoyaltyRedeem')"), Is.EqualTo(2));
         }
         await f.RestartBothAsync();

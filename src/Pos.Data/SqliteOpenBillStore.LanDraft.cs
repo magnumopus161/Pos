@@ -21,7 +21,8 @@ internal sealed class LanDraftBillCommandRow
 
 public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
 {
-    public async Task<LanDraftBillResult> SaveDraftBillAsync(LanSaveDraftBillCommand command, string actorId, string shiftId)
+    public async Task<LanDraftBillResult> SaveDraftBillAsync(LanSaveDraftBillCommand command, string actorId, string shiftId,
+        bool promotionsAllowed = true, bool loyaltyAllowed = false)
     {
         if (!LanDraftBillValidation.IsValid(command) || string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(shiftId))
             return new(LanDraftBillOutcome.Invalid);
@@ -62,6 +63,8 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                     ? DraftReceipt(receipt) : new(LanDraftBillOutcome.Invalid);
                 return;
             }
+            if (!promotionsAllowed && command.CouponId is not null)
+            { result = new(LanDraftBillOutcome.Invalid); return; }
             DiningTableRow? table = null;
             DiningAreaRow? area = null;
             LanTableReservationRow? reservation = null;
@@ -126,7 +129,8 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 { result = new(LanDraftBillOutcome.Invalid); return; }
                 var assignments = connection.Table<ProductOptionAssignmentRow>().Where(value => value.ProductId == product.Id)
                     .ToList().Select(value => new ProductOptionAssignment(value.ProductId, value.OptionGroupId, value.SortOrder, value.IsRequired)).ToArray();
-                var selected = LanBillOptionSelectionResolver.Resolve(product.Id, assignments, groups, line.Selections);
+                var selections = line.Selections.Select(selection => new LanBillOptionSelection(selection.GroupId, selection.ValueId)).ToArray();
+                var selected = LanBillOptionSelectionResolver.Resolve(product.Id, assignments, groups, selections);
                 if (selected is null || product.Price + selected.Sum(option => option.PriceAdjustment) < 0)
                 { result = new(LanDraftBillOutcome.Invalid); return; }
                 cart.AddConfigured(new Product(product.Id, product.Name, product.Price, product.Category, product.Image,
@@ -135,6 +139,10 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             }
             if (command.CustomerId is { } customerId)
             {
+                if (actorAccount is null ||
+                    !actorAccount.Permissions.Contains(PosPermission.CustomersLookup) &&
+                    !actorAccount.Permissions.Contains(PosPermission.CustomersManage))
+                { result = new(LanDraftBillOutcome.Invalid); return; }
                 var customer = connection.Find<CustomerRow>(customerId);
                 if (customer is null || customer.Status != (int)CustomerStatus.Active ||
                     string.IsNullOrWhiteSpace(customer.DisplayName) || string.IsNullOrWhiteSpace(customer.NormalizedPhone))
@@ -161,8 +169,8 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
 
             // Automatic promotions are evaluated with the same canonical engine as the shared OrderScreen, but against
             // Server pricing and live Server rules. The Client's adjustment amounts are never used.
-            var now = DateTimeOffset.Now;
-            var promotionRules = CurrentServerPromotions(connection);
+            var now = DateTimeOffset.UtcNow;
+            var promotionRules = promotionsAllowed ? CurrentServerPromotions(connection) : [];
             if (promotionRules.Length > 0)
             {
                 if (actorAccount is null) { result = new(LanDraftBillOutcome.Invalid); return; }
@@ -188,28 +196,41 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 { result = new(LanDraftBillOutcome.Invalid); return; }
             }
 
+            LoyaltyLedgerEntryRow? loyaltyReservation = null;
             if (command.LoyaltyPoints is { } points)
             {
-                if (actorAccount is null || command.CustomerId is null || command.RequestedOrderCode is null)
+                if (!loyaltyAllowed || actorAccount is null || command.CustomerId is null || command.RequestedOrderCode is null ||
+                    !actorAccount.Permissions.Contains(PosPermission.LoyaltyRedeem) || points < 1)
                 { result = new(LanDraftBillOutcome.Invalid); return; }
-                var ledger = connection.Table<LoyaltyLedgerEntryRow>().Where(entry => entry.CustomerId == command.CustomerId &&
-                    entry.OrderId == code).ToList();
-                var reservations = ledger.Where(entry => entry.Type == (int)LoyaltyLedgerEntryType.Reserve && entry.Points == -points &&
-                    entry.ActorId == actorId && entry.WorkSessionId == shiftId &&
-                    !ledger.Any(terminal => terminal.ReservationId == entry.Id &&
-                        (terminal.Type == (int)LoyaltyLedgerEntryType.Release || terminal.Type == (int)LoyaltyLedgerEntryType.Redeem))).ToArray();
-                if (reservations.Length != 1) { result = new(LanDraftBillOutcome.Invalid); return; }
                 try
                 {
                     var policyJson = connection.Find<SettingRow>("loyalty-policy")?.StringValue;
                     var policy = string.IsNullOrWhiteSpace(policyJson) ? new LoyaltyPolicy() :
                         (JsonSerializer.Deserialize<LoyaltyPolicy>(policyJson) ?? new LoyaltyPolicy()).Validate();
-                    var adjustment = DiscountCalculator.LoyaltyRedemption(cart, points, policy, command.CustomerId, actorAccount);
-                    if (reservations[0].MonetaryValue != points * policy.RedemptionVndPerPoint)
+                    if (points < policy.MinimumRedemptionPoints || points % policy.RedemptionStepPoints != 0 ||
+                        policy.MaximumRedemptionPoints > 0 && points > policy.MaximumRedemptionPoints)
+                    { result = new(LanDraftBillOutcome.Invalid); return; } // LAN draft redemption has no manager override intent.
+                    var ledgerRows = connection.Table<LoyaltyLedgerEntryRow>().Where(entry => entry.CustomerId == command.CustomerId).ToList();
+                    if (ledgerRows.Sum(entry => entry.Points) < points)
                     { result = new(LanDraftBillOutcome.Invalid); return; }
+                    var pendingForOrder = ledgerRows.Where(entry => entry.OrderId == code &&
+                        entry.Type == (int)LoyaltyLedgerEntryType.Reserve &&
+                        !ledgerRows.Any(terminal => terminal.ReservationId == entry.Id &&
+                            (terminal.Type == (int)LoyaltyLedgerEntryType.Release || terminal.Type == (int)LoyaltyLedgerEntryType.Redeem))).ToArray();
+                    if (pendingForOrder.Length != 0)
+                    { result = new(LanDraftBillOutcome.Invalid); return; }
+                    var adjustment = DiscountCalculator.LoyaltyRedemption(cart, points, policy, command.CustomerId, actorAccount);
+                    loyaltyReservation = new LoyaltyLedgerEntryRow
+                    {
+                        Id = Guid.NewGuid().ToString("N"), CustomerId = command.CustomerId, OrderId = code,
+                        Type = (int)LoyaltyLedgerEntryType.Reserve, Points = -points,
+                        MonetaryValue = checked(points * policy.RedemptionVndPerPoint),
+                        IdempotencyKey = $"lan-draft-loyalty:{command.CommandId:D}", ActorId = actorId,
+                        WorkSessionId = shiftId, Reason = "Server giữ điểm cho bill LAN", CreatedAt = now.ToUniversalTime().ToString("O")
+                    };
                     cart.ApplyAdjustment(adjustment);
                 }
-                catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException)
+                catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException or OverflowException)
                 { result = new(LanDraftBillOutcome.Invalid); return; }
             }
 
@@ -253,6 +274,8 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
                 }
                 SqliteLanWorkspaceStore.Append(connection, "table", table.Id, table.UpdatedAt, "table.status_changed");
             }
+            if (loyaltyReservation is not null)
+                connection.Insert(loyaltyReservation); // Commit only after all ordinary validation has succeeded, in the bill/receipt transaction.
             connection.Insert(ToRow(bill));
             WriteAudit(connection, bill, actorId, shiftId, "draft_created");
             WriteDraftDiscountAudit(connection, cart, command.CommandId, actorId, shiftId, actorAccount, now);
@@ -263,6 +286,82 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             result = new(LanDraftBillOutcome.Applied, bill.Id, code, bill.Revision, cart.Total, vat);
         });
         return result;
+    }
+
+    /// <summary>Release one LAN loyalty hold only after the persisted bill no longer carries that discount (or is voided), and only when no payment can settle. Bill, payment and ledger checks/writes share one SQLite transaction.</summary>
+    public async Task<LanLoyaltyReservationReleaseOutcome> ReleasePendingLoyaltyReservationAsync(string orderCode,
+        string actorId, string? workSessionId, string reason, string idempotencyKey, bool managerRecovery = false)
+    {
+        if (string.IsNullOrWhiteSpace(orderCode) || orderCode.Length > 128 || orderCode.Any(char.IsControl) ||
+            string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ||
+            reason.Trim().Length < 3 || reason.Any(char.IsControl) || string.IsNullOrWhiteSpace(idempotencyKey) ||
+            idempotencyKey.Length > 256 || idempotencyKey.Any(char.IsControl))
+            return LanLoyaltyReservationReleaseOutcome.Blocked;
+        await ReadyAsync();
+        await _db.CreateTableAsync<PaymentSessionRow>();
+        await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
+        await _db.CreateTableAsync<OrderRow>();
+        var outcome = LanLoyaltyReservationReleaseOutcome.Blocked;
+        await _db.RunInTransactionAsync(connection =>
+        {
+            var prior = connection.Table<LoyaltyLedgerEntryRow>().FirstOrDefault(row => row.IdempotencyKey == idempotencyKey);
+            if (prior is not null)
+            {
+                outcome = prior.Type == (int)LoyaltyLedgerEntryType.Release && prior.OrderId == orderCode
+                    ? LanLoyaltyReservationReleaseOutcome.Released : LanLoyaltyReservationReleaseOutcome.Blocked;
+                return;
+            }
+            var billRow = connection.Table<OpenBillRow>().FirstOrDefault(row => row.OrderCode == orderCode);
+            if (billRow is null) { outcome = LanLoyaltyReservationReleaseOutcome.None; return; }
+            if (connection.Table<OrderRow>().Any(row => row.Code == orderCode)) return;
+            Cart billCart;
+            try { billCart = FromRow(billRow).RestoreCart(); }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+            { return; }
+            var customerId = billCart.CustomerSnapshot?.Id;
+            if (string.IsNullOrWhiteSpace(customerId)) { outcome = LanLoyaltyReservationReleaseOutcome.None; return; }
+            var state = (OpenBillState)billRow.State;
+            if (state is not (OpenBillState.Open or OpenBillState.Voided)) return;
+            if (state == OpenBillState.Open && billCart.Adjustments.Any(adjustment => adjustment.Source == PriceAdjustmentSource.Loyalty)) return;
+            var rows = connection.Table<LoyaltyLedgerEntryRow>().Where(row => row.CustomerId == customerId && row.OrderId == orderCode).ToList();
+            var reservations = rows.Where(row => row.Type == (int)LoyaltyLedgerEntryType.Reserve).ToArray();
+            var pending = reservations.Where(row =>
+                !rows.Any(terminal => terminal.ReservationId == row.Id &&
+                    (terminal.Type == (int)LoyaltyLedgerEntryType.Release || terminal.Type == (int)LoyaltyLedgerEntryType.Redeem))).ToArray();
+            if (pending.Length == 0)
+            {
+                outcome = reservations.Any(row => rows.Any(terminal => terminal.ReservationId == row.Id &&
+                    terminal.Type == (int)LoyaltyLedgerEntryType.Release))
+                    ? LanLoyaltyReservationReleaseOutcome.AlreadyReleased : LanLoyaltyReservationReleaseOutcome.None;
+                return;
+            }
+            if (pending.Length != 1) return;
+            var reservation = pending[0];
+            if (!managerRecovery && reservation.ActorId != actorId)
+            { outcome = LanLoyaltyReservationReleaseOutcome.NotOwner; return; }
+            var paymentRows = connection.Table<PaymentSessionRow>().Where(row => row.OrderCode == orderCode).ToList();
+            foreach (var paymentRow in paymentRows)
+            {
+                if ((PaymentSessionStatus)paymentRow.Status != PaymentSessionStatus.Draft) return;
+                try
+                {
+                    var payment = JsonSerializer.Deserialize<PaymentSession>(paymentRow.SessionJson);
+                    if (payment is null || payment.Lines is null ||
+                        payment.Lines.Any(line => line.Status is not (PaymentLineStatus.Failed or PaymentLineStatus.Cancelled or PaymentLineStatus.Expired))) return;
+                }
+                catch (JsonException) { return; }
+            }
+            connection.Insert(new LoyaltyLedgerEntryRow
+            {
+                Id = Guid.NewGuid().ToString("N"), CustomerId = customerId, OrderId = orderCode,
+                Type = (int)LoyaltyLedgerEntryType.Release, ReservationId = reservation.Id,
+                Points = -reservation.Points, MonetaryValue = 0m, IdempotencyKey = idempotencyKey,
+                ActorId = actorId, WorkSessionId = workSessionId ?? string.Empty,
+                Reason = reason.Trim(), CreatedAt = DateTimeOffset.UtcNow.ToString("O")
+            });
+            outcome = LanLoyaltyReservationReleaseOutcome.Released;
+        });
+        return outcome;
     }
 
     /// <summary>Read-only exact lookup. No ReadyAsync/table initialisation or repair; null is unknown, not rejection.</summary>
@@ -313,11 +412,11 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
 
     /// <summary>Runs the canonical sale stock/approval policy inside a rolled-back savepoint before payment is opened.</summary>
     internal static bool InventorySaleCanPrepare(SQLiteConnection connection, Cart cart, string orderCode,
-        UserAccount? actor, bool inventoryLicensed)
+        UserAccount? actor, bool inventoryLicensed, FeatureToggleSettings? currentFeatures = null)
     {
         try
         {
-            var features = CurrentServerFeatureToggles(connection);
+            var features = currentFeatures ?? CurrentServerFeatureToggles(connection);
             if (!inventoryLicensed) features = features with { InventoryEnabled = false, RecipeEnabled = false };
             if (!features.InventoryEnabled || !features.RecipeEnabled) return true;
             if (actor is null || connection.Find<InventorySaleSnapshotRow>(orderCode) is not null) return false;
@@ -404,7 +503,7 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
 
     /// <summary>Rebuilds every supported discount source from live Server policy and verifies the stored bill snapshot.</summary>
     internal static bool ServerDiscountsMatchStored(SQLiteConnection connection, Cart stored,
-        IReadOnlyDictionary<string, UserAccount> users, DateTimeOffset now)
+        IReadOnlyDictionary<string, UserAccount> users, DateTimeOffset now, bool promotionsAllowed = true)
     {
         try
         {
@@ -421,7 +520,9 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             var probe = new Cart();
             probe.RestoreRecoverySnapshot(stored.CaptureRecoverySnapshot());
             probe.ClearAdjustments();
-            var rules = CurrentServerPromotions(connection);
+            // A stored promotion was authorized when this immutable draft was created, so it can be
+            // revalidated even after expiry. Without a stored promotion, an unentitled draft sees no rules.
+            var rules = promotionsAllowed || storedPromotions.Length > 0 ? CurrentServerPromotions(connection) : [];
             IReadOnlyList<PriceAdjustment> expectedPromotions = [];
             if (rules.Length > 0)
             {

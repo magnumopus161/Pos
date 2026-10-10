@@ -473,24 +473,15 @@ html[data-density="compact"] [data-slot="dialog-footer"] {
     background-color: var(--card);
 }
 
-/* Shared full-page form composition. Same type/field scale as product editors;
-   layout widths and responsive columns remain on the consuming page.
-   2026-10-07: this rule is unlayered, so it wins over a page's text-* utility; it therefore has to
-   carry the compact page-title scale itself — 18px on a phone, 24px from sm — to match
-   .ui-page-title, instead of pinning every dedicated-layout page to 20px. */
+/* Dedicated checkout/onboarding layouts use the same compact page-title scale as operational
+   headers and editor headings. Keep it fixed across widths so hierarchy does not jump at sm. */
 html[data-density="compact"] .ui-title,
 html[data-density="compact"] .ui-form-surface [data-slot="card-title"][aria-level="1"] {
     font-family: var(--font-display);
-    font-size: 1.125rem;
+    font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.35;
     letter-spacing: -0.025em;
-}
-@media (min-width: 640px) {
-    html[data-density="compact"] .ui-title,
-    html[data-density="compact"] .ui-form-surface [data-slot="card-title"][aria-level="1"] {
-        font-size: 1.5rem;
-    }
 }
 
 html[data-density="compact"] .ui-page-header:not([data-slot="page-header"]) {

@@ -36,11 +36,12 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
         await _db.CreateTableAsync<LanCheckoutPreparationRow>();
         var users = (await ((IUserStore)new SqliteUserStore(databasePath)).AllAsync())
             .ToDictionary(user => user.Id, StringComparer.Ordinal);
-        bool inventoryLicensed;
+        bool inventoryLicensed, promotionsLicensed;
         try
         {
             var license = _licenseStatus is null ? null : await _licenseStatus();
             inventoryLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory);
+            promotionsLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
         }
         catch { return new(LanCheckoutPreparationOutcome.Invalid); }
         var configuredFeatures = await new SqliteSettingsStore(databasePath).GetFeatureToggleSettingsAsync();
@@ -98,9 +99,13 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
 
             // Saved Server draft prices/options/notes and supported discounts are authoritative. Re-run their current
             // Server rules and the canonical inventory sale policy before opening payment; no stock is deducted here.
+            // Coupon reservations are new promotional effects, so they require the current module. An exact existing
+            // preparation receipt already returned above, and its settled reservation remains compensatable.
+            if (!promotionsLicensed && cart.Adjustments.Any(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon))
+            { result = new(LanCheckoutPreparationOutcome.Invalid); return; }
             var snapshot = LanSalesBillSnapshot.FromBill(bill);
             if (snapshot is null || !ServerPricingMatchesStored(connection, cart) || cart.PriceOverrides.Count != 0 ||
-                !ServerDiscountsMatchStored(connection, cart, users, DateTimeOffset.UtcNow) ||
+                !ServerDiscountsMatchStored(connection, cart, users, DateTimeOffset.UtcNow, promotionsLicensed) ||
                 !InventorySaleCanPrepare(connection, cart, row.OrderCode, users.GetValueOrDefault(actorId), inventoryLicensed))
             { result = new(LanCheckoutPreparationOutcome.Invalid); return; }
             PaymentSettings settings;

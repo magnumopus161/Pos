@@ -101,15 +101,66 @@ public sealed class PhysicalAndroidLanFixture : IAsyncDisposable
         }
         else
         {
-            await client.Page.Locator("#lan-discover").ClickAsync();
             var candidate = client.Page.Locator("[data-testid='lan-server-candidate']")
                 .Filter(new() { HasText = Origin.Host }).First;
-            await candidate.WaitForAsync(new() { Timeout = 60_000 });
-            await candidate.ClickAsync();
-            await Assertions.Expect(candidate).ToHaveAttributeAsync("aria-pressed", "true");
+            string state = "not-captured";
+            try
+            {
+                // Real Wi-Fi broadcast delivery is lossy (measured 40-100% per search depending on conditions), so an
+                // operator presses "search" again. Do the same, bounded, instead of betting on one 3 s search.
+                // The page also searches on load, so a candidate may already be present before the first click.
+                var found = false;
+                for (var attempt = 0; attempt < 8 && !found; attempt++)
+                {
+                    var search = client.Page.Locator("#lan-discover");
+                    await Assertions.Expect(search).ToBeEnabledAsync(new() { Timeout = 20_000 });
+                    if (attempt > 0 || await candidate.CountAsync() == 0) await search.ClickAsync();
+                    try
+                    {
+                        await Assertions.Expect(candidate).ToBeEnabledAsync(new() { Timeout = 6_000 });
+                        found = true;
+                    }
+                    catch (PlaywrightException) { /* no reply in this search; search again */ }
+                }
+                if (!found)
+                {
+                    state = await DescribeConnectPageAsync(client);
+                    throw new TimeoutException("No discovery search found the expected Server.");
+                }
+                await candidate.ClickAsync();
+                await Assertions.Expect(candidate).ToHaveAttributeAsync("aria-pressed", "true");
+            }
+            catch (Exception error) when (error is TimeoutException or PlaywrightException)
+            {
+                if (state == "not-captured") state = await DescribeConnectPageAsync(client);
+                // Locator call logs include the actual private host address. Keep this diagnostic redacted
+                // rather than attaching the original exception or claiming an undiscovered Server is safe.
+                var detail = error.Message.Replace(Origin.Host, "[host]", StringComparison.Ordinal);
+                detail = System.Text.RegularExpressions.Regex.Replace(detail, @"\b\d{1,3}(\.\d{1,3}){3}\b", "[ip]");
+                throw new TimeoutException($"Physical WLAN discovery did not select the expected Server ({error.GetType().Name}); {state}. Detail (addresses redacted): {detail[..Math.Min(detail.Length, 500)]}");
+            }
         }
         await Assertions.Expect(client.Page.Locator("#lan-server-endpoint")).ToHaveValueAsync(Origin.AbsoluteUri);
         await Assertions.Expect(client.Page.Locator("#lan-pairing-one-tap")).ToBeEnabledAsync();
+    }
+
+    /// <summary>Booleans and counts only (no addresses) describing the Connect page when selection failed.</summary>
+    private static async Task<string> DescribeConnectPageAsync(PhysicalAndroidApp client)
+    {
+        try
+        {
+            return await client.Page.EvaluateAsync<string>("""
+                () => {
+                    const q = s => document.querySelector(s);
+                    const candidates = [...document.querySelectorAll("[data-testid='lan-server-candidate']")];
+                    return `page-state: path=${location.pathname}; discoverDisabled=${!!q('#lan-discover')?.disabled}; ` +
+                        `candidates=${candidates.length}; candidatesDisabled=${candidates.filter(c => c.disabled).length}; ` +
+                        `pairingWaiting=${!!q('#lan-pairing-waiting')}; hasAlert=${!!q('[role=alert]')}; ` +
+                        `blazorError=${getComputedStyle(q('#blazor-error-ui') || document.body).display !== 'none' && !!q('#blazor-error-ui')}`;
+                }
+                """);
+        }
+        catch (PlaywrightException) { return "page-state: unavailable"; }
     }
 
     public async Task RequestPairAsync(PhysicalAndroidApp client)
@@ -164,7 +215,21 @@ public sealed class PhysicalAndroidLanFixture : IAsyncDisposable
     {
         await AddProductAsync(client);
         await client.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
-        await client.Page.Locator("[data-checkout-stage='ready']").WaitForAsync(new() { Timeout = 60_000 });
+        try { await client.Page.Locator("[data-checkout-stage='ready']").WaitForAsync(new() { Timeout = 60_000 }); }
+        catch (TimeoutException)
+        {
+            // Operator-facing Vietnamese copy and booleans only; no addresses or credentials.
+            var state = await client.Page.EvaluateAsync<string>("""
+                () => {
+                    const alerts = [...document.querySelectorAll('[role=alert]')].map(e => e.innerText.trim().slice(0, 160));
+                    const stage = document.querySelector('[data-checkout-stage]')?.getAttribute('data-checkout-stage');
+                    return `path=${location.pathname}; stage=${stage ?? 'none'}; alerts=${JSON.stringify(alerts)}; ` +
+                        `saleBlocked=${!!document.querySelector('#license-sale-blocked')}; loadError=${!!document.querySelector('#sales-load-error')}`;
+                }
+                """);
+            var safe = System.Text.RegularExpressions.Regex.Replace(state, @"\b\d{1,3}(\.\d{1,3}){3}\b", "[ip]");
+            throw new TimeoutException("Checkout never became ready after Hoàn tất: " + safe);
+        }
         // The Android Client is a LAN Client: the Server issues its bill code as LAN-... (the Server's own local
         // save issues ORD-...). Wait for either server-issued code, never for a client-invented one.
         await Assertions.Expect(client.Page.Locator("header p"))

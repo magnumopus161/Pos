@@ -1,6 +1,10 @@
 # Android mobile navigation — emulator verification
 
-Owner: Development / Product QA. Verified 2026-10-04 against source commit `8d25687`, development version 1.0.0/build 1, schema 1. **Partial automated evidence only; independent manual UAT remains RETEST REQUIRED.**
+Owner: Development / Product QA. Historical Android verification 2026-10-04 against source commit `8d25687`, development version 1.0.0/build 1, schema 1. **Partial automated evidence only; independent manual UAT remains RETEST REQUIRED.**
+
+**2026-10-09 focused WebView regression (historical):** mobile dock test holds a press and asserts computed transform/scale stay `none` and tile stays 40×40 px; actual menu editor `FieldError` elements are asserted at 12 px. Both focused WebView cases passed 2/2 on that Local Debug publish. This is desktop WebView pointer coverage, not Android touch or physical-device acceptance.
+
+**2026-10-10 shared typography correction:** the runtime `--font-sans` token now selects the bundled Manrope faces; page titles use the same 20px/27px scale across breakpoints. The rebuilt Windows WebView design + mobile-nav selection passed 50/50, with FieldError assertions included; explicit `.ui-page-title`/loaded-font checks passed 3/3 on each Tailwind 3 preview and v4 rollback host at 639/640/1440px. The current-source physical Android suite now passes 6 executable cases with one multi-device NotExecuted, including FieldError/aria and held-touch/no-zoom on the updated APK; it is installed via `install -r` only and ADB reported `device` after the run. Old emulator screenshots remain historical; independent manual UAT, TalkBack, native IME/safe-area/rotation and second-device checks are still **RETEST REQUIRED**. No config/schema/backup/installer impact.
 
 ## Isolation and environment
 

@@ -98,7 +98,7 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
     }
     private static IReadOnlyList<LanDraftBillLine> Lines(Cart draft) => draft.Lines.Select(line =>
         new LanDraftBillLine(line.Product.Id, line.Quantity,
-            line.SelectedOptions.Select(option => new LanBillOptionSelection(option.GroupId, option.ValueId)).ToArray(), line.Note)).ToArray();
+            line.SelectedOptions.Select(option => new LanDraftBillOptionSelection(option.GroupId, option.ValueId)).ToArray(), line.Note)).ToArray();
     /// <summary>Manual discounts travel as intent only; automatic promotions are recomputed by the Server.</summary>
     private static IReadOnlyList<LanDraftDiscount>? DiscountIntents(Cart draft)
     {

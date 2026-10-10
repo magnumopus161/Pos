@@ -152,6 +152,72 @@ public sealed class LanRemoteServiceTests
     }
 
     [Fact]
+    public async Task Remote_discount_and_loyalty_reads_are_least_privilege_and_raw_mutations_are_not_exposed()
+    {
+        var promotions = new InMemoryPromotionStore();
+        var coupons = new InMemoryCouponStore();
+        var ledger = new LoyaltyLedger();
+        await ledger.EarnAsync("customer-1", "paid-prior", 10_000m, new LoyaltyPolicy(), "server", "prior-shift", "seed", Now);
+        var dispatcher = new LanRemoteServiceDispatcher(type =>
+            type == typeof(IPromotionStore) ? promotions :
+            type == typeof(ICouponStore) ? coupons :
+            type == typeof(ILoyaltyBalanceReader) || type == typeof(ILoyaltyLedgerStore) ? ledger : null);
+
+        var salesActor = new PosRequestActor(Account("sales", new HashSet<PosPermission>
+            { PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.CustomersLookup }), Shift("sales-shift", "sales"));
+        var managerActor = new PosRequestActor(Account("promo-manager", new HashSet<PosPermission>
+            { PosPermission.SalesAccess, PosPermission.PromotionsManage, PosPermission.CustomersManage }), Shift("manager-shift", "promo-manager"));
+        var salesPromotions = LanRemoteServiceProxy.Create<IPromotionStore>(new InProcessInvoker(dispatcher, salesActor));
+        var managerPromotions = LanRemoteServiceProxy.Create<IPromotionStore>(new InProcessInvoker(dispatcher, managerActor));
+        var rule = new PromotionRule("promo", "Khuyến mãi", PriceAdjustmentKind.FixedAmount, 1_000m,
+            Now.AddDays(-1), Now.AddDays(1));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => salesPromotions.SaveAsync(rule));
+        await managerPromotions.SaveAsync(rule);
+        Assert.Contains(await managerPromotions.AllAsync(), item => item.Id == rule.Id);
+        Assert.Contains(await salesPromotions.ActiveAsync(Now), item => item.Id == rule.Id);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => salesPromotions.AllAsync());
+
+        var salesCoupons = LanRemoteServiceProxy.Create<ICouponStore>(new InProcessInvoker(dispatcher, salesActor));
+        var managerCoupons = LanRemoteServiceProxy.Create<ICouponStore>(new InProcessInvoker(dispatcher, managerActor));
+        var coupon = new Coupon("coupon", "SAVE", "Coupon", PriceAdjustmentKind.FixedAmount, 1_000m,
+            Now.AddDays(-1), Now.AddDays(1));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => salesCoupons.SaveAsync(coupon));
+        await managerCoupons.SaveAsync(coupon);
+        Assert.Contains(await managerCoupons.AllAsync(), item => item.Id == coupon.Id);
+        Assert.Equal(coupon.Id, (await salesCoupons.FindActiveByCodeAsync("SAVE"))?.Id);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => salesCoupons.AllAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => managerCoupons.ReserveAsync(coupon,
+            "ORD-TEST", "payment-session", null, "promo-manager", "manager-shift", "reserve", Now, TimeSpan.FromMinutes(5)));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => managerCoupons.ConsumeAsync("reservation", "ORD-TEST", "consume", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => managerCoupons.ReleaseAsync("reservation", Now));
+
+        var noCustomerPermission = LanRemoteServiceProxy.Create<ILoyaltyLedgerStore>(new InProcessInvoker(dispatcher,
+            new PosRequestActor(Account("sales-no-lookup", new HashSet<PosPermission> { PosPermission.SalesAccess }), Shift("no-lookup-shift", "sales-no-lookup"))));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => noCustomerPermission.AvailablePointsAsync("customer-1"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => noCustomerPermission.EntriesAsync("customer-1"));
+
+        Assert.Equal(100, await LanRemoteServiceProxy.Create<ILoyaltyLedgerStore>(new InProcessInvoker(dispatcher, salesActor)).AvailablePointsAsync("customer-1"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => LanRemoteServiceProxy.Create<ILoyaltyLedgerStore>(new InProcessInvoker(dispatcher, salesActor)).EntriesAsync("customer-1"));
+        Assert.Contains(await LanRemoteServiceProxy.Create<ILoyaltyLedgerStore>(new InProcessInvoker(dispatcher, managerActor)).EntriesAsync("customer-1"),
+            entry => entry.Type == LoyaltyLedgerEntryType.Earn);
+
+        var ledgerProxy = LanRemoteServiceProxy.Create<ILoyaltyLedgerStore>(new InProcessInvoker(dispatcher, salesActor));
+        var shape = new LoyaltyLedgerEntry("forged", "customer-1", "ORD-TEST", LoyaltyLedgerEntryType.Reserve, -1, 1_000m,
+            "forged", salesActor.User.Id, salesActor.WorkSession!.Id, "client", Now);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.ReserveRedemptionAsync(
+            "customer-1", "ORD-TEST", 1, new LoyaltyPolicy(), salesActor.User, salesActor.WorkSession.Id, "blocked-reserve", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.ReleaseRedemptionAsync(shape, "blocked-release", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.TotalAvailablePointsAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.EarnAsync(
+            "customer-1", "forged-paid-order", 1_000_000m, new LoyaltyPolicy(), salesActor.User.Id, salesActor.WorkSession.Id, "mint", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.CommitRedemptionAsync(shape, "premature-commit", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.AdjustAsync(
+            "customer-1", 100, "forged", salesActor.User, salesActor.WorkSession.Id, "adjust", Now));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ledgerProxy.ReverseOrderAsync(
+            "customer-1", "paid-prior", "forged", salesActor.User, salesActor.WorkSession.Id, "reverse", Now));
+    }
+
+    [Fact]
     public async Task Actor_and_shift_arguments_are_bound_to_the_bearer_and_approvers_need_a_server_grant()
     {
         var users = new MemoryUsers();
@@ -189,6 +255,8 @@ public sealed class LanRemoteServiceTests
         Assert.Equal("", approver.PasswordHash);
         await proxy.RunAsync(cashierAccount, Shift("shift-1", "cashier"), "cashier", "shift-1", approver);
         Assert.Equal(manager.PasswordHash, probe.Approver!.PasswordHash);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => proxy.RunAsync(
+            cashierAccount, Shift("shift-1", "cashier"), "cashier", "shift-1", approver)); // one manager approval authorizes one operation only
     }
 
     [Fact]

@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Playwright;
 using NUnit.Framework;
 using Pos.Core;
@@ -40,6 +42,33 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(receipt?.BillId, Is.EqualTo(applied!.BillId));
         await f.AssertCommittedAsync(intent, receipt!);
         Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_invalid_discount_after_loyalty_intent_leaves_no_server_reservation_or_bill()
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        const string customerId = "e2e-loyalty-rollback";
+        var now = DateTimeOffset.UtcNow;
+        var code = await new SqliteOrderStore(f.Database).NextCodeAsync();
+        var actor = (await ((IUserStore)new SqliteUserStore(f.Database)).FindByIdAsync(f.Actor.UserId))!;
+        await new SqliteCustomerStore(f.Database).SaveAsync(new Customer(customerId, "0912345678", "Rollback member", "Silver"));
+        await new SqliteSettingsStore(f.Database).SetLoyaltyPolicyAsync(new LoyaltyPolicy(RedemptionVndPerPoint: 1_000m));
+        var ledger = new SqliteLoyaltyLedger(f.Database);
+        await ledger.AdjustAsync(customerId, 100, "E2E seed", actor, f.Actor.WorkSessionId!, "e2e-loyalty-rollback-seed", now);
+        var intent = (await f.IntentAsync(false)) with
+        {
+            RequestedOrderCode = code, CustomerId = customerId, LoyaltyPoints = 5,
+            Discounts = [new(LanDraftDiscountKind.ManualFixed, 100_000m, "Too large")]
+        };
+
+        var rejected = await f.Api.SaveDraftBillAsync(intent);
+
+        Assert.That(rejected?.Outcome, Is.EqualTo(LanDraftBillOutcome.Invalid));
+        Assert.That(await new SqliteOpenBillStore(f.Database).ActiveAsync(), Is.Empty);
+        Assert.That((await ledger.EntriesAsync(customerId)).Any(entry => entry.Type == LoyaltyLedgerEntryType.Reserve), Is.False);
+        Assert.That(await ledger.AvailablePointsAsync(customerId), Is.EqualTo(100));
     }
 
     [Test]
@@ -192,6 +221,40 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(f.Counts(), Is.EqualTo(before));
     }
 
+    [TestCase("command")]
+    [TestCase("price-override")]
+    [TestCase("kitchen-sent")]
+    [TestCase("discount")]
+    [TestCase("selection")]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_rejects_unknown_authority_fields_without_bill_or_receipt(string shape)
+    {
+        await using var f = await DraftNativeFixture.CreateAsync();
+        var intent = await f.IntentAsync(false);
+        var payload = JsonNode.Parse(JsonSerializer.Serialize(intent, new JsonSerializerOptions(JsonSerializerDefaults.Web)))!.AsObject();
+        switch (shape)
+        {
+            case "command": payload["total"] = 38_880m; break;
+            case "price-override": payload["lines"]![0]!.AsObject()["overrideUnitPrice"] = 15_000m; break;
+            case "kitchen-sent": payload["lines"]![0]!.AsObject()["preparationStatus"] = "Sent"; break;
+            case "discount": payload["discounts"] = new JsonArray(new JsonObject
+            {
+                ["kind"] = (int)LanDraftDiscountKind.ManualPercentage,
+                ["value"] = 10m,
+                ["reason"] = "Khuyến mãi khai trương",
+                ["approvedBy"] = "admin-e2e"
+            }); break;
+            case "selection": payload["lines"]![0]!["selections"]![0]!.AsObject()["price"] = 5_000m; break;
+            default: throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown draft authority case.");
+        }
+        var before = f.Counts();
+        using var response = await f.Raw.PostAsync(DraftRoute,
+            new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await f.Api.FindDraftBillReceiptAsync(intent), Is.Null);
+        Assert.That(f.Counts(), Is.EqualTo(before));
+    }
+
     [Test]
     [Category("LanDraftBill")]
     public async Task Windows_draft_changed_exact_intent_cannot_reuse_committed_command_id()
@@ -300,6 +363,59 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_draft_bill_commands WHERE CommandId=?", intent.CommandId.ToString("D")), Is.EqualTo(1));
     }
 
+    [Test]
+    [Category("LanDraftBill")]
+    public async Task Windows_draft_gates_promotions_and_customer_attachment_on_current_entitlements()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
+        { ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem() });
+        var now = DateTimeOffset.UtcNow;
+        await new SqlitePromotionStore(f.Database).SaveAsync(new PromotionRule("draft-promo", "Launch promotion",
+            PriceAdjustmentKind.Percentage, 10m, now.AddHours(-1), now.AddHours(1), IsActive: true));
+        await new SqliteCouponStore(f.Database).SaveAsync(new Coupon("draft-coupon", "SAVE20", "Coupon 20%",
+            PriceAdjustmentKind.Percentage, 20m, now.AddHours(-1), now.AddHours(1), IsActive: true));
+        var customerId = "draft-known-customer";
+        await new SqliteCustomerStore(f.Database).SaveAsync(new Customer(customerId, "0912345678", "Known member", "Silver"));
+        var licensedCouponIntent = (await f.IntentAsync(false)) with { CouponId = "draft-coupon" };
+        Assert.That((await f.Api.SaveDraftBillAsync(licensedCouponIntent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+
+        // Without CustomersLookup, the authenticated Client cannot attach an active customer by guessing its ID.
+        var customerIntent = (await f.IntentAsync(false)) with { CustomerId = customerId };
+        var before = f.Counts();
+        await f.LoginWithoutCustomerLookupAsync();
+        using (var denied = await f.Raw.PostAsJsonAsync(DraftRoute, customerIntent))
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(f.Counts(), Is.EqualTo(before));
+
+        await f.LoginRawAsync();
+        var entitlement = new LicenseEntitlement("draft-entitlement-denials", "Sales only", now.AddDays(-1), now.AddDays(30), 14,
+            Modules: [LicenseModules.Sales, LicenseModules.Reports], LastPaidOrderReference: "SYNTHETIC-DRAFT-DENIALS");
+        await f.ImportLicenseAsync(entitlement, signer, "draft-entitlement-denials");
+        using (var denied = await f.Raw.PostAsJsonAsync(DraftRoute, customerIntent))
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), "CustomerProfiles is required for a new customer attachment.");
+        Assert.That(f.Counts(), Is.EqualTo(before));
+
+        // Existing automatic rules are hidden from an unentitled draft, not silently applied from raw SQLite.
+        var automaticIntent = await f.IntentAsync(false);
+        var automatic = await f.Api.SaveDraftBillAsync(automaticIntent);
+        Assert.That(automatic?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
+        Assert.That(automatic!.Total, Is.EqualTo(54_000m));
+        Assert.That((await new SqliteOpenBillStore(f.Database).FindAsync(automatic.BillId!))!.RestoreCart().Adjustments, Is.Empty);
+
+        // An exact coupon receipt created while entitled remains replayable after the entitlement changes.
+        var beforeReplay = f.Counts();
+        Assert.That((await f.Api.SaveDraftBillAsync(licensedCouponIntent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
+        Assert.That(f.Counts(), Is.EqualTo(beforeReplay));
+
+        // A fresh coupon intent is denied and cannot add a bill, receipt, or audit event.
+        var beforeCouponDenial = f.Counts();
+        using (var denied = await f.Raw.PostAsJsonAsync(DraftRoute,
+            (await f.IntentAsync(false)) with { CouponId = "draft-coupon" }))
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(f.Counts(), Is.EqualTo(beforeCouponDenial));
+    }
+
     private sealed class DraftNativeFixture : IAsyncDisposable
     {
         public required WebViewApp Server { get; init; }
@@ -386,6 +502,9 @@ public sealed partial class WebViewLanTwoDeviceTests
             }
             catch
             {
+                var startupEvidence = Path.Combine(server.DataDirectory, "e2e-startup-failure.txt");
+                if (File.Exists(startupEvidence))
+                    TestContext.Progress.WriteLine("LAN Server startup evidence (redacted): " + File.ReadAllText(startupEvidence));
                 foreach (var (app, role) in new[] { (server, "server"), (client, "client") })
                 {
                     if (app is null) continue;
@@ -409,6 +528,21 @@ public sealed partial class WebViewLanTwoDeviceTests
             return command with { TableId = table.Id, ExpectedTableRevision = reservation!.TableRevision, ReservationId = reservation.ReservationId };
         }
 
+        public async Task ImportLicenseAsync(LicenseEntitlement entitlement, ECDsa signer, string fileName)
+        {
+            Directory.CreateDirectory(Server.ArtifactDirectory);
+            var licensePath = Path.Combine(Server.ArtifactDirectory, fileName + ".bblicense");
+            await File.WriteAllTextAsync(licensePath, JsonSerializer.Serialize(TestSignedEnvelopeSigner.Sign(entitlement, signer)));
+            await Server.Page.EvaluateAsync("() => Blazor.navigateTo('/support')");
+            await Server.Page.Locator("#distribution-status").WaitForAsync();
+            await Server.Page.Locator("#distribution-license-file").SetInputFilesAsync(licensePath);
+            var import = Server.Page.Locator("#distribution-import-license");
+            await Assertions.Expect(import).ToBeEnabledAsync();
+            await import.FocusAsync();
+            await Server.Page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(Server.Page.Locator("#distribution-status")).ToContainTextAsync("Hoạt động");
+        }
+
         public async Task LoginRawAsync(string username = "admin-e2e")
         {
             Raw.DefaultRequestHeaders.Authorization = null;
@@ -430,6 +564,24 @@ public sealed partial class WebViewLanTwoDeviceTests
                 Actor.UserId, PermissionClaimCatalog.EveryPermission)).Success, Is.True);
             await new SqliteWorkSessionStore(Database).SaveAsync(QrShift("draft-denied-shift", "draft-denied", UserRole.Cashier));
             await LoginRawAsync("draft-denied");
+        }
+
+        public async Task LoginWithoutCustomerLookupAsync()
+        {
+            var users = new SqliteUserStore(Database);
+            var now = DateTimeOffset.UtcNow;
+            var permissions = new HashSet<PosPermission> { PosPermission.SalesAccess };
+            var role = new RoleRecord("draft-no-customer-lookup", "Draft no customer lookup", "DRAFT NO CUSTOMER LOOKUP",
+                "Synthetic E2E", true, permissions, now, now);
+            Assert.That((await ((IRoleStore)users).SaveManagedAsync(role, Actor.UserId,
+                PermissionClaimCatalog.EveryPermission, confirmAccessReduction: true)).Success, Is.True);
+            Assert.That((await users.SaveManagedAsync(new UserAccount("draft-no-customer-lookup", "draft-no-customer-lookup",
+                "DRAFT-NO-CUSTOMER-LOOKUP", "Draft no customer lookup", role.Id, role.Name, true,
+                new Pbkdf2PasswordHasher().Hash("E2e-secure-123!"), role.Claims, true, now, now), Actor.UserId,
+                PermissionClaimCatalog.EveryPermission)).Success, Is.True);
+            await new SqliteWorkSessionStore(Database).SaveAsync(QrShift("draft-no-customer-lookup-shift",
+                "draft-no-customer-lookup", UserRole.Cashier));
+            await LoginRawAsync("draft-no-customer-lookup");
         }
 
         public async Task RestartBothAsync()

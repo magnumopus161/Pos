@@ -1,7 +1,9 @@
 # E2E chống regression Server / Client multi-device
 
 Development · schema 1 · LAN protocol 2 · Owner: Development / Product QA
-Cập nhật: 2026-10-05 · **Chưa nghiệm thu toàn bộ multi-device; chưa được triển khai khách hàng.**
+Cập nhật: 2026-10-10 · **Chưa nghiệm thu toàn bộ multi-device; chưa được triển khai khách hàng.**
+
+**Final-payload native evidence (2026-10-10):** The 54-case strict-draft/preparation/multi-client selection recorded **53/54, 0 skipped**; six of seven `LanMultiClient` scenarios passed. The remaining Server-local-sale case timed out when the back button disappeared between a wait and DOM evaluation; the same scenario passed **1/1** on an isolated retry using the exact same role hashes (`lan-strict-json-multiclient-local-sale-retry-current.trx`). Thus all seven unique `LanMultiClient` scenarios have final-payload pass evidence, but retain the transient aggregate failure in `lan-strict-json-final-54-current.trx`. The earlier CSS-payload 7/7 is historical. This focused group does not replace the unrun full 30-scenario selection or physical two-Android acceptance.
 
 ## Trả lời về coverage
 

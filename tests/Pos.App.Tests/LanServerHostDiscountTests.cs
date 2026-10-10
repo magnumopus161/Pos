@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pos.App;
 using Pos.Core;
 using Pos.Data;
@@ -67,6 +69,75 @@ public sealed class LanServerHostDiscountTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(f.Bills());
+    }
+
+    [Theory]
+    [InlineData(DraftRoute, "command")]
+    [InlineData(DraftRoute, "price-override")]
+    [InlineData(DraftRoute, "kitchen-sent")]
+    [InlineData(DraftRoute, "discount")]
+    [InlineData(DraftRoute, "selection")]
+    [InlineData("api/v1/bills/draft/receipt", "command")]
+    [InlineData("api/v1/bills/draft/receipt", "price-override")]
+    [InlineData("api/v1/bills/draft/receipt", "kitchen-sent")]
+    [InlineData("api/v1/bills/draft/receipt", "discount")]
+    [InlineData("api/v1/bills/draft/receipt", "selection")]
+    public async Task Draft_routes_reject_unknown_money_or_workflow_members_without_receipt(string route, string shape)
+    {
+        using var f = await Fixture.CreateAsync();
+        IReadOnlyList<LanDraftBillOptionSelection> selections = [];
+        if (shape == "selection")
+        {
+            await new SqliteOptionGroupStore(f.Database).SaveAsync(new MenuOptionGroup("size", "Size",
+                OptionSelectionMode.Single, 1, 1, 0, Values: [new MenuOptionValue("large", "Large", 0m, 0)]));
+            await new SqliteProductOptionAssignmentStore(f.Database).SaveForProductAsync("tea", [new("tea", "size", 0, true)]);
+            selections = [new("size", "large")];
+        }
+        var command = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, selections, "")], Discounts:
+            [new LanDraftDiscount(LanDraftDiscountKind.ManualPercentage, 10m, "Khuyến mãi khai trương")]);
+        using var response = await f.PostAsync(route, UnknownMemberContent(command, shape), f.Token);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(f.Bills());
+        Assert.Null(await new SqliteOpenBillStore(f.Database).FindDraftBillReceiptAsync(command, "admin", "shift"));
+    }
+
+    [Fact]
+    public async Task Unknown_replay_fields_cannot_replace_an_existing_draft_receipt()
+    {
+        using var f = await Fixture.CreateAsync();
+        var command = new LanSaveDraftBillCommand(Guid.NewGuid(), [new("tea", 2, [], "")]);
+        using var savedResponse = await f.PostAsync(DraftRoute, JsonContent.Create(command), f.Token);
+        Assert.Equal(HttpStatusCode.OK, savedResponse.StatusCode);
+        var saved = JsonSerializer.Deserialize<LanDraftBillResult>(await savedResponse.Content.ReadAsStringAsync(), Json)!;
+        var before = Assert.Single(f.Bills());
+        var store = new SqliteOpenBillStore(f.Database);
+        var originalReceipt = await store.FindDraftBillReceiptAsync(command, "admin", "shift");
+        Assert.Equal(saved with { Outcome = LanDraftBillOutcome.Replayed }, originalReceipt);
+
+        using var badSave = await f.PostAsync(DraftRoute, UnknownMemberContent(command, "command"), f.Token);
+        using var badLookup = await f.PostAsync("api/v1/bills/draft/receipt", UnknownMemberContent(command, "command"), f.Token);
+        Assert.Equal(HttpStatusCode.BadRequest, badSave.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badLookup.StatusCode);
+        Assert.Equal(originalReceipt, await store.FindDraftBillReceiptAsync(command, "admin", "shift"));
+        var after = Assert.Single(f.Bills());
+        Assert.Equal(before.Id, after.Id);
+        Assert.Equal(before.Revision, after.Revision);
+        Assert.Equal(before.CartJson, after.CartJson);
+    }
+
+    private static StringContent UnknownMemberContent(LanSaveDraftBillCommand command, string shape)
+    {
+        var payload = JsonNode.Parse(JsonSerializer.Serialize(command, Json))!.AsObject();
+        switch (shape)
+        {
+            case "command": payload["total"] = 38_880m; break;
+            case "price-override": payload["lines"]![0]!.AsObject()["overrideUnitPrice"] = 15_000m; break;
+            case "kitchen-sent": payload["lines"]![0]!.AsObject()["preparationStatus"] = "Sent"; break;
+            case "discount": payload["discounts"]![0]!.AsObject()["approvedBy"] = "admin"; break;
+            case "selection": payload["lines"]![0]!["selections"]![0]!.AsObject()["price"] = 5_000m; break;
+            default: throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown draft member case.");
+        }
+        return new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
     }
 
     private sealed record LoginResponse(string Token);

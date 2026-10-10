@@ -1,8 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace Pos.Core;
 
-/// <summary>IDs and customer-entered notes only. No price, tax, total, actor, paid flag or CartJson.</summary>
+/// <summary>Draft-only option IDs; unknown JSON members are rejected.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record LanDraftBillOptionSelection(string GroupId, string ValueId);
+
+/// <summary>IDs and customer-entered notes only. No price, tax, total, actor, paid flag or CartJson; unknown JSON members are rejected.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LanDraftBillLine(string ProductId, int Quantity,
-    IReadOnlyList<LanBillOptionSelection> Selections, string Note = "", string? ComboId = null);
+    IReadOnlyList<LanDraftBillOptionSelection> Selections, string Note = "", string? ComboId = null);
 
 /// <summary>
 /// A discount the operator asked for, as INTENT only: no amount, label, allocation or approver identity travels. The
@@ -11,9 +18,11 @@ public sealed record LanDraftBillLine(string ProductId, int Quantity,
 /// </summary>
 public enum LanDraftDiscountKind { ManualPercentage, ManualFixed }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LanDraftDiscount(LanDraftDiscountKind Kind, decimal Value, string Reason);
 
 /// <summary>Creates a NEW bill. Table-bound drafts must prove their existing actor/shift-owned reservation.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LanSaveDraftBillCommand(Guid CommandId, IReadOnlyList<LanDraftBillLine> Lines,
     string? TableId = null, string? ExpectedTableRevision = null, Guid? ReservationId = null,
     IReadOnlyList<LanDraftDiscount>? Discounts = null, string? RequestedOrderCode = null,
@@ -25,10 +34,11 @@ public enum LanDraftBillOutcome { Applied, Replayed, Conflict, Invalid }
 public sealed record LanDraftBillResult(LanDraftBillOutcome Outcome, string? BillId = null,
     string? OrderCode = null, int? Revision = null, decimal? Total = null, decimal? VatRate = null);
 
-/// <summary>Host must freshly authorize actor, open shift, Sales and (for dine-in) Tables for BOTH methods.</summary>
+/// <summary>Host freshly authorizes actor, open shift, Sales and (for dine-in) Tables. New customer attachments also require CustomersLookup/CustomersManage and CustomerProfiles; coupon and loyalty intents require their modules. The Server creates loyalty holds atomically with accepted drafts; omitted entitlement arguments fail closed for loyalty. Exact actor/shift receipts remain replayable after entitlement changes.</summary>
 public interface ILanDraftBillStore
 {
-    Task<LanDraftBillResult> SaveDraftBillAsync(LanSaveDraftBillCommand command, string actorId, string shiftId);
+    Task<LanDraftBillResult> SaveDraftBillAsync(LanSaveDraftBillCommand command, string actorId, string shiftId,
+        bool promotionsAllowed = true, bool loyaltyAllowed = false);
     Task<LanDraftBillResult?> FindDraftBillReceiptAsync(LanSaveDraftBillCommand command, string actorId, string shiftId);
 }
 

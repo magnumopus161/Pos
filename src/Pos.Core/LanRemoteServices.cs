@@ -77,7 +77,10 @@ public sealed record LanRemoteServiceRule(
     Type Contract,
     IReadOnlyList<PosPermission> AnyPermission,
     bool RequiresOpenShift = true,
-    IReadOnlyCollection<string>? DeniedMethods = null)
+    IReadOnlyCollection<string>? DeniedMethods = null,
+    IReadOnlyCollection<string>? AllowedMethods = null,
+    IReadOnlyDictionary<string, IReadOnlyList<PosPermission>>? MethodAnyPermissions = null,
+    IReadOnlyCollection<string>? NoShiftMethods = null)
 {
     public string Name => Contract.FullName!;
 }
@@ -303,7 +306,8 @@ public sealed class LanRemoteServiceDispatcher(Func<Type, object?> resolve, IEnu
         if (!actor.User.IsActive || !actor.User.RoleIsActive) return new(LanServiceDispatchStatus.Forbidden, null);
         if (rule.AnyPermission.Count > 0 && !rule.AnyPermission.Any(actor.User.Permissions.Contains))
             return Fault(new UnauthorizedAccessException("Tài khoản không có quyền thực hiện thao tác này."));
-        if (rule.RequiresOpenShift && actor.WorkSession is null)
+        if (rule.RequiresOpenShift && rule.NoShiftMethods?.Contains(MethodName(call.Method), StringComparer.Ordinal) != true &&
+            actor.WorkSession is null)
             return Fault(new UnauthorizedAccessException("Cần mở ca làm việc trước khi thao tác."));
         if (rule.DeniedMethods?.Contains(MethodName(call.Method)) == true)
             return new(LanServiceDispatchStatus.Forbidden, null);
@@ -311,6 +315,11 @@ public sealed class LanRemoteServiceDispatcher(Func<Type, object?> resolve, IEnu
         var method = _methods.GetOrAdd((rule.Contract, call.Method), key => LanRemoteServiceSignature.Methods(key.Item1)
             .FirstOrDefault(candidate => LanRemoteServiceSignature.Of(candidate) == key.Item2));
         if (method is null) return new(LanServiceDispatchStatus.NotFound, null);
+        if (rule.AllowedMethods is not null && !rule.AllowedMethods.Contains(method.Name, StringComparer.Ordinal))
+            return new(LanServiceDispatchStatus.Forbidden, null);
+        if (rule.MethodAnyPermissions?.TryGetValue(method.Name, out var methodPermissions) == true &&
+            !methodPermissions.Any(actor.User.Permissions.Contains))
+            return Fault(new UnauthorizedAccessException("Tài khoản không có quyền thực hiện thao tác này."));
 
         var parameters = method.GetParameters();
         var wire = LanRemoteServiceSignature.WireParameters(method);
@@ -362,7 +371,7 @@ public sealed class LanRemoteServiceDispatcher(Func<Type, object?> resolve, IEnu
     // A Client names the people involved in an operation, but identity is never taken from its payload:
     // actor/cashier/shift arguments are always replaced by the bearer's Server-side records (shared pages
     // pass placeholders such as "session" that the Server's own wrappers also substitute); an approver must
-    // have been approved through this Server, for this actor, within the grant window.
+    // be approved through this Server for this actor and each grant is consumed by one operation within the grant window.
     private static readonly TimeSpan ApprovalLifetime = TimeSpan.FromMinutes(10);
     private readonly ConcurrentDictionary<(string Actor, string Approver), DateTimeOffset> _approvals = new();
 
@@ -380,8 +389,13 @@ public sealed class LanRemoteServiceDispatcher(Func<Type, object?> resolve, IEnu
             var parameter = parameters[index];
             switch (arguments[index])
             {
+                case LoyaltyLedgerEntry reservation when parameter.Name == "reservation":
+                    if (reservation.Type != LoyaltyLedgerEntryType.Reserve || reservation.ActorId != actor.User.Id ||
+                        reservation.WorkSessionId != actor.WorkSession?.Id)
+                        return false;
+                    break;
                 case UserAccount supplied when parameter.Name == "approver":
-                    if (!_approvals.TryGetValue((actor.User.Id, supplied.Id), out var expires) || expires <= DateTimeOffset.UtcNow ||
+                    if (!_approvals.TryRemove((actor.User.Id, supplied.Id), out var expires) || expires <= DateTimeOffset.UtcNow ||
                         _resolve(typeof(IUserStore)) is not IUserStore users ||
                         await users.FindByIdAsync(supplied.Id).ConfigureAwait(false) is not { IsActive: true, RoleIsActive: true } approver)
                         return false;

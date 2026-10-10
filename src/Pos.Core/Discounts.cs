@@ -622,6 +622,17 @@ public interface ILoyaltyLedgerStore : ILoyaltyBalanceReader
         string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default);
 }
 
+public enum LanLoyaltyReservationReleaseOutcome { None, Released, AlreadyReleased, NotOwner, Blocked }
+
+/// <summary>Minimal Server-authorized compensation API for LAN loyalty holds. Creation occurs atomically with draft save.</summary>
+public interface ILanLoyaltyReservationService
+{
+    Task<LanLoyaltyReservationReleaseOutcome> ReleaseOwnPendingAsync(string orderCode, string idempotencyKey,
+        CancellationToken cancellationToken = default);
+    Task<LanLoyaltyReservationReleaseOutcome> RecoverPendingAsync(string orderCode, string reason, string idempotencyKey,
+        CancellationToken cancellationToken = default);
+}
+
 public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyLedgerStore
 {
     private readonly List<LoyaltyLedgerEntry> _entries = seed?.ToList() ?? [];

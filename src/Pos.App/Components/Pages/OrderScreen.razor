@@ -631,14 +631,14 @@
             </div>
         }
         }
-        @if (HasModule(LicenseModules.Loyalty))
+        @if (HasModule(LicenseModules.Loyalty) && CanLookupCustomer && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true)
         {
         <Separator />
         <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
             <Field Invalid="@(_loyaltyError is not null)">
                 <FieldLabel For="loyalty-points">Đổi điểm thành viên</FieldLabel>
                 <Input id="loyalty-points" type="number" min="1" step="1" @bind-Value="_loyaltyPointsText" Immediate="true" Placeholder="Số điểm" Disabled="@(Order.CustomerSnapshot is null)" aria-invalid="@(_loyaltyError is not null)" />
-                <FieldDescription>@(Order.CustomerSnapshot is null ? "Gắn thành viên trước khi đổi điểm." : $"Khả dụng: {_attachedCustomerPoints} điểm · sẽ tích khoảng {EstimatedEarnPoints} điểm · bước đổi {_loyaltyPolicy.RedemptionStepPoints}.")</FieldDescription>
+                <FieldDescription>@(Order.CustomerSnapshot is null ? "Gắn thành viên trước khi đổi điểm." : LanDraftMode ? $"Khả dụng: {_attachedCustomerPoints} điểm · Server giữ điểm khi lưu bill · LAN không hỗ trợ vượt giới hạn policy." : $"Khả dụng: {_attachedCustomerPoints} điểm · sẽ tích khoảng {EstimatedEarnPoints} điểm · bước đổi {_loyaltyPolicy.RedemptionStepPoints}.")</FieldDescription>
                 @if (_loyaltyError is not null) { <FieldError role="alert">@_loyaltyError</FieldError> }
             </Field>
             <Button Type="button" Variant="outline" Class="mt-5 shadow-none" Disabled="@(!CanApplyLoyalty)" OnClick="ApplyLoyaltyRedemptionAsync"><Icon Name="banknote" />Đổi điểm</Button>
@@ -795,6 +795,10 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
     private ICupLabelPrinter? CupLabels => (ICupLabelPrinter?)Services.GetService(typeof(ICupLabelPrinter));
     private ILoyaltyBalanceReader? LoyaltyBalance => (ILoyaltyBalanceReader?)Services.GetService(typeof(ILoyaltyBalanceReader));
     private ILoyaltyLedgerStore? LoyaltyLedger => (ILoyaltyLedgerStore?)Services.GetService(typeof(ILoyaltyLedgerStore));
+    private ILanLoyaltyReservationService? LanLoyaltyReservations => (ILanLoyaltyReservationService?)Services.GetService(typeof(ILanLoyaltyReservationService));
+    private bool LanDraftMode => Services.GetService(typeof(ILanDraftBillIntentStore)) is not null;
+    private bool CanLookupCustomer => Auth?.User?.Permissions.Contains(PosPermission.CustomersLookup) == true ||
+        Auth?.User?.Permissions.Contains(PosPermission.CustomersManage) == true;
     private CouponService? Coupons => (CouponService?)Services.GetService(typeof(CouponService));
     private PromotionEvaluationService? PromotionEvaluation => (PromotionEvaluationService?)Services.GetService(typeof(PromotionEvaluationService));
     private IDiscountAuditStore? DiscountAudit => (IDiscountAuditStore?)Services.GetService(typeof(IDiscountAuditStore));
@@ -803,17 +807,18 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
     private IManagerApprovalService? ManagerApproval => (IManagerApprovalService?)Services.GetService(typeof(IManagerApprovalService));
     private bool CurrentUserCanApplyDiscount => Auth?.HasPermission(PosPermission.DiscountApply) == true;
     private bool CanAttemptDiscount => CurrentUserCanApplyDiscount || ManagerApproval is not null;
-    private bool CanApplyLoyalty => HasModule(LicenseModules.Loyalty) && Order.CustomerSnapshot is not null
+    private bool CanApplyLoyalty => HasModule(LicenseModules.Loyalty) && CanLookupCustomer && Order.CustomerSnapshot is not null
         && Auth?.User?.Permissions.Contains(PosPermission.LoyaltyRedeem) == true
-        && LoyaltyLedger is not null
+        && LoyaltyLedger is not null && (!LanDraftMode || LanLoyaltyReservations is not null && Order.OpenBillId is null)
         && LoyaltyPointsInputIsValid;
-    private bool LoyaltyRequiresApproval => int.TryParse(_loyaltyPointsText, out var points)
+    private bool LoyaltyRequiresApproval => !LanDraftMode && int.TryParse(_loyaltyPointsText, out var points)
         && _loyaltyPolicy.MaximumRedemptionPoints > 0 && points > _loyaltyPolicy.MaximumRedemptionPoints;
     private bool LoyaltyPointsInputIsValid => int.TryParse(_loyaltyPointsText, out var points)
         && points > 0
         && points <= _attachedCustomerPoints
         && points >= _loyaltyPolicy.MinimumRedemptionPoints
-        && (_loyaltyPolicy.RedemptionStepPoints <= 1 || points % _loyaltyPolicy.RedemptionStepPoints == 0);
+        && (_loyaltyPolicy.RedemptionStepPoints <= 1 || points % _loyaltyPolicy.RedemptionStepPoints == 0)
+        && (!LanDraftMode || _loyaltyPolicy.MaximumRedemptionPoints <= 0 || points <= _loyaltyPolicy.MaximumRedemptionPoints);
     private int EstimatedEarnPoints => _loyaltyPolicy.EarnPoints(Order.NetSubtotal, Order.ItemCount);
     private IEnumerable<DiningTable> TransferTargetTables => _diningTables
         .Where(table => table.Status == DiningTableStatus.Available && table.Id != Order.DiningTable?.TableId)
@@ -1259,7 +1264,8 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
         {
             // The persisted bill remains available under “Bill đang mở”; clear only the active workspace
             // so the cashier can start a genuinely new bill without being bounced back to the bill list.
-            await ReleaseLoyaltyReservationAsync();
+            // Keep the stored bill and its Server loyalty hold unchanged; only detach the active workspace.
+            _loyaltyReservation = null;
             Order.Clear();
             _couponStatus = null;
             _couponError = null;
@@ -1297,7 +1303,8 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
                 return; // Keep the cart attached until the table conflict is reconciled.
             }
         }
-        await ReleaseLoyaltyReservationAsync();
+        try { await ReleaseLoyaltyReservationAsync(); }
+        catch (Exception ex) { await JS.InvokeVoidAsync("toast.error", ex.Message); return; }
         Order.Clear();
         _couponStatus = null;
         _couponError = null;
@@ -1479,7 +1486,8 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
 
     private async Task AttachCustomer(CustomerSnapshot customer)
     {
-        await ReleaseLoyaltyReservationAsync();
+        try { await ReleaseLoyaltyReservationAsync(); }
+        catch (Exception ex) { _customerError = ex.Message; return; }
         Order.AttachCustomer(customer);
         _customerResults = [];
         _customerPhoneSearch = "";
@@ -1491,7 +1499,8 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
 
     private async Task DetachCustomer()
     {
-        await ReleaseLoyaltyReservationAsync();
+        try { await ReleaseLoyaltyReservationAsync(); }
+        catch (Exception ex) { _customerError = ex.Message; return; }
         Order.DetachCustomer();
         _attachedCustomerPoints = 0;
         _customerError = null;
@@ -1555,31 +1564,43 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
         try
         {
             await RequireModuleAsync(LicenseModules.Loyalty);
+            if (LanDraftMode && _loyaltyPolicy.MaximumRedemptionPoints > 0 && points > _loyaltyPolicy.MaximumRedemptionPoints)
+                throw new InvalidOperationException("Đổi điểm vượt giới hạn policy chưa hỗ trợ trên LAN.");
             if (string.IsNullOrWhiteSpace(Order.OrderCode)) Order.AssignOrderCode(await OrderCodes.NextCodeAsync());
             await ReleaseLoyaltyReservationAsync();
-            var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;
-            // A pre-payment cancel releases the reservation but may later recreate an identical cart with the same
-            // order code and snapshot key. Keep each user redemption attempt distinct so reusing points after release
-            // does not resurrect the old, already-released reservation at checkout.
-            var idempotencyKey = $"loyalty-reserve:{Order.OrderCode}:{customer.Id}:{points}:{Order.PaymentSnapshotKey()}:{Guid.NewGuid():N}";
-            _loyaltyReservation = await ledger.ReserveRedemptionAsync(customer.Id, Order.OrderCode!, points, _loyaltyPolicy, auth.User, auth.WorkSession.Id, idempotencyKey, DateTimeOffset.Now, approver);
-            var adjustment = DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User, approver);
-            Order.ApplyAdjustment(adjustment);
-            if (DiscountAudit is not null)
-                await DiscountAudit.AppendAsync(new($"loyalty-reserve:{_loyaltyReservation.Id}", "LoyaltyReserve", Order.PaymentSnapshotKey(),
-                    auth.User.Id, auth.User.RoleId, auth.WorkSession.Id, DateTimeOffset.Now, "Khách chủ động dùng điểm", Order.OrderCode,
-                    approver?.Id, PriceAdjustmentSource.Loyalty, BeforeAmount: _attachedCustomerPoints,
-                    AfterAmount: _attachedCustomerPoints - points, SafeReference: customer.MaskedPhone));
+            if (LanDraftMode)
+            {
+                // The Client carries only points intent. The Server creates the reservation atomically with the draft.
+                Order.ApplyAdjustment(DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User));
+                _loyaltyReservation = null;
+                _attachedCustomerPoints = Math.Max(0, _attachedCustomerPoints - points);
+            }
+            else
+            {
+                var approver = LoyaltyRequiresApproval ? await RequireManagerApprovalAsync() : null;
+                // Keep each local redemption attempt distinct so release/reapply cannot resurrect an old reservation.
+                var idempotencyKey = $"loyalty-reserve:{Order.OrderCode}:{customer.Id}:{points}:{Order.PaymentSnapshotKey()}:{Guid.NewGuid():N}";
+                _loyaltyReservation = await ledger.ReserveRedemptionAsync(customer.Id, Order.OrderCode!, points, _loyaltyPolicy,
+                    auth.User, auth.WorkSession.Id, idempotencyKey, DateTimeOffset.Now, approver);
+                var adjustment = DiscountCalculator.LoyaltyRedemption(Order, points, _loyaltyPolicy, customer.Id, auth.User, approver);
+                Order.ApplyAdjustment(adjustment);
+                if (DiscountAudit is not null)
+                    await DiscountAudit.AppendAsync(new($"loyalty-reserve:{_loyaltyReservation.Id}", "LoyaltyReserve", Order.PaymentSnapshotKey(),
+                        auth.User.Id, auth.User.RoleId, auth.WorkSession.Id, DateTimeOffset.Now, "Khách chủ động dùng điểm", Order.OrderCode,
+                        approver?.Id, PriceAdjustmentSource.Loyalty, BeforeAmount: _attachedCustomerPoints,
+                        AfterAmount: _attachedCustomerPoints - points, SafeReference: customer.MaskedPhone));
+                await RefreshAttachedCustomerPointsAsync();
+            }
             _loyaltyPointsText = "";
             _approvalPassword = "";
-            await RefreshAttachedCustomerPointsAsync();
         }
         catch (Exception ex) { _loyaltyError = ex.Message; }
     }
 
     private async Task ClearDiscountsAsync()
     {
-        await ReleaseLoyaltyReservationAsync();
+        try { await ReleaseLoyaltyReservationAsync(); }
+        catch (Exception ex) { _discountError = ex.Message; return; }
         Order.ClearAdjustments();
         _couponStatus = null;
         _couponError = null;
@@ -1591,21 +1612,38 @@ private ISalesBillWorkspace? BillsWorkspace => (ISalesBillWorkspace?)Services.Ge
 
     private async Task ReleaseLoyaltyReservationAsync()
     {
-        if (_loyaltyReservation is null || LoyaltyLedger is null) return;
-        try
+        if (Order.OpenBillId is not null && Order.Adjustments.Any(item => item.Source == PriceAdjustmentSource.Loyalty))
+            throw new InvalidOperationException("Bill đã lưu vẫn có giảm bằng điểm. Không thể hoàn điểm riêng; hãy giữ bill nguyên vẹn hoặc nhờ quản lý hủy/đối soát.");
+        if (_loyaltyReservation is not null && LoyaltyLedger is not null)
         {
-            await LoyaltyLedger.ReleaseRedemptionAsync(_loyaltyReservation, $"loyalty-release:{_loyaltyReservation.Id}:{Guid.NewGuid():N}", DateTimeOffset.Now);
-        }
-        finally
-        {
+            await LoyaltyLedger.ReleaseRedemptionAsync(_loyaltyReservation,
+                $"loyalty-release:{_loyaltyReservation.Id}:{Guid.NewGuid():N}", DateTimeOffset.Now);
             _loyaltyReservation = null;
             Order.RemoveAdjustments(PriceAdjustmentSource.Loyalty);
+            await RefreshAttachedCustomerPointsAsync();
+            return;
         }
+        if (LanDraftMode && Order.CustomerSnapshot is { } customer && !string.IsNullOrWhiteSpace(Order.OrderCode) &&
+            LanLoyaltyReservations is { } remoteReservations)
+        {
+            var outcome = await remoteReservations.ReleaseOwnPendingAsync(Order.OrderCode,
+                $"lan-loyalty-release:{Order.OrderCode}:{Guid.NewGuid():N}");
+            if (outcome is LanLoyaltyReservationReleaseOutcome.Blocked or LanLoyaltyReservationReleaseOutcome.NotOwner ||
+                outcome == LanLoyaltyReservationReleaseOutcome.None && Order.OpenBillId is not null &&
+                Order.Adjustments.Any(item => item.Source == PriceAdjustmentSource.Loyalty))
+                throw new InvalidOperationException("Không thể hoàn điểm cho bill này. Bill có thể còn giảm loyalty, thuộc thu ngân khác, hoặc thanh toán đang chạy/chưa rõ kết quả; hãy đối soát trước khi thay đổi.");
+            Order.RemoveAdjustments(PriceAdjustmentSource.Loyalty);
+            await RefreshAttachedCustomerPointsAsync();
+            return;
+        }
+        _loyaltyReservation = null;
+        Order.RemoveAdjustments(PriceAdjustmentSource.Loyalty);
     }
 
     private async Task RefreshAttachedCustomerPointsAsync()
     {
-        _attachedCustomerPoints = Order.CustomerSnapshot is null || LoyaltyBalance is null ? 0 : await LoyaltyBalance.AvailablePointsAsync(Order.CustomerSnapshot.Id);
+        _attachedCustomerPoints = !HasModule(LicenseModules.Loyalty) || !CanLookupCustomer || Order.CustomerSnapshot is null || LoyaltyBalance is null
+            ? 0 : await LoyaltyBalance.AvailablePointsAsync(Order.CustomerSnapshot.Id);
     }
 
     private IEnumerable<Product> VisibleProducts =>

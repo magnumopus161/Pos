@@ -35,14 +35,17 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var users = (await ((IUserStore)new SqliteUserStore(_databasePath)).AllAsync())
             .ToDictionary(user => user.Id, StringComparer.Ordinal);
-        var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
         var license = _licenseStatus is null ? null : await _licenseStatus();
         var inventoryLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory);
         var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
-        if (!inventoryLicensed) featureToggles = featureToggles with { InventoryEnabled = false, RecipeEnabled = false };
-        var inventory = new SqliteInventoryStore(_databasePath);
-        if (featureToggles.InventoryEnabled && featureToggles.RecipeEnabled)
-            await inventory.ReadyForSharedTransactionAsync();
+        var promotionsLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
+        // Prepare inventory schema from the pre-read snapshot. The authoritative enable/disable decision itself is
+        // re-read inside the settlement transaction below and shared by preflight + stock recording. If an operator
+        // enables inventory in the narrow gap before that transaction and schema was absent, preflight fails closed;
+        // the next settlement attempt prepares the schema before accepting the sale.
+        var configuredFeatures = await settingsStore.GetFeatureToggleSettingsAsync();
+        if (inventoryLicensed && configuredFeatures.InventoryEnabled && configuredFeatures.RecipeEnabled)
+            await new SqliteInventoryStore(_databasePath).ReadyForSharedTransactionAsync();
 
         var result = new LanCashPaymentResult(LanCashPaymentOutcome.Conflict);
         await _commitPipeline.ExecuteAsync(async _ =>
@@ -92,7 +95,17 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
                 if (string.IsNullOrEmpty(stored.SnapshotKey) || cart.PaymentSnapshotKey() != stored.SnapshotKey ||
                     cart.Total != stored.Total)
                 { result = PreparedConflict(); return; }
-                if (!PreparedBillIsSupported(connection, bill, cart, row.OrderCode, users, actorId, inventoryLicensed))
+                FeatureToggleSettings settlementFeatures;
+                try
+                {
+                    settlementFeatures = SqliteOpenBillStore.CurrentServerFeatureToggles(connection);
+                    if (!inventoryLicensed)
+                        settlementFeatures = settlementFeatures with { InventoryEnabled = false, RecipeEnabled = false };
+                }
+                catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+                { result = new(LanCashPaymentOutcome.Invalid, BillId: row.Id, BillRevision: row.Revision); return; }
+                if (!PreparedBillIsSupported(connection, bill, cart, row.OrderCode, users, actorId, inventoryLicensed,
+                        promotionsLicensed, settlementFeatures))
                 { result = PreparedConflict(); return; }
 
                 // 4. Server payment settings are authoritative for which tender parts may be used. Fail closed.
@@ -132,7 +145,7 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
                 RecordManagerOverrides(connection, order, paidAt);
                 SqliteReservationStore.ApplyDeposits(connection, order, paid, paidAt);
                 SqliteCashLedgerStore.RecordPayment(connection, order);
-                SqliteInventoryStore.RecordSale(connection, order, featureToggles);
+                SqliteInventoryStore.RecordSale(connection, order, settlementFeatures);
 
                 var paidBill = connection.Find<OpenBillRow>(row.Id) ?? throw new InvalidOperationException("Bill missing during payment commit.");
                 if (paidBill.State != (int)OpenBillState.Paid || paidBill.Revision != row.Revision + 1)
@@ -201,13 +214,14 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
     /// kitchen preparation-state remain fail-closed until their dedicated protocols are implemented.
     /// </summary>
     private static bool PreparedBillIsSupported(SQLiteConnection connection, OpenBill bill, Cart cart, string orderCode,
-        IReadOnlyDictionary<string, UserAccount> users, string actorId, bool inventoryLicensed)
+        IReadOnlyDictionary<string, UserAccount> users, string actorId, bool inventoryLicensed, bool promotionsLicensed,
+        FeatureToggleSettings settlementFeatures)
     {
         if (cart.Total <= 0 || cart.PriceOverrides.Count != 0) return false;
         if (!SqliteOpenBillStore.ServerPricingMatchesStored(connection, cart) ||
-            !SqliteOpenBillStore.ServerDiscountsMatchStored(connection, cart, users, DateTimeOffset.UtcNow) ||
+            !SqliteOpenBillStore.ServerDiscountsMatchStored(connection, cart, users, DateTimeOffset.UtcNow, promotionsLicensed) ||
             !SqliteOpenBillStore.InventorySaleCanPrepare(connection, cart, orderCode,
-                users.GetValueOrDefault(actorId), inventoryLicensed)) return false;
+                users.GetValueOrDefault(actorId), inventoryLicensed, settlementFeatures)) return false;
         var snapshot = LanSalesBillSnapshot.FromBill(bill);
         if (snapshot is null) return false;
         try { snapshot.RestoreBill(); }

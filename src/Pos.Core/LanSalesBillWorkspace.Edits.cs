@@ -120,7 +120,8 @@ public sealed partial class LanSalesBillWorkspace
                 if (old.ProductId == next.ProductId && old.Quantity == next.Quantity && Json(old.Selections) == Json(next.Selections))
                     return LanBillEditIntent.ForLineNote(new(id, bill.Id, bill.Revision, i, fingerprint, next.Note));
                 if (old.ProductId == next.ProductId && old.Quantity == next.Quantity && old.Note == next.Note)
-                    return LanBillEditIntent.ForLineOptions(new(id, bill.Id, bill.Revision, i, fingerprint, next.Selections));
+                    return LanBillEditIntent.ForLineOptions(new(id, bill.Id, bill.Revision, i, fingerprint,
+                        next.Selections.Select(selection => new LanBillOptionSelection(selection.GroupId, selection.ValueId)).ToArray()));
                 if (old.ProductId == next.ProductId && old.Note == next.Note && Json(old.Selections) == Json(next.Selections) &&
                     before.Count(line => line.ProductId == old.ProductId) == 1 &&
                     LanBillLine.FromCart(baseline)[i].CanChangeQuantity)
@@ -130,7 +131,8 @@ public sealed partial class LanSalesBillWorkspace
         if (after.Count == before.Count + 1 && Json(before) == Json(after.Take(before.Count).ToArray()))
         {
             var line = after[^1];
-            return LanBillEditIntent.ForLineAddition(new(id, bill.Id, bill.Revision, line.ProductId, line.Quantity, line.Note, line.Selections));
+            return LanBillEditIntent.ForLineAddition(new(id, bill.Id, bill.Revision, line.ProductId, line.Quantity, line.Note,
+                line.Selections.Select(selection => new LanBillOptionSelection(selection.GroupId, selection.ValueId)).ToArray()));
         }
         if (before.Count == after.Count + 1)
         {

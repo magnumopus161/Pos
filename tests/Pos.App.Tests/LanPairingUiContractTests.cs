@@ -38,7 +38,8 @@ public sealed class LanPairingUiContractTests
         Assert.Contains("id=\"lan-discover\"", connect);
         Assert.Contains("data-testid=\"lan-server-candidate\"", connect);
         Assert.Contains("id=\"lan-server-endpoint\"", connect);
-        Assert.Contains("aria-pressed=", connect);
+        // Blazor renders a bool attribute as aria-pressed="" (true) or omits it; assistive tech needs "true"/"false".
+        Assert.Contains("aria-pressed=\"@(_endpoint == candidate.Endpoint.AbsoluteUri ? \"true\" : \"false\")\"", connect);
         Assert.Contains("id=\"lan-pairing-one-tap\"", connect);
         Assert.Contains("#lan-pairing-one-tap", File.ReadAllText(RepositoryPath("tests/Pos.E2E.Tests/WebViewLanTwoDeviceTests.Enrollment.cs")));
     }

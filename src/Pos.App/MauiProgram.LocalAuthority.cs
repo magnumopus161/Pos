@@ -80,8 +80,10 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<ICouponStore>(sp => new SubscriptionCouponStore(sp.GetRequiredService<SqliteCouponStore>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<IPromotionStore>(sp => new SubscriptionPromotionStore(sp.GetRequiredService<SqlitePromotionStore>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
-		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
-		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => new SubscriptionLoyaltyStore(sp.GetRequiredService<SqliteLoyaltyLedger>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
+		builder.Services.AddSingleton<SubscriptionLoyaltyStore>(sp => new SubscriptionLoyaltyStore(
+			sp.GetRequiredService<SqliteLoyaltyLedger>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
+		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SubscriptionLoyaltyStore>());
+		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => sp.GetRequiredService<SubscriptionLoyaltyStore>());
 		builder.Services.AddSingleton<IInventoryStore>(sp => new AuthorizedInventoryStore(sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<CustomerLookupService>();
 		builder.Services.AddSingleton<CustomerPurchaseHistoryService>();
@@ -110,6 +112,7 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton(sp => new SqliteOpenBillStore(databasePath, licenseStatus: async () =>
             (await sp.GetRequiredService<LocalDistributionService>().GetStatusAsync()).License));
 		builder.Services.AddSingleton<IOpenBillStore>(sp => new AuthorizedOpenBillStore(sp.GetRequiredService<SqliteOpenBillStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ILanLoyaltyReservationService, LanLoyaltyReservationService>();
 		builder.Services.AddSingleton<OpenBillWorkspace>();
 		builder.Services.AddSingleton<ISalesBillWorkspace>(sp => sp.GetRequiredService<OpenBillWorkspace>());
 		builder.Services.AddSingleton<ISalesOrderCodeIssuer>(sp => new OrderStoreCodeIssuer(sp.GetRequiredService<IOrderStore>()));

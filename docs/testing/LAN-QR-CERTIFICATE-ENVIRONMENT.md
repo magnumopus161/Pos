@@ -1,7 +1,7 @@
 # Native LAN Server certificate execution environment
 
-Development/schema1/protocol2. Owner: Development / test-environment operator. Verified2026-10-03.
-**Status: exact test-EXE environment repair explicitly authorized and verified; HTTPS/native E2E rerun IN PROGRESS, QR feature acceptance remains incomplete.**
+Development/schema 1 / protocol 2. Owner: Development / test-environment operator. Environment diagnosis verified 2026-10-03; this evidence updated 2026-10-10.
+**Status:** pre-remote-method-hardening and pre-style LAN draft/preparation results (41/41) are historical. Final strict-source roles passed draft/preparation **47/47, 0 skipped**; the broader 54-case selection recorded 53/54 due one transient unrelated Server-local-sale back-button timeout, followed by an isolated 1/1 pass on the same hashes. Both apphosts were restored/verified Low; see [LAN draft acceptance](LAN-DRAFT-BILL.md). This does not establish QR-specific native E2E or QR feature acceptance, which remain incomplete.
 
 ## Subsequent direct user authorization / bounded repair
 
@@ -63,3 +63,9 @@ Once a legitimate environment has been provisioned:
 5. Creation/provider/operator QR UI/SecureStorage workflows, physical/live/signed deployment/manual US01/25/33 remain separate open acceptance gates. Do not infer feature Done from infrastructure recovery.
 
 [Feature gate and exact TRX inventory](LAN-QR-SETTLEMENT-E2E.md). No customer configuration/schema/backup-format change; authoritative PFX/DPAPI wrapper/SQLite and Client SecureStorage remain untouched.
+
+## 2026-10-09 — user-approved LAN draft E2E execution
+
+The user explicitly authorized a temporary integrity-label change for exactly the fresh test-only role apphosts `artifacts/lan-bill-e2e-current/server/Pos.App.exe` and `artifacts/lan-bill-e2e-current/client/Pos.App.exe`. They were Low before the run; each was set to Medium only during focused E2E execution, then restored to Low. The E2E `testhost.exe` was already Medium and was not changed. `icacls` before/during/after showed the same inherited DACL entries; SHA-256 remained `21B5766382EE25EE0D9D61905D2B323E8062710A009915BF9215BECA9F429F11` for each apphost. No owner/group/DACL, directory, machine policy, production binary, TLS, certificate or key-store change occurred. This exact approval does not authorize changing any future build or other executable.
+
+With `POS_RUN_WEBVIEW_E2E=1`, matching Server/Client runs passed `LanDraftBill` 22/22 and `LanCheckoutPreparation` 17/17; TRXs are listed in [LAN draft acceptance](LAN-DRAFT-BILL.md). The test-only labels are now restored to their original Low state. These are protocol/API-boundary E2Es; shared-page parity, manual UAT, physical WiFi, hardware and signed-release gates remain open. QR feature acceptance remains incomplete.

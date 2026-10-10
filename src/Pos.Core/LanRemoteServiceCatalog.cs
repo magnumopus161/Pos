@@ -11,6 +11,9 @@ public static class LanRemoteServiceCatalog
 {
     private static LanRemoteServiceRule Rule<T>(params PosPermission[] anyPermission) => new(typeof(T), anyPermission);
     private static LanRemoteServiceRule NoShift<T>(params PosPermission[] anyPermission) => new(typeof(T), anyPermission, RequiresOpenShift: false);
+    private static IReadOnlyDictionary<string, IReadOnlyList<PosPermission>> MethodPermissions(
+        params (string Method, PosPermission[] Any)[] requirements) => requirements.ToDictionary(
+            item => item.Method, item => (IReadOnlyList<PosPermission>)item.Any, StringComparer.Ordinal);
 
     private static readonly PosPermission[] Catalogue =
     [
@@ -45,10 +48,33 @@ public static class LanRemoteServiceCatalog
         Rule<ICustomerStore>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.CustomersManage,
             PosPermission.CustomersLookup, PosPermission.ReservationsView, PosPermission.ReservationsManage),
         Rule<ICustomerTierStore>(PosPermission.CustomersManage, PosPermission.SalesAccess),
-        Rule<ILoyaltyBalanceReader>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.CustomersManage),
-        Rule<ILoyaltyLedgerStore>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.CustomersManage),
-        Rule<ICouponStore>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.PromotionsManage),
-        Rule<IPromotionStore>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.PromotionsManage),
+        new(typeof(ILoyaltyBalanceReader), [PosPermission.SalesAccess, PosPermission.SalesCheckout],
+            AllowedMethods: [nameof(ILoyaltyBalanceReader.AvailablePointsAsync)],
+            MethodAnyPermissions: MethodPermissions((nameof(ILoyaltyBalanceReader.AvailablePointsAsync),
+                [PosPermission.CustomersLookup, PosPermission.CustomersManage]))),
+        new(typeof(ILoyaltyLedgerStore), [PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.CustomersManage],
+            AllowedMethods: [nameof(ILoyaltyLedgerStore.AvailablePointsAsync), nameof(ILoyaltyLedgerStore.EntriesAsync),
+                nameof(ILoyaltyLedgerStore.EarnedPointsAsync)],
+            MethodAnyPermissions: MethodPermissions(
+                (nameof(ILoyaltyLedgerStore.AvailablePointsAsync), [PosPermission.CustomersLookup, PosPermission.CustomersManage]),
+                (nameof(ILoyaltyLedgerStore.EntriesAsync), [PosPermission.CustomersManage]),
+                (nameof(ILoyaltyLedgerStore.EarnedPointsAsync), [PosPermission.CustomersManage]))),
+        new(typeof(ILanLoyaltyReservationService), [PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.PromotionsManage],
+            AllowedMethods: [nameof(ILanLoyaltyReservationService.ReleaseOwnPendingAsync), nameof(ILanLoyaltyReservationService.RecoverPendingAsync)],
+            NoShiftMethods: [nameof(ILanLoyaltyReservationService.ReleaseOwnPendingAsync)],
+            MethodAnyPermissions: MethodPermissions(
+                (nameof(ILanLoyaltyReservationService.ReleaseOwnPendingAsync), [PosPermission.SalesAccess, PosPermission.SalesCheckout]),
+                (nameof(ILanLoyaltyReservationService.RecoverPendingAsync), [PosPermission.PromotionsManage]))),
+        new(typeof(ICouponStore), [PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.PromotionsManage],
+            AllowedMethods: [nameof(ICouponStore.AllAsync), nameof(ICouponStore.FindActiveByCodeAsync), nameof(ICouponStore.SaveAsync)],
+            MethodAnyPermissions: MethodPermissions(
+                (nameof(ICouponStore.AllAsync), [PosPermission.PromotionsManage]),
+                (nameof(ICouponStore.SaveAsync), [PosPermission.PromotionsManage]))),
+        new(typeof(IPromotionStore), [PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.PromotionsManage],
+            AllowedMethods: [nameof(IPromotionStore.ActiveAsync), nameof(IPromotionStore.AllAsync), nameof(IPromotionStore.SaveAsync)],
+            MethodAnyPermissions: MethodPermissions(
+                (nameof(IPromotionStore.AllAsync), [PosPermission.PromotionsManage]),
+                (nameof(IPromotionStore.SaveAsync), [PosPermission.PromotionsManage]))),
         Rule<IDiscountAuditStore>(PosPermission.SalesAccess, PosPermission.SalesCheckout, PosPermission.ReportsOrders, PosPermission.ReportsHistory),
         Rule<IManagerApprovalService>(),
         Rule<IReservationService>(PosPermission.ReservationsView, PosPermission.ReservationsManage, PosPermission.ReservationsDeposits,

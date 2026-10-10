@@ -403,7 +403,27 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
                 var actor = authorization.Actor;
                 if (actor?.WorkSessionId is null) { await EmptyAsync(context, authorization.StatusCode); return; }
                 if (!LanDraftBillValidation.IsValid(command)) { await EmptyAsync(context, 400); return; }
-                var result = await _draftBills.SaveDraftBillAsync(command!, actor.UserId, actor.WorkSessionId);
+                var draftCommand = command!;
+                var license = authorization.LicenseStatus!;
+                var promotionsAllowed = SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
+                var loyaltyAllowed = SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
+                var permissions = authorization.Permissions ?? Array.Empty<PosPermission>();
+                var customerPermissionMissing = draftCommand.CustomerId is not null &&
+                    !permissions.Contains(PosPermission.CustomersLookup) && !permissions.Contains(PosPermission.CustomersManage);
+                var customerModuleMissing = draftCommand.CustomerId is not null &&
+                    !SubscriptionAccess.AllowsExistingOrSubscription(license, SubscriptionModules.CustomerProfiles);
+                var couponModuleMissing = draftCommand.CouponId is not null && !promotionsAllowed;
+                var loyaltyModuleMissing = draftCommand.LoyaltyPoints is not null && !loyaltyAllowed;
+                if (customerPermissionMissing || customerModuleMissing || couponModuleMissing || loyaltyModuleMissing)
+                {
+                    // Exact actor/shift-bound receipts remain replayable after a permission or entitlement change;
+                    // no new customer attachment or coupon discount may be created without current access.
+                    var receipt = await _draftBills.FindDraftBillReceiptAsync(draftCommand, actor.UserId, actor.WorkSessionId);
+                    if (receipt is not null) { await JsonAsync(context, 200, receipt); return; }
+                    await EmptyAsync(context, customerPermissionMissing ? 401 : 403);
+                    return;
+                }
+                var result = await _draftBills.SaveDraftBillAsync(draftCommand, actor.UserId, actor.WorkSessionId, promotionsAllowed, loyaltyAllowed);
                 await JsonAsync(context, result.Outcome switch
                 {
                     LanDraftBillOutcome.Invalid => 400,
@@ -1012,22 +1032,24 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         if (!current.Permissions.Contains(permission) || (alsoRequires is { } extra && !current.Permissions.Contains(extra)))
         {
             _sessions.Revoke(token);
-            return new(null, 401);
+            return new(null, 401, Permissions: current.Permissions);
         }
-        if (!current.HasOpenShift || string.IsNullOrWhiteSpace(current.WorkSessionId)) return new(null, 403);
+        if (!current.HasOpenShift || string.IsNullOrWhiteSpace(current.WorkSessionId))
+            return new(null, 403, Permissions: current.Permissions);
         var status = await _license.GetLicenseStatusAsync(context.Token).ConfigureAwait(false);
         if (!status.CanStartSale ||
             !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Sales) ||
             (requireTables && !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Tables)))
-            return new(null, 403);
-        return new(new LanActor(current.UserId, current.DisplayName, current.WorkSessionId), 200);
+            return new(null, 403, status, current.Permissions);
+        return new(new LanActor(current.UserId, current.DisplayName, current.WorkSessionId), 200, status, current.Permissions);
     }
 
     private static bool ValidQrIntent(LanCreateQrPaymentCommand? command) =>
         command is not null && command.CommandId != Guid.Empty && !string.IsNullOrWhiteSpace(command.BillId)
         && command.BillId.Length <= 128 && !command.BillId.Any(char.IsControl) && command.ExpectedBillRevision > 0;
 
-    private sealed record AuthorizationResult(LanActor? Actor, int StatusCode);
+    private sealed record AuthorizationResult(LanActor? Actor, int StatusCode,
+        LicenseStatus? LicenseStatus = null, IReadOnlyList<PosPermission>? Permissions = null);
 
     private async Task<X509Certificate2> LoadOrCreateCertificateAsync(CancellationToken cancellationToken)
     {

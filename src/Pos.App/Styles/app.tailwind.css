@@ -81,7 +81,7 @@ html { caret-color: var(--color-primary); }
     .ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-4 sm:px-6 sm:py-5; }
     .ui-page-header-inner { @apply mx-auto flex w-full flex-col justify-between gap-2.5 sm:flex-row sm:items-start sm:gap-3; }
     .ui-page-header-content { @apply mx-auto mt-3 w-full sm:mt-4; }
-    .ui-page-title { @apply font-display text-lg font-bold tracking-tight sm:text-2xl; }
+    .ui-page-title { @apply font-display text-xl font-bold tracking-tight; }
     /* A description is guidance, not the page: on a phone it is capped at two lines so it cannot
        push the working area below the fold. Desktop keeps the full text. */
     .ui-page-description { @apply mt-1 max-w-3xl text-[13px] leading-snug text-muted-foreground line-clamp-2 sm:text-sm sm:leading-normal sm:line-clamp-none; }

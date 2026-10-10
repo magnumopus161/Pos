@@ -17,7 +17,7 @@
             {
                 <Button Type="button" Variant="@(_endpoint == candidate.Endpoint.AbsoluteUri ? "default" : "outline")"
                         Class="w-full justify-start" OnClick="@(() => Select(candidate))" Disabled="@_busy"
-                        data-testid="lan-server-candidate" aria-pressed="@(_endpoint == candidate.Endpoint.AbsoluteUri)">
+                        data-testid="lan-server-candidate" aria-pressed="@(_endpoint == candidate.Endpoint.AbsoluteUri ? "true" : "false")">
                     @candidate.DisplayName · @candidate.Endpoint.Host
                 </Button>
             }
@@ -62,8 +62,14 @@
         _error = null;
         try
         {
+#if DEBUG && ANDROID
+            E2eLanDiscoveryEvidence.BeforeSnapshot();
+#endif
             var result = await LanDiscovery.DiscoverAsync(LanDiscoveryRole.Client,
                 LanNetworkPolicy.IsPrivateOrLoopback, cancellationToken: _stop.Token);
+#if DEBUG && ANDROID
+            E2eLanDiscoveryEvidence.AfterResult(result);
+#endif
             _candidates = result.Candidates;
             // A finished search NEVER discards what the operator already picked or typed: an empty candidate list
             // (client isolation, firewall, a Server that is still starting) must not wipe a working address.
