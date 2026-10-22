@@ -26,6 +26,8 @@ Số tab phụ thuộc quyền, licence và tính năng được bật — khôn
 
 > LAN options — bản phát triển/schema 1 (Development/Product QA): bill đang mở có nút **Sửa lựa chọn** cạnh dòng món. Chọn trong danh sách tìm kiếm; nhóm chọn nhiều cho phép thêm từng lựa chọn và bấm **Bỏ** để gỡ. Nhóm không bắt buộc có thể bỏ hết; nhóm bắt buộc phải chọn đủ. Lỗi hiển thị ngay dưới nhóm. Bấm **Lưu lựa chọn**, đợi kết quả máy chủ. Nếu chưa rõ kết quả, chỉ dùng **Kiểm tra và thử lại sửa đơn**; không tạo thao tác mới. Không coi cập nhật danh mục hay thông báo đồng bộ là xác nhận sửa đơn. Luôn chờ kết quả/receipt của máy chủ; không xóa dữ liệu máy khách khi còn yêu cầu chưa xác nhận. Chưa nghiệm thu thao tác options trên thiết bị thật.
 
+> **LAN Client lưu bill chưa rõ kết quả — bản phát triển (2026-10-11):** Nếu trang bill báo **“Chưa rõ kết quả lưu bill”**, giữ nguyên giỏ và hồ sơ ứng dụng; không bấm **Bill mới**, chọn bill khác hoặc tạo thao tác lưu mới. Trang vẫn cập nhật danh sách bill nhưng giữ cảnh báo và khóa chuyển bill. Khi đã nối lại đúng Server, bấm **Lưu bill hiện tại / làm mới** để đối soát đúng yêu cầu đã lưu; Client dùng receipt hiện có, không tạo mã mới. Nếu vẫn chưa rõ, dừng và nhờ hỗ trợ đối soát bill/receipt trên Server; không xóa dữ liệu hay SecureStorage. Schema 1; không đổi cấu hình, bản sao lưu hoặc installer. App component/workflow 31/31; đã chuẩn bị cặp Debug hiện hành nhưng WebView E2E chưa hoàn tất (Server thoát trước khi giao diện mở), manual UAT chưa nghiệm thu. Xem [kịch bản thử LAN](../testing/LAN-DRAFT-BILL.md).
+
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Automated evidence:** 2026-10-08 · **Independent manual dry-run:** NOT RUN
 
 ## Sau bản cập nhật thư viện giao diện (2026-09-28)

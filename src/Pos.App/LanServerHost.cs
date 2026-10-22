@@ -118,6 +118,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         E2eLanCashFault.Configure(args);
         E2eLanSplitFault.Configure(args);
         E2eLanCheckoutFault.Configure(args);
+        E2eLanDraftBillFault.Configure(args);
         E2eLanPreparedSettlementFault.Configure(args);
         E2eLanQrSettlement.Configure(args);
 #endif
@@ -424,6 +425,11 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
                     return;
                 }
                 var result = await _draftBills.SaveDraftBillAsync(draftCommand, actor.UserId, actor.WorkSessionId, promotionsAllowed, loyaltyAllowed);
+#if DEBUG
+                // Hold only the first Applied reply after the durable Server commit; receipt lookups stay available.
+                if (result.Outcome == LanDraftBillOutcome.Applied && E2eLanDraftBillFault.TryConsumeAfterCommit())
+                    await Task.Delay(TimeSpan.FromMinutes(5));
+#endif
                 await JsonAsync(context, result.Outcome switch
                 {
                     LanDraftBillOutcome.Invalid => 400,
@@ -1219,6 +1225,14 @@ internal static class E2eLanCheckoutFault
     internal static void Configure(IReadOnlyList<string> args) =>
         Interlocked.Exchange(ref _pending, args.Contains("--e2e-lan-drop-first-checkout-response") ? 1 : 0);
     internal static bool TryConsume() => Interlocked.Exchange(ref _pending, 0) == 1;
+}
+
+internal static class E2eLanDraftBillFault
+{
+    private static int _pending;
+    internal static void Configure(IReadOnlyList<string> args) =>
+        Interlocked.Exchange(ref _pending, args.Contains("--e2e-lan-drop-first-draft-response") ? 1 : 0);
+    internal static bool TryConsumeAfterCommit() => Interlocked.Exchange(ref _pending, 0) == 1;
 }
 
 internal static class E2eLanPreparedSettlementFault

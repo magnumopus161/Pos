@@ -14,9 +14,9 @@ using SQLite;
 
 namespace Pos.E2E.Tests;
 
-// Native Server + native Client boundary coverage ONLY. The commands below are exercised through
-// pinned HTTPS while both real WebViews are running. This does NOT prove shared OrderScreen/Checkout
-// page parity, combo/override/kitchen/inventory intent support, or durable Client UI intent recovery.
+// Native Server + native Client protocol-boundary coverage. Shared OrderScreen/OpenBills UI flows for supported
+// pricing/discounts and fail-closed combo/override/kitchen/inventory contexts live in the sibling `*Ui` partials.
+// This fixture still does not establish Checkout UI parity or recovery of a Client draft whose POST reply was unobserved.
 public sealed partial class WebViewLanTwoDeviceTests
 {
     private const string DraftRoute = "api/v1/bills/draft";
@@ -223,6 +223,7 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [TestCase("command")]
     [TestCase("price-override")]
+    [TestCase("inventory-override")]
     [TestCase("kitchen-sent")]
     [TestCase("discount")]
     [TestCase("selection")]
@@ -236,6 +237,15 @@ public sealed partial class WebViewLanTwoDeviceTests
         {
             case "command": payload["total"] = 38_880m; break;
             case "price-override": payload["lines"]![0]!.AsObject()["overrideUnitPrice"] = 15_000m; break;
+            case "inventory-override": payload["lines"]![0]!.AsObject()["inventoryOverride"] = new JsonObject
+            {
+                ["id"] = "forged-inventory-approval",
+                ["productId"] = intent.Lines[0].ProductId,
+                ["quantity"] = 1,
+                ["reason"] = "Synthetic approved shortage",
+                ["requesterId"] = "admin-e2e",
+                ["approverId"] = "admin-e2e"
+            }; break;
             case "kitchen-sent": payload["lines"]![0]!.AsObject()["preparationStatus"] = "Sent"; break;
             case "discount": payload["discounts"] = new JsonArray(new JsonObject
             {

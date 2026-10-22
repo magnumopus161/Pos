@@ -30,7 +30,7 @@ public sealed class LanDraftBillWorkflow(ILanBusinessClient client, ILanDraftBil
     private static string Json(LanSaveDraftBillCommand command) => JsonSerializer.Serialize(command);
     private static LanDraftBillWorkflowResult Blocked(string message) => new(LanDraftBillWorkflowState.Blocked, Message: message);
     private static LanDraftBillWorkflowResult Unknown() => new(LanDraftBillWorkflowState.Unknown,
-        Message: "Chưa rõ kết quả. Giữ yêu cầu ban đầu và kiểm tra biên nhận; không tạo mã yêu cầu mới.");
+        Message: "Chưa rõ kết quả lưu bill. Giữ nguyên yêu cầu ban đầu và kiểm tra biên nhận; không tạo mã yêu cầu mới.");
 
     public async Task<LanDraftBillWorkflowResult> SaveAsync(LanSaveDraftBillCommand command,
         CancellationToken cancellationToken = default)

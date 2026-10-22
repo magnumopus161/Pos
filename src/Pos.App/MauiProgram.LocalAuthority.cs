@@ -20,7 +20,12 @@ public static partial class MauiProgram
 		LocalHandoverFence.EnsureCanStart(dataDir);
 		builder.Services.AddSingleton(authorityLease);
 #if WINDOWS
+#if DEBUG
+		if (E2eStartupEvidence.ShouldMigrateLegacyData(Environment.GetCommandLineArgs()))
+			StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);
+#else
 		StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);
+#endif
 #endif
 		var databasePath = Path.Combine(dataDir, "pos.db3");
 		builder.Services.AddSingleton(_ => new StartupReadinessMarker(dataDir, AppInfo.Current.VersionString,

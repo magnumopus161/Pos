@@ -3,9 +3,9 @@
 Owner: Development / Product QA. App Development, schema 1, LAN protocol 2.
 Last updated: 2026-10-08. **Status: synthetic provider + shared Client/Server UI workflows have focused Windows automation; real PayOS/EDC provider, WiFi, ≥2 physical devices, payment hardware and manual/signed-release acceptance remain NOT RUN.**
 
-## Current 2026-10-08 evidence and remaining acceptance
+## Historical 2026-10-08 evidence and remaining acceptance
 
-- Fresh current Windows Server/Client preparation + coupon refusal + manual discount + Server-rule repricing + customer/routing bill cases: **17/17 PASS** (`../../tests/Pos.E2E.Tests/TestResults/final-prepare-and-bill-e2e.trx`). Wider affected payment categories: **72/73**, with one QR invalid-boundary socket reset; that scenario passed **2/2** alone (`../../tests/Pos.E2E.Tests/TestResults/pricing-and-payment-final.trx`, `../../tests/Pos.E2E.Tests/TestResults/qr-boundary-isolated-reprice.trx`).
+- The pre-Round48 Windows Server/Client preparation + coupon refusal + manual discount + Server-rule repricing + customer/routing bill run passed **17/17** (`../../tests/Pos.E2E.Tests/TestResults/final-prepare-and-bill-e2e.trx`). Wider affected payment categories were **72/73**, with one QR invalid-boundary socket reset; that scenario passed **2/2** alone (`../../tests/Pos.E2E.Tests/TestResults/pricing-and-payment-final.trx`, `../../tests/Pos.E2E.Tests/TestResults/qr-boundary-isolated-reprice.trx`). Round48 later changed the Debug `--e2e-data` startup path, so current-source Server/Client Windows E2E retest is required; the Round49 2/2 result covers Local UI only.
 - Current physical Android arm64 APK + real Server, vivo V2134 via USB `adb reverse`: **3 PASS / 1 SKIP** (`../../tests/Pos.E2E.Tests/TestResults/physical-android-final-current.trx`). The skipped ≥2-device case is not multi-device evidence.
 - Production PayOS/EDC, printer/drawer, WiFi across physical devices, manual cashier UAT, signed package, independent restore/rollback and release sign-off are not verified. See [current shared-page parity and limits](LAN-SHARED-UI-PARITY.md), [LAN bill acceptance checklist](LAN-DRAFT-BILL.md), and [physical Android guide](LAN-PHYSICAL-ANDROID.md).
 
