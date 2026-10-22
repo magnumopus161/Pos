@@ -8,7 +8,7 @@
 
 Dưới 768px, chọn tab ở thanh dưới để đổi nhanh chức năng. Chọn **Chức năng** để xem tất cả ô được phép, tài khoản/ca và **Đăng xuất**; không dùng hamburger/drawer nữa. Dưới 360px lưới có hai cột; từ 360px tới 767px có ba cột. Mở rộng từ 768px dùng thanh bên; màn hình Chức năng sẽ về trang được phép. Tài khoản ít quyền có ít tab; LAN Client hiện chỉ có Bán hàng và Chức năng, không phải toàn bộ parity nghiệp vụ Server đã hoàn tất.
 
-Không thay đổi quy trình món/bill/bếp/thu tiền hay dữ liệu/backup. Không dùng đổi tab để vượt quyền hoặc lặp thao tác chưa rõ kết quả. Nếu tiêu đề/active tab lệch trang, giữ profile và báo hỗ trợ. Android, bàn phím mềm, safe-area và đào tạo độc lập còn cần xác minh; US00/01/02/33/34 navigation **RETEST REQUIRED**. [Bằng chứng và hạn chế](../testing/MOBILE-NAVIGATION-E2E.md).
+Bản cập nhật kiểu chữ ngày 2026-10-10 (Manrope đi kèm, tiêu đề thống nhất 20px) không đổi quy trình món/bill/bếp/thu tiền, cấu hình, dữ liệu hay bản sao lưu. Không dùng đổi tab để vượt quyền hoặc lặp thao tác chưa rõ kết quả. Nếu tiêu đề/active tab lệch trang, giữ profile và báo hỗ trợ. Windows WebView và bộ physical Android tự động hiện tại đã kiểm thử (6 ca, 1 ca cần máy thứ hai, gồm FieldError/held-touch); UAT độc lập, TalkBack, bàn phím mềm, safe-area và đào tạo vẫn cần xác minh; US00/01/02/33/34 navigation **RETEST REQUIRED**. [Bằng chứng và hạn chế](../testing/MOBILE-NAVIGATION-E2E.md).
 
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
 

@@ -6,6 +6,11 @@ internal static class E2eStartupEvidence
 {
     internal const string FileName = "e2e-startup-failure.txt";
 
+    // An explicit --e2e-data directory is a hermetic synthetic profile. Never read or
+    // copy a user's legacy MAUI profile into that test-only directory.
+    internal static bool ShouldMigrateLegacyData(IReadOnlyList<string> arguments) =>
+        !arguments.Any(argument => argument.StartsWith("--e2e-data=", StringComparison.OrdinalIgnoreCase));
+
     internal static bool TryRecord(IReadOnlyList<string> arguments, Exception error)
     {
         if (!arguments.Contains("--e2e-bootstrap", StringComparer.OrdinalIgnoreCase)) return false;

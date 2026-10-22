@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Báo cáo doanh thu cuối ngày" Description="Tổng quan doanh thu, món bán chạy, nhân viên và phương thức thanh toán trên thiết bị POS này.">
+    <PosPageHeader Title="Báo cáo doanh thu cuối ngày">
         <Actions>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(_loading || _report is null || _error is not null)"><Icon Name="download" /> Xuất CSV</Button>
@@ -16,16 +16,18 @@
 
         <Alert>
             <Icon Name="telescope" />
-            <AlertDescription>Dữ liệu local trên máy POS · Cập nhật lần cuối: @GeneratedLabel. Xem từ điện thoại và tổng hợp nhiều chi nhánh chưa khả dụng vì chưa cấu hình đồng bộ an toàn.</AlertDescription>
+            <AlertDescription>Dữ liệu local · Cập nhật @GeneratedLabel · Chưa hỗ trợ xem từ điện thoại và tổng hợp nhiều chi nhánh.</AlertDescription>
         </Alert>
 
         <Card Size="sm" Class="shadow-none">
-            <CardContent Class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <Field>
+            @* Phone density: the two dates share a row and the two pickers share a row, so the filter
+               card costs two rows instead of four before the report itself. *@
+            <CardContent Class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+                <Field Class="col-span-2 sm:col-span-1">
                     <FieldLabel For="daily-report-date">Ngày kinh doanh</FieldLabel>
                     <PosDatePicker Id="daily-report-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_dateValue" aria-label="Từ ngày báo cáo" />
                 </Field>
-                <Field>
+                <Field Class="col-span-2 sm:col-span-1">
                     <FieldLabel For="daily-report-end-date">Đến ngày (để trống: một ngày)</FieldLabel>
                     <PosDatePicker Id="daily-report-end-date" Max="@Today.ToString("yyyy-MM-dd")" @bind-Value="_endDateValue" AllowClear="true" Placeholder="Cùng ngày bắt đầu" aria-label="Đến ngày báo cáo" />
                 </Field>

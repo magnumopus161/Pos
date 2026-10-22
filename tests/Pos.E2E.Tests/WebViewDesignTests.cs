@@ -137,6 +137,47 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
         }
     }
 
+    [TestCase(639)][TestCase(640)][TestCase(1440)]
+    public async Task Operational_title_and_brand_fonts_are_stable_across_breakpoint(int width)
+    {
+        await Start();
+        await Navigate("/menu-management");
+        await Page.SetViewportSizeAsync(width, 900);
+        var title = Page.Locator(".ui-page-title");
+        await Expect(title).ToHaveTextAsync("Quản lý món");
+        await Page.EvaluateAsync("async () => { await document.fonts.ready; }");
+        var metrics = await title.EvaluateAsync<JsonElement>("""
+            e => {
+                const title = getComputedStyle(e), body = getComputedStyle(document.body);
+                const firstFamily = value => value.split(',')[0].trim().replace(/^[\"']|[\"']$/g, '');
+                const loaded = [...document.fonts].filter(f => f.status === 'loaded')
+                    .map(f => ({family:firstFamily(f.family), weight:f.weight, style:f.style}));
+                return { titleFamily: firstFamily(title.fontFamily), titleSize: title.fontSize,
+                    titleWeight: title.fontWeight, titleLineHeight: title.lineHeight,
+                    bodyFamily: firstFamily(body.fontFamily), loaded };
+            }
+            """);
+        Assert.Multiple(() =>
+        {
+            Assert.That(metrics.GetProperty("titleFamily").GetString(), Is.EqualTo("EB Garamond"));
+            Assert.That(metrics.GetProperty("titleSize").GetString(), Is.EqualTo("20px"));
+            Assert.That(metrics.GetProperty("titleWeight").GetString(), Is.EqualTo("700"));
+            Assert.That(metrics.GetProperty("titleLineHeight").GetString(), Is.EqualTo("28px"));
+            Assert.That(metrics.GetProperty("bodyFamily").GetString(), Is.EqualTo("Manrope"));
+            var loaded = metrics.GetProperty("loaded").EnumerateArray()
+                .Select(face => new
+                {
+                    Family = face.GetProperty("family").GetString(),
+                    Weight = face.GetProperty("weight").GetString(),
+                    Style = face.GetProperty("style").GetString()
+                }).ToArray();
+            Assert.That(loaded.Any(face => face.Family == "Manrope" && face.Weight == "400" && face.Style == "normal"), Is.True,
+                "The runtime sans family must load its regular face.");
+            Assert.That(loaded.Any(face => face.Family == "EB Garamond" && face.Weight == "700" && face.Style == "normal"), Is.True,
+                "The display title must load the exact bold face it requests.");
+        });
+    }
+
     [Test]
     public async Task Archived_category_stays_visible_and_can_be_restored()
     {
@@ -163,6 +204,26 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
     }
 
     [Test]
+    public async Task Standalone_field_errors_and_alert_descriptions_use_compact_feedback_type()
+    {
+        await Start(null, "/setup");
+        await Button("Tạo tài khoản quản trị").ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        var feedback = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const alert = document.querySelector('[data-slot="alert-description"]');
+                const fieldError = document.createElement('div');
+                fieldError.dataset.slot = 'field-error';
+                fieldError.className = 'text-control font-normal text-destructive';
+                document.body.append(fieldError);
+                return [getComputedStyle(alert).fontSize, getComputedStyle(fieldError).fontSize,
+                        String(!!fieldError.closest('dialog,[data-slot="dialog-content"],.ui-form-surface'))];
+            }
+            """);
+        Assert.That(feedback, Is.EqualTo(new[] { "12px", "12px", "false" }));
+    }
+
+    [Test]
     public async Task Menu_editor_errors_are_attached_to_and_highlight_the_specific_fields()
     {
         await Start();
@@ -177,7 +238,10 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
             Assert.That(await control.EvaluateAsync<bool>("e => e.closest('[data-slot=field]')?.dataset.invalid === 'true'"), Is.True);
             Assert.That(await control.EvaluateAsync<bool>("e => !!e.closest('[data-slot=field]')?.querySelector('[data-slot=field-error]')"), Is.True);
         }
-        Assert.That(await dialog.Locator("[data-slot='field-error']").CountAsync(), Is.EqualTo(3));
+        var errors = dialog.Locator("[data-slot='field-error']");
+        Assert.That(await errors.CountAsync(), Is.EqualTo(3));
+        var renderedErrorSizes = await errors.EvaluateAllAsync<string[]>("elements => elements.map(element => getComputedStyle(element).fontSize)");
+        Assert.That(renderedErrorSizes, Is.EqualTo(new[] { "12px", "12px", "12px" }));
     }
 
     private static Task<string> Metrics(ILocator element) => element.EvaluateAsync<string>("e => { const s=getComputedStyle(e); return JSON.stringify([s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]); }");
@@ -214,7 +278,10 @@ public sealed class WebViewDesignTests : WebViewFeatureFixture
                     for (const edge of ['paddingTop','paddingRight','paddingBottom','paddingLeft'])
                         if (parseFloat(s[edge]) < 12 || parseFloat(s[edge]) > 20) problems.push(`${e.className}: ${edge} outside 12–20px`);
                 }
-                return {problems,samples,overflow:document.documentElement.scrollWidth > innerWidth+1};
+                const fonts = { status: document.fonts.status,
+                    faces: [...document.fonts].map(f => ({family: first(f.family), status: f.status, weight: f.weight, style: f.style})),
+                    resources: performance.getEntriesByType('resource').filter(r => /fonts|woff2?/i.test(r.name)).map(r => ({name: new URL(r.name).pathname, duration: Math.round(r.duration), transferSize: r.transferSize})) };
+                return {problems,samples,fonts,overflow:document.documentElement.scrollWidth > innerWidth+1};
             }
             """);
         foreach (var (suffix, value) in new[] { ("axe", JsonSerializer.Serialize(axe)), ("styles", styles.GetRawText()) })

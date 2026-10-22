@@ -20,9 +20,10 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
     private static readonly string[] Priority =
         ["/", "/bills", "/tables", "/orders", "/kitchen", "/history", "/reports/daily", "/cash-ledger", "/close-shift", "/reservations"];
 
-    private ILocator Bar => Page.Locator("nav.pos-bottom-nav");
+    private ILocator Bar => Page.Locator(".pos-bottom-nav");
+    private const string DockRow = "[data-slot='floating-dock-desktop']";
     private ILocator Sidebar => Page.Locator("[data-slot='sidebar'].pos-desktop-sidebar");
-    private ILocator Tab(string href) => Bar.Locator($"a[data-nav-tab='{href}']");
+    private ILocator Tab(string href) => Bar.Locator($"{DockRow} a[data-nav-tab='{href}']");
     private ILocator Tile(string href) => Page.Locator($"a[data-feature-tile='{href}']");
 
     private static Regex PathIs(string path) => new($"^[^:]+://[^/]+{Regex.Escape(path)}(\\?.*)?$");
@@ -104,18 +105,23 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
         await Expect(Sidebar).ToBeHiddenAsync();
         await Expect(Button("Mở điều hướng")).ToHaveCountAsync(0);
         await Expect(Dialog("mobile-navigation")).ToHaveCountAsync(0);
-        Assert.That(await Bar.Locator("a[data-nav-tab]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.navTab)"),
+        Assert.That(await Bar.Locator(DockRow + " a[data-nav-tab]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.navTab)"),
             Is.EqualTo(expected), "Tabs must be the first four visible priority destinations plus Chức năng.");
         Assert.That(expected, Has.Length.EqualTo(5));
-        Assert.That(await Bar.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), Is.GreaterThanOrEqualTo(56));
-        foreach (var tab in await Bar.Locator("a[data-nav-tab]").AllAsync())
+        // 2026-10-07: the bar is the library FloatingDock (macOS-style shelf of round tiles). Every
+        // destination is a visible round link whose name is the tooltip/sr-only title, and the
+        // current one is the only aria-current="page".
+        Assert.That(await Bar.EvaluateAsync<double>("e => e.getBoundingClientRect().height"), Is.GreaterThanOrEqualTo(48));
+        var tabs = await Bar.Locator(DockRow + " a[data-nav-tab]").AllAsync();
+        foreach (var tab in tabs)
         {
             var box = await tab.BoundingBoxAsync();
-            Assert.That(box!.Height, Is.GreaterThanOrEqualTo(44), await tab.InnerTextAsync());
-            Assert.That(box.Width, Is.GreaterThanOrEqualTo(44), await tab.InnerTextAsync());
+            Assert.That(box!.Height, Is.GreaterThanOrEqualTo(32), await tab.TextContentAsync() ?? "");
+            Assert.That(box.Width, Is.GreaterThanOrEqualTo(32), await tab.TextContentAsync() ?? "");
             Assert.That(await tab.Locator("svg > :is(path,rect,circle,line,polyline,polygon,ellipse)").CountAsync(), Is.GreaterThan(0));
-            Assert.That((await tab.InnerTextAsync()).Trim(), Is.Not.Empty, "Labels are always visible, never icon-only.");
+            Assert.That((await tab.TextContentAsync()).Trim(), Is.Not.Empty, "The dock tile keeps its name as the accessible name.");
         }
+        Assert.That(tabs.Count(t => t.GetAttributeAsync("aria-current").GetAwaiter().GetResult() == "page"), Is.LessThanOrEqualTo(1));
         Assert.That(await HasHorizontalOverflow(), Is.False, $"No horizontal scrolling at {width}px.");
         // The bar is a flex child below the content, never pinned over it.
         Assert.That(await Bar.EvaluateAsync<string>("e => getComputedStyle(e).position"), Is.Not.EqualTo("fixed"));
@@ -172,8 +178,55 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
             await Expect(Page.Locator("h1")).ToBeVisibleAsync();
             Assert.That(await SameDocumentAndShell(), Is.True, $"{href} must not reload the document or remount the shell.");
             await Expect(Tab(href)).ToHaveAttributeAsync("aria-current", "page");
-            await Expect(Bar.Locator("a[aria-current='page']")).ToHaveCountAsync(1);
+            await Expect(Bar.Locator(DockRow + " a[aria-current='page']")).ToHaveCountAsync(1);
         }
+    }
+
+    [Test]
+    public async Task Mobile_dock_tiles_stay_at_resting_size_when_motion_writes_inline_magnification()
+    {
+        await StartAsAdmin("/orders");
+        await Resize(390);
+        await Expect(Bar).ToBeVisibleAsync();
+        await Expect(Bar.Locator("[data-slot='floating-dock-tile']").First).ToBeVisibleAsync();
+
+        // FloatingDock's desktop compiler writes 80px/40px inline when the pointer nears a tile.
+        // On the phone bar those dimensions must not override the fixed 40px/20px touch layout.
+        var sizes = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const tile = document.querySelector('.pos-bottom-nav [data-slot="floating-dock-tile"]');
+                const icon = document.querySelector('.pos-bottom-nav [data-slot="floating-dock-icon"]');
+                tile.style.width = tile.style.height = '80px';
+                icon.style.width = icon.style.height = '40px';
+                return [getComputedStyle(tile).width, getComputedStyle(tile).height,
+                        getComputedStyle(icon).width, getComputedStyle(icon).height];
+            }
+            """);
+        Assert.That(sizes, Is.EqualTo(new[] { "40px", "40px", "20px", "20px" }));
+
+        // Hold a real WebView pointer press on the tile and verify its active state stays unscaled.
+        var item = Bar.Locator("[data-slot='floating-dock-item']").First;
+        var bounds = await item.BoundingBoxAsync();
+        Assert.That(bounds, Is.Not.Null);
+        await Page.Mouse.MoveAsync(bounds!.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        await Page.Mouse.DownAsync();
+        try
+        {
+            var pressed = await item.EvaluateAsync<string[]>("""
+                e => {
+                    const tile = e.querySelector('[data-slot="floating-dock-tile"]');
+                    return [String(e.matches(':active')), getComputedStyle(e).transform, getComputedStyle(e).scale,
+                            getComputedStyle(tile).transform, getComputedStyle(tile).scale,
+                            getComputedStyle(tile).width, getComputedStyle(tile).height];
+                }
+                """);
+            Assert.That(pressed, Is.EqualTo(new[] { "true", "none", "none", "none", "none", "40px", "40px" }));
+        }
+        finally { await Page.Mouse.UpAsync(); }
+
+        await Tab("/bills").ClickAsync();
+        await ExpectPath("/bills");
+        await Expect(Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
     }
 
     [Test]
@@ -190,7 +243,7 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
         await ExpectPath("/settings");
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Cài đặt");
         await Expect(Tab("/functions")).ToHaveAttributeAsync("aria-current", "page");
-        Assert.That(await Bar.Locator("a[aria-current='page']").CountAsync(), Is.EqualTo(1));
+        Assert.That(await Bar.Locator(DockRow + " a[aria-current='page']").CountAsync(), Is.EqualTo(1));
     }
 
     [Test]
@@ -370,7 +423,7 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
         await Expect(dialog).ToBeVisibleAsync();
         Assert.That(await Page.EvaluateAsync<bool>("""
             () => {
-                const bar = document.querySelector('nav.pos-bottom-nav').getBoundingClientRect();
+                const bar = document.querySelector('.pos-bottom-nav').getBoundingClientRect();
                 const hit = document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2);
                 return !!hit && !!hit.closest('dialog');
             }
@@ -411,7 +464,7 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
 
         Assert.That(sidebar, Does.Not.Contain("/settings").And.Not.Contain("/users").And.Not.Contain("/inventory"),
             "Precondition: a cashier must not see privileged destinations in the sidebar.");
-        Assert.That(await Bar.Locator("a[data-nav-tab]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.navTab)"),
+        Assert.That(await Bar.Locator(DockRow + " a[data-nav-tab]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.navTab)"),
             Is.EqualTo(ExpectedTabs(sidebar)));
         await Tab("/functions").ClickAsync();
         await ExpectPath("/functions");
@@ -456,12 +509,12 @@ public sealed class WebViewMobileNavigationTests : WebViewFeatureFixture
         await Resize(390);
         await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active, ReducedMotion = ReducedMotion.Reduce });
 
-        var first = Bar.Locator("a[data-nav-tab]").First;
+        var first = Bar.Locator(DockRow + " a[data-nav-tab]").First;
         await first.FocusAsync();
-        var count = await Bar.Locator("a[data-nav-tab]").CountAsync();
+        var count = await Bar.Locator(DockRow + " a[data-nav-tab]").CountAsync();
         for (var index = 0; index < count; index++)
         {
-            var focused = Bar.Locator("a[data-nav-tab]").Nth(index);
+            var focused = Bar.Locator(DockRow + " a[data-nav-tab]").Nth(index);
             await Expect(focused).ToBeFocusedAsync();
             var style = await focused.EvaluateAsync<string>("""
                 e => { const s = getComputedStyle(e); return [e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.transitionDuration].join('|'); }

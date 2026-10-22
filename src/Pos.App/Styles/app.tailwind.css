@@ -74,13 +74,18 @@ html { caret-color: var(--color-primary); }
     .ui-app-content-frame { overflow: clip; }
     .ui-page-shell { @apply flex h-full min-h-0 flex-col bg-background text-foreground; }
     .ui-page-scroll { @apply min-h-0 flex-1 overflow-y-auto; }
-    .ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }
-    .ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }
-    .ui-page-header-inner { @apply mx-auto flex w-full flex-col justify-between gap-3 sm:flex-row sm:items-start; }
-    .ui-page-header-content { @apply mx-auto mt-4 w-full; }
-    .ui-page-title { @apply font-display text-2xl font-bold tracking-tight sm:text-3xl; }
-    .ui-page-description { @apply mt-1 max-w-3xl text-sm text-muted-foreground; }
-    .ui-page-kicker { @apply mb-2 flex w-fit items-center; }
+    /* Phone density: the shell keeps the same structure but spends less height on chrome, so a
+       684px-tall phone viewport shows real content instead of a tall header. Every value stays a
+       shared token here — pages must not re-tune header geometry themselves. */
+    .ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:gap-5 sm:px-6 sm:py-5; }
+    .ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-4 sm:px-6 sm:py-5; }
+    .ui-page-header-inner { @apply mx-auto flex w-full flex-col justify-between gap-2.5 sm:flex-row sm:items-start sm:gap-3; }
+    .ui-page-header-content { @apply mx-auto mt-3 w-full sm:mt-4; }
+    .ui-page-title { @apply font-display text-xl font-bold tracking-tight; }
+    /* A description is guidance, not the page: on a phone it is capped at two lines so it cannot
+       push the working area below the fold. Desktop keeps the full text. */
+    .ui-page-description { @apply mt-1 max-w-3xl text-[13px] leading-snug text-muted-foreground line-clamp-2 sm:text-sm sm:leading-normal sm:line-clamp-none; }
+    .ui-page-kicker { @apply mb-1.5 flex w-fit items-center sm:mb-2; }
     .ui-page-actions { @apply flex shrink-0 flex-wrap items-center gap-2; }
 
 }

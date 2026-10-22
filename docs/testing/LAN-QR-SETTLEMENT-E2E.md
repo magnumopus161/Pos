@@ -1,13 +1,20 @@
 # QR settlement / receipt — real-app E2E gate
 
 Owner: Development / Product QA. App Development, schema 1, LAN protocol 2.
-Last updated: 2026-10-03. **Status: optional settlement/receipt boundary AUTOMATED PASS; full production QR and shared Server/Client UI parity INCOMPLETE.**
+Last updated: 2026-10-08. **Status: synthetic provider + shared Client/Server UI workflows have focused Windows automation; real PayOS/EDC provider, WiFi, ≥2 physical devices, payment hardware and manual/signed-release acceptance remain NOT RUN.**
 
-## Current complete execution and direct product correction
+## Historical 2026-10-08 evidence and remaining acceptance
+
+- The pre-Round48 Windows Server/Client preparation + coupon refusal + manual discount + Server-rule repricing + customer/routing bill run passed **17/17** (`../../tests/Pos.E2E.Tests/TestResults/final-prepare-and-bill-e2e.trx`). Wider affected payment categories were **72/73**, with one QR invalid-boundary socket reset; that scenario passed **2/2** alone (`../../tests/Pos.E2E.Tests/TestResults/pricing-and-payment-final.trx`, `../../tests/Pos.E2E.Tests/TestResults/qr-boundary-isolated-reprice.trx`). Round48 later changed the Debug `--e2e-data` startup path, so current-source Server/Client Windows E2E retest is required; the Round49 2/2 result covers Local UI only.
+- Current physical Android arm64 APK + real Server, vivo V2134 via USB `adb reverse`: **3 PASS / 1 SKIP** (`../../tests/Pos.E2E.Tests/TestResults/physical-android-final-current.trx`). The skipped ≥2-device case is not multi-device evidence.
+- Production PayOS/EDC, printer/drawer, WiFi across physical devices, manual cashier UAT, signed package, independent restore/rollback and release sign-off are not verified. See [current shared-page parity and limits](LAN-SHARED-UI-PARITY.md), [LAN bill acceptance checklist](LAN-DRAFT-BILL.md), and [physical Android guide](LAN-PHYSICAL-ANDROID.md).
+
+## Historical 2026-10-03 execution and direct product correction
+
 
 [Current same-artifact complete TRX](../../tests/Pos.E2E.Tests/TestResults/lan-qr-25-current-artifacts-and-downstream.trx#L204): **31executed /31passed /0failed /0skipped**. Exactly25QR settlement/receipt +cashsafe/lostreplyrestart2 +EDCsafe/split/lostreplyrestart3 +unenrolledClientcontrol1. Matching fresh native roles include both canonical titlebar JS/CSS; per-QR fixture asserts actual stylesheet rules loaded in both WebViews. QR isolated pool cleanup emitted no pending warning; five existing cash/EDC scenarios still left testprofile cleanup pending due test-owned SQLite handles, not customer data. No aggregation of historical partial passes required for this gate.
 
-**Direct user correction:** Client must have identical operational UI and Order/cart/checkout workflow to Server; only query/write service adapters are remote. Current separate [LanClientSales](../../src/Pos.App/Components/Pages/LanClientSales.razor#L142-L145) with client-only Gửiđơn and [route substitution](../../src/Pos.App/Components/AppRouteView.razor#L7-L17) is NOT desired product parity. These31PASS prove existingprototype transport/settlement/recovery boundaries only, not approval of that UX. Priority now migrate common pages/components + authoritative remote adapters, not rename thebutton or continue new separateClient flows. Required newE2E includes identicalactions/layout/businessstates on Server/Client, noextraClient-onlysteps, servercomputedtotals, invalid/permission/shift/licence/concurrency/restart/unknownintent/downstream and noClientSQLite. ManualUS01/25/33 remainRETESTREQUIRED. Fullprovider/create/UI/SecureStorage remainsfailclosed/open.
+**Historical direct user correction (2026-10-03):** At that point the separate `LanClientSales` prototype did not meet the requested parity. That prototype was later removed; Client and Server now use the shared sales/checkout pages. Current status and limits are in [LAN-SHARED-UI-PARITY](LAN-SHARED-UI-PARITY.md). Synthetic QR/EDC/split and cross-register bill workflows have focused current Windows coverage; live provider, SecureStorage recovery UAT, WiFi and physical hardware remain unaccepted.
 
 ## Latest full confirmation / remaining work
 

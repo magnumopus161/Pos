@@ -7,7 +7,7 @@
 @inject IDataProtectionService Protection
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Kết ca" Description="Đối soát doanh thu, tiền mặt hệ thống và tiền thực tế trước khi bàn giao." ContainerClass="max-w-6xl">
+    <PosPageHeader Title="Kết ca" ContainerClass="max-w-6xl">
         <Kicker><Badge Variant="outline" Class="border-warning/30 bg-warning-light text-warning-text shadow-none"><Icon Name="circle-alert" /> Chốt ca hiện tại</Badge></Kicker>
         <Actions>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadClickedAsync" Disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
@@ -197,7 +197,9 @@
                     _backupWarning = $"Ca đã kết thành công nhưng backup sau kết ca thất bại: {ex.Message}";
                     return;
                 }
-                Navigation.NavigateTo("/open-shift", true);
+                // No forceLoad: it double-boots Blazor inside the BlazorWebView (see Login.razor). The shift is
+                // already closed server-side, so admission routes the operator to the open-shift page anyway.
+                Navigation.NavigateTo("/open-shift");
             }
             else _closeError = result.Error;
         }

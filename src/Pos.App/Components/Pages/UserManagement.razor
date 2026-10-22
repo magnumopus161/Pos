@@ -1,13 +1,13 @@
 @page "/users"
 @using System.Text
 @attribute [RequireAnyPermission(PosPermission.UsersManage, PosPermission.RolesManage)]
-@inject UserAdministration Users
-@inject RoleAdministration Roles
+@inject IUserAdministration Users
+@inject IRoleAdministration Roles
 @inject IPosSession Auth
 @inject IJSRuntime JS
 
 <section class="ui-page-shell">
-    <PosPageHeader Title="Tài khoản, vai trò & quyền" Description="Gán vai trò cho tài khoản và quản lý quyền của từng vai trò." />
+    <PosPageHeader Title="Tài khoản, vai trò & quyền" />
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung tài khoản và vai trò">
     <Tabs Value="@InitialTab" Class="ui-page-content min-h-full">

@@ -876,7 +876,7 @@ public sealed class OrderScreenConfiguratorTests : BunitContext
         Assert.True((await auth.LoginAsync("cashier", "StrongPass!1")).Success);
         Services.AddSingleton(auth);
         Services.AddSingleton<IPosSession>(auth);
-        Services.AddSingleton(new ManagerApprovalService(users, new PasswordHasherFake()));
+        Services.AddSingleton<IManagerApprovalService>(new ManagerApprovalService(users, new PasswordHasherFake()));
 
         var cut = Render<OrderScreen>();
         await cut.InvokeAsync(() => cart.Add(product));
@@ -1037,6 +1037,51 @@ public sealed class CheckoutTests : BunitContext
         var payment = Assert.Single(saved.Payments);
         Assert.Equal(PaymentConfirmationSource.Manual, payment.ConfirmationSource);
         Assert.Equal("EDC-123", payment.Reference);
+    }
+
+    [Theory]
+    [InlineData(PaymentAttemptStatus.Succeeded, 10000, false)]
+    [InlineData(PaymentAttemptStatus.Succeeded, 9000, true)]
+    [InlineData(PaymentAttemptStatus.Pending, 10000, true)]
+    [InlineData(PaymentAttemptStatus.Unknown, 10000, true)]
+    public async Task Split_confirm_requires_verified_provider_funding_and_exact_server_cash_remaining(
+        PaymentAttemptStatus status, int allocation, bool disabled)
+    {
+        var cart = CartWithCoffee();
+        await RegisterCheckoutServices(cart, new OrderStoreFake(), new PrinterFake());
+        var now = DateTimeOffset.Now;
+        var session = PaymentSession.Create("SPLIT", cart.Total, "actor", "Actor", "shift")
+            .AddPendingProvider(PaymentMethod.QrTransfer, cart.Total - 10_000m, "fixture", "REF", "KEY", now);
+        session = session.ApplyProviderResult(session.Lines.Single().Attempts.Single().Id,
+            new(status, "REF", "TXN", Amount: cart.Total - 10_000m, Verification: PaymentVerificationLevel.ProviderApi), now);
+        Services.AddSingleton<ICheckoutGateway>(new SplitGateway(session));
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Equal("ready", cut.Find("[data-checkout-stage]").GetAttribute("data-checkout-stage")));
+        cut.Find("#cash-allocation").Change(allocation.ToString());
+        cut.Find("#split-tendered").Change("10000");
+        Assert.Equal(disabled, ConfirmButton(cut).HasAttribute("disabled"));
+        if (!disabled)
+        {
+            cut.Find("#cash-allocation").Change("9999");
+            Assert.True(ConfirmButton(cut).HasAttribute("disabled"));
+        }
+    }
+
+    private sealed class SplitGateway(PaymentSession session) : ICheckoutGateway
+    {
+        public Task<CheckoutOpenResult> OpenAsync(Cart cart, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CheckoutOpenResult(session.OrderCode, session,
+                new CheckoutCapabilities(new PaymentSettings(QrEnabled: true, SplitCashQrEnabled: true), true, false, true), true, null));
+        public Task<CheckoutSessionUpdate> ApplyDepositAsync(Cart cart, string code, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CheckoutSessionUpdate> CreateQrAsync(Cart cart, string code, decimal amount, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CheckoutSessionUpdate> CreateEdcAsync(Cart cart, string code, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CheckoutSessionUpdate> CheckProviderAsync(Cart cart, string code, CancellationToken cancellationToken = default) => Task.FromResult(new CheckoutSessionUpdate(session, null));
+        public Task<CheckoutPaid> CommitAsync(Cart cart, CheckoutConfirmRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CheckoutReceiptResult> CompleteAsync(string code, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> HasUnknownPaymentAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<CheckoutPaid?> ReconcileUnknownPaymentAsync(CancellationToken cancellationToken = default) => Task.FromResult<CheckoutPaid?>(null);
+        public Task ReleaseHoldsAsync(string? code, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ReleaseAsync(Cart cart, string? code, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private static Cart CartWithCoffee()

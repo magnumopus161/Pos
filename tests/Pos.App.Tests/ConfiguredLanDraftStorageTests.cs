@@ -66,6 +66,8 @@ public sealed class ConfiguredLanDraftStorageTests
     [Theory]
     [InlineData("json")] [InlineData("version")] [InlineData("quantity")] [InlineData("pin")]
     [InlineData("oversized")] [InlineData("whitespace")]
+    [InlineData("unknown-command")] [InlineData("unknown-line")] [InlineData("unknown-discount")]
+    [InlineData("unknown-selection")]
     public async Task Invalid_payload_is_support_blocked_not_absent(string kind)
     {
         var storage = new Storage(); var command = Command(); using var client = Client(storage);
@@ -74,6 +76,13 @@ public sealed class ConfiguredLanDraftStorageTests
         if (kind == "version") payload["version"] = 99;
         if (kind == "quantity") payload["command"]!["lines"]![0]!["quantity"] = 0;
         if (kind == "pin") payload["certificateSha256"] = new string('X', 64);
+        if (kind == "unknown-command") payload["command"]!["total"] = 38_880m;
+        if (kind == "unknown-line") payload["command"]!["lines"]![0]!["preparationStatus"] = "Sent";
+        if (kind == "unknown-selection") payload["command"]!["lines"]![0]!["selections"]![0]!["price"] = 5_000m;
+        if (kind == "unknown-discount") payload["command"]!["discounts"] = new JsonArray(new JsonObject
+        {
+            ["kind"] = 0, ["value"] = 10m, ["reason"] = "manual", ["approvedBy"] = "manager"
+        });
         storage.Values[Key] = kind switch { "json" => "{", "oversized" => new string('x', 65537), "whitespace" => " ", _ => payload.ToJsonString() };
         var original = storage.Values[Key];
         Assert.Equal(LanDraftBillIntentLoadStatus.Invalid, (await client.LoadPendingDraftBillAsync(Actor, Shift)).Status);
@@ -87,7 +96,7 @@ public sealed class ConfiguredLanDraftStorageTests
     {
         var storage = new Storage { BlockRead = true };
         using var client = Client(storage);
-        var selections = new List<LanBillOptionSelection> { new("size", "large") };
+        var selections = new List<LanDraftBillOptionSelection> { new("size", "large") };
         var lines = new List<LanDraftBillLine> { new("tea", 2, selections, "original") };
         var command = new LanSaveDraftBillCommand(Guid.NewGuid(), lines); var original = Json(command);
         var save = client.SavePendingDraftBillAsync(command, Actor, Shift);

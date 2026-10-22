@@ -117,13 +117,32 @@ public static class LanDiscovery
         catch (JsonException) { return null; }
     }
 
+    // Two bounded re-sends (cumulative 0.7 s and 1.5 s) of the same query within the 3 s discovery deadline.
+    private static readonly TimeSpan[] ResendDelays = [TimeSpan.FromMilliseconds(700), TimeSpan.FromMilliseconds(800)];
+    private static readonly string[] WifiNamePrefixes = ["wlan", "swlan", "wifi", "ap"];
+    private static readonly string[] EthernetNamePrefixes = ["eth", "en"];
+
+    /// <summary>
+    /// Explicit interface types win. Only <see cref="NetworkInterfaceType.Unknown"/> (what Android's .NET reports for
+    /// <c>wlan0</c>, observed on a real device) may fall back to Android's stable interface names, and only for an
+    /// exact prefix plus numeric suffix: a Tunnel/Ppp/mobile interface named like Wi-Fi is never eligible.
+    /// </summary>
+    public static bool IsEligibleInterface(NetworkInterfaceType type, string? name, bool allowAndroidNameFallback = false)
+    {
+        if (type is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet) return true;
+        if (type != NetworkInterfaceType.Unknown || !allowAndroidNameFallback || string.IsNullOrEmpty(name)) return false;
+        var lower = name.ToLowerInvariant();
+        return WifiNamePrefixes.Concat(EthernetNamePrefixes).Any(prefix =>
+            lower.Length > prefix.Length && lower.StartsWith(prefix, StringComparison.Ordinal) &&
+            lower.AsSpan(prefix.Length).IndexOfAnyExceptInRange('0', '9') < 0);
+    }
+
     public static IReadOnlyList<LanDiscoveryTarget> GetBroadcastTargets(Func<IPAddress, bool> privateAddressPolicy)
     {
         var targets = new List<LanDiscoveryTarget>();
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType is not
-                (NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet)) continue;
+            if (nic.OperationalStatus != OperationalStatus.Up || !IsEligibleInterface(nic.NetworkInterfaceType, nic.Name, allowAndroidNameFallback: OperatingSystem.IsAndroid())) continue;
             var name = (nic.Name + " " + nic.Description).ToLowerInvariant();
             if (new[] { "vpn", "tunnel", "wireguard", "tailscale", "zerotier", "tap", "tun", "virtual", "hyper-v", "docker", "wsl", "loopback" }.Any(name.Contains)) continue;
             foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
@@ -177,19 +196,47 @@ public static class LanDiscovery
                 {
                     using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { EnableBroadcast = true };
                     socket.Bind(new IPEndPoint(target.LocalAddress, 0));
-                    await socket.SendToAsync(query, SocketFlags.None, new IPEndPoint(target.BroadcastAddress, Port), deadline.Token);
-                    var buffer = new byte[MaximumDatagramBytes + 1];
-                    while (!deadline.IsCancellationRequested)
+                    var destination = new IPEndPoint(target.BroadcastAddress, Port);
+                    await socket.SendToAsync(query, SocketFlags.None, destination, deadline.Token);
+                    // Measured on a real Wi-Fi LAN (Android client, Windows Server): a single broadcast datagram was
+                    // lost in roughly one search in four. Re-send the SAME query (same nonce) a bounded number of
+                    // times inside the existing deadline; duplicates collapse by endpoint and the responder is rate-limited.
+                    using var targetStop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                    var resends = Task.Run(async () =>
                     {
-                        var received = await socket.ReceiveFromAsync(buffer.AsMemory(), SocketFlags.None,
-                            new IPEndPoint(IPAddress.Any, 0), deadline.Token);
-                        var source = (IPEndPoint)received.RemoteEndPoint;
-                        if (source.Port != Port || !TryReadResponse(buffer.AsMemory(0, received.ReceivedBytes), nonce, source.Address, policy, out var hint)) continue;
-                        lock (gate)
+                        try
                         {
-                            var key = hint!.Endpoint.AbsoluteUri;
-                            if (candidates.Count < MaximumCandidates && !candidates.ContainsKey(key)) candidates.Add(key, hint);
+                            foreach (var delay in ResendDelays)
+                            {
+                                await Task.Delay(delay, targetStop.Token).ConfigureAwait(false);
+                                await socket.SendToAsync(query, SocketFlags.None, destination, targetStop.Token).ConfigureAwait(false);
+                            }
                         }
+                        catch (OperationCanceledException) { }
+                        catch (ObjectDisposedException) { }
+                        catch (SocketException) { }
+                    });
+                    try
+                    {
+                        var buffer = new byte[MaximumDatagramBytes + 1];
+                        while (!deadline.IsCancellationRequested)
+                        {
+                            var received = await socket.ReceiveFromAsync(buffer.AsMemory(), SocketFlags.None,
+                                new IPEndPoint(IPAddress.Any, 0), deadline.Token);
+                            var source = (IPEndPoint)received.RemoteEndPoint;
+                            if (source.Port != Port || !TryReadResponse(buffer.AsMemory(0, received.ReceivedBytes), nonce, source.Address, policy, out var hint)) continue;
+                            lock (gate)
+                            {
+                                var key = hint!.Endpoint.AbsoluteUri;
+                                if (candidates.Count < MaximumCandidates && !candidates.ContainsKey(key)) candidates.Add(key, hint);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        // Never dispose the socket under an in-flight resend; stop only THIS target's resends.
+                        await targetStop.CancelAsync().ConfigureAwait(false);
+                        await resends.ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }

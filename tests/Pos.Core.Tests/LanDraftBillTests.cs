@@ -41,6 +41,49 @@ public sealed class LanDraftBillTests
         Assert.Single(await restarted.ActiveAsync());
     }
 
+    [Fact]
+    public async Task Published_price_book_and_service_charge_are_recomputed_and_saved_by_server()
+    {
+        var (path, store, original) = await Fixture();
+        var now = DateTimeOffset.UtcNow;
+        var admin = new UserAccount("pricing-admin", "pricing-admin", "PRICING-ADMIN", "Pricing admin",
+            UserRole.Administrator, "test", new HashSet<PosPermission> { PosPermission.PricingManage }, true, now, now);
+        var pricing = new SqlitePricingStore(path);
+        await pricing.SavePriceBookAsync(new PriceBook("book", "WEEKDAY", "Giá tại quán",
+            [SalesChannel.DineIn], [new ProductPrice("tea", 30_000m)], now.AddDays(-1), now.AddDays(1),
+            TimeZoneInfo.Utc.Id, [], TimeOnly.MinValue, new TimeOnly(23, 59), Status: PricingRuleStatus.Published), admin, "publish test price");
+        await pricing.SaveServiceChargeAsync(new ServiceChargeRule("charge", "SERVICE", "Phụ thu",
+            [SalesChannel.DineIn], ServiceChargeKind.Percentage, 10m, ServiceChargeVatTreatment.Taxable,
+            now.AddDays(-1), now.AddDays(1), TimeZoneInfo.Utc.Id, [], TimeOnly.MinValue, new TimeOnly(23, 59),
+            Status: PricingRuleStatus.Published), admin, "publish test service charge");
+
+        var tables = new SqliteDiningTableStore(path);
+        await tables.SaveAreaAsync(new("area", "Trệt"));
+        await tables.SaveTableAsync(new("table", "area", "Bàn 1"));
+        var table = (await tables.TablesAsync()).Single(item => item.Id == "table");
+        var reservation = await new SqliteLanTableReservationStore(path)
+            .ReserveAsync(new(Guid.NewGuid(), table.Id, table.UpdatedAt!.Value.ToString("O")), "actor", "shift");
+        var command = original with
+        {
+            TableId = table.Id,
+            ExpectedTableRevision = reservation.TableRevision,
+            ReservationId = reservation.ReservationId
+        };
+
+        var result = await store.SaveDraftBillAsync(command, "actor", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
+        var bill = (await store.FindAsync(result.BillId!))!;
+        var cart = bill.RestoreCart();
+        Assert.Equal(83_160m, cart.Total);
+        Assert.Equal(30_000m, cart.Lines.Single().ScheduledUnitPrice);
+        Assert.Equal(SalesChannel.DineIn, Assert.Single(cart.AppliedPrices).Channel);
+        Assert.Equal(7_000m, Assert.Single(cart.AppliedServiceCharges).Amount);
+        Assert.Equal(cart.Total, result.Total);
+        var projected = LanSalesBillSnapshot.FromBill(bill);
+        Assert.NotNull(projected);
+        Assert.Equal(cart.Total, projected!.RestoreBill().RestoreCart().Total);
+    }
+
     [Theory]
     [InlineData("actor2", "shift")]
     [InlineData("actor", "shift2")]
@@ -144,12 +187,15 @@ public sealed class LanDraftBillTests
     }
 
     [Fact]
-    public async Task Unsupported_inventory_policy_is_not_silently_bypassed()
+    public async Task Inventory_enabled_draft_is_saved_without_deducting_stock_before_prepare()
     {
         var (path, store, command) = await Fixture();
-        await new SqliteSettingsStore(path).SetFeatureToggleSettingsAsync(new FeatureToggleSettings(InventoryEnabled: true));
-        Assert.Equal(LanDraftBillOutcome.Invalid, (await store.SaveDraftBillAsync(command, "actor", "shift")).Outcome);
-        Assert.Empty(await store.ActiveAsync());
+        await new SqliteSettingsStore(path).SetFeatureToggleSettingsAsync(
+            new FeatureToggleSettings(InventoryEnabled: true, RecipeEnabled: true));
+        var result = await store.SaveDraftBillAsync(command, "actor", "shift");
+        Assert.Equal(LanDraftBillOutcome.Applied, result.Outcome);
+        Assert.Single(await store.ActiveAsync());
+        Assert.Empty(await new SqliteInventoryStore(path).MovementsAsync());
     }
 
     [Fact]

@@ -2,14 +2,14 @@
 @attribute [RequirePermission(PosPermission.SalesAccess)]
 @implements IDisposable
 @inject IOpenBillStore Bills
-@inject WaiterOrderingService WaiterWorkflow
+@inject IWaiterWorkflow WaiterWorkflow
 @inject ISalesBillWorkspace Workspace
 @inject Cart Order
 @inject IDiningTableStore Tables
 @inject NavigationManager Nav
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Bill đang mở" Description="Giỏ hiện tại được lưu khi vào đây. Chỉ gộp/tách bill chưa thanh toán." ContainerClass="max-w-6xl">
+    <PosPageHeader Title="Bill đang mở" ContainerClass="max-w-6xl">
         <Actions><Button Variant="outline" Disabled="@_busy" OnClick="@(() => ReloadAsync(true))"><Icon Name="refresh-cw" />Lưu bill hiện tại / làm mới</Button><Button Disabled="@(_busy || !_canSwitch)" OnClick="NewBill">Bill mới</Button></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bill đang mở">
@@ -42,21 +42,21 @@
                         <CardHeader><CardTitle>@selected.OrderCode</CardTitle><CardDescription>@(cart.DiningTable?.TableName ?? "Mang đi") · @Money.Format(cart.Total)</CardDescription></CardHeader>
                         <CardContent Class="space-y-4">
                             <div class="flex flex-wrap gap-2">
-                                <Button Disabled="@_busy" OnClick="OpenSelected"><Icon Name="eye" />@(locked ? "Tiếp tục thanh toán" : "Mở bill bán hàng")</Button>
-                                @if (locked) { <Button Variant="outline" Disabled="@_busy" OnClick="UnlockAsync"><Icon Name="x" />Hủy phiên chưa có giao dịch</Button> }
+                                <Button Disabled="@(_busy || !_canSwitch)" OnClick="OpenSelected"><Icon Name="eye" />@(locked ? "Tiếp tục thanh toán" : "Mở bill bán hàng")</Button>
+                                @if (locked) { <Button Variant="outline" Disabled="@(_busy || !_canSwitch)" OnClick="UnlockAsync"><Icon Name="x" />Hủy phiên chưa có giao dịch</Button> }
                             </div>
                             @if (!locked)
                             {
                                 <Field><FieldLabel For="bill-transfer-table">Chuyển đến bàn trống</FieldLabel>
-                                    <PosCombobox Id="bill-transfer-table" Items="@TransferTableChoices" @bind-Value="_targetTable" aria-label="Chuyển đến bàn trống" />
+                                    <PosCombobox Id="bill-transfer-table" Items="@TransferTableChoices" @bind-Value="_targetTable" Disabled="@(_busy || !_canSwitch)" aria-label="Chuyển đến bàn trống" />
                                 </Field>
-                                <Button Variant="outline" Disabled="@(_busy || _targetTable == "none")" OnClick="TransferAsync"><Icon Name="check" />Xác nhận chuyển bàn</Button>
+                                <Button Variant="outline" Disabled="@(_busy || !_canSwitch || _targetTable == "none")" OnClick="TransferAsync"><Icon Name="check" />Xác nhận chuyển bàn</Button>
                                 <Separator />
                                 <Field><FieldLabel For="bill-merge-target">Gộp bill này vào bill đích</FieldLabel>
-                                    <PosCombobox Id="bill-merge-target" Items="@MergeBillChoices" @bind-Value="_mergeTarget" aria-label="Gộp bill này vào bill đích" />
+                                    <PosCombobox Id="bill-merge-target" Items="@MergeBillChoices" @bind-Value="_mergeTarget" Disabled="@(_busy || !_canSwitch)" aria-label="Gộp bill này vào bill đích" />
                                 </Field>
                                 <p class="text-xs text-muted-foreground">Bill nguồn đóng, bàn nguồn được trả trống; giữ bàn của bill đích. Có thể gộp tiếp nhiều bill.</p>
-                                <Button Variant="outline" Disabled="@(_busy || _mergeTarget == "none")" OnClick="MergeAsync"><Icon Name="check" />Xác nhận gộp bill</Button>
+                                <Button Variant="outline" Disabled="@(_busy || !_canSwitch || _mergeTarget == "none")" OnClick="MergeAsync"><Icon Name="check" />Xác nhận gộp bill</Button>
                                 <Separator />
                                 <p class="text-xs text-muted-foreground">Nhập số lượng chuyển sang bill mới. Giảm giá chia theo giá trị món, phần lẻ giữ bill gốc. VAT làm tròn theo từng bill nên tổng thuế có thể chênh 1đ. Coupon/đổi điểm cần bỏ và áp dụng lại để không nhân đôi reservation.</p>
                                 @for (var index = 0; index < cart.Lines.Count; index++)
@@ -66,14 +66,14 @@
                                     <Field>
                                         <FieldLabel For="@($"bill-split-{i}")">@line.Product.Name · @line.Quantity × @Money.Format(line.UnitPrice)</FieldLabel>
                                         <FieldDescription>@string.Join(" · ", line.SelectedOptions.Select(option => option.ValueLabel)) @line.Note</FieldDescription>
-                                        <Input id="@($"bill-split-{i}")" Type="number" min="0" max="@line.Quantity" step="1" @bind-Value="_quantities[i]" />
+                                        <Input id="@($"bill-split-{i}")" Type="number" min="0" max="@line.Quantity" step="1" @bind-Value="_quantities[i]" Disabled="@(_busy || !_canSwitch)" />
                                     </Field>
                                 }
-                                <Button Variant="outline" Disabled="@_busy" OnClick="PreviewSplit"><Icon Name="chevron-left" />Xem trước tách bill</Button>
+                                <Button Variant="outline" Disabled="@(_busy || !_canSwitch)" OnClick="PreviewSplit"><Icon Name="chevron-left" />Xem trước tách bill</Button>
                                 @if (_preview is not null)
                                 {
                                     <Alert><AlertDescription>Bill gốc: @Money.Format(_preview.Source.RestoreCart().Total) · Bill mới: @Money.Format(_preview.Target.RestoreCart().Total). Bill mới là mang đi; có thể chuyển đến bàn trống sau đó.</AlertDescription></Alert>
-                                    <Button Disabled="@_busy" OnClick="SplitAsync"><Icon Name="check" />Xác nhận tách bill</Button>
+                                    <Button Disabled="@(_busy || !_canSwitch)" OnClick="SplitAsync"><Icon Name="check" />Xác nhận tách bill</Button>
                                 }
                             }
                         </CardContent>
@@ -145,15 +145,10 @@
         catch (Exception ex)
         {
             _error = ex.Message;
-            // A checkout route may lock the persisted bill between reading the singleton cart and this page initializing.
-            // Reload the authoritative list; never overwrite the lock with stale cart state.
-            try
-            {
-                await RefreshAsync();
-                _canSwitch = true;
-                if (_bills.Count > 0) _error = null;
-            }
-            catch { /* Keep the original actionable error. */ }
+            // Refresh the authoritative list, but a visible bill does not prove this save was observed or acknowledged.
+            // Keep the error and leave bill switching disabled so the operator can retry without replacing the cart/intent.
+            try { await RefreshAsync(); }
+            catch { /* Keep the original actionable error and preserve the cart. */ }
         }
         finally { _busy = false; _loading = false; }
     }
@@ -182,6 +177,7 @@
         quantity = int.TryParse(value, out var amount) ? amount : throw new InvalidOperationException("Số lượng phải là số nguyên.") }).ToDictionary(item => item.index, item => item.quantity);
     private void PreviewSplit()
     {
+        if (_busy || !_canSwitch) return;
         _error = null; _preview = null;
         try { _previewQuantities = Quantities(); _preview = BillOperations.Split(_selected!, _previewQuantities, "BILL-MỚI"); }
         catch (Exception ex) { _error = ex.Message; }

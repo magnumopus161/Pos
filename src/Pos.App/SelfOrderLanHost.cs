@@ -17,8 +17,16 @@ namespace Pos.App;
 
 public sealed record WaiterPairRequest(string? Code, string? Username, string? Password, string? DeviceName);
 
-public sealed class SelfOrderLanHost(SelfOrderService service, WaiterOrderingService waiter, SqliteSettingsStore settingsStore) : IAsyncDisposable
+public sealed class SelfOrderLanHost(SelfOrderService service, WaiterOrderingService waiter, SqliteSettingsStore settingsStore) : IAsyncDisposable, ISelfOrderLanHost
 {
+    public Task<SelfOrderLanHostStatus> StatusAsync(CancellationToken cancellationToken = default)
+    {
+        string publicBaseUrl, waiterBaseUrl;
+        try { publicBaseUrl = PublicBaseUrl; waiterBaseUrl = WaiterBaseUrl; }
+        catch (Exception error) when (error is UriFormatException or InvalidOperationException) { publicBaseUrl = waiterBaseUrl = ""; }
+        return Task.FromResult(new SelfOrderLanHostStatus(Enabled, WaiterEnabled, IsRunning, StartError, publicBaseUrl, waiterBaseUrl));
+    }
+
     private WebApplication? _app;
     private SelfOrderLanSettings _settings = new();
     private FeatureToggleSettings _features = new();

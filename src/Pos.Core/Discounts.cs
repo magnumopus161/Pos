@@ -194,7 +194,7 @@ public interface ILoyaltyBalanceReader
     Task<int> TotalAvailablePointsAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 }
 
-public sealed class ManagerApprovalService(IUserStore users, IPasswordHasher passwords)
+public sealed class ManagerApprovalService(IUserStore users, IPasswordHasher passwords) : IManagerApprovalService
 {
     public const string GenericApprovalFailure = "Thông tin quản lý không hợp lệ hoặc không đủ quyền duyệt.";
 
@@ -501,10 +501,17 @@ public sealed class PromotionEvaluationService(IPromotionStore store)
     public async Task<PromotionEvaluationResult> ExplainAsync(Cart cart, UserAccount actor, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        var rules = await store.AllAsync(cancellationToken);
+        return Evaluate(cart, actor, now, rules);
+    }
+
+    /// <summary>Canonical synchronous evaluator for a transaction-scoped Server rule snapshot.</summary>
+    public static PromotionEvaluationResult Evaluate(Cart cart, UserAccount actor, DateTimeOffset now,
+        IReadOnlyList<PromotionRule> rules)
+    {
         if (!actor.Permissions.Contains(PosPermission.SalesAccess))
             throw new UnauthorizedAccessException("Tài khoản không có quyền xem khuyến mãi bán hàng.");
         if (cart.IsEmpty) return new([], []);
-        var rules = await store.AllAsync(cancellationToken);
         var notes = new List<PromotionEvaluationNote>();
         var candidates = new List<(PromotionRule Rule, decimal Benefit)>();
         foreach (var rule in rules.OrderBy(rule => rule.Id, StringComparer.Ordinal))
@@ -613,6 +620,17 @@ public interface ILoyaltyLedgerStore : ILoyaltyBalanceReader
         string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default);
     Task<LoyaltyLedgerEntry> ReverseOrderAsync(string customerId, string orderId, string reason, UserAccount actor,
         string workSessionId, string idempotencyKey, DateTimeOffset now, bool allowNegativeBalance = false, CancellationToken cancellationToken = default);
+}
+
+public enum LanLoyaltyReservationReleaseOutcome { None, Released, AlreadyReleased, NotOwner, Blocked }
+
+/// <summary>Minimal Server-authorized compensation API for LAN loyalty holds. Creation occurs atomically with draft save.</summary>
+public interface ILanLoyaltyReservationService
+{
+    Task<LanLoyaltyReservationReleaseOutcome> ReleaseOwnPendingAsync(string orderCode, string idempotencyKey,
+        CancellationToken cancellationToken = default);
+    Task<LanLoyaltyReservationReleaseOutcome> RecoverPendingAsync(string orderCode, string reason, string idempotencyKey,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class LoyaltyLedger(IEnumerable<LoyaltyLedgerEntry>? seed = null) : ILoyaltyLedgerStore

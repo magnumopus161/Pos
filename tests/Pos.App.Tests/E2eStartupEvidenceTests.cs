@@ -5,6 +5,15 @@ namespace Pos.App.Tests;
 public sealed class E2eStartupEvidenceTests
 {
     [Fact]
+    public void Explicit_e2e_data_profile_skips_legacy_migration_without_changing_normal_startup()
+    {
+        Assert.False(E2eStartupEvidence.ShouldMigrateLegacyData(["Pos.App.exe", "--e2e-data=C:\\synthetic-profile"]));
+        Assert.False(E2eStartupEvidence.ShouldMigrateLegacyData(["Pos.App.exe", "--E2E-DATA=C:\\synthetic-profile"]));
+        Assert.True(E2eStartupEvidence.ShouldMigrateLegacyData(["Pos.App.exe", "--e2e-bootstrap"]));
+        Assert.True(E2eStartupEvidence.ShouldMigrateLegacyData(["Pos.App.exe", "--e2e-data-other=C:\\synthetic-profile"]));
+    }
+
+    [Fact]
     public void Redacted_nested_exception_evidence_contains_types_and_frames_never_messages_or_Data()
     {
         var directory = Path.Combine(Path.GetTempPath(), "pos-startup-evidence-" + Guid.NewGuid().ToString("N"));
@@ -80,6 +89,16 @@ public sealed class E2eStartupEvidenceTests
         var helper = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "E2eStartupEvidence.cs"));
         Assert.StartsWith("#if DEBUG", helper);
         Assert.EndsWith("#endif\n", helper);
+        var localAuthority = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "MauiProgram.LocalAuthority.cs"));
+        var migrationGuard = localAuthority.IndexOf("if (E2eStartupEvidence.ShouldMigrateLegacyData(Environment.GetCommandLineArgs()))", StringComparison.Ordinal);
+        Assert.True(migrationGuard >= 0);
+        var debugMigration = localAuthority.IndexOf("StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);", migrationGuard, StringComparison.Ordinal);
+        Assert.True(debugMigration > migrationGuard);
+        var releaseFallback = localAuthority.IndexOf("#else", debugMigration, StringComparison.Ordinal);
+        Assert.True(releaseFallback > debugMigration);
+        var releaseMigration = localAuthority.IndexOf("StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);", debugMigration + 1, StringComparison.Ordinal);
+        Assert.True(releaseMigration > releaseFallback);
+
         var native = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "Platforms", "Windows", "App.xaml.cs"));
         var registration = native.IndexOf("UnhandledException +=", StringComparison.Ordinal);
         Assert.True(registration > native.IndexOf("#if DEBUG", StringComparison.Ordinal));

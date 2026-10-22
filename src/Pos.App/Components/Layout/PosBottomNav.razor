@@ -1,0 +1,70 @@
+@implements IDisposable
+@inject PosNavigationState NavState
+
+@* Mobile app navigation (< 768px): the library FloatingDock — macOS-style round tiles in a shelf.
+   2026-10-07: replaced the previous BottomNavBar pill with this dock at the user's request (a
+   different demo component, and the dock reads better on a phone: every destination is always
+   visible and one tap away instead of a folded label).
+
+   The dock's two layouts are rendered by the component and CSS picks one at md. This app pins the
+   dock to its phone shelf at every width below 768px (DesktopClass keeps the tile row, MobileClass
+   hides the unfold button): the sidebar is the desktop model, and inside the phone shell a single
+   unfold button would cost the operator a second tap per navigation. Above 768px the whole
+   .pos-bottom-nav wrapper is hidden, so the md+ rules never surface here.
+
+   Items come from the same PosNavigationState as the desktop sidebar, so permission, licence,
+   feature toggles and LAN Client limits cannot drift. The wrapper stays a normal flex child of the
+   page inset (never position:fixed) so the soft keyboard shrinks the viewport instead of covering
+   inputs, and the safe-area inset keeps the dock above the gesture bar.
+
+   up-nav=false: Unpoly defaults to status-compiling every <nav> and would overwrite aria-current
+   with its independent layer location; only NavState owns active-tab semantics here. *@
+<div class="pos-bottom-nav" up-nav="false" data-pos-current="@CurrentPath" data-pos-tabs="@Tabs.Count" data-pos-functions="@FunctionsActive">
+    <FloatingDock Label="Thanh điều hướng dưới" ToggleLabel="Mở điều hướng"
+                  DesktopClass="mx-auto flex" MobileClass="hidden">
+        @foreach (var item in Tabs)
+        {
+            <FloatingDockItem Title="@PosNavigationCatalog.TabLabel(item)" Href="@item.Href"
+                              data-nav-tab="@item.Href"
+                              aria-current="@(NavState.IsActive(item) ? "page" : null)">
+                <Icon Name="@item.Icon" />
+            </FloatingDockItem>
+        }
+        <FloatingDockItem Title="Chức năng" Href="@PosNavigationCatalog.FunctionsPath"
+                          data-nav-tab="@PosNavigationCatalog.FunctionsPath"
+                          aria-current="@(FunctionsActive ? "page" : null)">
+            <Icon Name="menu" />
+        </FloatingDockItem>
+    </FloatingDock>
+</div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private IReadOnlyList<PosNavigationItem> Tabs => NavState.FrequentItems();
+
+    // The launcher owns every page that is not one of the visible tabs (settings, reports, /functions
+    // itself...). 2026-10-07: decided by comparing the current path against the four tab hrefs rather
+    // than by NavState.IsOutside, whose route-prefix rule left an outside page (e.g. /settings) with
+    // no current destination at all once the dock replaced the pill bar.
+    private bool FunctionsActive
+    {
+        get
+        {
+            var current = CurrentPath;
+            return !Tabs.Any(item => string.Equals("/" + item.Href.Trim('/'), current, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavState.Changed += OnNavigationChanged;
+        await NavState.EnsureLoadedAsync();
+    }
+
+    private void OnNavigationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => NavState.Changed -= OnNavigationChanged;
+}

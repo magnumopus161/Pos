@@ -73,13 +73,16 @@ public sealed class MobileNavigationComponentTests : BunitContext
         Arrange(PosAppRole.Local, null, Cashier);
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
 
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
-        var tabs = cut.FindAll("a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")).ToArray();
+        // 2026-10-07: FloatingDock renders both layouts (the md breakpoint chooses one), so every
+        // assertion scopes to the tile-row landmark this app keeps visible below 768px.
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        var tabs = cut.FindAll($"{Dock} a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")).ToArray();
         Assert.Equal(new[] { "/", "/bills", "/tables", "/kitchen", "/functions" }, tabs);
-        Assert.Equal("Chức năng", cut.FindAll("a[data-nav-tab]").Last().TextContent.Trim());
-        Assert.False(string.IsNullOrWhiteSpace(cut.Find("nav").GetAttribute("aria-label")));
-        Assert.Equal("false", cut.Find("nav").GetAttribute("up-nav")); // Unpoly must not overwrite Blazor aria-current.
+        Assert.Equal("Chức năng", cut.FindAll($"{Dock} a[data-nav-tab]").Last().TextContent.Trim());
+        Assert.False(string.IsNullOrWhiteSpace(cut.Find(Dock).GetAttribute("aria-label")));
+        Assert.Equal("false", cut.Find(".pos-bottom-nav").GetAttribute("up-nav")); // Unpoly must not overwrite Blazor aria-current.
     }
 
     [Fact]
@@ -88,11 +91,12 @@ public sealed class MobileNavigationComponentTests : BunitContext
         Arrange(PosAppRole.Local, null, Cashier);
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
 
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
-        Assert.Contains(cut.FindAll("a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/bills" && a.TextContent.Trim() == "Bill");
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        Assert.Contains(cut.FindAll($"{Dock} a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/bills" && a.TextContent.Trim() == "Bill");
         Assert.DoesNotContain("Bill đang mở", cut.Markup);
-        Assert.All(cut.FindAll("a[data-nav-tab]"), a => Assert.NotEmpty(a.QuerySelectorAll("svg")));
+        Assert.All(cut.FindAll($"{Dock} a[data-nav-tab]"), a => Assert.NotEmpty(a.QuerySelectorAll("svg")));
     }
 
     [Fact]
@@ -101,9 +105,10 @@ public sealed class MobileNavigationComponentTests : BunitContext
         Arrange(PosAppRole.Local, null, Enum.GetValues<PosPermission>());
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
 
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
-        var tabs = cut.FindAll("a[data-nav-tab]");
+        const string Dock = "[data-slot='floating-dock-desktop']";
+        var tabs = cut.FindAll($"{Dock} a[data-nav-tab]");
         Assert.Equal(5, tabs.Count);
         Assert.Equal(tabs.Count, tabs.Select(a => a.GetAttribute("data-nav-tab")).Distinct().Count());
         Assert.Equal("/functions", tabs.Last().GetAttribute("data-nav-tab"));
@@ -115,9 +120,9 @@ public sealed class MobileNavigationComponentTests : BunitContext
         Arrange(PosAppRole.Local, null);
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
 
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
-        Assert.Equal(new[] { "/functions" }, cut.FindAll("a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")));
+        Assert.Equal(new[] { "/functions" }, cut.FindAll("[data-slot='floating-dock-desktop'] a[data-nav-tab]").Select(a => a.GetAttribute("data-nav-tab")));
     }
 
     [Fact]
@@ -128,8 +133,8 @@ public sealed class MobileNavigationComponentTests : BunitContext
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/bills");
 
-        var cut = Render<BottomNavBar>();
-        string? Current() => cut.FindAll("a[aria-current='page']").SingleOrDefault()?.GetAttribute("data-nav-tab");
+        var cut = Render<PosBottomNav>();
+        string? Current() => cut.FindAll("[data-slot='floating-dock-desktop'] a[aria-current='page']").SingleOrDefault()?.GetAttribute("data-nav-tab");
 
         Assert.Equal("/bills", Current());
         nav.NavigateTo("/settings");
@@ -143,7 +148,7 @@ public sealed class MobileNavigationComponentTests : BunitContext
     {
         Arrange(PosAppRole.Local, new FeatureToggleSettings { DiningEnabled = false }, Cashier);
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
-        Assert.DoesNotContain(Render<BottomNavBar>().FindAll("a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/tables");
+        Assert.DoesNotContain(Render<PosBottomNav>().FindAll("[data-slot='floating-dock-desktop'] a[data-nav-tab]"), a => a.GetAttribute("data-nav-tab") == "/tables");
     }
 
     [Fact]
@@ -194,14 +199,22 @@ public sealed class MobileNavigationComponentTests : BunitContext
     }
 
     [Fact]
-    public async Task Launcher_never_offers_what_a_lan_client_may_not_open()
+    public async Task Launcher_offers_a_lan_client_exactly_what_the_server_offers()
     {
-        Arrange(PosAppRole.LanClient, null, Enum.GetValues<PosPermission>());
+        var session = Arrange(PosAppRole.LanClient, null, Enum.GetValues<PosPermission>());
         await Services.GetRequiredService<PosNavigationState>().EnsureLoadedAsync();
 
         var cut = Render<Functions>();
 
-        Assert.Equal(new[] { "/" }, cut.FindAll("a[data-feature-tile]").Select(a => a.GetAttribute("data-feature-tile")));
+        // Same inputs as the Server's launcher: account permissions, feature toggles and licence only.
+        var license = await new License().GetLicenseStatusAsync();
+        var expected = PosNavigationCatalog.Items
+            .Where(item => PosNavigationCatalog.CanSee(item, session.HasPermission, new FeatureToggleSettings(), license))
+            .Select(item => item.Href).Order().ToArray();
+        var tiles = cut.FindAll("a[data-feature-tile]").Select(a => a.GetAttribute("data-feature-tile")!).Order().ToArray();
+        Assert.Equal(expected, tiles);
+        Assert.Contains("/settings", tiles);
+        Assert.Contains("/users", tiles);
     }
 
     [Fact]

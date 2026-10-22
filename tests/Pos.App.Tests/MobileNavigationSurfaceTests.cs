@@ -79,7 +79,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     {
         await ArrangeAsync();
 
-        AssertNoViolations(Render<BottomNavBar>().Nodes, "mobile bottom bar");
+        AssertNoViolations(Render<PosBottomNav>().Nodes, "mobile bottom bar");
         AssertNoViolations(Render<Functions>().Nodes, "functions launcher");
     }
 
@@ -87,21 +87,23 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     public async Task Bottom_bar_is_a_landmark_with_labelled_links_and_one_current_tab()
     {
         await ArrangeAsync();
-        var cut = Render<BottomNavBar>();
+        var cut = Render<PosBottomNav>();
 
-        var nav = cut.Find("nav.pos-bottom-nav");
+        // 2026-10-07: the dock renders both layouts (md picks one); this app keeps the tile row and
+        // hides the unfold button, so the assertions scope to the dock's desktop landmark.
+        var nav = cut.Find("[data-slot='floating-dock-desktop']");
         Assert.Equal("Thanh điều hướng dưới", nav.GetAttribute("aria-label"));
 
-        var tabs = cut.FindAll("a[data-nav-tab]");
+        var tabs = cut.FindAll("[data-slot='floating-dock-desktop'] a[data-nav-tab]");
         Assert.Equal(5, tabs.Count);
         Assert.All(tabs, tab =>
         {
-            Assert.False(string.IsNullOrWhiteSpace(tab.TextContent), "Every tab keeps a visible text label.");
+            Assert.False(string.IsNullOrWhiteSpace(tab.TextContent), "Every tab keeps a text name (tooltip on wide screens, sr-only on phones).");
             Assert.Equal(tab.GetAttribute("data-nav-tab"), tab.GetAttribute("href"));
             // Icons are decorative: a screen reader reads the label, not an unnamed image.
             Assert.All(tab.QuerySelectorAll("svg"), svg => Assert.Equal("true", svg.GetAttribute("aria-hidden")));
         });
-        Assert.Single(cut.FindAll("a[aria-current='page']"));
+        Assert.Single(cut.FindAll("[data-slot='floating-dock-desktop'] a[aria-current='page']"));
     }
 
     [Fact]
@@ -130,12 +132,13 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     {
         var css = Normalized(File.ReadAllText(RepositoryPath("src/Pos.App/wwwroot/compact.css")));
 
-        // Hidden on wide screens, a flex child below 768px, never pinned over the content.
+        // Hidden on wide screens; on phones it remains a static, in-flow FloatingDock tile row.
         Assert.Contains(".pos-bottom-nav { display: none; }", css);
         Assert.Contains("@media (max-width: 767.98px) { .pos-bottom-nav { display: flex;", css);
         Assert.Contains("padding-bottom: env(safe-area-inset-bottom, 0px);", css);
-        Assert.Contains(".pos-bottom-nav-item { display: flex;", css);
-        Assert.Contains("min-height: 3.5rem;", css);
+        Assert.Contains(".pos-bottom-nav [data-slot=\"floating-dock-tile\"] { width: 2.5rem !important; height: 2.5rem !important; }", Normalized(css));
+        Assert.Contains(".pos-bottom-nav [data-slot=\"floating-dock-icon\"] { width: 1.25rem !important; height: 1.25rem !important; }", Normalized(css));
+        Assert.DoesNotContain(".pos-bottom-nav-item", css);
 
         // Exactly two columns under 360px and three from 360px, so labels stay readable.
         Assert.Contains(".pos-feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", css);
@@ -145,7 +148,7 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
 
         // Long Vietnamese labels wrap instead of being truncated.
         Assert.DoesNotContain("text-overflow: ellipsis", css);
-        Assert.Contains("@media (prefers-reduced-motion: reduce) { .pos-bottom-nav-item, .pos-feature-tile { transition: none; } }", css);
+        Assert.Contains("@media (prefers-reduced-motion: reduce) { [data-slot=\"floating-dock-item\"], .pos-feature-tile { transition: none; } }", css);
         Assert.Contains("@media (forced-colors: active) {", css);
 
         // Flat surfaces only: the library ships no shadow for these, and none may be added.
@@ -160,7 +163,8 @@ public sealed partial class MobileNavigationSurfaceTests : BunitContext
     [Fact]
     public void Bottom_bar_opts_out_of_the_unpoly_status_compiler_that_would_own_aria_current()
     {
-        var component = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/BottomNavBar.razor"));
+        var component = File.ReadAllText(RepositoryPath("src/Pos.App/Components/Layout/PosBottomNav.razor"));
+        // On the dock wrapper: Unpoly status-compiles every <nav> and would rewrite aria-current.
         Assert.Contains("up-nav=\"false\"", component);
     }
 

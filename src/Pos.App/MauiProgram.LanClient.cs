@@ -23,23 +23,32 @@ public static partial class MauiProgram
         builder.Services.AddSingleton<ILanDraftBillIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanCheckoutPreparationIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
         builder.Services.AddSingleton<ILanPreparedSettlementIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+    builder.Services.AddSingleton<ILanPreparedDepositIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+    builder.Services.AddSingleton<ILanSessionQrIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+    builder.Services.AddSingleton<ILanSessionQrSettlementIntentStore>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        builder.Services.AddSingleton<ILanServiceInvoker>(sp => sp.GetRequiredService<ConfiguredLanClient>());
+        // Shared remote service layer: every page and component is the Server's own; each service contract
+        // they use is a pinned-HTTPS proxy executed by the Server for this bearer's actor.
+        LanRemoteServiceRegistration.AddRemoteServices(builder.Services);
         builder.Services.AddSingleton<IPosSession, LanClientPosSession>();
-        // Client side of the shared checkout boundary. Registered (transient, like the local adapter) but NOT routed:
-        // AppRouteView / IsLanClientRoute and the Client '/' sales route are unchanged and still fail /checkout closed.
+        // Shared pages, but saves carry intent only: generic remote IOpenBillStore.SaveAsync
+        // must never be used to persist the Client's provisional prices or totals.
+        builder.Services.AddSingleton<ISalesBillWorkspace, LanSalesBillWorkspace>();
+        builder.Services.AddSingleton<ISalesOrderCodeIssuer, OrderStoreCodeIssuer>();
+        builder.Services.AddSingleton<CustomerLookupService>();
+        builder.Services.AddSingleton<CustomerPurchaseHistoryService>();
+        builder.Services.AddSingleton<CouponService>();
+        builder.Services.AddSingleton<PromotionEvaluationService>();
+        builder.Services.AddSingleton(sp => new WorkforceReportService(
+            sp.GetRequiredService<IWorkforceStore>(), sp.GetRequiredService<IOrderStore>()));
+        builder.Services.AddSingleton(sp => new CatalogAdministration(
+            sp.GetRequiredService<ICategoryStore>(), sp.GetRequiredService<IOptionGroupStore>(),
+            sp.GetRequiredService<IProductOptionAssignmentStore>(), sp.GetRequiredService<IComboStore>(),
+            sp.GetRequiredService<IProductStore>()));
+        // Payment keeps the Server-authoritative prepare/settle protocol with durable intents.
         builder.Services.AddTransient<ICheckoutGateway, LanCheckoutGateway>();
         builder.Services.AddSingleton<LanDraftBillWorkflow>();
-        builder.Services.AddSingleton<ISalesBillWorkspace, LanSalesBillWorkspace>();
-        builder.Services.AddSingleton<ISalesOrderCodeIssuer, LanClientOrderCodeIssuer>();
         builder.Services.AddSingleton<ILicenseStatusSource, LanClientLicenseStatusSource>();
-        // Shared OrderScreen reads come from one pinned server projection (catalogue, options, combos,
-        // VAT, feature switches); every admin/settings mutation is rejected on the Client.
-        builder.Services.AddSingleton<LanClientSalesCatalogSource>();
-        builder.Services.AddSingleton<ISettingsStore, LanClientOperationalSettingsStore>();
-        builder.Services.AddSingleton<IProductStore, LanClientProductStore>();
-        builder.Services.AddSingleton<ICategoryStore, LanClientCategoryStore>();
-        builder.Services.AddSingleton<IOptionGroupStore, LanClientOptionGroupStore>();
-        builder.Services.AddSingleton<IProductOptionAssignmentStore, LanClientProductOptionAssignmentStore>();
-        builder.Services.AddSingleton<IComboStore, LanClientComboStore>();
         builder.Services.AddSingleton<IPosAppRuntime, LanClientPosAppRuntime>();
         builder.Services.AddSingleton<E2eStartupOptions>();
 
@@ -57,7 +66,7 @@ internal sealed class EmptyDisposable : IDisposable
 }
 
 internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient,
-    ILanClientEnrollment, ILanUnauthorizedNotifier, ILanCashPaymentIntentStore, ILanCheckoutPaymentIntentStore, ILanReleasePaymentIntentStore, ILanBillEditIntentStore, ILanDraftBillIntentStore, IDisposable
+    ILanServiceInvoker, ILanClientEnrollment, ILanUnauthorizedNotifier, ILanCashPaymentIntentStore, ILanCheckoutPaymentIntentStore, ILanReleasePaymentIntentStore, ILanBillEditIntentStore, ILanDraftBillIntentStore, IDisposable
 {
     private const string EndpointKey = "pos.lan.client.endpoint.v1";
     private const string PinKey = "pos.lan.client.pin.v1";
@@ -95,9 +104,23 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
             (_billEditStorage ?? SecureStorage.Default).Remove(PinKey);
         }
         if (args.Contains("--e2e-reset-lan-checkout-intent"))
+        {
             (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutPrepareIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutSettleIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutDepositIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutSessionQrIntentKey);
+            (_billEditStorage ?? SecureStorage.Default).Remove(CheckoutSessionQrSettlementIntentKey);
+        }
         if (args.Contains("--e2e-reset-lan-bill-edit-intent"))
             (_billEditStorage ?? SecureStorage.Default).Remove(BillEditIntentKey);
+        // These two keys are the ones a scenario most easily leaves behind, and a leftover intent naming another
+        // server correctly blocks checkout ("Yêu cầu thuộc máy chủ/chứng chỉ khác"). MAUI SecureStorage is per OS
+        // user, so every native scenario that wants a clean device must be able to clear them explicitly.
+        if (args.Contains("--e2e-reset-lan-draft-intent"))
+            (_billEditStorage ?? SecureStorage.Default).Remove(ConfiguredLanClient.DraftIntentKey);
+        if (args.Contains("--e2e-reset-lan-qr-intent"))
+            (_billEditStorage ?? SecureStorage.Default).Remove(ConfiguredLanClient.QrIntentKey);
 #endif
         _argumentEndpoint = Read(args, "--lan-server=");
         _argumentPin = Read(args, "--lan-cert-sha256=");
@@ -141,6 +164,17 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
 
     public async Task<bool> HealthAsync(CancellationToken cancellationToken = default) =>
         await Delegate(false, x => x.HealthAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Shared remote service layer. The enrolment gate is held only while resolving the transport so
+    /// that independent page reads run concurrently, as they do against the Server's own stores.
+    /// </summary>
+    public async Task<JsonElement?> InvokeServiceAsync(LanServiceCall call, CancellationToken cancellationToken = default)
+    {
+        var inner = await InnerAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new UnauthorizedAccessException("Máy này chưa được ghép với máy chủ POS.");
+        return await inner.InvokeServiceAsync(call, cancellationToken).ConfigureAwait(false);
+    }
     public async Task<bool> LoginAsync(string username, string password, CancellationToken cancellationToken = default) =>
         await Delegate(false, x => x.LoginAsync(username, password, cancellationToken), cancellationToken).ConfigureAwait(false);
     public async Task<LanSessionSnapshot?> SessionAsync(CancellationToken cancellationToken = default)

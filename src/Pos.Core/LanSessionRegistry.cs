@@ -69,6 +69,20 @@ public sealed class LanSessionRegistry(
             shift?.Id, shift?.Status == WorkSessionStatus.Open, session.ExpiresAt);
     }
 
+    /// <summary>
+    /// Full Server-side account and open shift of a bearer, read fresh for one shared-service request.
+    /// Null when the bearer is missing, expired, revoked or its account/role/password changed.
+    /// </summary>
+    public async Task<PosRequestActor?> RequestActorAsync(string? token)
+    {
+        var current = await CurrentAsync(token);
+        if (current is null) return null;
+        var user = await users.FindByIdAsync(current.UserId);
+        if (user is null || !user.IsActive || !user.RoleIsActive) return null;
+        var shift = current.HasOpenShift ? await shifts.FindOpenForUserAsync(user.Id) : null;
+        return new PosRequestActor(user, shift);
+    }
+
     /// <summary>Returns a fresh actor from persistent stores; never borrows the server UI's AuthSession.</summary>
     public async Task<LanActor?> AuthorizeAsync(string? token, PosPermission permission, bool requireOpenShift = true)
     {

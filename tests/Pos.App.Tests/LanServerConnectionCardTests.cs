@@ -25,17 +25,18 @@ public sealed class LanServerConnectionCardTests : BunitContext
     }
 
     [Fact]
-    public void Running_server_shows_endpoint_and_public_pin_for_client_enrolment()
+    public void Running_server_shows_endpoint_for_a_client_whose_network_blocks_discovery()
     {
         Services.AddSingleton<ILanServerInfo>(new FakeInfo(true, "https://192.168.1.20:8443", Pin));
         var cut = Render<LanServerConnectionCard>();
 
         Assert.Equal("https://192.168.1.20:8443", cut.Find("#lan-server-endpoint").GetAttribute("value"));
-        Assert.Equal(Pin, cut.Find("#lan-server-pin").GetAttribute("value"));
         Assert.NotNull(cut.Find("#lan-server-endpoint").GetAttribute("readonly"));
-        Assert.NotNull(cut.Find("#lan-server-pin").GetAttribute("readonly"));
         Assert.Contains("Đang chạy", cut.Markup);
-        // The pin is a public fingerprint; the card never needs or exposes any private material.
+        // Pairing conveys and verifies the certificate; nothing here asks the operator to copy a fingerprint, and
+        // no private material can ever appear.
+        Assert.Empty(cut.FindAll("#lan-server-pin"));
+        Assert.DoesNotContain(Pin, cut.Markup);
         Assert.DoesNotContain("PRIVATE", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -61,15 +62,14 @@ public sealed class LanServerConnectionCardTests : BunitContext
     }
 
     [Fact]
-    public void Copy_buttons_have_accessible_names_and_report_clipboard_denial()
+    public void Copy_button_has_an_accessible_name_and_reports_clipboard_denial()
     {
         Services.AddSingleton<ILanServerInfo>(new FakeInfo(true, "https://10.0.0.5:8443", Pin));
         JSInterop.Mode = JSRuntimeMode.Loose;
         JSInterop.SetupVoid("navigator.clipboard.writeText", _ => true).SetException(new Microsoft.JSInterop.JSException("denied"));
         var cut = Render<LanServerConnectionCard>();
 
-        Assert.NotNull(cut.Find("button[aria-label='Sao chép địa chỉ máy chủ']"));
-        cut.Find("button[aria-label='Sao chép mã chứng chỉ']").Click();
+        cut.Find("button[aria-label='Sao chép địa chỉ máy chủ']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Không thể sao chép tự động", cut.Markup));
     }

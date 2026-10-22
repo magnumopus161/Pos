@@ -459,9 +459,27 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     public const string GenericLoginFailure = "Tên đăng nhập hoặc mật khẩu không đúng.";
     public const string InactiveLoginFailure = "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.";
     private readonly ILoginThrottle _loginThrottle = loginThrottle ?? new LocalLoginThrottle();
-    public UserAccount? User { get; private set; }
-    public WorkSession? WorkSession { get; private set; }
-    public ClaimsPrincipal Principal { get; private set; } = new(new ClaimsIdentity());
+    private UserAccount? _user;
+    private WorkSession? _workSession;
+    private ClaimsPrincipal _principal = new(new ClaimsIdentity());
+
+    // While a LAN Server request runs under PosRequestActorScope, every existing Authorized* wrapper and
+    // service that consults this session sees the remote actor, never the Server UI's signed-in user.
+    public UserAccount? User
+    {
+        get => PosRequestActorScope.Current is { } remote ? remote.User : _user;
+        private set => _user = value;
+    }
+    public WorkSession? WorkSession
+    {
+        get => PosRequestActorScope.Current is { } remote ? remote.WorkSession : _workSession;
+        private set => _workSession = value;
+    }
+    public ClaimsPrincipal Principal
+    {
+        get => PosRequestActorScope.Current is { } remote ? remote.Principal : _principal;
+        private set => _principal = value;
+    }
     public string? RequestedPath { get; private set; }
     public bool IsAuthenticated => User is not null;
     public bool HasOpenShift => WorkSession?.Status == WorkSessionStatus.Open;
@@ -475,8 +493,15 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 
     public async Task<bool> NeedsSetupAsync() => await users.CountAsync() == 0;
 
+    private static void RejectInRemoteScope()
+    {
+        if (PosRequestActorScope.Current is not null)
+            throw new InvalidOperationException("Phiên của máy khách LAN không được thay đổi đăng nhập trên máy chủ.");
+    }
+
     public async Task<(bool Success, string? Error)> SetupAdministratorAsync(string displayName, string username, string password)
     {
+        RejectInRemoteScope();
         if (await users.CountAsync() != 0) return (false, "Thiết lập ban đầu đã hoàn tất.");
         var validation = ValidateCredentials(displayName, username, password);
         if (validation is not null) return (false, validation);
@@ -489,6 +514,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 
     public async Task<(bool Success, string? Error)> LoginAsync(string username, string password)
     {
+        RejectInRemoteScope();
         var validation = ValidateLoginInput(username, password);
         if (validation is not null) return (false, validation);
         var normalized = AccessPolicy.NormalizeUsername(username);
@@ -539,10 +565,19 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         catch (InvalidOperationException ex) { return (false, ex.Message); }
         if (!validated.IsActive) return (false, "Ca làm việc đã tạm ngưng.");
         var now = DateTimeOffset.Now;
-        WorkSession = new(Guid.NewGuid().ToString("N"), User.Id, User.DisplayName, User.RoleId, User.RoleName,
+        var opened = new WorkSession(Guid.NewGuid().ToString("N"), User.Id, User.DisplayName, User.RoleId, User.RoleName,
             businessDate ?? validated.BusinessDateFor(now.LocalDateTime), validated.Shift, openingCash, now,
             ShiftTemplateId: validated.Id, ShiftCode: validated.Code, ShiftName: validated.Name,
             ShiftStartsAt: validated.StartsAt, ShiftEndsAt: validated.EndsAt);
+        if (PosRequestActorScope.Current is not null)
+        {
+            // A remote actor opens its own persisted shift; the Server UI identity is untouched.
+            // The Client re-reads its session snapshot after this request.
+            if (await workSessions.FindOpenForUserAsync(User.Id) is not null) return (true, null);
+            await workSessions.SaveAsync(opened);
+            return (true, null);
+        }
+        WorkSession = opened;
         await workSessions.SaveAsync(WorkSession);
         Changed?.Invoke();
         return (true, null);
@@ -565,19 +600,24 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
 
     public void ClearWorkSessionIf(string workSessionId)
     {
-        if (WorkSession?.Id != workSessionId) return;
-        WorkSession = null;
+        // Always the Server UI's own state: a remote close of the same persisted shift must
+        // also release a Server UI that still holds it. The remote actor re-reads its session.
+        if (_workSession?.Id != workSessionId) return;
+        _workSession = null;
         Changed?.Invoke();
     }
 
     public void Logout()
     {
+        RejectInRemoteScope();
         AdvanceIdentity();
         User = null; WorkSession = null; RequestedPath = null; Principal = new(new ClaimsIdentity()); Changed?.Invoke();
     }
 
     public async Task RefreshAsync()
     {
+        // The remote actor was resolved fresh from persistent stores for this request.
+        if (PosRequestActorScope.Current is not null) return;
         var signedIn = User;
         if (signedIn is null) return;
         var generation = IdentityGeneration;
@@ -606,13 +646,19 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     private void SetIdentity(UserAccount account)
     {
         User = account;
+        Principal = BuildPrincipal(account, "LocalPassword");
+    }
+
+    internal static ClaimsPrincipal BuildPrincipal(UserAccount account, string authenticationType)
+    {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, account.Id), new(ClaimTypes.Name, account.DisplayName),
             new("account_id", account.Id), new("role_id", account.RoleId), new("role_name", account.RoleName),
         };
-        claims.AddRange(account.Permissions.Select(permission => new Claim("permission", PermissionClaimCatalog.Key(permission))));
-        Principal = new(new ClaimsIdentity(claims, "LocalPassword", ClaimTypes.Name, "role_name"));
+        claims.AddRange(account.Permissions.Where(PermissionClaimCatalog.IsKnown)
+            .Select(permission => new Claim("permission", PermissionClaimCatalog.Key(permission))));
+        return new(new ClaimsIdentity(claims, authenticationType, ClaimTypes.Name, "role_name"));
     }
 
     public static string? ValidateLoginInput(string username, string password)
@@ -636,7 +682,7 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
     }
 }
 
-public sealed class UserAdministration
+public sealed class UserAdministration : IUserAdministration
 {
     private readonly IUserStore users;
     private readonly IRoleStore roles;
@@ -675,7 +721,7 @@ public sealed class UserAdministration
     private void EnsureAuthorized() { if (!auth.HasPermission(PosPermission.UsersManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền quản lý người dùng."); }
 }
 
-public sealed class RoleAdministration(IRoleStore roles, AuthSession auth)
+public sealed class RoleAdministration(IRoleStore roles, AuthSession auth) : IRoleAdministration
 {
     public Task<IReadOnlyList<RoleRecord>> AllAsync() { EnsureAuthorized(); return roles.AllAsync(); }
     public Task<int> AssignedAccountCountAsync(string roleId) { EnsureAuthorized(); return roles.AssignedAccountCountAsync(roleId); }

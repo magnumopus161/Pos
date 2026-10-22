@@ -28,6 +28,14 @@ internal sealed partial class LanServerHost
             var command = await BodyAsync<LanSettlePreparedCheckoutCommand>(context);
             if (LanPreparedSettlementValidation.Normalize(command) is null) { await EmptyAsync(context, 400); return; }
             if (_preparedSettlement is null) { await EmptyAsync(context, 501); return; }
+#if DEBUG
+            // Hold the FIRST settle request — or the FIRST settle receipt lookup — BEFORE any storage action: the
+            // Server receives the intent but never replies within an operator-visible period, so the Client observes
+            // an unknown outcome. Holding the lookup too is what leaves the outcome genuinely unknown: otherwise the
+            // Client recovers it from the receipt. Recovery after restart reuses the SAME immutable intent.
+            if (E2eLanPreparedSettlementFault.TryConsume(receiptOnly))
+                await Task.Delay(TimeSpan.FromSeconds(150), context.Token);
+#endif
             result = receiptOnly
                 ? await _preparedSettlement.FindPreparedCheckoutSettlementAsync(command!, actor.UserId, actor.WorkSessionId)
                 : await _preparedSettlement.SettlePreparedCheckoutAsync(command!, actor.UserId, actor.WorkSessionId);
@@ -41,6 +49,16 @@ internal sealed partial class LanServerHost
         }
         // Receipt lookup: null (missing, changed intent, other actor/shift) is unresolved, never inferred.
         if (result is null) { await EmptyAsync(context, 404); return; }
+#if DEBUG
+        // Committed, but the reply is withheld: the Client must treat the outcome as unknown, and the durable
+        // receipt is what a later reconcile reads.
+        if (!receiptOnly && result.Outcome is LanCashPaymentOutcome.Applied or LanCashPaymentOutcome.Replayed
+            && E2eLanPreparedSettlementFault.TryConsumeAfterCommit())
+        {
+            await Task.Delay(TimeSpan.FromSeconds(150), context.Token);
+            return;
+        }
+#endif
         var status = result.Outcome switch
         {
             LanCashPaymentOutcome.Invalid => 400,

@@ -1,41 +1,38 @@
 @page "/connect-server"
 @using System.Text.Json
 @layout CheckoutLayout
-@implements IAsyncDisposable
+@implements IDisposable
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
-@inject IJSRuntime JS
 
 <div class="flex h-full items-center justify-center overflow-auto bg-background p-4">
     <Card Class="w-full max-w-lg">
         <CardHeader>
             <CardTitle><h1>Kết nối cửa hàng</h1></CardTitle>
-            <CardDescription>Ghép máy chủ trước khi đăng nhập. Hai máy cần cùng mạng Wi-Fi hoặc LAN.</CardDescription>
+            <CardDescription>Máy Client tìm máy chủ trong cùng mạng; quản trị viên xác nhận yêu cầu trên màn hình Server.</CardDescription>
         </CardHeader>
         <CardContent Class="space-y-4">
-            <Button Type="button" Variant="outline" OnClick="SearchAsync" Disabled="@_busy" id="lan-discover">Tìm máy chủ trong mạng</Button>
+            <Button Type="button" Variant="outline" OnClick="SearchAsync" Disabled="@_busy" id="lan-discover">@(_busy ? "Đang tìm…" : "Tìm máy chủ trong mạng")</Button>
             @foreach (var candidate in _candidates)
             {
-                <Button Type="button" Variant="outline" Class="w-full" OnClick="@(() => Select(candidate))" Disabled="@_busy">@candidate.DisplayName · @candidate.Endpoint.Host</Button>
+                <Button Type="button" Variant="@(_endpoint == candidate.Endpoint.AbsoluteUri ? "default" : "outline")"
+                        Class="w-full justify-start" OnClick="@(() => Select(candidate))" Disabled="@_busy"
+                        data-testid="lan-server-candidate" aria-pressed="@(_endpoint == candidate.Endpoint.AbsoluteUri ? "true" : "false")">
+                    @candidate.DisplayName · @candidate.Endpoint.Host
+                </Button>
             }
             <Field Invalid="@(_endpointError is not null)">
                 <FieldLabel For="lan-server-endpoint">Máy chủ đã chọn</FieldLabel>
-                <Input id="lan-server-endpoint" @bind-Value="_endpoint" placeholder="Chọn máy chủ phía trên hoặc nhập địa chỉ HTTPS" autocomplete="off" aria-invalid="@(_endpointError is not null ? "true" : null)" />
+                <Input id="lan-server-endpoint" @bind-Value="_endpoint" placeholder="Chọn máy chủ tìm thấy trong mạng" autocomplete="off" aria-invalid="@(_endpointError is not null ? "true" : null)" />
                 @if (_endpointError is not null) { <FieldError>@_endpointError</FieldError> }
-                <FieldDescription>Nếu mạng chặn tự tìm, quét QR trên Server hoặc nhập địa chỉ của máy chủ.</FieldDescription>
+                <FieldDescription>Ưu tiên chọn máy chủ tìm thấy phía trên. Chỉ nhập địa chỉ HTTPS nội bộ khi mạng chặn tự tìm.</FieldDescription>
             </Field>
-            <Field Invalid="@(_otpError is not null)">
-                <FieldLabel For="lan-pairing-code">Mã ghép máy (6 số)</FieldLabel>
-                <Input id="lan-pairing-code" @bind-Value="_otp" inputmode="numeric" maxlength="6" autocomplete="off" aria-invalid="@(_otpError is not null ? "true" : null)" />
-                @if (_otpError is not null) { <FieldError>@_otpError</FieldError> }
-                <FieldDescription>Trên Server: Cài đặt → Ghép máy Client → Tạo mã ghép máy.</FieldDescription>
-            </Field>
-            <Button Type="button" OnClick="PairOtpAsync" Disabled="@_busy" Class="w-full" id="lan-pairing-submit">Ghép máy và tiếp tục</Button>
-            <Separator />
-            <Button Type="button" Variant="outline" OnClick="ScanAsync" Disabled="@_busy" id="lan-pairing-scan">Quét QR trên máy chủ</Button>
-            <video id="lan-pairing-camera" class="w-full" hidden="@(!_scanning)" autoplay playsinline muted aria-label="Camera quét mã ghép máy"></video>
-            @if (_scanning) { <Button Type="button" Variant="outline" OnClick="StopScanAsync">Dừng quét</Button> }
-            @if (_notice is not null) { <p role="status" class="text-muted-foreground">@_notice</p> }
+            <Button Type="button" OnClick="PairOneTapAsync" Disabled="@_busy" Class="w-full" id="lan-pairing-one-tap">
+                @(_waiting ? "Đang chờ máy chủ cho phép…" : "Xin kết nối máy chủ")
+            </Button>
+            <FieldDescription>Máy chủ sẽ hiện hộp thoại <em>Cho phép thiết bị kết nối?</em> để nhân viên đang ở máy chủ chấp nhận hoặc từ chối — không cần tài khoản quản trị.</FieldDescription>
+            @if (_waiting) { <p role="status" class="text-muted-foreground" id="lan-pairing-waiting">Đang chờ máy chủ cho phép…</p> }
+            @if (_notice is not null) { <p role="status" class="text-muted-foreground" id="lan-search-notice">@_notice</p> }
             @if (_error is not null) { <Alert Variant="destructive" role="alert"><AlertDescription>@_error</AlertDescription></Alert> }
         </CardContent>
     </Card>
@@ -45,13 +42,19 @@
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
     private IReadOnlyList<LanDiscoveryCandidate> _candidates = [];
     private string _endpoint = "";
-    private string _otp = "";
-    private string? _error, _notice, _endpointError, _otpError;
-    private bool _busy, _scanning;
+    private string? _error, _notice, _endpointError;
+    private bool _busy, _waiting;
     private readonly CancellationTokenSource _stop = new();
-    private IJSObjectReference? _scanner;
+
     protected override async Task OnInitializedAsync() => await SearchAsync();
-    private void Select(LanDiscoveryCandidate candidate) { _endpoint = candidate.Endpoint.AbsoluteUri; _endpointError = null; }
+
+    private void Select(LanDiscoveryCandidate candidate)
+    {
+        _endpoint = candidate.Endpoint.AbsoluteUri;
+        _endpointError = null;
+        _error = null;
+    }
+
     private async Task SearchAsync()
     {
         if (_busy) return;
@@ -59,66 +62,94 @@
         _error = null;
         try
         {
-            var result = await LanDiscovery.DiscoverAsync(LanDiscoveryRole.Client, LanNetworkPolicy.IsPrivateOrLoopback, cancellationToken: _stop.Token);
+#if DEBUG && ANDROID
+            E2eLanDiscoveryEvidence.BeforeSnapshot();
+#endif
+            var result = await LanDiscovery.DiscoverAsync(LanDiscoveryRole.Client,
+                LanNetworkPolicy.IsPrivateOrLoopback, cancellationToken: _stop.Token);
+#if DEBUG && ANDROID
+            E2eLanDiscoveryEvidence.AfterResult(result);
+#endif
             _candidates = result.Candidates;
-            _notice = _candidates.Count == 0 ? "Chưa tìm thấy máy chủ. Kiểm tra Server đang chạy, cùng mạng và mạng không chặn kết nối giữa các máy. Bạn vẫn có thể quét QR." : "Chọn đúng máy chủ của cửa hàng rồi nhập mã trên Server.";
+            // A finished search NEVER discards what the operator already picked or typed: an empty candidate list
+            // (client isolation, firewall, a Server that is still starting) must not wipe a working address.
+            if (string.IsNullOrWhiteSpace(_endpoint) && _candidates.Count == 1) Select(_candidates[0]);
+            _notice = _candidates.Count switch
+            {
+                0 => "Chưa tìm thấy máy chủ. Kiểm tra Server đang chạy, hai máy cùng mạng và mạng không chặn kết nối giữa các thiết bị.",
+                1 => "Đã tìm thấy máy chủ. Bấm Xin kết nối máy chủ để quản trị viên xác nhận trên Server.",
+                _ => "Chọn đúng máy chủ của cửa hàng rồi bấm Xin kết nối máy chủ."
+            };
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
         finally { _busy = false; }
     }
-    private async Task PairOtpAsync()
+
+    /// <summary>No operator-visible secret: the Server approves this named device and the protocol exchanges its
+    /// ephemeral SRP secret internally exactly once.</summary>
+    private async Task PairOneTapAsync()
     {
-        _endpointError = LanDiscovery.TryValidateEndpoint(_endpoint.Trim(), LanNetworkPolicy.IsPrivateOrLoopback, out _) ? null : "Chọn máy chủ hoặc nhập địa chỉ HTTPS trong mạng riêng.";
-        _otpError = _otp.Length == 6 && _otp.All(c => c is >= '0' and <= '9') ? null : "Nhập đúng 6 chữ số trên máy chủ.";
-        if (_endpointError is not null || _otpError is not null) return;
-        await PairAsync(async () => { using var transport = new LanPairingTransport(_endpoint.Trim()); return await transport.PairOtpAsync(_otp, _stop.Token); });
-    }
-    private async Task PairAsync(Func<Task<LanPairingEnrollment?>> action)
-    {
-        if (_busy) return;
+        _endpointError = LanDiscovery.TryValidateEndpoint(_endpoint.Trim(), LanNetworkPolicy.IsPrivateOrLoopback, out _)
+            ? null : "Chọn máy chủ tìm thấy trong mạng hoặc nhập địa chỉ HTTPS nội bộ hợp lệ.";
+        if (_endpointError is not null || _busy) return;
         _busy = true;
+        _waiting = true;
         _error = null;
+        _notice = null;
         try
         {
-            var result = await action();
-            if (result is null) { _error = "Không thể ghép máy. Mã sai, đã dùng hoặc hết hạn. Hãy tạo mã mới trên đúng Server."; return; }
-            var enrolment = Services.GetRequiredService<ILanClientEnrollment>();
-            var saved = await enrolment.ConfigureAsync(result.Endpoint, result.CertificateSha256, _stop.Token);
-            if (!saved.Success) { _error = saved.Error; return; }
-            _otp = "";
-            var target = Login.SafeReturnUrl(ReturnUrl);
-            Navigation.NavigateTo(target is null ? "/login" : "/login?returnUrl=" + Uri.EscapeDataString(target), replace: true);
+            using var transport = new LanPairingTransport(_endpoint.Trim());
+            var join = await transport.PairJoinAsync(DeviceName(), _stop.Token);
+            switch (join.Outcome)
+            {
+                case PairJoinOutcome.NoWindow:
+                    _error = "Máy chủ chưa bật cho phép thêm thiết bị. Trên Server: Cài đặt → Ghép máy Client → Cho phép ghép thiết bị mới.";
+                    return;
+                case PairJoinOutcome.Denied:
+                    _error = "Máy chủ đã từ chối thiết bị này. Hãy hỏi quản trị viên rồi thử lại.";
+                    return;
+                case PairJoinOutcome.Expired:
+                    _error = "Yêu cầu ghép máy đã hết hạn. Hãy gửi lại yêu cầu để quản trị viên xác nhận.";
+                    return;
+                case PairJoinOutcome.Failed:
+                    _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối rồi thử lại; tài khoản chưa được gửi đi.";
+                    return;
+            }
+            await SaveEnrollmentAsync(join.Enrollment!);
+        }
+        catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
+        {
+            _error = "Kết nối hết thời gian. Hãy gửi lại yêu cầu để quản trị viên xác nhận.";
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or ArgumentException or InvalidOperationException)
-        { _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối và tạo mã ghép mới; tài khoản chưa được gửi đi."; }
-        catch (OperationCanceledException) when (!_stop.IsCancellationRequested) { _error = "Kết nối hết thời gian. Hãy thử lại với mã mới."; }
-        finally { _busy = false; }
+        {
+            _error = "Không thể xác nhận máy chủ. Kiểm tra kết nối rồi thử lại; tài khoản chưa được gửi đi.";
+        }
+        finally { _busy = false; _waiting = false; }
     }
-    private async Task ScanAsync()
+
+    private static string DeviceName()
     {
-        _error = null;
-        _scanning = true;
         try
         {
-            _scanner ??= await JS.InvokeAsync<IJSObjectReference>("import", "./lan-pairing.js");
-            await InvokeAsync(StateHasChanged);
-            var payload = await _scanner.InvokeAsync<string?>("scan", _stop.Token, "lan-pairing-camera");
-            if (!LanPairingQrCommand.TryParseQrPayload(payload, out var command)) { _error = "QR không hợp lệ hoặc không phải mã ghép máy POS."; return; }
-            await PairAsync(async () => { using var transport = new LanPairingTransport(command!.Endpoint, command.CertificateSha256); return await transport.PairQrAsync(command, _stop.Token); });
+            var name = Microsoft.Maui.Devices.DeviceInfo.Current.Name;
+            return string.IsNullOrWhiteSpace(name) ? "Máy khách" : name.Trim();
         }
-        catch (JSException) { _error = "Thiết bị chưa hỗ trợ quét QR hoặc camera bị từ chối. Hãy dùng mã 6 số."; }
-        finally { await StopScanAsync(); }
+        catch (Exception) { return "Máy khách"; }
     }
-    private async Task StopScanAsync()
+
+    private async Task SaveEnrollmentAsync(LanPairingEnrollment result)
     {
-        _scanning = false;
-        if (_scanner is not null) { try { await _scanner.InvokeVoidAsync("stop"); } catch (JSException) { } }
+        var enrolment = Services.GetRequiredService<ILanClientEnrollment>();
+        var saved = await enrolment.ConfigureAsync(result.Endpoint, result.CertificateSha256, _stop.Token);
+        if (!saved.Success) { _error = saved.Error; return; }
+        var target = Login.SafeReturnUrl(ReturnUrl);
+        Navigation.NavigateTo(target is null ? "/login" : "/login?returnUrl=" + Uri.EscapeDataString(target), replace: true);
     }
-    public async ValueTask DisposeAsync()
+
+    public void Dispose()
     {
-        await _stop.CancelAsync();
-        await StopScanAsync();
-        if (_scanner is not null) await _scanner.DisposeAsync();
+        _stop.Cancel();
         _stop.Dispose();
     }
 }

@@ -1,4 +1,3 @@
-@implements IDisposable
 @inject IServiceProvider Services
 @inject IPosSession Auth
 
@@ -7,20 +6,37 @@
     <Card Size="sm" id="lan-server-pairing">
         <CardHeader>
             <CardTitle>Ghép máy Client</CardTitle>
-            <CardDescription>Máy Client tự tìm cửa hàng trong cùng mạng. Tạo mã dùng một lần rồi nhập mã hoặc quét QR trên màn hình kết nối của Client.</CardDescription>
+            <CardDescription>
+                Máy Client tự tìm cửa hàng trong cùng mạng. Khi máy khách xin kết nối, máy chủ hiện hộp thoại
+                Cho phép / Từ chối ngay trên màn hình này — không đọc, nhập hoặc gửi mã ghép.
+            </CardDescription>
         </CardHeader>
         <CardContent Class="space-y-3">
-            <Button Type="button" OnClick="IssueAsync" Disabled="@_busy" id="lan-pairing-issue">Tạo mã ghép máy</Button>
-            @if (_issuance is { } issuance && issuance.ExpiresAt > DateTimeOffset.UtcNow)
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <FieldLabel For="lan-pairing-enabled">Cho phép ghép thiết bị mới</FieldLabel>
+                    <FieldDescription>Tắt khi quán không thêm máy mới; yêu cầu kết nối bị từ chối và không hiện hộp thoại Cho phép.</FieldDescription>
+                </div>
+                @* The library Switch declares no Disabled parameter: a `Disabled="_busy"` here would be splatted
+                   through AdditionalAttributes as the literal attribute disabled="_busy" and would leave the
+                   operator unable to switch pairing at all. Concurrency is guarded inside ToggleEnabledAsync. *@
+                <Switch id="lan-pairing-enabled" aria-label="Cho phép ghép thiết bị mới"
+                        Checked="_enabled" CheckedChanged="ToggleEnabledAsync" />
+            </div>
+
+            @if (_enabled)
             {
-                <Field>
-                    <FieldLabel For="lan-pairing-otp">Mã ghép máy (6 số)</FieldLabel>
-                    <Input id="lan-pairing-otp" Value="@issuance.Otp6" readonly="readonly" autocomplete="off" />
-                    <FieldDescription>Mã hết hạn sau 2 phút, chỉ ghép được một máy. Không gửi mã cho người lạ.</FieldDescription>
-                </Field>
-                <QrCode Value="@issuance.ToQrPayload().ToPayload()" Size="220" AriaLabel="QR ghép máy Client" BackgroundColor="white" ForegroundColor="black" />
-                <Button Type="button" Variant="outline" OnClick="Cancel">Hủy mã ghép</Button>
+                <Alert role="status" id="lan-pairing-waiting">
+                    <AlertDescription>Đang chờ máy Client trong cùng mạng xin kết nối. Không cần tài khoản quản trị: bất kỳ nhân viên nào đang ở máy chủ đều bấm được Cho phép hoặc Từ chối.</AlertDescription>
+                </Alert>
             }
+            else
+            {
+                <Alert role="status" id="lan-pairing-disabled">
+                    <AlertDescription>Đang tắt ghép thiết bị mới. Các máy đã ghép vẫn hoạt động; yêu cầu mới sẽ không được nhận.</AlertDescription>
+                </Alert>
+            }
+
             @if (_error is not null)
             {
                 <Alert Variant="destructive" role="alert"><AlertDescription>@_error</AlertDescription></Alert>
@@ -30,12 +46,21 @@
 }
 
 @code {
-    private LanPairingIssuance? _issuance;
+    private LanServerHost? _host;
     private string? _error;
     private bool _busy;
-    private async Task IssueAsync()
+    private bool _enabled = true;
+
+    protected override void OnInitialized()
     {
-        if (_busy) return;
+        if (Services.GetService<LanServerHost>() is not { } host) return;
+        _host = host;
+        _enabled = host.PairingEnabled;
+    }
+
+    private async Task ToggleEnabledAsync(bool enabled)
+    {
+        if (_busy || _host is null) return;
         _busy = true;
         _error = null;
         try
@@ -43,16 +68,13 @@
             await Auth.RefreshAsync();
             if (!Auth.IsAuthenticated || !Auth.HasPermission(PosPermission.SettingsManage))
                 throw new UnauthorizedAccessException();
-            _issuance = Services.GetRequiredService<LanServerHost>().IssuePairing();
+            _host.PairingEnabled = enabled;
+            _enabled = _host.PairingEnabled;
         }
-        catch (UnauthorizedAccessException) { _error = "Không có quyền ghép thiết bị. Hãy đăng nhập bằng tài khoản quản trị được cấp quyền."; }
-        catch (InvalidOperationException) { _error = "Máy chủ chưa sẵn sàng. Kiểm tra kết nối mạng trước khi tạo mã."; }
+        catch (UnauthorizedAccessException)
+        {
+            _error = "Không có quyền ghép thiết bị. Hãy đăng nhập bằng tài khoản quản trị được cấp quyền.";
+        }
         finally { _busy = false; }
     }
-    private void Cancel()
-    {
-        Services.GetService<LanServerHost>()?.Pairing.Cancel();
-        _issuance = null;
-    }
-    public void Dispose() => Cancel();
 }

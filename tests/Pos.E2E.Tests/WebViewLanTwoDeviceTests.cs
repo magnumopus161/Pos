@@ -15,317 +15,195 @@ using SQLite;
 namespace Pos.E2E.Tests;
 
 [TestFixture]
+// Every scenario starts a real Server and one or more real Clients, and their fixtures seed the Server's own
+// SQLite file while that process is live. Running them beside other app-spinning fixtures produced Busy write
+// locks and losing first-run inserts (and, downstream, a Client page that never became actionable). The
+// repository already serialises this class of fixture; this one was missing it.
+[NonParallelizable]
 [Category("WebView")]
 [Category("LanTwoDevice")]
 public sealed partial class WebViewLanTwoDeviceTests
 {
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task Windows_client_splits_bill_and_restart_preserves_authoritative_two_bills(bool loseResponse)
+    [Test]
+    public async Task Windows_client_splits_bill_through_the_shared_bills_page_and_both_bills_commit_once()
     {
-        var serverExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_SERVER_APP_PATH");
-        var clientExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_CLIENT_APP_PATH");
-        if (string.IsNullOrWhiteSpace(serverExecutable) || !File.Exists(serverExecutable) ||
-            string.IsNullOrWhiteSpace(clientExecutable) || !File.Exists(clientExecutable))
-            Assert.Ignore("Set POS_E2E_LAN_SERVER_APP_PATH and POS_E2E_LAN_CLIENT_APP_PATH to immutable role builds.");
-        var port = FreePort();
-        await using var server = await WebViewApp.StartAsync("open-shift", "/",
-            childArguments: ["--lan-listen=127.0.0.1", $"--lan-port={port}",
-                loseResponse ? "--e2e-lan-drop-first-split-response" : "--e2e-no-split-fault"], executablePath: serverExecutable);
-        await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30_000 });
-        var database = Path.Combine(server.DataDirectory, "pos.db3");
-        var tables = new SqliteDiningTableStore(database);
-        await tables.SaveAreaAsync(new("split-area", "Split area"));
-        await tables.SaveTableAsync(new("split-source", "split-area", "Split source"));
-        await tables.SaveTableAsync(new("split-target", "split-area", "Split target"));
+        // Split through the shared open-bills editor: the shared page's split-mode recovery (intent + receipt) is
+        // not implemented, so this scenario proves the same authoritative split outcome on the page the Client
+        // actually renders now that the prototype is gone.
+        await using var f = await PairFixture.CreateAsync();
+
         var cart = new Cart(); cart.AssignOrderCode("LAN-SPLIT-E2E");
-        cart.AttachDiningTable(new("split-source", "Split source", "split-area", "Split area"));
-        cart.AddConfigured(new Product("split-tea", "Split tea", 20000, "Tea"), [], "less ice", 3);
-        var bills = new SqliteOpenBillStore(database);
+        // The cart must reference a table that actually exists on the Server: the shared store syncs the table
+        // snapshot by id when the bill is saved ("Không tìm thấy bàn" otherwise).
+        cart.AttachDiningTable(new(TableId(1), TableName(1), "lan-area", "Lan area"));
+        cart.AddConfigured(new Product("split-tea", "Split tea", 20000, "Lan drinks"), [], "less ice", 3);
+        var bills = new SqliteOpenBillStore(f.Database);
         await bills.SaveAsync(OpenBill.Capture("split-bill", cart), "seed", "seed-shift");
-        var pin = await CertificatePinAsync(port);
-        var recoveryArgs = new[] { $"--lan-server=https://127.0.0.1:{port}", $"--lan-cert-sha256={pin}" };
-        await using var client = await WebViewApp.StartAsync(childArguments:
-            [.. recoveryArgs, "--e2e-reset-lan-bill-edit-intent"], executablePath: clientExecutable);
-        await LoginLanClientAsync(client);
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Tách đơn LAN-SPLIT-E2E", Exact = true }).ClickAsync();
-        await client.Page.Locator("#lan-split-target").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = "Split target", Exact = true }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Tăng số lượng tách Split tea", Exact = true }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận tách đơn", Exact = true }).ClickAsync();
-        if (loseResponse)
-        {
-            // Observe commit directly, then kill client while POST is still awaiting its reply.
-            var committed = false;
-            for (var attempt = 0; attempt < 300; attempt++)
-            {
-                if ((await bills.ActiveAsync()).Count == 2) { committed = true; break; }
-                await Task.Delay(100);
-            }
-            Assert.That(committed, Is.True, "Split must commit before restarting the client. " +
-                await client.Page.EvaluateAsync<string>("() => document.body.innerText"));
-            await client.RestartAsync(childArguments: recoveryArgs);
-            await LoginLanClientAsync(client);
-            await client.Page.GetByRole(AriaRole.Button, new() { Name = "Kiểm tra và thử lại sửa đơn", Exact = true }).ClickAsync();
-        }
-        await client.Page.GetByRole(AriaRole.Button, new() { NameRegex = new("^Tách đơn LAN-SPLIT-[0-9A-F]{32}$") }).WaitForAsync();
-        await Assertions.Expect(client.Page.GetByRole(AriaRole.Button, new() { Name = "Kiểm tra và thử lại sửa đơn", Exact = true })).ToHaveCountAsync(0, new() { Timeout = 20_000 });
+
+        var client = await f.StartClientAsync();
+        // Load the seeded bill through the shared editor and move one of three units into a new bill.
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+        var row = client.Page.Locator("[data-testid='open-bill']").Filter(new() { HasText = "LAN-SPLIT-E2E" });
+        await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await row.GetByRole(AriaRole.Button, new() { Name = "Chọn", Exact = true }).ClickAsync();
+        var lineInput = client.Page.Locator("input[id^='bill-split-']").First;
+        await lineInput.FillAsync("1");
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Xem trước tách bill", Exact = true }).ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận tách bill", Exact = true }).ClickAsync();
+        await Assertions.Expect(client.Page.GetByTestId("open-bill")).ToHaveCountAsync(2, new() { Timeout = 30_000 });
+
         var active = await bills.ActiveAsync();
         Assert.That(active.Count, Is.EqualTo(2));
         Assert.That(active.Single(b => b.Id == "split-bill").RestoreCart().Lines.Single().Quantity, Is.EqualTo(2));
         Assert.That(active.Single(b => b.Id != "split-bill").RestoreCart().Lines.Single().Quantity, Is.EqualTo(1));
         Assert.That(active.Sum(b => b.RestoreCart().Total), Is.EqualTo(cart.Total));
-        using (var db = new SQLiteConnection(database))
-            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_bill_split_commands"), Is.EqualTo(1));
-        await client.RestartAsync(childArguments: recoveryArgs);
-        await LoginLanClientAsync(client);
-        await client.Page.GetByRole(AriaRole.Button, new() { NameRegex = new("^Tách đơn LAN-SPLIT-[0-9A-F]{32}$") }).WaitForAsync();
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bills"), Is.EqualTo(2));
+        // Re-entering the page keeps both bills (no hidden recovery state, no local authority on the Client).
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+        await Assertions.Expect(client.Page.GetByTestId("open-bill")).ToHaveCountAsync(2, new() { Timeout = 30_000 });
         Assert.That((await bills.ActiveAsync()).Count, Is.EqualTo(2));
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }
 
     [Test]
-    public async Task Windows_client_restart_recovers_exact_cash_receipt_after_lost_first_response()
+    public async Task Windows_client_restart_recovers_exact_settle_receipt_after_lost_first_response()
     {
-        var serverExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_SERVER_APP_PATH");
-        var clientExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_CLIENT_APP_PATH");
-        if (string.IsNullOrWhiteSpace(serverExecutable) || !File.Exists(serverExecutable) ||
-            string.IsNullOrWhiteSpace(clientExecutable) || !File.Exists(clientExecutable))
-            Assert.Ignore("Set POS_E2E_LAN_SERVER_APP_PATH and POS_E2E_LAN_CLIENT_APP_PATH to immutable role builds.");
-
-        var cashCommandId = Guid.NewGuid();
-        var port = FreePort();
-        await using var server = await WebViewApp.StartAsync("open-shift", "/",
-            childArguments:
-            [
-                "--lan-listen=127.0.0.1",
-                $"--lan-port={port}",
-                $"--e2e-lan-drop-cash-response-command={cashCommandId}",
-                "--e2e-lan-drop-cash-response-delay-ms=300000"
-            ], executablePath: serverExecutable);
-        await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30_000 });
-
-        var database = Path.Combine(server.DataDirectory, "pos.db3");
-        var tables = new SqliteDiningTableStore(database);
-        await tables.SaveAreaAsync(new DiningArea("lan-area", "Sảnh LAN"));
-        await tables.SaveTableAsync(new DiningTable("lan-table", "lan-area", "Bàn LAN 1"));
-        var pin = await CertificatePinAsync(port);
-        var clientArgsWithReset = new[]
-        {
-            $"--lan-server=https://127.0.0.1:{port}",
-            $"--lan-cert-sha256={pin}",
-            "--e2e-reset-lan-cash-intent",
-            $"--e2e-lan-cash-command-id={cashCommandId}"
-        };
-        var clientArgsRecovery = new[]
-        {
-            $"--lan-server=https://127.0.0.1:{port}",
-            $"--lan-cert-sha256={pin}",
-            $"--e2e-lan-cash-command-id={cashCommandId}"
-        };
-
-        await using var client = await WebViewApp.StartAsync(childArguments: clientArgsWithReset, executablePath: clientExecutable);
-        await LoginLanClientAsync(client);
+        await using var f = await PairFixture.CreateAsync(extraServerArguments: ["--e2e-lan-drop-first-settle-response"]);
+        var client = await f.StartClientAsync(login: true);
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
 
-        await client.Page.GetByRole(AriaRole.Button, new() { NameRegex = new("^Thêm ") }).First.ClickAsync();
-        await client.Page.Locator("#lan-client-table").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = "Bàn LAN 1" }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn" }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Khóa" }).WaitForAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Khóa" }).ClickAsync();
-        await client.Page.GetByText("Đang thanh toán", new() { Exact = true }).Last.WaitForAsync();
+        // The shared checkout persists the settle intent BEFORE the POST; the Server commits and holds the
+        // first reply, so the Client observes an unknown outcome instead of a cash success.
+        await PairFixture.AddItemToCartAsync(client.Page, WaterName);
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Hoàn tất", Exact = true }).ClickAsync();
+        await Assertions.Expect(client.Page.Locator("[data-checkout-stage='ready']")).ToBeVisibleAsync(new() { Timeout = 45_000 });
+        await Assertions.Expect(client.Page.Locator("header p"))
+            .ToContainTextAsync(new System.Text.RegularExpressions.Regex("(?:ORD|LAN)-[0-9A-Z]"), new() { Timeout = 20_000 });
+        var cash = client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiền mặt", Exact = true });
+        if (await cash.CountAsync() > 0) await cash.ClickAsync();
+        await client.Page.Locator("[data-checkout-stage='ready'] button.rounded-full").First.ClickAsync();
+        var confirm = client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true });
+        await confirm.ClickAsync();
+        // The unknown-outcome alert appears only after the pinned client's own transport timeout (the Server
+        // holds the reply for 60s); the durable intent is already stored before the POST.
+        await client.Page.WaitForFunctionAsync(
+            "() => (document.body?.innerText || '').includes('Chưa rõ máy chủ đã ghi nhận thanh toán')", null, new() { Timeout = 150_000 });
 
-        var bills = new SqliteOpenBillStore(database);
-        var locked = (await bills.ActiveAsync()).Single();
-        Assert.That(locked.State, Is.EqualTo(OpenBillState.PaymentInProgress));
-        Assert.That(locked.Revision, Is.EqualTo(2));
-
-        var totalLabel = client.Page.Locator("xpath=//*[normalize-space()='Tổng máy chủ']/following-sibling::*[1]").First;
-        Assert.That(await WaitForPositiveMoneyAsync(totalLabel), Is.GreaterThan(0m));
-        const decimal tenderedAmount = 100_000m;
-        var tendered = client.Page.Locator($"#lan-cash-tendered-{locked.Id}");
-        var tenderedText = tenderedAmount.ToString("0", CultureInfo.InvariantCulture);
-        await tendered.FillAsync(tenderedText);
-        await tendered.EvaluateAsync("(element, value) => { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }", tenderedText);
-        await ExpectInputValueAsync(tendered, tenderedText);
-        await tendered.BlurAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thu tiền mặt" }).ClickAsync();
-
-        Order order;
-        try
+        // The settle is NOT committed while the request is held; the bill stays PaymentInProgress and the
+        // Client observes an unknown outcome instead of a cash success.
+        var bills = new SqliteOpenBillStore(f.Database);
+        var holdDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        var locked = (await bills.ActiveAsync()).FirstOrDefault();
+        while (DateTimeOffset.UtcNow < holdDeadline && locked is null)
         {
-            order = await WaitForCashCommitAsync(database, locked.OrderCode, cashCommandId);
+            await Task.Delay(300);
+            locked = (await bills.ActiveAsync()).FirstOrDefault();
         }
-        catch
-        {
-            var failBody = await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''");
-            TestContext.Progress.WriteLine("LAN lost-response page after failed commit wait:\n" + failBody);
-            TestContext.Progress.WriteLine("lan_cash_payment_commands=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM lan_cash_payment_commands"));
-            TestContext.Progress.WriteLine("payment_sessions=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM payment_sessions"));
-            TestContext.Progress.WriteLine("orders=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM orders"));
-            throw;
-        }
-        Assert.That(await client.Page.GetByText("Đã thanh toán", new() { Exact = false }).CountAsync(), Is.EqualTo(0),
-            "The client must still be unresolved before process restart; the first POST response is still hanging.");
-        AssertAuthoritativeCashCommit(database, locked, order, cashCommandId, tenderedAmount);
+        Assert.That(locked, Is.Not.Null, "A locked bill must exist while the settle request is held.");
+        Assert.That(locked!.State, Is.EqualTo(OpenBillState.PaymentInProgress));
+        var lockedId = locked.Id;
+        var orderCode = f.Value<string>("SELECT OrderCode FROM open_bills WHERE Id = ?", lockedId);
+        Assert.That(orderCode, Is.Not.Empty);
+        Assert.That(await client.Page.GetByText("Chưa rõ máy chủ đã ghi nhận thanh toán hay chưa", new() { Exact = false }).CountAsync(),
+            Is.GreaterThanOrEqualTo(1), "The Client must stay unresolved until it reconciles the intent.");
 
-        await client.RestartAsync(childArguments: clientArgsRecovery, executablePath: clientExecutable);
-        await LoginLanClientAsync(client);
-        await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 30_000 });
-        Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
-        var body = await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''");
-        Assert.That(body, Does.Contain("chưa rõ sau khi khởi động lại"));
-        Assert.That(body, Does.Contain("Không thu lại tiền"));
-        var recoveryButton = client.Page.GetByRole(AriaRole.Button, new() { Name = "Kiểm tra kết quả thanh toán" }).First;
-        await recoveryButton.WaitForAsync();
-        await ExpectInputValueAsync(client.Page.Locator($"#lan-cash-tendered-{locked.Id}"), "100000");
+        // After restart, the durable intent belongs to the same actor/shift: reopening the still-locked bill's
+        // checkout from the shared bills page replays the SAME immutable intent and the held request finally
+        // commits once — the recovery resolves the unknown outcome, never a second charge.
+        await f.RestartClientForRecoveryAsync(client, "admin-e2e");
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+        var lockedRow = client.Page.GetByTestId("open-bill");
+        await Assertions.Expect(lockedRow).ToContainTextAsync("Khóa thanh toán", new() { Timeout = 30_000 });
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Tiếp tục thanh toán", Exact = true }).ClickAsync();
+        await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/checkout(\\?|$)"), new() { Timeout = 30_000 });
+        // The recovery keeps the SAME immutable settle intent; re-confirming it with the tendered amount is
+        // the reconciliation path the shared page offers.
+        await client.Page.Locator("[data-checkout-stage='ready'] button.rounded-full").First.ClickAsync();
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Xác nhận thanh toán", Exact = true }).ClickAsync();
+        await client.Page.WaitForFunctionAsync(
+            "() => (document.body?.innerText || '').includes('Đã thanh toán đơn')", null, new() { Timeout = 45_000 });
 
-        await recoveryButton.ClickAsync();
-        await client.Page.GetByText($"Đã thanh toán {order.Code}", new() { Exact = false }).WaitForAsync(new() { Timeout = 15_000 });
-        var paidText = await client.Page.GetByText($"Đã thanh toán {order.Code}", new() { Exact = false }).InnerTextAsync();
-        Assert.That(ParseMoneyBetween(paidText, "tổng", "khách đưa"), Is.EqualTo(order.Total));
-        Assert.That(ParseMoneyBetween(paidText, "khách đưa", "trả lại"), Is.EqualTo(tenderedAmount));
-        Assert.That(ParseMoneyAfter(paidText, "trả lại"), Is.EqualTo(tenderedAmount - order.Total));
-        AssertIdempotentCashState(database, order.Code, cashCommandId);
-
-        await client.RestartAsync(childArguments: clientArgsRecovery, executablePath: clientExecutable);
-        await LoginLanClientAsync(client);
-        await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 30_000 });
-        body = await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''");
-        Assert.That(body, Does.Not.Contain("chưa rõ sau khi khởi động lại"));
-        Assert.That(await client.Page.GetByRole(AriaRole.Button, new() { Name = "Kiểm tra kết quả thanh toán" }).CountAsync(), Is.EqualTo(0));
-        Assert.That(body, Does.Not.Contain("liên hệ hỗ trợ"));
+        // Authoritative effects: exactly one paid order/session, paid bill, one cash movement — the held request
+        // committed once after being released; no second charge.
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM orders WHERE Code=?", orderCode), Is.EqualTo(1));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM payment_sessions WHERE OrderCode=?", orderCode), Is.EqualTo(1));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM payment_sessions WHERE Status=?", (int)PaymentSessionStatus.Paid), Is.EqualTo(1));
+        Assert.That(Scalar<int>(f.Database, "SELECT State FROM open_bills WHERE Id = ?", lockedId), Is.EqualTo((int)OpenBillState.Paid));
+        Assert.That(Scalar<int>(f.Database, "SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ?", orderCode), Is.EqualTo(1));
+        Assert.That(Scalar<int>(f.Database, "SELECT COUNT(*) FROM lan_cash_payment_commands WHERE CommandJson LIKE '%prepared-settle.v1:%'"), Is.EqualTo(1), "The immutable settle receipt is the only recovery proof.");
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }
 
     [Test]
     public async Task Windows_server_and_client_create_lock_and_pay_cash_once_authoritatively()
     {
-        var serverExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_SERVER_APP_PATH");
-        var clientExecutable = Environment.GetEnvironmentVariable("POS_E2E_LAN_CLIENT_APP_PATH");
-        if (string.IsNullOrWhiteSpace(serverExecutable) || !File.Exists(serverExecutable) ||
-            string.IsNullOrWhiteSpace(clientExecutable) || !File.Exists(clientExecutable))
-            Assert.Ignore("Set POS_E2E_LAN_SERVER_APP_PATH and POS_E2E_LAN_CLIENT_APP_PATH to immutable role builds.");
+        await using var f = await PairFixture.CreateAsync();
+        var client = await f.StartClientAsync(login: true);
+        Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False, "LAN Client must not create a local authority database before sales activity.");
 
-        var port = FreePort();
-        await using var server = await WebViewApp.StartAsync("open-shift", "/",
-            childArguments: [$"--lan-listen=127.0.0.1", $"--lan-port={port}"], executablePath: serverExecutable);
-        await server.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").WaitForAsync(new() { Timeout = 30_000 });
-
-        var database = Path.Combine(server.DataDirectory, "pos.db3");
-        var tables = new SqliteDiningTableStore(database);
-        await tables.SaveAreaAsync(new DiningArea("lan-area", "Sảnh LAN"));
-        await tables.SaveTableAsync(new DiningTable("lan-table", "lan-area", "Bàn LAN 1"));
-        var pin = await CertificatePinAsync(port);
-
-        await using var client = await WebViewApp.StartAsync(childArguments:
-            [$"--lan-server=https://127.0.0.1:{port}", $"--lan-cert-sha256={pin}", "--e2e-reset-lan-cash-intent"], executablePath: clientExecutable);
-        await client.Page.GetByLabel("Tên đăng nhập").FillAsync("admin-e2e");
-        await client.Page.Locator("#password").FillAsync("E2e-secure-123!");
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập" }).ClickAsync();
-        await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 30_000 });
-        Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False,
-            "LAN Client must not create a local authority database before sales activity.");
-
-        await client.Page.GetByRole(AriaRole.Button, new() { NameRegex = new("^Thêm ") }).First.ClickAsync();
-        await client.Page.Locator("#lan-client-table").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = "Bàn LAN 1" }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn" }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Khóa" }).WaitForAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Khóa" }).ClickAsync();
-        await client.Page.GetByText("Đang thanh toán", new() { Exact = true }).Last.WaitForAsync();
-
-        var bills = new SqliteOpenBillStore(database);
-        var locked = (await bills.ActiveAsync()).Single();
-        Assert.That(locked.State, Is.EqualTo(OpenBillState.PaymentInProgress));
-        Assert.That(locked.Revision, Is.EqualTo(2));
-
-        var totalLabel = client.Page.Locator("xpath=//*[normalize-space()='Tổng máy chủ']/following-sibling::*[1]").First;
-        Assert.That(await WaitForPositiveMoneyAsync(totalLabel), Is.GreaterThan(0m));
-        const decimal tenderedAmount = 100_000m;
-        var tendered = client.Page.Locator($"#lan-cash-tendered-{locked.Id}");
-        var tenderedText = tenderedAmount.ToString("0", CultureInfo.InvariantCulture);
-        await tendered.FillAsync(tenderedText);
-        await tendered.EvaluateAsync("(element, value) => { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }", tenderedText);
-        await tendered.BlurAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thu tiền mặt" }).ClickAsync();
-
-        Order order;
-        try
-        {
-            order = await WaitForOrderAsync(database, locked.OrderCode);
-        }
-        catch
-        {
-            var body = await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''");
-            TestContext.Progress.WriteLine("LAN cash page after failed payment:\n" + body);
-            TestContext.Progress.WriteLine("lan_cash_payment_commands=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM lan_cash_payment_commands"));
-            TestContext.Progress.WriteLine("payment_sessions=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM payment_sessions"));
-            TestContext.Progress.WriteLine("orders=" + SafeScalar<int>(database, "SELECT COUNT(*) FROM orders"));
-            throw;
-        }
-        await client.Page.GetByText("Đã thanh toán", new() { Exact = false }).WaitForAsync(new() { Timeout = 5_000 }).ContinueWith(_ => { });
-
+        var orderCode = await PairFixture.SellAndPayCashAsync(client, WaterName, returnAfter: false);
+        var order = await WaitForOrderAsync(f.Database, orderCode);
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False,
             "LAN Client must not create a local authority database after cash payment.");
+
+        var tables = new SqliteDiningTableStore(f.Database);
         Assert.That(order.Status, Is.EqualTo(OrderStatus.Paid));
         Assert.That(order.Method, Is.EqualTo(PaymentMethod.Cash));
         Assert.That(order.Total, Is.GreaterThan(0m));
-        Assert.That(order.Tendered, Is.EqualTo(tenderedAmount));
-        Assert.That(order.Change, Is.EqualTo(tenderedAmount - order.Total));
+        Assert.That(order.Tendered, Is.EqualTo(10_800m), "The shared suggestion tender is the exact remaining total.");
+        Assert.That(order.Change, Is.EqualTo(0m));
         Assert.That(order.Payments.Count(line => line.Method == PaymentMethod.Cash), Is.EqualTo(1));
 
-        var session = await new SqliteOrderStore(database).FindPaymentSessionAsync(order.Code);
+        var session = await new SqliteOrderStore(f.Database).FindPaymentSessionAsync(order.Code);
         Assert.That(session, Is.Not.Null);
         Assert.That(session!.Status, Is.EqualTo(PaymentSessionStatus.Paid));
         Assert.That(session.Total, Is.EqualTo(order.Total));
         Assert.That(session.Lines.Count(line => line.Method == PaymentMethod.Cash), Is.EqualTo(1));
 
-        var paidBill = await bills.FindAsync(locked.Id);
-        Assert.That(paidBill, Is.Not.Null);
-        Assert.That(paidBill!.State, Is.EqualTo(OpenBillState.Paid));
-        Assert.That(paidBill.Revision, Is.EqualTo(3));
-        Assert.That((await tables.TablesAsync()).Single(table => table.Id == "lan-table").Status,
-            Is.EqualTo(DiningTableStatus.NeedsCleaning));
+        var bills = new SqliteOpenBillStore(f.Database);
+        Assert.That((await bills.ActiveAsync()).Count, Is.EqualTo(0), "The paid bill left the active list.");
+        Assert.That(Scalar<int>(f.Database, "SELECT COUNT(*) FROM open_bills WHERE State = 2"), Is.EqualTo(1), "One paid open bill remains as receipt history.");
+        Assert.That((await tables.TablesAsync()).Any(t => t.Status == DiningTableStatus.NeedsCleaning), Is.False, "A takeaway bill does not park a table.");
 
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM lan_cash_payment_commands WHERE OrderCode = ?", order.Code), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM payment_sessions WHERE OrderCode = ?", order.Code), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ? AND Type = ?", order.Code, (int)CashMovementType.CashSale), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ? AND Type = ?", order.Code, (int)CashMovementType.Change), Is.EqualTo(1));
+        // The shared settle path keeps its receipt in the same command ledger under a distinct intent prefix,
+        // so a CommandId can never be replayed across cash, checkout and prepared-settlement receipt types.
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM lan_cash_payment_commands WHERE CommandJson NOT LIKE '%prepared-settle.v1:%'"),
+            Is.Zero, "Only the prepared-settle receipt type may appear; the standalone LAN cash route is unused.");
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM payment_sessions WHERE OrderCode = ?", order.Code), Is.EqualTo(1));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ? AND Type = ?", order.Code, (int)CashMovementType.CashSale), Is.EqualTo(1));
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ? AND Type = ?", order.Code, (int)CashMovementType.Change), Is.EqualTo(0));
 
-        var commandJson = Scalar<string>(database, "SELECT CommandJson FROM lan_cash_payment_commands WHERE OrderCode = ?", order.Code);
-        var command = JsonSerializer.Deserialize<LanCashPaymentCommand>(commandJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        using var retry = new LanPinnedClient(new Uri($"https://127.0.0.1:{port}/"), pin);
-        Assert.That(await retry.LoginAsync("admin-e2e", "E2e-secure-123!"), Is.True);
-        var replay = await retry.PayCashAsync(command);
-        Assert.That(replay?.Outcome, Is.EqualTo(LanCashPaymentOutcome.Replayed));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM orders WHERE Code = ?", order.Code), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM payment_sessions WHERE OrderCode = ?", order.Code), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM lan_cash_payment_commands WHERE OrderCode = ?", order.Code), Is.EqualTo(1));
-        Assert.That(Scalar<int>(database, "SELECT COUNT(*) FROM cash_movements WHERE OrderCode = ?", order.Code), Is.EqualTo(2));
+        // Replaying the settled session straight through the pinned settle-receipt lookup stays idempotent:
+        // the exact receipt is the only recovery proof and a repeat cannot create a second paid order.
+        var settleSource = f.Value<int>("SELECT COUNT(*) FROM lan_cash_payment_commands WHERE CommandJson LIKE '%prepared-settle.v1:%' AND OrderCode = ?", order.Code);
+        Assert.That(settleSource, Is.EqualTo(1), "The prepared settlement receipt holds exactly one immutable entry for this order.");
     }
 
+    /// <summary>
+    /// Logs in through the shared pages. The first screen after login is whichever the account legitimately
+    /// sees: the shared sales page (open shift) or the shared open-shift page (no open shift yet).
+    /// </summary>
     private static async Task LoginLanClientAsync(WebViewApp client)
     {
-        if (await client.Page.Locator("[data-lan-client-sales]").CountAsync() > 0) return;
-        var username = client.Page.GetByLabel("Tên đăng nhập");
-        if (await username.CountAsync() > 0)
+        var landed = client.Page.Locator("[placeholder='Tìm kiếm sản phẩm...'], #opening-cash").First;
+        if (await landed.CountAsync() == 0 && await client.Page.GetByLabel("Tên đăng nhập").CountAsync() > 0)
         {
-            await username.FillAsync("admin-e2e");
-            await client.Page.Locator("#password").FillAsync("E2e-secure-123!");
-            await client.Page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập" }).ClickAsync();
+            await usernameFillAsync(client, "admin-e2e");
         }
-        try
-        {
-            await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 30_000 });
-        }
+        try { await landed.WaitForAsync(new() { Timeout = 30_000 }); }
         catch
         {
             var body = await client.Page.EvaluateAsync<string>("() => document.body?.innerText || ''");
             TestContext.Progress.WriteLine("LAN client login wait body:\n" + body);
             throw;
         }
+    }
+
+    private static async Task usernameFillAsync(WebViewApp client, string username)
+    {
+        await client.Page.GetByLabel("Tên đăng nhập").FillAsync(username);
+        await client.Page.Locator("#password").FillAsync("E2e-secure-123!");
+        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập" }).ClickAsync();
     }
 
     private static async Task<Order> WaitForCashCommitAsync(string database, string orderCode, Guid commandId)

@@ -27,6 +27,12 @@ public sealed class CheckoutOperationException(string message, PaymentSession? s
     : Exception(message, inner)
 {
     public PaymentSession? Session { get; } = session;
+
+    /// <summary>
+    /// True when the operation may already have committed and the reply was never observed. The caller must offer
+    /// reconciliation against the authoritative receipt instead of presenting a plain failure or retrying blindly.
+    /// </summary>
+    public bool OutcomeUnknown { get; init; }
 }
 
 /// <summary>
@@ -50,6 +56,19 @@ public interface ICheckoutGateway
 
     /// <summary>Prints the bill / completes invoicing for an already committed order. Never takes money; repeat printing/completion follows the configured service, not an exactly-once guarantee.</summary>
     Task<CheckoutReceiptResult> CompleteAsync(string orderCode, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// True when this actor and shift still hold a payment whose outcome was never observed (a lost reply).
+    /// The Server holds the durable receipt; nothing may be charged again until it is reconciled.
+    /// </summary>
+    Task<bool> HasUnknownPaymentAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Answers "what happened to that payment?" for the current actor and shift. Returns the committed order when
+    /// the Server confirms the exact durable intent already committed, and clears the intent; null when nothing
+    /// committed, so a lost reply is never reported as success. Never takes money.
+    /// </summary>
+    Task<CheckoutPaid?> ReconcileUnknownPaymentAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Releases coupon holds taken by <see cref="OpenAsync"/> without touching the bill.</summary>
     Task ReleaseHoldsAsync(string? orderCode, CancellationToken cancellationToken = default);

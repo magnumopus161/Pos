@@ -7,7 +7,7 @@ namespace Pos.App.Components.Layout;
 /// <summary>
 /// The one loaded view of "what may this user see in navigation". The desktop sidebar, the mobile
 /// bottom bar and the function launcher all read it, so they cannot disagree about permission,
-/// signed licence, optional-feature toggles or the LAN Client route restrictions.
+/// signed licence or optional-feature toggles. Server and LAN Client use the same visibility.
 /// Visibility here is a hint only; <c>AppRouteView</c> still authorises every direct URL.
 /// </summary>
 internal sealed class PosNavigationState : IDisposable
@@ -17,7 +17,7 @@ internal sealed class PosNavigationState : IDisposable
     private readonly IServiceProvider _services;
     private readonly NavigationManager _navigation;
     private readonly ILicenseStatusSource? _licenseSource;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private int _generation;
     private bool _disposed;
     private Task? _pendingLoad;
@@ -36,7 +36,7 @@ internal sealed class PosNavigationState : IDisposable
         _identity = IdentityKey();
         _navigation.LocationChanged += OnLocationChanged;
         _auth.Changed += OnAuthChanged;
-        if (_licenseSource is not null) _licenseSource.LicenseChanged += OnLicenseChanged;
+        _licenseSource?.LicenseChanged += OnLicenseChanged;
     }
 
     /// <summary>Raised after the snapshot changes. May fire on any thread; UI code must marshal.</summary>
@@ -49,10 +49,10 @@ internal sealed class PosNavigationState : IDisposable
     public bool CanSee(PosNavigationItem item)
     {
         var snapshot = Volatile.Read(ref _snapshot);
-        return PosNavigationCatalog.CanSee(item, _auth.HasPermission, Role, snapshot.Features, snapshot.License);
+        return PosNavigationCatalog.CanSee(item, _auth.HasPermission, snapshot.Features, snapshot.License);
     }
 
-    public IReadOnlyList<PosNavigationItem> VisibleItems() => PosNavigationCatalog.Items.Where(CanSee).ToArray();
+    public IReadOnlyList<PosNavigationItem> VisibleItems() => [.. PosNavigationCatalog.Items.Where(CanSee)];
 
     public IReadOnlyList<PosNavigationItem> FrequentItems() => PosNavigationCatalog.FrequentItems(VisibleItems());
 
@@ -61,8 +61,7 @@ internal sealed class PosNavigationState : IDisposable
         get
         {
             var visible = VisibleItems();
-            return visible.FirstOrDefault(item => item.Href == _auth.HomePath)?.Href
-                ?? visible.FirstOrDefault()?.Href ?? "/access-denied";
+            return visible.FirstOrDefault(item => item.Href == _auth.HomePath)?.Href ?? visible.FirstOrDefault()?.Href ?? "/access-denied";
         }
     }
 
@@ -123,7 +122,7 @@ internal sealed class PosNavigationState : IDisposable
             features = await _settings.GetFeatureToggleSettingsAsync().ConfigureAwait(false);
         }
         catch (Exception error) when (error is UnauthorizedAccessException ||
-            (error is InvalidOperationException && Role == PosAppRole.LanClient))
+            (error is InvalidOperationException or IOException or NotSupportedException && Role == PosAppRole.LanClient))
         {
             // Unauthorized settings or an unavailable remote projection keep shell defaults (fail closed
             // for optional modules); the operational routes still enforce their own server checks.
@@ -175,7 +174,7 @@ internal sealed class PosNavigationState : IDisposable
         lock (_gate) _disposed = true;
         _navigation.LocationChanged -= OnLocationChanged;
         _auth.Changed -= OnAuthChanged;
-        if (_licenseSource is not null) _licenseSource.LicenseChanged -= OnLicenseChanged;
+        _licenseSource?.LicenseChanged -= OnLicenseChanged;
     }
 
     private sealed record Snapshot(FeatureToggleSettings Features, LicenseStatus? License, bool Loaded)

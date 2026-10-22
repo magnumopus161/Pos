@@ -132,7 +132,7 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IEInvoiceProvider>(new SandboxEInvoiceProvider());
         Services.AddSingleton<IProtectedCredentialStore>(new AccessibilityCredentialStore());
         Services.AddSingleton<IPaymentConfigurationAuditStore>(new AccessibilityPaymentConfigurationAuditStore());
-        Services.AddSingleton<PaymentConfigurationService>();
+        Services.AddSingleton<IPaymentConfigurationService, PaymentConfigurationService>();
         Services.AddSingleton<ICashDrawer>(new AccessibilityCashDrawer());
         Services.AddSingleton<IHardwareSupportService>(new AccessibilityHardwareSupportService());
         Services.AddSingleton<IWorkSessionReportStore>(new WorkSessionReportStoreFake(new WorkSessionReport("session-a11y", "admin", "Quản trị", UserRole.Administrator, DateOnly.FromDateTime(DateTime.Now), WorkShift.Morning, 0, DateTimeOffset.Now)));
@@ -146,8 +146,8 @@ public sealed class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IPosSession>(sp => sp.GetRequiredService<AuthSession>());
         Services.AddScoped<Pos.App.Components.Layout.PosNavigationState>();
         Services.AddSingleton(new CatalogAdministration(categoryStore, optionStore, assignmentStore, comboStore));
-        Services.AddSingleton(new UserAdministration(userStore, roleStore, hasher, auth));
-        Services.AddSingleton(new RoleAdministration(roleStore, auth));
+        Services.AddSingleton<IUserAdministration>(new UserAdministration(userStore, roleStore, hasher, auth));
+        Services.AddSingleton<IRoleAdministration>(new RoleAdministration(roleStore, auth));
     }
 
     private sealed class AccessibilityDataOnboardingService : IDataOnboardingService

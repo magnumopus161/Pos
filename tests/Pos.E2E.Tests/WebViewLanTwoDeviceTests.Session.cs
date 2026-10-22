@@ -31,7 +31,9 @@ public sealed partial class WebViewLanTwoDeviceTests
         "api/v1/bills/transfer", "api/v1/bills/transfer/receipt", "api/v1/bills/void-final-line", "api/v1/bills/void-final-line/receipt",
         "api/v1/bills/remove-line", "api/v1/bills/remove-line/receipt", "api/v1/bills/lock", "api/v1/bills/lock/receipt",
         "api/v1/bills/release-payment", "api/v1/bills/release-payment/receipt", "api/v1/payments/cash", "api/v1/payments/cash/receipt",
-        "api/v1/payments/checkout", "api/v1/payments/checkout/receipt", "api/v1/tables/mark-clean", "api/v1/tables/mark-clean/receipt"
+        "api/v1/payments/checkout", "api/v1/payments/checkout/receipt", "api/v1/tables/mark-clean", "api/v1/tables/mark-clean/receipt",
+        // The shared remote service layer: every page contract the Client uses crosses this route.
+        "api/v1/services"
     ];
 
     private static async Task<HttpStatusCode> StatusAsync(HttpClient raw, string route)
@@ -39,36 +41,6 @@ public sealed partial class WebViewLanTwoDeviceTests
         var isPost = BusinessPostRoutes.Contains(route);
         using var response = isPost ? await raw.PostAsJsonAsync(route, new { }) : await raw.GetAsync(route);
         return response.StatusCode;
-    }
-
-    [Test]
-    [Category("LanSession")]
-    public async Task Windows_client_admits_only_the_sales_workspace_and_denies_every_local_operational_route()
-    {
-        await using var f = await PairFixture.CreateAsync();
-        var client = await f.StartClientAsync();
-        var routes = new[]
-        {
-            "/settings", "/checkout", "/bills", "/tables", "/data-protection", "/users", "/reports/daily", "/orders", "/history",
-            "/menu-management", "/kitchen", "/customers", "/close-shift", "/open-shift", "/support", "/cash-ledger", "/inventory",
-            "/reservations", "/promotions", "/pricing", "/workforce", "/online-orders", "/self-orders", "/waiter-devices",
-            "/payment-reconciliation", "/financial-corrections", "/einvoices", "/branch-reports", "/hardware-support", "/data-onboarding"
-        };
-        foreach (var route in routes)
-        {
-            await client.Page.EvaluateAsync("path => Blazor.navigateTo(path)", route);
-            await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"), new() { Timeout = 15_000 });
-            Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, route);
-            Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False, $"{route} must not create a local authority database.");
-            await client.Page.EvaluateAsync("() => Blazor.navigateTo('/')");
-            try { await client.Page.Locator("[data-lan-client-sales]").WaitForAsync(new() { Timeout = 20_000 }); }
-            catch (TimeoutException)
-            {
-                Assert.Fail($"After probing {route} the Client could not return to the sales workspace. URL={client.Page.Url}; body={await client.Page.EvaluateAsync<string>("() => (document.body?.innerText || '').slice(0, 300)")}");
-            }
-        }
-        Assert.That(await client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False);
-        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bills"), Is.Zero, "Probing denied routes must not write on the Server.");
     }
 
     [TestCase("wrong-password")]
@@ -90,9 +62,18 @@ public sealed partial class WebViewLanTwoDeviceTests
         };
         var before = f.Counts();
         await PairFixture.SubmitLoginAsync(client, user, password);
-        await client.Page.WaitForFunctionAsync(
-            "() => !!document.querySelector('[role=\"alert\"]') || location.href.includes('access-denied')", null, new() { Timeout = 20_000 });
-        Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, "No sales workspace without an accepted session and open shift.");
+        if (kind == "no-open-shift")
+        {
+            // Same as the Server: valid credentials land on the shared open-shift page, not an error.
+            await Assertions.Expect(client.Page.Locator("#opening-cash")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        }
+        else
+        {
+            await client.Page.WaitForFunctionAsync(
+                "() => !!document.querySelector('[role=\"alert\"]') || location.href.includes('access-denied')", null, new() { Timeout = 20_000 });
+        }
+        Assert.That(await client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").CountAsync(), Is.Zero,
+            "No shared sales workspace without an accepted session and open shift.");
         Assert.That(f.Counts(), Is.EqualTo(before));
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
         if (kind != "no-open-shift")
@@ -139,34 +120,36 @@ public sealed partial class WebViewLanTwoDeviceTests
             else Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), $"{route} after {cause} revocation");
         }
 
-        // The already-open Client UI still shows old data, but nothing it does can reach Server state.
+        // A fresh mount of the shared sales page cannot write: for a still-valid bearer with a closed shift
+        // admission already withholds the workspace (the shared open-shift page); for a revoked bearer it
+        // goes to the login. In neither state can the page issue a Server write.
         var before = f.Counts();
-        var water = client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true });
-        if (await water.CountAsync() > 0)
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/')");
+        if (cause == "shift")
         {
-            await water.ClickAsync();
-            await client.Page.Locator("#lan-client-table").ClickAsync();
-            var option = client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true });
-            if (await option.CountAsync() > 0) await option.ClickAsync();
-            else await client.Page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/open-shift$"), new() { Timeout = 30_000 });
         }
-        Assert.That(f.Value<int>("SELECT COUNT(*) FROM lan_table_reservations"), Is.Zero);
         Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bills"), Is.Zero);
         Assert.That(f.Counts(), Is.EqualTo(before));
 
-        // Any navigation re-evaluates the session: identity is gone (401) or the workspace is withheld (no shift).
+        // Any navigation re-evaluates the session: identity is gone (401 → login), the role lost every
+        // permission (the shared access-denied route, same as the Server UI), or the shift is closed
+        // (the shared open-shift page).
         await client.Page.EvaluateAsync("() => Blazor.navigateTo('/access-denied')");
         await client.Page.EvaluateAsync("() => Blazor.navigateTo('/')");
         if (cause == "shift")
         {
+            await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/open-shift$"), new() { Timeout = 20_000 });
+        }
+        else if (cause == "permission")
+        {
             await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"), new() { Timeout = 20_000 });
-            Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero);
         }
         else
         {
             await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 20_000 });
-            Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero);
         }
+        Assert.That(await client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").CountAsync(), Is.Zero);
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }
 
@@ -176,11 +159,13 @@ public sealed partial class WebViewLanTwoDeviceTests
     {
         await using var f = await PairFixture.CreateAsync();
         var client = await f.StartClientAsync();
-        await Assertions.Expect(client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...")).ToBeVisibleAsync();
 
         await f.Server.StopForRecoveryAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Làm mới", Exact = true }).ClickAsync();
-        await Assertions.Expect(client.Page.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        // A fresh mount reads the licence through the pinned connection; an unreachable server fails closed
+        // into the shared access-denied route (a handled state), never an unhandled error or a local fallback.
+        await client.Page.EvaluateAsync("() => Blazor.navigateTo('/bills')");
+        await Assertions.Expect(client.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"), new() { Timeout = 30_000 });
         Assert.That(await client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False, "An unreachable Server is a handled state, not an unhandled exception.");
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False, "No local fallback database may appear while the Server is down.");
 
@@ -189,12 +174,10 @@ public sealed partial class WebViewLanTwoDeviceTests
         await client.Page.EvaluateAsync("() => Blazor.navigateTo('/logout')");
         await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 20_000 });
         await PairFixture.LoginClientUiAsync(client, "admin-e2e");
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true }).ClickAsync();
-        await client.Page.Locator("#lan-client-table").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
-        var bill = await f.WaitForActiveBillsAsync(1);
-        await Assertions.Expect(client.Page.GetByText(bill.OrderCode, new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = UiPropagationMs });
+        var orderCode = await PairFixture.SellAndPayCashAsync(client, WaterName, returnAfter: false);
+        var order = await WaitForOrderAsync(f.Database, orderCode);
+        Assert.That(order.Status, Is.EqualTo(OrderStatus.Paid));
+        Assert.That(order.Method, Is.EqualTo(PaymentMethod.Cash));
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }
 
@@ -207,7 +190,7 @@ public sealed partial class WebViewLanTwoDeviceTests
         var before = f.Counts();
         await PairFixture.SubmitLoginAsync(client, "admin-e2e", Pw);
         await Assertions.Expect(client.Page.GetByRole(AriaRole.Alert).First).ToBeVisibleAsync(new() { Timeout = 20_000 });
-        Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero);
+        Assert.That(await client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").CountAsync(), Is.Zero);
         Assert.That(f.Counts(), Is.EqualTo(before));
         Assert.That(File.Exists(Path.Combine(client.DataDirectory, "pos.db3")), Is.False);
     }
@@ -223,13 +206,12 @@ public sealed partial class WebViewLanTwoDeviceTests
         await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 20_000 });
         await client.Page.EvaluateAsync("() => Blazor.navigateTo('/')");
         await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 20_000 });
-        Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, "A logged-out Client must not retain the sales workspace.");
+        Assert.That(await client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").CountAsync(), Is.Zero,
+            "A logged-out Client must not retain the shared sales workspace.");
 
         await PairFixture.LoginClientUiAsync(client, "staff-b");
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true }).ClickAsync();
-        await client.Page.Locator("#lan-client-table").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
+        await PairFixture.AddItemToCartAsync(client.Page, WaterName);
+        await PairFixture.SaveCurrentBillAsync(client);
         var bill = await f.WaitForActiveBillsAsync(1);
         Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bill_audit WHERE BillId=? AND ActorId=?", bill.Id, "staff-b"), Is.GreaterThanOrEqualTo(1),
             "The post-logout write must be attributed to the new staff member.");
@@ -260,7 +242,8 @@ public sealed partial class WebViewLanTwoDeviceTests
                 var next = actors[(round - 1) % 2];
                 await client.Page.EvaluateAsync("() => Blazor.navigateTo('/logout')");
                 await client.Page.Locator("#password").WaitForAsync(new() { Timeout = 30_000 });
-                Assert.That(await client.Page.Locator("[data-lan-client-sales]").CountAsync(), Is.Zero, $"Round {round}: logged-out Client kept the sales workspace.");
+                Assert.That(await client.Page.GetByPlaceholder("Tìm kiếm sản phẩm...").CountAsync(), Is.Zero,
+                    $"Round {round}: logged-out Client kept the shared sales workspace.");
                 await PairFixture.LoginClientUiAsync(client, next);
                 Assert.That(await client.Page.Locator("#blazor-error-ui").IsVisibleAsync(), Is.False, $"Round {round}: Blazor error UI after login as {next}.");
                 completed = round;
@@ -274,10 +257,8 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(completed, Is.EqualTo(rounds));
         // A write after the final round is attributed to the actor who is signed in now.
         var finalActor = actors[(rounds - 1) % 2];
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Thêm " + WaterName, Exact = true }).ClickAsync();
-        await client.Page.Locator("#lan-client-table").ClickAsync();
-        await client.Page.GetByRole(AriaRole.Option, new() { Name = TableName(1), Exact = true }).ClickAsync();
-        await client.Page.GetByRole(AriaRole.Button, new() { Name = "Gửi đơn", Exact = true }).ClickAsync();
+        await PairFixture.AddItemToCartAsync(client.Page, WaterName);
+        await PairFixture.SaveCurrentBillAsync(client);
         var bill = await f.WaitForActiveBillsAsync(1);
         var finalAccount = await new SqliteUserStore(f.Database).FindByUsernameAsync(AccessPolicy.NormalizeUsername(finalActor));
         Assert.That(finalAccount, Is.Not.Null, "Resolve the expected actor's durable id, not its login name.");

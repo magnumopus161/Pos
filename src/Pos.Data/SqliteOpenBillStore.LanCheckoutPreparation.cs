@@ -26,7 +26,27 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
         var json = JsonSerializer.Serialize(command);
         await ReadyAsync();
         await _db.CreateTableAsync<SettingRow>();
+        await _db.CreateTableAsync<CouponRow>();
+        await _db.CreateTableAsync<CouponReservationRow>();
+        await _db.CreateTableAsync<CouponConsumptionRow>();
+        await _db.CreateTableAsync<CouponReversalRow>();
+        await _db.CreateTableAsync<PromotionRuleRow>();
+        await _db.CreateTableAsync<LoyaltyLedgerEntryRow>();
+        await _db.CreateTableAsync<DiscountAuditEventRow>();
         await _db.CreateTableAsync<LanCheckoutPreparationRow>();
+        var users = (await ((IUserStore)new SqliteUserStore(databasePath)).AllAsync())
+            .ToDictionary(user => user.Id, StringComparer.Ordinal);
+        bool inventoryLicensed, promotionsLicensed;
+        try
+        {
+            var license = _licenseStatus is null ? null : await _licenseStatus();
+            inventoryLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory);
+            promotionsLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
+        }
+        catch { return new(LanCheckoutPreparationOutcome.Invalid); }
+        var configuredFeatures = await new SqliteSettingsStore(databasePath).GetFeatureToggleSettingsAsync();
+        if (inventoryLicensed && configuredFeatures.InventoryEnabled && configuredFeatures.RecipeEnabled)
+            await new SqliteInventoryStore(databasePath).ReadyForSharedTransactionAsync();
         var result = new LanCheckoutPreparationResult(LanCheckoutPreparationOutcome.Conflict);
         await _db.RunInTransactionAsync(connection =>
         {
@@ -56,15 +76,37 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
                 if (command.ExpectedTableId != cart.DiningTable.TableId ||
                     !TableStillOwned(connection, cart.DiningTable, row.OrderCode)) return;
                 table = connection.Find<DiningTableRow>(cart.DiningTable.TableId);
-                if (table is null || table.UpdatedAt != command.ExpectedTableRevision ||
-                    table.ReservationId is not null || table.ReservationActorId is not null ||
-                    table.ReservationShiftId is not null) return;
+                if (table is null || table.UpdatedAt != command.ExpectedTableRevision) return;
+                // A booking rides with the bill. Creating the bill consumes the booking and clears the table's
+                // reservation columns (three separate flows enforce that), so ownership is proven by the booking row
+                // itself: same actor and shift, still active or already consumed, and pointing at this very table.
+                // A booking-bearing cart is refused whenever that proof is missing. The booking lives in the bookings
+                // table (a LAN table reservation is a different record), its id may be spelled with or without dashes,
+                // and the bookings table records neither the acting user nor the shift. The ownership proof is instead
+                // the order code: seating a booking writes that Server-generated code onto the booking and onto the
+                // table, the draft bill adopts it, so a booking that names this very bill cannot be invented.
+                if (cart.Reservation is { } held && Guid.TryParse(held.Id, out var heldBookingId))
+                {
+                    var booking = connection.Find<ReservationRow>(heldBookingId.ToString("D")) ??
+                        connection.Find<ReservationRow>(heldBookingId.ToString("N"));
+                    if (booking is null || booking.Status != (int)ReservationStatus.Seated ||
+                        booking.TableId != table.Id || string.IsNullOrWhiteSpace(booking.OrderCode) ||
+                        booking.OrderCode != row.OrderCode) return;
+                }
             }
+            // A booking without a table has no ownership proof on the Server, so it is not preparable.
+            if (cart.Reservation is not null && cart.DiningTable is null) return;
 
-            // Saved Server draft prices/options/notes are authoritative. Never accept a caller cart or
-            // silently reprice a saved snapshot. Reject contextual policies until settlement supports them.
+            // Saved Server draft prices/options/notes and supported discounts are authoritative. Re-run their current
+            // Server rules and the canonical inventory sale policy before opening payment; no stock is deducted here.
+            // Coupon reservations are new promotional effects, so they require the current module. An exact existing
+            // preparation receipt already returned above, and its settled reservation remains compensatable.
+            if (!promotionsLicensed && cart.Adjustments.Any(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon))
+            { result = new(LanCheckoutPreparationOutcome.Invalid); return; }
             var snapshot = LanSalesBillSnapshot.FromBill(bill);
-            if (snapshot is null || cart.PriceOverrides.Count != 0 || DraftHasUnsupportedPolicy(connection))
+            if (snapshot is null || !ServerPricingMatchesStored(connection, cart) || cart.PriceOverrides.Count != 0 ||
+                !ServerDiscountsMatchStored(connection, cart, users, DateTimeOffset.UtcNow, promotionsLicensed) ||
+                !InventorySaleCanPrepare(connection, cart, row.OrderCode, users.GetValueOrDefault(actorId), inventoryLicensed))
             { result = new(LanCheckoutPreparationOutcome.Invalid); return; }
             PaymentSettings settings;
             try
@@ -82,6 +124,8 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
 
             var session = PaymentSession.Create(row.OrderCode, cart.Total, actorId, actorName, shiftId,
                 snapshotKey: cart.PaymentSnapshotKey());
+            if (!ReserveLanCouponForSession(connection, cart, session, actorId, shiftId, users.GetValueOrDefault(actorId), DateTimeOffset.UtcNow))
+            { result = new(LanCheckoutPreparationOutcome.Invalid); return; }
             // SaveSession advances the bill exactly once and writes its audit + bill journal.
             SqliteOrderStore.SaveSession(connection, session, committingOrder: false);
             var locked = connection.Find<OpenBillRow>(row.Id)!;
@@ -116,6 +160,76 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
         var receipt = connection.Find<LanCheckoutPreparationRow>(command.CommandId.ToString("D"));
         return Task.FromResult(receipt is not null && receipt.ActorId == actorId && receipt.ShiftId == shiftId &&
             receipt.CommandJson == JsonSerializer.Serialize(command) ? PreparationReceipt(receipt, command) : null);
+    }
+
+    private static bool ReserveLanCouponForSession(SQLiteConnection connection, Cart cart, PaymentSession session,
+        string actorId, string shiftId, UserAccount? actor, DateTimeOffset now)
+    {
+        var adjustments = cart.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon).ToArray();
+        if (adjustments.Length == 0) return true;
+        if (adjustments.Length != 1 || string.IsNullOrWhiteSpace(adjustments[0].RuleId)) return false;
+        var adjustment = adjustments[0];
+        try
+        {
+            var coupon = CurrentServerCoupon(connection, adjustment.RuleId!);
+            if (coupon is null || coupon.Version != adjustment.RuleVersion || !coupon.IsActive ||
+                now < coupon.StartsAt || now > coupon.EndsAt) return false;
+            var reservations = connection.Table<CouponReservationRow>().Where(row => row.CouponId == coupon.Id).ToList();
+            var sameSession = reservations.FirstOrDefault(row => row.OrderCode == session.OrderCode && row.PaymentSessionId == session.Id);
+            if (sameSession is not null)
+                return sameSession.Status == (int)CouponReservationStatus.Reserved && DateTimeOffset.Parse(sameSession.ExpiresAt) > now &&
+                    sameSession.CouponVersion == coupon.Version;
+            if (reservations.Any(row => row.OrderCode == session.OrderCode && row.PaymentSessionId == session.Id)) return false;
+
+            var reversed = connection.Table<CouponReversalRow>().ToList().Select(row => row.ConsumptionId).ToHashSet(StringComparer.Ordinal);
+            var consumed = connection.Table<CouponConsumptionRow>().Where(row => row.CouponId == coupon.Id).ToList()
+                .Count(row => !reversed.Contains(row.Id));
+            var activeReservations = reservations.Count(row => row.Status == (int)CouponReservationStatus.Reserved &&
+                DateTimeOffset.Parse(row.ExpiresAt) > now);
+            if (coupon.UsageLimit > 0 && consumed + activeReservations >= coupon.UsageLimit) return false;
+
+            var reservationId = Guid.NewGuid().ToString("N");
+            var idempotencyKey = $"lan-coupon-reserve:{session.Id}";
+            connection.Insert(new CouponReservationRow
+            {
+                Id = reservationId,
+                CouponId = coupon.Id,
+                CouponVersion = coupon.Version,
+                NormalizedCode = coupon.NormalizedCode,
+                OrderCode = session.OrderCode,
+                PaymentSessionId = session.Id,
+                CustomerId = cart.CustomerSnapshot?.Id,
+                CashierId = actorId,
+                WorkSessionId = shiftId,
+                IdempotencyKey = idempotencyKey,
+                ReservedAt = now.ToString("O"),
+                ExpiresAt = now.AddMinutes(15).ToString("O"),
+                Status = (int)CouponReservationStatus.Reserved,
+            });
+            var auditId = $"{idempotencyKey}:audit";
+            if (connection.Find<DiscountAuditEventRow>(auditId) is null)
+                connection.Insert(new DiscountAuditEventRow
+                {
+                    Id = auditId,
+                    Action = "CouponReserve",
+                    QuoteKey = cart.PaymentSnapshotKey(),
+                    ActorId = actorId,
+                    ActorRoleId = actor?.RoleId ?? "",
+                    WorkSessionId = shiftId,
+                    Timestamp = now.ToString("O"),
+                    Reason = "Reserve coupon khi chuẩn bị thanh toán",
+                    OrderCode = session.OrderCode,
+                    Source = (int)PriceAdjustmentSource.Coupon,
+                    RuleId = coupon.Id,
+                    RuleVersion = coupon.Version,
+                    BeforeAmount = cart.Subtotal,
+                    AfterAmount = cart.Total,
+                    SafeReference = adjustment.CouponCodeMasked ?? "***",
+                });
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException or OverflowException)
+        { return false; }
     }
 
     private static bool PreparationIdentity(string actorId, string shiftId) =>

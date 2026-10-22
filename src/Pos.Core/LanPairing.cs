@@ -32,8 +32,7 @@ public sealed record LanPairingEvidenceReply(Guid ChallengeId, string ServerEvid
 {
     public override string ToString() => "LanPairingEvidenceReply [redacted]";
 }
-public sealed record LanPairingQrCommand(Guid GenerationId, string Endpoint, string CertificateSha256, string QrTokenHex)
-{
+public sealed record LanPairingQrCommand(Guid GenerationId, string Endpoint, string CertificateSha256, string QrTokenHex){
     public override string ToString() => "LanPairingQrCommand [redacted]";
     public string ToPayload() => JsonSerializer.Serialize(this);
     public static bool TryParseQrPayload(string? payload, out LanPairingQrCommand? command)
@@ -63,6 +62,41 @@ public sealed record LanPairingQrCommand(Guid GenerationId, string Endpoint, str
     }
 }
 
+public enum LanJoinState { Pending, Approved, Denied }
+
+/// <summary>Display-only view of the one device currently asking to enrol. Carries no secret.</summary>
+public sealed record LanJoinRequestView(Guid RequestId, string DeviceName, DateTimeOffset ReceivedAt, LanJoinState State);
+
+/// <summary>Acknowledges that a join request was accepted for consideration. Carries no secret.</summary>
+public sealed record LanJoinTicket(Guid RequestId, string DeviceName);
+
+/// <summary>
+/// The one-time secret handed to a client after the operator approves its request. The approval replaces
+/// the human typing the six digits; the secret itself still never appears in discovery or a public GET.
+/// </summary>
+public sealed record LanJoinApproval(Guid RequestId, string Otp6)
+{
+    public override string ToString() => "LanJoinApproval [redacted]";
+}
+
+/// <summary>
+/// Client asks to enrol while the operator-opened window is open. Carries no secret and no SRP value: the
+/// client only knows the six digits after the operator approves, so its public value is sent with Begin.
+/// </summary>
+public sealed record LanJoinRequestCommand(string DeviceName);
+public sealed record LanJoinTicketReply(Guid RequestId, string DeviceName);
+
+/// <summary>Client polls its own request. The reply carries the approved secret exactly once.</summary>
+public sealed record LanJoinStatusCommand(Guid RequestId);
+public sealed record LanJoinStatusReply(string State, LanPairingHint? Hint, string? Otp6)
+{
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Denied = "denied";
+    public const string Unknown = "unknown";
+    public override string ToString() => $"LanJoinStatusReply [{State}]";
+}
+
 /// <summary>
 /// Ephemeral, fixed-group SRP-6a enrollment using BouncyCastle's RFC5054 3072-bit group and SHA256.
 /// Discovery is untrusted. OTP and verifier are never transport fields. This is not independently audited.
@@ -73,11 +107,36 @@ public sealed class LanPairingServer : IDisposable
 {
     public const int MaximumBegins = 5;
     public const int MaximumAttempts = 5;
+    /// <summary>How many join requests may be accepted per minute, so a prompt cannot be spammed.</summary>
+    public const int MaximumJoinRequestsPerMinute = 6;
+    /// <summary>Shortest gap between two accepted requests, so a repeated ask cannot flicker the prompt.</summary>
+    public static readonly TimeSpan MinimumJoinInterval = TimeSpan.FromSeconds(3);
+    /// <summary>How long a client's join request stays valid before it must ask again.</summary>
+    public static readonly TimeSpan JoinLifetime = TimeSpan.FromMinutes(2);
+    public const int MaximumDeviceNameLength = 64;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
     private readonly object gate = new();
     private readonly TimeProvider time;
     private State? current;
+    private bool pairingEnabled = true;
+    private string? serverEndpoint;
+    private string? serverPin;
+    private readonly Queue<DateTimeOffset> requestTimes = new();
+    private Join? join;
     private bool disposed;
+
+
+    // One device at a time: a newer request replaces a still-pending older one so a stalled client cannot
+    // hold the slot, and expiry is checked on every read.
+    private sealed class Join(Guid id, string deviceName, DateTimeOffset receivedAt)
+    {
+        public readonly Guid Id = id;
+        public readonly string DeviceName = deviceName;
+        public readonly DateTimeOffset ReceivedAt = receivedAt;
+        public LanJoinState State = LanJoinState.Pending;
+        // Held only between approval and the single hand-over, then zeroed.
+        public byte[]? Otp;
+    }
 
     private sealed class State(LanPairingHint hint, byte[] salt, BigInteger verifier, byte[] qrToken)
     {
@@ -100,28 +159,161 @@ public sealed class LanPairingServer : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            Invalidate();
-            var hint = new LanPairingHint(Guid.NewGuid(), normalizedEndpoint, normalizedPin, time.GetUtcNow() + Lifetime);
-            var otp = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-            var password = Encoding.ASCII.GetBytes(otp);
-            var salt = RandomNumberGenerator.GetBytes(32);
-            var qr = RandomNumberGenerator.GetBytes(32);
-            try
-            {
-                var generator = new Srp6VerifierGenerator();
-                generator.Init(PairingEncoding.Group.N, PairingEncoding.Group.G, new Sha256Digest());
-                var verifier = generator.GenerateVerifier(salt, PairingEncoding.Identity(hint), password);
-                current = new State(hint, salt, verifier, qr);
-                return new(hint.GenerationId, hint.Endpoint, hint.CertificateSha256, otp, hint.ExpiresAt, Convert.ToHexString(qr));
-            }
-            finally { CryptographicOperations.ZeroMemory(password); }
+            // A typed code and a pending join prompt are mutually exclusive: issuing a code clears the prompt.
+            ClearJoin();
+            return IssueLocked(normalizedEndpoint, normalizedPin);
         }
+    }
+
+    // Caller holds the gate. Invalidates any previous generation; leaves the one-tap hand-over state alone.
+    private LanPairingIssuance IssueLocked(string normalizedEndpoint, string normalizedPin)
+    {
+        Invalidate();
+        var hint = new LanPairingHint(Guid.NewGuid(), normalizedEndpoint, normalizedPin, time.GetUtcNow() + Lifetime);
+        var otp = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        var password = Encoding.ASCII.GetBytes(otp);
+        var salt = RandomNumberGenerator.GetBytes(32);
+        var qr = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            var generator = new Srp6VerifierGenerator();
+            generator.Init(PairingEncoding.Group.N, PairingEncoding.Group.G, new Sha256Digest());
+            var verifier = generator.GenerateVerifier(salt, PairingEncoding.Identity(hint), password);
+            current = new State(hint, salt, verifier, qr);
+            return new(hint.GenerationId, hint.Endpoint, hint.CertificateSha256, otp, hint.ExpiresAt, Convert.ToHexString(qr));
+        }
+        finally { CryptographicOperations.ZeroMemory(password); }
     }
 
     // Public hint has no OTP, QR token or verifier. Null means explicit operator issuance is needed.
     public LanPairingHint? GetHint()
     {
         lock (gate) return Active()?.Hint;
+    }
+
+    /// <summary>
+    /// Records the server's own pairing identity once, so a join request can be accepted and approved without
+    /// an operator having to arm anything first. Called by the host with its own origin and certificate pin.
+    /// </summary>
+    public void Configure(string endpoint, string pin)
+    {
+        var normalizedEndpoint = PairingEncoding.Endpoint(endpoint);
+        var normalizedPin = PairingEncoding.Pin(pin);
+        lock (gate) { serverEndpoint = normalizedEndpoint; serverPin = normalizedPin; }
+    }
+
+    /// <summary>
+    /// Shop-level switch for accepting new devices. On by default; turning it off drops any pending request so
+    /// no prompt can be raised while the shop is not enrolling.
+    /// </summary>
+    public bool PairingEnabled
+    {
+        get { lock (gate) return pairingEnabled; }
+        set { lock (gate) { pairingEnabled = value; if (!value) ClearJoin(); } }
+    }
+
+    /// <summary>The device currently asking to enrol, or null. Display-only.</summary>
+    public LanJoinRequestView? PendingJoin()
+    {
+        lock (gate)
+        {
+            var current = LiveJoin();
+            return current is null ? null : new(current.Id, current.DeviceName, current.ReceivedAt, current.State);
+        }
+    }
+
+    /// <summary>
+    /// Registers a client that asks to enrol. Only the display name is validated: the client cannot produce a
+    /// public SRP value before the operator approves and hands it the secret.
+    ///
+    /// A request is what raises the prompt on the server, so accepting one must be cheap for the honest client
+    /// and bounded for anyone else: one live request at a time (the newest replaces a stalled one), a short
+    /// debounce between accepted requests, and a per-minute cap.
+    /// </summary>
+    public LanJoinTicket? RequestJoin(string? deviceName)
+    {
+        var name = NormalizeDeviceName(deviceName);
+        lock (gate)
+        {
+            if (disposed || !pairingEnabled || serverEndpoint is null || serverPin is null || name is null) return null;
+            var now = time.GetUtcNow();
+            while (requestTimes.Count > 0 && now - requestTimes.Peek() >= TimeSpan.FromMinutes(1)) requestTimes.Dequeue();
+            if (requestTimes.Count >= MaximumJoinRequestsPerMinute) return null;
+            if (join is not null && now - join.ReceivedAt < MinimumJoinInterval) return null;
+            requestTimes.Enqueue(now);
+            join = new(Guid.NewGuid(), name, now);
+            return new(join.Id, name);
+        }
+    }
+
+    /// <summary>
+    /// Operator approval. Generates the one-time secret internally (never displayed, never typed) and arms
+    /// exactly one SRP generation for that request.
+    /// </summary>
+    public bool ApproveJoin(Guid requestId)
+    {
+        lock (gate)
+        {
+            var current = LiveJoin();
+            if (current is null || current.Id != requestId || current.State != LanJoinState.Pending) return false;
+            if (serverEndpoint is null || serverPin is null) return false;
+            var issuance = IssueLocked(serverEndpoint, serverPin);
+            current.Otp = Encoding.ASCII.GetBytes(issuance.Otp6);
+            current.State = LanJoinState.Approved;
+            return true;
+        }
+    }
+
+    public bool DenyJoin(Guid requestId)
+    {
+        lock (gate)
+        {
+            var current = LiveJoin();
+            if (current is null || current.Id != requestId || current.State != LanJoinState.Pending) return false;
+            current.State = LanJoinState.Denied;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Hands the approved secret to the requesting client exactly once; the server-side copy is zeroed on
+    /// hand-over. Returns null while pending, after denial, after expiry, or on a second call.
+    /// </summary>
+    public LanJoinApproval? TakeApproval(Guid requestId)
+    {
+        lock (gate)
+        {
+            var current = LiveJoin();
+            if (current is null || current.Id != requestId || current.State != LanJoinState.Approved || current.Otp is null) return null;
+            var otp = Encoding.ASCII.GetString(current.Otp);
+            try { return new(current.Id, otp); }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(current.Otp);
+                current.Otp = null;
+            }
+        }
+    }
+
+    private Join? LiveJoin()
+    {
+        if (join is null) return null;
+        if (time.GetUtcNow() >= join.ReceivedAt + JoinLifetime) { ClearJoin(); return null; }
+        return join;
+    }
+
+    private void ClearJoin()
+    {
+        if (join?.Otp is { } otp) CryptographicOperations.ZeroMemory(otp);
+        join = null;
+    }
+
+    private static string? NormalizeDeviceName(string? value)
+    {
+        if (value is null) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length is < 1 or > MaximumDeviceNameLength || trimmed.Any(char.IsControl)) return null;
+        return trimmed;
     }
 
     public LanPairingBeginReply? Begin(LanPairingBeginRequest? request)
@@ -209,8 +401,8 @@ public sealed class LanPairingServer : IDisposable
         current.Pending.Clear();
         current = null; // BC immutable big integers are GC-managed; no secret persistence or logging.
     }
-    public void Cancel() { lock (gate) Invalidate(); }
-    public void Dispose() { lock (gate) { Invalidate(); disposed = true; } }
+    public void Cancel() { lock (gate) { Invalidate(); ClearJoin(); } }
+    public void Dispose() { lock (gate) { Invalidate(); ClearJoin(); disposed = true; } }
 }
 
 /// <summary>One attempt per instance. Accept a certificate pin only after mutual SRP evidence succeeds.</summary>

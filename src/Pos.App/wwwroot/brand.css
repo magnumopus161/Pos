@@ -8,6 +8,11 @@
 }
 
 :root {
+    /* Offline brand typography. @theme inline feeds generated utilities but does not
+       override Tailwind's runtime --font-sans default consumed by body/controls. */
+    --font-sans: "Manrope", system-ui, sans-serif;
+    --font-display: "EB Garamond", Georgia, serif;
+
     /* Dải terracotta: điểm nhấn ấm của quán — nút chính, giá tiền, trạng thái active. */
     --terracotta-700: #974817;
     --terracotta-600: #A8531D;

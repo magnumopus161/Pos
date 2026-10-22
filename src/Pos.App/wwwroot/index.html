@@ -47,7 +47,16 @@
         // The WebView's Blazor renderer mutates the DOM directly, so Unpoly never sees an
         // insertion and its compilers never run on it. up.hello(doc) compiles the first paint;
         // the observer covers every later insertion and teardown.
+        // The mobile FloatingDock renders its own <nav> elements. Unpoly status-compiles every
+        // <nav> it processes and would rewrite (or drop) the aria-current Blazor computed for the
+        // current destination, leaving the dock with no active tile on pages outside the tabs, so
+        // those navs are excluded before any compiler sees them.
+        const excludeDockNav = root => {
+            for (const n of root.querySelectorAll('nav[data-slot="floating-dock-desktop"], nav[data-slot="floating-dock-menu"]'))
+                n.setAttribute('up-nav', 'false')
+        }
         addEventListener('DOMContentLoaded', () => {
+            excludeDockNav(document.body)
             up.hello(document.body)
             new MutationObserver(records => {
                 // Blazor reports a parent and its descendants in the same batch. One live
@@ -61,7 +70,12 @@
                     for (let parent = n.parentElement; parent; parent = parent.parentElement) {
                         if (added.has(parent)) { covered = true; break }
                     }
-                    if (!covered) up.hello(n)
+                    if (!covered) {
+                        // The mobile dock is plain CSS links: compiling it would let ui.js add
+                        // framer-motion magnification, which on a touch screen reads as an unwanted
+                        // zoom on tap. Skip the whole dock subtree.
+                        if (!n.closest('.pos-bottom-nav')) { excludeDockNav(n); up.hello(n) }
+                    }
                 }
                 for (const r of records)
                     for (const n of r.removedNodes) if (n.nodeType === 1 && !n.isConnected) up.destroy(n)

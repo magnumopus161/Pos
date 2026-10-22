@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Đối soát hóa đơn điện tử" Description="So khớp đơn đã thanh toán, trạng thái phát hành và hàng chờ hóa đơn sai sót.">
+    <PosPageHeader Title="Đối soát hóa đơn điện tử">
         <Kicker><Badge Variant="outline"><Icon Name="receipt" /> @_providerLabel</Badge></Kicker>
         <Actions><Button OnClick="LoadAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang tải…" : "Làm mới")</Button></Actions>
     </PosPageHeader>

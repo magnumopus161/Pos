@@ -1,3 +1,16 @@
+## 2026-10-06 ADR update — shared remote service layer (supersedes the per-page Client UI rule)
+
+**Decision (direct user choice, 2026-10-06):** the LAN Client renders exactly the Server's pages and components; only the data layer differs. Every service contract a page uses is registered on the Client as a pinned-HTTPS proxy (`LanRemoteServiceProxy`, `LanRemoteServiceRegistration`) that calls one route, `POST /api/v1/services`. The Server resolves the **same registered service** the Server UI uses (including every `Authorized*` wrapper, subscription wrapper and transactional store) and invokes it inside `PosRequestActorScope`, so `AuthSession` reports the bearer's fresh account and open shift for that request only. This supersedes the earlier "do not proxy `I*Store`" shortcut rejection for everything except the money path below.
+
+- **Authority unchanged:** SQLite, secrets, peripherals and provider credentials stay on the Server. Allowlist `LanRemoteServiceCatalog` adds the same route-level permission/open-shift gate the Server UI router applies; unknown contracts/methods are 404, denied methods 403 (raw `IUserStore` writes). Server UI identity is never read or mutated by a request (`Login/Logout/Setup` throw inside a scope; `OpenShift` persists the remote actor's own shift).
+- **Identity binding:** any `UserAccount`/`WorkSession`/`actorId`/`workSessionId` argument is replaced by the bearer's Server records; an `approver` is accepted only after `IManagerApprovalService.ApproveAsync` succeeded through this Server for the same actor within 10 minutes. Password hashes are blanked in every reply.
+- **Faults:** the shared page receives the same exception type/message (Unauthorized, InvalidOperation, Argument, NotSupported, IO...); unknown exceptions become a generic message. A lost reply surfaces as `IOException` (outcome unknown), never success.
+- **Money path kept server-authoritative:** checkout still uses `LanCheckoutGateway` (durable prepare/settle intents, atomic Server settlement). Its current protocol gaps (deposit, QR, integrated EDC, split, print/invoice, carts with adjustments) are capability gaps of the same page, not a different UI.
+- **Known limits:** generic service calls inherit each contract's own CAS/idempotency; there is no exact-intent receipt for them (unlike the typed sales routes). Client cart crash-recovery (`CartRecoveryCoordinator`) and in-process events (`RequestsChanged`, `BillsChanged`) are not available on the Client; pages refresh explicitly. Client-supplied cart prices saved through `IOpenBillStore` are the Client's computation from the Server catalogue (same code as the Server UI) and are not re-priced by the Server yet.
+- **Navigation/router:** `PosNavigationCatalog.CanSee` has no deployment-role input; `AppRouteView` no longer substitutes `LanClientSales` or keeps a Client route allowlist. The prototype page source remains only until legacy E2E suites are migrated.
+
+Evidence: App `LanRemoteServiceTests` (scope, round trip, authorization, actor binding, approval grant, redaction, catalogue serialization, real pinned HTTPS) and full App suite; native `Category=LanParity|LanRoleIsolation` 7/7 (`lan-shared-ui-parity-final3.trx`). See `docs/testing/LAN-SHARED-UI-PARITY.md`.
+
 ## 2026-09-30 ADR update — reservation ownership for unsaved carts
 
 `AuthorizedTableReservationClient` gives Local/Server UI the same server-owned policy used by LAN handlers: `SalesAccess`, open shift and Tables entitlement, with actor/shift substituted from `IPosSession`. `SqliteLanTableReservationStore` binds one client-generated reservation UUID to actor, shift and current table in `lan_table_reservations`; reserve/move/release use mandatory table revisions, update table + durable reservation ledger + workspace hints in one SQLite transaction, and exact lookup handles lost responses. `DiningTableSnapshot.ReservationId` carries ownership into ordinary local bill capture; `SqliteOpenBillStore.SyncTable` no longer accepts generic `Occupied` + no order code. It consumes only a matching active reservation (or an Available unreserved table for existing server-owned paths), then clears table reservation metadata and marks the ledger consumed in the bill transaction. LAN plain create may consume the same reservation and binds it into its full-intent receipt. Reservation endpoints reauthorize actor/shift/Sales+Tables on every request. This closes generic unowned Occupied/no-code attachment; remote edit/transfer/merge/split remain separate unfinished commands.
@@ -123,6 +136,37 @@ These wrappers are **local UI guards**, not safe server handlers: their `AuthSes
 2. Introduce business command/query adapters (not remote SQLite wrappers) with explicit actor/shift checks and typed versioned errors. Begin with reservation-safe table and bill slice; payment follows only after intent ledger.
 3. Wire event journal to the same SQLite transaction as each command and build client snapshot/cursor recovery before SSE is enabled for POS data.
 4. Audit each page action/service injection and each persisted secret/file, including settings, printer, backup, sales tax and branch export; prove Windows/Android Client assemblies/startup cannot open a POS DB. `LanClientServiceBoundary.Validate` now rejects concrete `Pos.Data` registrations, named App hosts, sensitive authority contracts and opaque `Pos.Core` interface factories in an isolated collection; invoke it on the eventual Client composition, expand the denied contracts, and verify transitive runtime resolution plus packaged assemblies before treating this as proof of separation.
+
+## One-tap enrolment amendment (2026-10-06, product option A)
+
+**Decision:** a device is enrolled by an operator decision on the Server — the asking device *is* what raises the
+prompt, and the operator answers "Cho phép" / "Từ chối" in a dialog that appears wherever they are. Nobody reads
+aloud, types, or arms anything first (direct product correction, same day: the first cut required visiting Settings
+to open an enrolment window, which the owner rejected as too much work per device).
+
+**Why the code cannot simply be dropped:** the six digits *are* the SRP-6a password — the verifier is derived from
+them. Handing that password to the client over the channel that is being established is exactly the TOFU shortcut
+this ADR rejects: an attacker present on the same LAN could relay it and pin itself as the shop's server, then
+collect staff credentials and the whole sales workflow. Approval therefore replaces the *human act*, not the
+secret: the secret is still generated by the Server, never displayed, never typed, and handed over exactly once.
+
+**Constructor and bounds:** the Server records its own origin and certificate pin at startup, and accepts join
+requests by default under a shop-level switch (Cài đặt → Ghép máy Client → "Cho phép ghép thiết bị mới") that an
+operator with `SettingsManage` can turn off, which also drops any pending prompt. A request carries only the asking
+device's name (a client cannot produce a valid public SRP value before it has the secret), lives for two minutes,
+is single-use, and is bounded so one machine cannot spam the dialog: at most one live request (the newest replaces
+a stalled one), a three-second debounce, and at most six accepted requests per rolling minute. Issuing a typed code
+clears a pending prompt.
+
+**Residual risk (accepted, must stay documented):** an attacker already on the LAN can raise prompts and, if the
+operator approves one, relay the approved secret and pin itself — approval happens before any shared secret exists,
+so the dialog is the only thing standing between an asking machine and enrolment. This is weaker than the code path
+(the attacker must also get the operator to tap, and cannot target a specific moment) and strictly stronger than
+TOFU (nothing is trusted without an explicit human decision). Mitigations that must be kept: pairing switch visible
+and off-able, single live request, debounce and per-minute ceiling, two-minute expiry, LAN-private addresses only,
+and the dialog naming the asking device. A future SAS comparison (device shows a short code derived from both
+sides' public values; the operator compares it with the Server's screen) would close the relay window entirely and
+should be preferred before GA on untrusted networks.
 
 ## Rejected shortcuts
 

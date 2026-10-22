@@ -43,6 +43,9 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     private readonly ILanDraftBillStore? _draftBills;
     private readonly ILanCheckoutPreparationStore? _checkoutPreparation;
     private readonly ILanPreparedSettlementStore? _preparedSettlement;
+    private readonly ILanPreparedDepositStore? _preparedDeposit;
+    private readonly LanSessionQrCreation? _sessionQr;
+    private readonly LanSessionQrSettlement? _sessionQrSettlement;
     private Webserver? _server;
 
     internal LanServerHost(
@@ -68,10 +71,16 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         ILanSalesCatalogReader? salesCatalog = null,
         ILanDraftBillStore? draftBills = null,
         ILanCheckoutPreparationStore? checkoutPreparation = null,
-        ILanPreparedSettlementStore? preparedSettlement = null)
+        ILanPreparedSettlementStore? preparedSettlement = null,
+        ILanPreparedDepositStore? preparedDeposit = null,
+        LanSessionQrCreation? sessionQr = null,
+        LanSessionQrSettlement? sessionQrSettlement = null)
     {
         _checkoutPreparation = checkoutPreparation;
         _preparedSettlement = preparedSettlement;
+        _preparedDeposit = preparedDeposit;
+        _sessionQr = sessionQr;
+        _sessionQrSettlement = sessionQrSettlement;
         _draftBills = draftBills;
         _salesCatalog = salesCatalog;
         _sessions = sessions;
@@ -109,6 +118,8 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         E2eLanCashFault.Configure(args);
         E2eLanSplitFault.Configure(args);
         E2eLanCheckoutFault.Configure(args);
+        E2eLanDraftBillFault.Configure(args);
+        E2eLanPreparedSettlementFault.Configure(args);
         E2eLanQrSettlement.Configure(args);
 #endif
         if (!IPAddress.TryParse(rawAddress, out _address!) || !LanNetworkPolicy.IsPrivateOrLoopback(_address))
@@ -393,7 +404,32 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
                 var actor = authorization.Actor;
                 if (actor?.WorkSessionId is null) { await EmptyAsync(context, authorization.StatusCode); return; }
                 if (!LanDraftBillValidation.IsValid(command)) { await EmptyAsync(context, 400); return; }
-                var result = await _draftBills.SaveDraftBillAsync(command!, actor.UserId, actor.WorkSessionId);
+                var draftCommand = command!;
+                var license = authorization.LicenseStatus!;
+                var promotionsAllowed = SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
+                var loyaltyAllowed = SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
+                var permissions = authorization.Permissions ?? Array.Empty<PosPermission>();
+                var customerPermissionMissing = draftCommand.CustomerId is not null &&
+                    !permissions.Contains(PosPermission.CustomersLookup) && !permissions.Contains(PosPermission.CustomersManage);
+                var customerModuleMissing = draftCommand.CustomerId is not null &&
+                    !SubscriptionAccess.AllowsExistingOrSubscription(license, SubscriptionModules.CustomerProfiles);
+                var couponModuleMissing = draftCommand.CouponId is not null && !promotionsAllowed;
+                var loyaltyModuleMissing = draftCommand.LoyaltyPoints is not null && !loyaltyAllowed;
+                if (customerPermissionMissing || customerModuleMissing || couponModuleMissing || loyaltyModuleMissing)
+                {
+                    // Exact actor/shift-bound receipts remain replayable after a permission or entitlement change;
+                    // no new customer attachment or coupon discount may be created without current access.
+                    var receipt = await _draftBills.FindDraftBillReceiptAsync(draftCommand, actor.UserId, actor.WorkSessionId);
+                    if (receipt is not null) { await JsonAsync(context, 200, receipt); return; }
+                    await EmptyAsync(context, customerPermissionMissing ? 401 : 403);
+                    return;
+                }
+                var result = await _draftBills.SaveDraftBillAsync(draftCommand, actor.UserId, actor.WorkSessionId, promotionsAllowed, loyaltyAllowed);
+#if DEBUG
+                // Hold only the first Applied reply after the durable Server commit; receipt lookups stay available.
+                if (result.Outcome == LanDraftBillOutcome.Applied && E2eLanDraftBillFault.TryConsumeAfterCommit())
+                    await Task.Delay(TimeSpan.FromMinutes(5));
+#endif
                 await JsonAsync(context, result.Outcome switch
                 {
                     LanDraftBillOutcome.Invalid => 400,
@@ -934,7 +970,13 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         }
         RegisterCheckoutPreparationRoutes(server);
         RegisterPreparedSettlementRoutes(server);
+        RegisterPreparedDepositRoutes(server);
+        RegisterSessionQrRoutes(server);
+        // The pairing server needs the host's own identity up front: a join request is what raises the operator's
+        // prompt, so nothing has to be armed in advance any more.
+        Pairing.Configure(Origin.AbsoluteUri, CertificateSha256);
         RegisterPairingRoutes(server);
+        RegisterSharedServiceRoutes(server);
         _server = server;
         try { server.Start(); StartDiscovery(); }
         catch
@@ -988,30 +1030,32 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
     }
 
     private async Task<AuthorizationResult> AuthorizeBusinessAsync(
-        HttpContextBase context, PosPermission permission, bool requireTables = false)
+        HttpContextBase context, PosPermission permission, bool requireTables = false, PosPermission? alsoRequires = null)
     {
         var token = Bearer(context);
         var current = await _sessions.CurrentAsync(token).ConfigureAwait(false);
         if (current is null) return new(null, 401);
-        if (!current.Permissions.Contains(permission))
+        if (!current.Permissions.Contains(permission) || (alsoRequires is { } extra && !current.Permissions.Contains(extra)))
         {
             _sessions.Revoke(token);
-            return new(null, 401);
+            return new(null, 401, Permissions: current.Permissions);
         }
-        if (!current.HasOpenShift || string.IsNullOrWhiteSpace(current.WorkSessionId)) return new(null, 403);
+        if (!current.HasOpenShift || string.IsNullOrWhiteSpace(current.WorkSessionId))
+            return new(null, 403, Permissions: current.Permissions);
         var status = await _license.GetLicenseStatusAsync(context.Token).ConfigureAwait(false);
         if (!status.CanStartSale ||
             !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Sales) ||
             (requireTables && !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Tables)))
-            return new(null, 403);
-        return new(new LanActor(current.UserId, current.DisplayName, current.WorkSessionId), 200);
+            return new(null, 403, status, current.Permissions);
+        return new(new LanActor(current.UserId, current.DisplayName, current.WorkSessionId), 200, status, current.Permissions);
     }
 
     private static bool ValidQrIntent(LanCreateQrPaymentCommand? command) =>
         command is not null && command.CommandId != Guid.Empty && !string.IsNullOrWhiteSpace(command.BillId)
         && command.BillId.Length <= 128 && !command.BillId.Any(char.IsControl) && command.ExpectedBillRevision > 0;
 
-    private sealed record AuthorizationResult(LanActor? Actor, int StatusCode);
+    private sealed record AuthorizationResult(LanActor? Actor, int StatusCode,
+        LicenseStatus? LicenseStatus = null, IReadOnlyList<PosPermission>? Permissions = null);
 
     private async Task<X509Certificate2> LoadOrCreateCertificateAsync(CancellationToken cancellationToken)
     {
@@ -1183,6 +1227,41 @@ internal static class E2eLanCheckoutFault
     internal static bool TryConsume() => Interlocked.Exchange(ref _pending, 0) == 1;
 }
 
+internal static class E2eLanDraftBillFault
+{
+    private static int _pending;
+    internal static void Configure(IReadOnlyList<string> args) =>
+        Interlocked.Exchange(ref _pending, args.Contains("--e2e-lan-drop-first-draft-response") ? 1 : 0);
+    internal static bool TryConsumeAfterCommit() => Interlocked.Exchange(ref _pending, 0) == 1;
+}
+
+internal static class E2eLanPreparedSettlementFault
+{
+    // Bit 1: hold the first settle request BEFORE committing (nothing commits, no reply). Bit 2: hold the first
+    // settle receipt lookup. Bit 4: hold the first settle REPLY AFTER committing, which is the "the Server
+    // committed but the Client never learned it" case the reconcile surface exists for.
+    private static int _pending;
+    internal static void Configure(IReadOnlyList<string> args) =>
+        Interlocked.Exchange(ref _pending,
+            (args.Contains("--e2e-lan-drop-first-settle-response") ? 1 : 0) |
+            (args.Contains("--e2e-lan-drop-first-settle-receipt-response") ? 2 : 0) |
+            (args.Contains("--e2e-lan-drop-first-settle-reply-after-commit") ? 4 : 0));
+
+    internal static bool TryConsume(bool receiptOnly) => TryConsumeBit(receiptOnly ? 2 : 1);
+
+    internal static bool TryConsumeAfterCommit() => TryConsumeBit(4);
+
+    private static bool TryConsumeBit(int bit)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _pending);
+            if ((current & bit) == 0) return false;
+            if (Interlocked.CompareExchange(ref _pending, current & ~bit, current) == current) return true;
+        }
+    }
+}
+
 internal static class E2eLanSplitFault
 {
     private static int _pending;
@@ -1194,9 +1273,17 @@ internal static class E2eLanSplitFault
 internal static class E2eLanCashFault
 {
     private static readonly ConcurrentDictionary<Guid, TimeSpan> DropAfterCommitCommands = new();
+    private static int _dropFirstPending;
 
     public static void Configure(IReadOnlyList<string> args)
     {
+        // Configuration replaces any previous seam state, so a scenario (or its test) can reset it.
+        DropAfterCommitCommands.Clear();
+        Interlocked.Exchange(ref _dropFirstPending, 0);
+        // Drop the first committed cash response without knowing its command id. The shared checkout mints
+        // command ids itself, so a scenario cannot predict one the way the removed prototype could.
+        if (args.Any(argument => argument.Equals("--e2e-lan-drop-first-cash-response", StringComparison.OrdinalIgnoreCase)))
+            Interlocked.Exchange(ref _dropFirstPending, 1);
         var rawCommandId = Read(args, "--e2e-lan-drop-cash-response-command=");
         if (!Guid.TryParse(rawCommandId, out var commandId)) return;
         var rawDelay = Read(args, "--e2e-lan-drop-cash-response-delay-ms=");
@@ -1204,8 +1291,13 @@ internal static class E2eLanCashFault
         DropAfterCommitCommands[commandId] = TimeSpan.FromMilliseconds(delayMs);
     }
 
-    public static bool TryConsumeDropAfterCommit(Guid commandId, out TimeSpan delay) =>
-        DropAfterCommitCommands.TryRemove(commandId, out delay);
+    public static bool TryConsumeDropAfterCommit(Guid commandId, out TimeSpan delay)
+    {
+        if (DropAfterCommitCommands.TryRemove(commandId, out delay)) return true;
+        if (Interlocked.CompareExchange(ref _dropFirstPending, 0, 1) != 1) return false;
+        delay = TimeSpan.FromMinutes(5);
+        return true;
+    }
 
     private static string? Read(IReadOnlyList<string> args, string prefix) => args
         .FirstOrDefault(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))?[prefix.Length..].Trim('"');

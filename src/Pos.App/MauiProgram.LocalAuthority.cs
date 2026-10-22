@@ -20,7 +20,12 @@ public static partial class MauiProgram
 		LocalHandoverFence.EnsureCanStart(dataDir);
 		builder.Services.AddSingleton(authorityLease);
 #if WINDOWS
+#if DEBUG
+		if (E2eStartupEvidence.ShouldMigrateLegacyData(Environment.GetCommandLineArgs()))
+			StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);
+#else
 		StartupSafetyGuard.MigrateLegacyData(FileSystem.AppDataDirectory, dataDir);
+#endif
 #endif
 		var databasePath = Path.Combine(dataDir, "pos.db3");
 		builder.Services.AddSingleton(_ => new StartupReadinessMarker(dataDir, AppInfo.Current.VersionString,
@@ -80,8 +85,10 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<ICouponStore>(sp => new SubscriptionCouponStore(sp.GetRequiredService<SqliteCouponStore>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<IPromotionStore>(sp => new SubscriptionPromotionStore(sp.GetRequiredService<SqlitePromotionStore>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<IDiscountAuditStore>(sp => sp.GetRequiredService<SqliteDiscountAuditStore>());
-		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SqliteLoyaltyLedger>());
-		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => new SubscriptionLoyaltyStore(sp.GetRequiredService<SqliteLoyaltyLedger>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
+		builder.Services.AddSingleton<SubscriptionLoyaltyStore>(sp => new SubscriptionLoyaltyStore(
+			sp.GetRequiredService<SqliteLoyaltyLedger>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
+		builder.Services.AddSingleton<ILoyaltyBalanceReader>(sp => sp.GetRequiredService<SubscriptionLoyaltyStore>());
+		builder.Services.AddSingleton<ILoyaltyLedgerStore>(sp => sp.GetRequiredService<SubscriptionLoyaltyStore>());
 		builder.Services.AddSingleton<IInventoryStore>(sp => new AuthorizedInventoryStore(sp.GetRequiredService<SqliteInventoryStore>(), sp.GetRequiredService<AuthSession>(), sp.GetRequiredService<ISubscriptionWriteAccess>()));
 		builder.Services.AddSingleton<CustomerLookupService>();
 		builder.Services.AddSingleton<CustomerPurchaseHistoryService>();
@@ -107,8 +114,10 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<IWaiterDeviceStore>(sp => sp.GetRequiredService<SqliteWaiterStore>());
 		builder.Services.AddSingleton<IReservationStore>(_ => new SqliteReservationStore(databasePath));
 		builder.Services.AddSingleton<IReservationService, ReservationService>();
-		builder.Services.AddSingleton(_ => new SqliteOpenBillStore(databasePath));
+		builder.Services.AddSingleton(sp => new SqliteOpenBillStore(databasePath, licenseStatus: async () =>
+            (await sp.GetRequiredService<LocalDistributionService>().GetStatusAsync()).License));
 		builder.Services.AddSingleton<IOpenBillStore>(sp => new AuthorizedOpenBillStore(sp.GetRequiredService<SqliteOpenBillStore>(), sp.GetRequiredService<AuthSession>()));
+		builder.Services.AddSingleton<ILanLoyaltyReservationService, LanLoyaltyReservationService>();
 		builder.Services.AddSingleton<OpenBillWorkspace>();
 		builder.Services.AddSingleton<ISalesBillWorkspace>(sp => sp.GetRequiredService<OpenBillWorkspace>());
 		builder.Services.AddSingleton<ISalesOrderCodeIssuer>(sp => new OrderStoreCodeIssuer(sp.GetRequiredService<IOrderStore>()));
@@ -164,6 +173,15 @@ builder.Services.AddSingleton<IPosAppRuntime, LocalPosAppRuntime>();
 		builder.Services.AddSingleton<E2eStartupOptions>();
 		builder.Services.AddSingleton<UserAdministration>();
 		builder.Services.AddSingleton<RoleAdministration>();
+		// Role-neutral page contracts: a LAN Client registers remote proxies of these same interfaces.
+		builder.Services.AddSingleton<IUserAdministration>(sp => sp.GetRequiredService<UserAdministration>());
+		builder.Services.AddSingleton<IRoleAdministration>(sp => sp.GetRequiredService<RoleAdministration>());
+		builder.Services.AddSingleton<IManagerApprovalService>(sp => sp.GetRequiredService<ManagerApprovalService>());
+		builder.Services.AddSingleton<IPaymentConfigurationService>(sp => sp.GetRequiredService<PaymentConfigurationService>());
+		builder.Services.AddSingleton<ISelfOrderWorkflow>(sp => sp.GetRequiredService<SelfOrderService>());
+		builder.Services.AddSingleton<IWaiterWorkflow>(sp => sp.GetRequiredService<WaiterOrderingService>());
+		builder.Services.AddSingleton<IOnlineOrderWorkflow>(sp => sp.GetRequiredService<OnlineOrderService>());
+		builder.Services.AddSingleton<ISelfOrderLanHost>(sp => sp.GetRequiredService<SelfOrderLanHost>());
 		builder.Services.AddSingleton(sp => new WorkforceReportService(
 			sp.GetRequiredService<IWorkforceStore>(), sp.GetRequiredService<SqliteOrderStore>()));
 		builder.Services.AddSingleton<IDailyRevenueReportService>(sp => new DailyRevenueReportService(

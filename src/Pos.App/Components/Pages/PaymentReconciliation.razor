@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Đối soát thanh toán" Description="So khớp các giao dịch tại quầy với dữ liệu thanh toán từ PayOS.">
+    <PosPageHeader Title="Đối soát thanh toán">
         <Kicker><Badge Variant="outline"><Icon Name="qr-code" /> PayOS</Badge></Kicker>
         <Actions><Button OnClick="RefreshAsync" Disabled="@_loading"><Icon Name="refresh-cw" />@(_loading ? "Đang đối soát…" : "Lấy dữ liệu PayOS")</Button></Actions>
     </PosPageHeader>

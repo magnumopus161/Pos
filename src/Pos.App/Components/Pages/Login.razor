@@ -46,17 +46,7 @@
                                 <Icon Name="coffee" Class="size-5" />
                             </AvatarFallback>
                         </Avatar>
-                        <div>
-                            <p class="text-xl font-bold tracking-tight">Beans &amp; Bills</p>
-                            <p class="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-foreground">
-                                Coffee &amp; Pastry House
-                            </p>
-                        </div>
                     </div>
-
-                    <p class="mt-7 font-display text-xl italic leading-relaxed text-primary-foreground/85">
-                        “Hương vị cà phê nồng nàn khởi đầu ca làm việc rực rỡ.”
-                    </p>
                 </div>
 
                 <div class="relative z-10">
@@ -303,7 +293,12 @@
             }
         }
 
-        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift", true);
+        // No forceLoad: a forced document navigation inside the BlazorWebView re-evaluates the host page while
+        // the platform has already injected its interop bridge, which surfaces as "Identifier 'channel' has
+        // already been declared" + "Blazor has already started" and orphans the renderer the .NET side is
+        // using (observed on Android as "An unhandled error has occurred"). The router rebuilds the shell from
+        // the refreshed session, which is what the forced load was standing in for.
+        Navigation.NavigateTo(Auth.HasOpenShift ? Auth.TakeDestination() : "/open-shift");
     }
 
     public void Dispose()

@@ -10,18 +10,28 @@ namespace Pos.App;
 /// unreadable / foreign / invalid payload is support-blocked instead of overwritten. The payload never holds a bearer,
 /// session, total or success state.
 /// </summary>
-internal sealed partial class ConfiguredLanClient : ILanCheckoutPreparationIntentStore, ILanPreparedSettlementIntentStore
+internal sealed partial class ConfiguredLanClient : ILanCheckoutPreparationIntentStore, ILanPreparedSettlementIntentStore,
+    ILanPreparedDepositIntentStore, ILanSessionQrIntentStore, ILanSessionQrSettlementIntentStore
 {
     internal const string CheckoutPrepareIntentKey = "pos.lan.client.checkout-prepare-intent.v1";
     internal const string CheckoutSettleIntentKey = "pos.lan.client.checkout-settle-intent.v1";
+    internal const string CheckoutDepositIntentKey = "pos.lan.client.checkout-deposit-intent.v1";
+    internal const string CheckoutSessionQrIntentKey = "pos.lan.client.checkout-session-qr-intent.v1";
+    internal const string CheckoutSessionQrSettlementIntentKey = "pos.lan.client.checkout-session-qr-settlement-intent.v1";
     private const int CheckoutSessionIntentPayloadVersion = 1;
     private const int MaxCheckoutPrepareIntentBytes = 4096;
+    private const int MaxCheckoutDepositIntentBytes = 8192;
+    private const int MaxCheckoutSessionQrIntentBytes = 8192;
+    private const int MaxCheckoutSessionQrSettlementIntentBytes = 8192;
     // Bill id + session id + tender + EDC reference + customer + note, all JSON-escaped, stay well below this.
     private const int MaxCheckoutSettleIntentBytes = 16384;
     private static readonly JsonSerializerOptions CheckoutSessionIntentJson = new(JsonSerializerDefaults.Web);
     // Process-wide per key: several wrappers can address the same device storage key.
     private static readonly SemaphoreSlim CheckoutPrepareIntentGate = new(1, 1);
     private static readonly SemaphoreSlim CheckoutSettleIntentGate = new(1, 1);
+    private static readonly SemaphoreSlim CheckoutDepositIntentGate = new(1, 1);
+    private static readonly SemaphoreSlim CheckoutSessionQrIntentGate = new(1, 1);
+    private static readonly SemaphoreSlim CheckoutSessionQrSettlementIntentGate = new(1, 1);
 
     private sealed record StoredCheckoutSessionIntent<TCommand>(int Version, string Endpoint, string CertificateSha256,
         string ActorId, string ShiftId, TCommand Command, DateTimeOffset SavedAt);
@@ -35,6 +45,33 @@ internal sealed partial class ConfiguredLanClient : ILanCheckoutPreparationInten
     public async Task<LanCheckoutPreparationResult?> FindCheckoutPreparationReceiptAsync(LanPrepareCheckoutCommand command,
         CancellationToken cancellationToken = default) =>
         await Delegate<LanCheckoutPreparationResult?>(null, x => x.FindCheckoutPreparationReceiptAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    public async Task<LanSessionQrResult?> CreateSessionQrAsync(LanCreateSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.CreateSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    public async Task<LanSessionQrResult?> FindSessionQrAsync(LanCreateSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.FindSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    // Without these two delegations the LAN Client silently fell through to the ILanBusinessClient DEFAULT methods,
+    // which answer null without sending anything. The shared checkout then reported a payment outcome "unknown" for a
+    // request that was never made, and the order was never committed. Every sibling above/below is delegated; these
+    // two were missed. Keep them here, next to the QR create/receipt pair they belong to.
+    public async Task<LanSessionQrResult?> SettleSessionQrAsync(LanSettleSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.SettleSessionQrAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    public async Task<LanSessionQrResult?> FindSessionQrSettlementAsync(LanSettleSessionQrCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanSessionQrResult?>(null, x => x.FindSessionQrSettlementAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+    public async Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanApplyDepositResult?>(null, x => x.ApplyPreparedDepositAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+    public async Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command,
+        CancellationToken cancellationToken = default) =>
+        await Delegate<LanApplyDepositResult?>(null, x => x.FindPreparedDepositAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
 
     public async Task<LanCashPaymentResult?> SettlePreparedCheckoutAsync(LanSettlePreparedCheckoutCommand command,
         CancellationToken cancellationToken = default) =>
@@ -92,6 +129,70 @@ internal sealed partial class ConfiguredLanClient : ILanCheckoutPreparationInten
         ClearCheckoutSessionIntentAsync<LanSettlePreparedCheckoutCommand>(CheckoutSettleIntentKey, CheckoutSettleIntentGate,
             MaxCheckoutSettleIntentBytes, commandId, actorId, shiftId, IsValidSettleIntent, x => x.CommandId,
             "thanh toán", cancellationToken);
+    public Task SavePendingPreparedDepositAsync(LanApplyDepositCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        SaveCheckoutSessionIntentAsync(CheckoutDepositIntentKey, CheckoutDepositIntentGate, MaxCheckoutDepositIntentBytes,
+            command, actorId, shiftId, IsValidDepositIntent, SameDepositIntent, "tiền cọc", cancellationToken);
+
+    public Task<LanCheckoutSessionIntentLoadResult<LanApplyDepositCommand>> LoadPendingPreparedDepositAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default) =>
+        LoadCheckoutSessionIntentLockedAsync<LanApplyDepositCommand>(CheckoutDepositIntentKey, CheckoutDepositIntentGate,
+            MaxCheckoutDepositIntentBytes, actorId, shiftId, IsValidDepositIntent, "tiền cọc", cancellationToken);
+
+    public Task ClearPendingPreparedDepositAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        ClearCheckoutSessionIntentAsync<LanApplyDepositCommand>(CheckoutDepositIntentKey, CheckoutDepositIntentGate,
+            MaxCheckoutDepositIntentBytes, commandId, actorId, shiftId, IsValidDepositIntent, x => x.CommandId,
+            "tiền cọc", cancellationToken);
+
+    public Task SavePendingSessionQrSettlementAsync(LanSettleSessionQrCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        SaveCheckoutSessionIntentAsync(CheckoutSessionQrSettlementIntentKey, CheckoutSessionQrSettlementIntentGate,
+            MaxCheckoutSessionQrSettlementIntentBytes, command, actorId, shiftId, IsValidSessionQrSettlementIntent,
+            SameSessionQrSettlementIntent, "quyết toán QR", cancellationToken);
+
+    public Task<LanCheckoutSessionIntentLoadResult<LanSettleSessionQrCommand>> LoadPendingSessionQrSettlementAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default) =>
+        LoadCheckoutSessionIntentLockedAsync<LanSettleSessionQrCommand>(CheckoutSessionQrSettlementIntentKey,
+            CheckoutSessionQrSettlementIntentGate, MaxCheckoutSessionQrSettlementIntentBytes, actorId, shiftId,
+            IsValidSessionQrSettlementIntent, "quyết toán QR", cancellationToken);
+
+    public Task ClearPendingSessionQrSettlementAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        ClearCheckoutSessionIntentAsync<LanSettleSessionQrCommand>(CheckoutSessionQrSettlementIntentKey,
+            CheckoutSessionQrSettlementIntentGate, MaxCheckoutSessionQrSettlementIntentBytes, commandId, actorId, shiftId,
+            IsValidSessionQrSettlementIntent, x => x.CommandId, "quyết toán QR", cancellationToken);
+
+    private static bool IsValidSessionQrSettlementIntent(LanSettleSessionQrCommand command) =>
+        LanCreateSessionQrValidation.Normalize(command) is not null;
+
+    private static bool SameSessionQrSettlementIntent(LanSettleSessionQrCommand left, LanSettleSessionQrCommand right) =>
+        left == right;
+    public Task SavePendingSessionQrAsync(LanCreateSessionQrCommand command, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        SaveCheckoutSessionIntentAsync(CheckoutSessionQrIntentKey, CheckoutSessionQrIntentGate, MaxCheckoutSessionQrIntentBytes,
+            command, actorId, shiftId, IsValidSessionQrIntent, SameSessionQrIntent, "QR", cancellationToken);
+
+    public Task<LanCheckoutSessionIntentLoadResult<LanCreateSessionQrCommand>> LoadPendingSessionQrAsync(
+        string actorId, string shiftId, CancellationToken cancellationToken = default) =>
+        LoadCheckoutSessionIntentLockedAsync<LanCreateSessionQrCommand>(CheckoutSessionQrIntentKey, CheckoutSessionQrIntentGate,
+            MaxCheckoutSessionQrIntentBytes, actorId, shiftId, IsValidSessionQrIntent, "QR", cancellationToken);
+
+    public Task ClearPendingSessionQrAsync(Guid commandId, string actorId, string shiftId,
+        CancellationToken cancellationToken = default) =>
+        ClearCheckoutSessionIntentAsync<LanCreateSessionQrCommand>(CheckoutSessionQrIntentKey, CheckoutSessionQrIntentGate,
+            MaxCheckoutSessionQrIntentBytes, commandId, actorId, shiftId, IsValidSessionQrIntent, x => x.CommandId,
+            "QR", cancellationToken);
+
+    private static bool IsValidSessionQrIntent(LanCreateSessionQrCommand command) =>
+        LanCreateSessionQrValidation.Normalize(command) is not null;
+
+    private static bool SameSessionQrIntent(LanCreateSessionQrCommand left, LanCreateSessionQrCommand right) =>
+        left == right;
+    private static bool IsValidDepositIntent(LanApplyDepositCommand command) =>
+        LanPreparedDepositValidation.Normalize(command) is not null;
+
+    private static bool SameDepositIntent(LanApplyDepositCommand left, LanApplyDepositCommand right) => left == right;
 
     // ---- shared implementation ----------------------------------------------------------------------------------
 

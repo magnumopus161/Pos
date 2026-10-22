@@ -7,13 +7,13 @@
 @inject IReceiptPrinter Printer
 @inject IEInvoiceProvider EInvoiceProvider
 @inject IProtectedCredentialStore CredentialStore
-@inject PaymentConfigurationService PaymentConfiguration
+@inject IPaymentConfigurationService PaymentConfiguration
 @inject Cart Order
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 
 <div class="ui-page-shell ui-form-surface">
-    <PosPageHeader Title="Cài đặt" Description="Thiết lập cấu hình và thông số quầy bán hàng" />
+    <PosPageHeader Title="Cài đặt" />
 
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung cài đặt">
         <div class="ui-page-content gap-3">
@@ -758,7 +758,7 @@
         _providerBankAccountId = payments.ProviderBankAccountId;
         _providerBankCode = payments.ProviderBankCode;
         _providerWebhookSecretReference = payments.ProviderWebhookSecretReference;
-        try { _payOsCredentialsConfigured = PaymentConfiguration.PayOsCredentialsConfigured; }
+        try { _payOsCredentialsConfigured = await PaymentConfiguration.PayOsCredentialsConfiguredAsync(); }
         catch { _payOsCredentialsConfigured = false; }
         _edcMode = payments.CardMode.ToString();
 
@@ -950,7 +950,7 @@
             LoadFeatureToggles(settings);
             await Auth.RefreshAsync();
             await NavigationState.RefreshFeatureVisibilityAsync();
-            await Services.GetRequiredService<SelfOrderLanHost>().ReloadSettingsAsync();
+            await Services.GetRequiredService<ISelfOrderLanHost>().ReloadSettingsAsync();
             _featureMessage = "Đã lưu tính năng tùy chọn.";
             await JS.InvokeVoidAsync("toast.success", _featureMessage);
         }
@@ -1167,7 +1167,7 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
                 ProviderBankAccountId: _providerBankAccountId.Trim(), ProviderBankCode: _providerBankCode.Trim(),
                 ProviderWebhookSecretReference: _providerWebhookSecretReference.Trim()),
                 _payOsApiKey, _payOsChecksumKey, _paymentAdministratorPassword);
-            _payOsCredentialsConfigured = PaymentConfiguration.PayOsCredentialsConfigured;
+            _payOsCredentialsConfigured = await PaymentConfiguration.PayOsCredentialsConfiguredAsync();
             _paymentError = false;
             _paymentMessage = "Đã lưu cấu hình thanh toán.";
             await JS.InvokeVoidAsync("toast.success", _paymentMessage);

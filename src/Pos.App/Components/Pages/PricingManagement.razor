@@ -6,7 +6,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell ui-form-surface">
-    <PosPageHeader Title="Bảng giá & phụ thu" Description="Giá theo kênh, chi nhánh, múi giờ và khung giờ; rule phát hành được snapshot vào đơn.">
+    <PosPageHeader Title="Bảng giá & phụ thu">
         <Actions><ButtonGroup><DialogTrigger Target="price-book-editor" @onclick="NewBook"><Icon Name="plus" />Bảng giá</DialogTrigger><DialogTrigger Target="service-charge-editor" Variant="outline" @onclick="NewCharge"><Icon Name="plus" />Phụ thu</DialogTrigger></ButtonGroup></Actions>
     </PosPageHeader>
     <div class="ui-page-scroll" role="region" tabindex="0" aria-label="Nội dung bảng giá và phụ thu"><div class="ui-page-content space-y-4">

@@ -2,28 +2,32 @@ namespace Pos.Core;
 
 public sealed class AuthorizedCustomerStore(ICustomerStore inner, AuthSession auth, ISubscriptionWriteAccess? subscription = null) : ICustomerStore
 {
-    public Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Customer>> AllAsync(CancellationToken cancellationToken = default)
     {
         Require(PosPermission.CustomersManage);
-        return inner.AllAsync(cancellationToken);
+        if (subscription is not null) await subscription.RequireAsync(SubscriptionModules.CustomerProfiles, cancellationToken);
+        return await inner.AllAsync(cancellationToken);
     }
 
-    public Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default)
+    public async Task<Customer?> FindByIdAsync(string id, CancellationToken cancellationToken = default)
     {
         RequireAny(PosPermission.CustomersLookup, PosPermission.CustomersManage);
-        return inner.FindByIdAsync(id, cancellationToken);
+        if (subscription is not null) await subscription.RequireAsync(SubscriptionModules.CustomerProfiles, cancellationToken);
+        return await inner.FindByIdAsync(id, cancellationToken);
     }
 
-    public Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Customer>> SearchAsync(string normalizedPhoneOrNameFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
         RequireAny(PosPermission.CustomersLookup, PosPermission.CustomersManage);
-        return inner.SearchAsync(normalizedPhoneOrNameFragment, limit, cancellationToken);
+        if (subscription is not null) await subscription.RequireAsync(SubscriptionModules.CustomerProfiles, cancellationToken);
+        return await inner.SearchAsync(normalizedPhoneOrNameFragment, limit, cancellationToken);
     }
 
-    public Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Customer>> SearchByPhoneAsync(string normalizedFragment, int limit = 5, CancellationToken cancellationToken = default)
     {
         RequireAny(PosPermission.CustomersLookup, PosPermission.CustomersManage);
-        return inner.SearchByPhoneAsync(normalizedFragment, limit, cancellationToken);
+        if (subscription is not null) await subscription.RequireAsync(SubscriptionModules.CustomerProfiles, cancellationToken);
+        return await inner.SearchByPhoneAsync(normalizedFragment, limit, cancellationToken);
     }
 
     public async Task SaveAsync(Customer customer, CancellationToken cancellationToken = default)

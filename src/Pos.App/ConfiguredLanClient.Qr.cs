@@ -17,7 +17,9 @@ internal sealed partial class ConfiguredLanClient : ILanQrPaymentIntentStore
         CancellationToken cancellationToken = default) =>
         await Delegate<LanQrSettlementResponse?>(null, x => x.FindCommittedQrSettlementAsync(command, cancellationToken), cancellationToken).ConfigureAwait(false);
 
-    private const string QrIntentKey = "pos.lan.client.qr-intent.v1";
+    // Internal so the DEBUG-only test seam in MauiProgram can clear it; product code must not discard an intent
+    // that belongs to another server (fail-closed recovery).
+    internal const string QrIntentKey = "pos.lan.client.qr-intent.v1";
     private readonly SemaphoreSlim _qrIntentGate = new(1, 1);
 
     public async Task SavePendingQrIntentAsync(LanCreateQrPaymentCommand command, CancellationToken cancellationToken = default)

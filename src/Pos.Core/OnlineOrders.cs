@@ -50,7 +50,7 @@ public sealed class OnlineOrderService(
     IOnlineOrderStore store, IProductStore products, IOptionGroupStore optionGroups,
     IProductOptionAssignmentStore assignments, ISettingsStore settings, IPricingStore pricing,
     IInventoryStore inventory, IOrderStore orders, KitchenTicketDispatchService kitchen,
-    TimeProvider? timeProvider = null, IDistributionService? distribution = null)
+    TimeProvider? timeProvider = null, IDistributionService? distribution = null) : IOnlineOrderWorkflow
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 

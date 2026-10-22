@@ -114,8 +114,10 @@ public sealed partial class DesignSystemContractTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
         Assert.Contains("data-slot=\"page-header\"", header);
         Assert.Contains("ui-page-title", header);
-        Assert.Contains(".ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-5 sm:px-6; }", theme);
-        Assert.Contains(".ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6; }", theme);
+        // 2026-10-07 phone-density pass: the shared header/content keep one definition for every
+        // operational route but spend less height below sm, so a 684px phone viewport shows content.
+        Assert.Contains(".ui-page-header { @apply shrink-0 border-b border-border bg-card px-4 py-4 sm:px-6 sm:py-5; }", theme);
+        Assert.Contains(".ui-page-content { @apply mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:gap-5 sm:px-6 sm:py-5; }", theme);
     }
 
     [Fact]
@@ -190,6 +192,8 @@ public sealed partial class DesignSystemContractTests
         Assert.Contains(":is([data-slot=\"card-description\"], [data-slot=\"item-description\"])", css);
         Assert.Contains("color: var(--card-foreground)", css);
         Assert.Contains("color: var(--muted-foreground)", css);
+        var normalizedCss = Regex.Replace(css, @"\s+", " ");
+        Assert.Contains("html[data-density=\"compact\"] :is( [data-slot=\"field-error\"], [data-slot=\"alert-description\"] ) { font-size: 0.75rem; line-height: 1.25; }", normalizedCss);
     }
 
     [Fact]

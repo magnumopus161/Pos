@@ -99,10 +99,14 @@ public sealed class LanServerHostCheckoutPreparationTests
         await f.AssertOpenAsync();
         var prepared = await f.ResultAsync(Route, f.Command);
         Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
-        Assert.False(prepared.Capabilities!.CanAdvanceCash);
-        Assert.False(prepared.Capabilities.CanAdvanceCard);
-        Assert.False(prepared.Capabilities.CanCreateQr);
-        Assert.False(prepared.Capabilities.CanComplete);
+        // The 200 response advertises the operations the Server can actually perform right now: cash follows the
+        // settings and completion is always possible, while QR/terminal stay absent because this fixture mounts no
+        // provider adapter. (The immutable receipt keeps the configuration-only projection with every Can* false.)
+        var capabilities = prepared.Capabilities!;
+        Assert.True(capabilities.CanAdvanceCash);
+        Assert.Equal(capabilities.CardEnabled, capabilities.CanAdvanceCard);
+        Assert.False(capabilities.CanCreateQr);
+        Assert.True(capabilities.CanComplete);
         var replay = prepared with { Outcome = LanCheckoutPreparationOutcome.Replayed };
         Assert.Equal(replay, await f.ResultAsync(Route, f.Command));
         using var db = new SQLiteConnection(f.Database);

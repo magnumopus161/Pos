@@ -1,15 +1,15 @@
 @page "/self-orders"
 @using System.Text.Json
 @attribute [RequirePermission(PosPermission.SettingsManage)]
-@inject SelfOrderService SelfOrderWorkflow
-@inject SelfOrderLanHost LanHost
+@inject ISelfOrderWorkflow SelfOrderWorkflow
+@inject ISelfOrderLanHost LanHostControl
 @inject IDiningTableStore DiningTables
 @inject IPosSession Auth
 @inject IJSRuntime JS
 @implements IDisposable
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="QR tự gọi món" Description="Một QR cửa hàng dùng chung; khách chọn khu vực/bàn trên web và QR chỉ ngưng dùng khi nhân viên thu hồi hoặc phát hành lại.">
+    <PosPageHeader Title="QR tự gọi món">
         <Kicker><Badge Variant="outline"><Icon Name="qr-code" /> LAN tại quầy</Badge></Kicker>
         <Actions><Button Variant="outline" OnClick="RefreshAsync"><Icon Name="refresh-cw" />Làm mới danh sách</Button><DialogTrigger Target="self-order-session" Disabled="@(!LanHost.IsRunning)" @onclick="BeginIssue"><Icon Name="qr-code" />Tạo QR cửa hàng</DialogTrigger></Actions>
     </PosPageHeader>
@@ -128,13 +128,16 @@
     private bool _error;
     private SelfOrderRoutingMode _routing = SelfOrderRoutingMode.StaffApproval;
     private SelfOrderSessionIssue? _issued;
+    // The guest/waiter web host always runs on the Server device; its status is read through the shared contract.
+    private SelfOrderLanHostStatus LanHost = new(false, false, false, null, "", "");
     private string? _rejectId;
     private string _rejectReason = "";
 
     protected override async Task OnInitializedAsync()
     {
         SelfOrderWorkflow.RequestsChanged += OnRequestsChanged;
-        await LanHost.StartAsync();
+        await LanHostControl.StartAsync();
+        LanHost = await LanHostControl.StatusAsync();
         await ReloadAsync();
     }
 

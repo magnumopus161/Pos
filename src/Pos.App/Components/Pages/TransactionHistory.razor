@@ -6,7 +6,7 @@
 @inject IJSRuntime JS
 
 <div class="ui-page-shell">
-    <PosPageHeader Title="Lịch sử giao dịch" Description="Xem và tra cứu danh sách hóa đơn theo ngày">
+    <PosPageHeader Title="Lịch sử giao dịch">
         <Actions>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ReloadAsync" disabled="@_loading"><Icon Name="refresh-cw" Class="@(_loading ? "animate-spin" : null)" /> Làm mới</Button>
             <Button Type="button" Variant="outline" Size="sm" OnClick="ExportAsync" disabled="@(Visible.Count == 0)"><Icon Name="download" /> Xuất báo cáo</Button>

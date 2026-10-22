@@ -7,7 +7,7 @@ namespace Pos.E2E.Tests;
 [TestFixture, Category("MobileNavigation")]
 public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
 {
-    private ILocator Tabs => Page.Locator("nav.pos-bottom-nav a[data-nav-tab]");
+    private ILocator Tabs => Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab]");
 
     private async Task ExpectBackfilledTabs()
     {
@@ -52,11 +52,11 @@ public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
     {
         await Start("open-shift", "/settings");
         await Page.SetViewportSizeAsync(390, 900);
-        await Expect(Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/tables']")).ToHaveCountAsync(1);
+        await Expect(Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/tables']")).ToHaveCountAsync(1);
         await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật quản lý bàn", Exact = true }).UncheckAsync();
         await Button("Lưu tính năng").ClickAsync();
         // A destination reload rereads committed toggles, rather than relying on the settings form's local state.
-        await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+        await Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
         await Expect(Page.Locator("a[data-feature-tile='/tables']")).ToHaveCountAsync(0);
         await ExpectBackfilledTabs();
@@ -76,7 +76,7 @@ public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
         // Isolated: the same route was the slowest inside the long every-tile loop (~30s).
         await Start("open-shift", "/orders");
         await Page.SetViewportSizeAsync(390, 900);
-        await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+        await Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
         await Page.Locator("a[data-feature-tile='/promotions']").ClickAsync();
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/promotions$"), new() { Timeout = 15_000 });
@@ -88,11 +88,11 @@ public sealed class WebViewMobileNavigationStateTests : WebViewFeatureFixture
     {
         await Start("open-shift", "/orders");
         await Page.SetViewportSizeAsync(390, 900);
-        await Page.Locator("nav.pos-bottom-nav a[data-nav-tab='/functions']").ClickAsync();
+        await Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
         await Expect(Page.Locator("h1")).ToHaveTextAsync("Chức năng");
         await Page.Locator("#functions-account a[href='/logout']").ClickAsync();
         await Expect(Page.Locator("#username")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await Expect(Page.Locator("nav.pos-bottom-nav")).ToHaveCountAsync(0);
+        await Expect(Page.Locator(".pos-bottom-nav")).ToHaveCountAsync(0);
         await Expect(Page.Locator("a[data-feature-tile]")).ToHaveCountAsync(0);
     }
 }

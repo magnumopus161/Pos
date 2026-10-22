@@ -52,8 +52,12 @@ public sealed class LanDraftBillWorkflowTests
     public async Task Unknown_recovery_never_posts_and_explicit_retry_uses_same_UUID()
     {
         using var f = new Fixture(); var command = Command();
-        Assert.Equal(LanDraftBillWorkflowState.Unknown, (await f.Workflow.SaveAsync(command)).State);
-        Assert.Equal(LanDraftBillWorkflowState.Unknown, (await f.Workflow.RecoverAsync()).State);
+        var unknown = await f.Workflow.SaveAsync(command);
+        Assert.Equal(LanDraftBillWorkflowState.Unknown, unknown.State);
+        Assert.StartsWith("Chưa rõ kết quả lưu bill.", unknown.Message);
+        var recovery = await f.Workflow.RecoverAsync();
+        Assert.Equal(LanDraftBillWorkflowState.Unknown, recovery.State);
+        Assert.StartsWith("Chưa rõ kết quả lưu bill.", recovery.Message);
         Assert.Equal(1, f.Business.Posts);
         f.Business.Result = Committed();
         Assert.Equal(LanDraftBillWorkflowState.Committed, (await f.Workflow.SaveAsync(command)).State);

@@ -327,4 +327,158 @@ public sealed class LanPairingTests
         var issued = server.Issue(Endpoint, Pin);
         Assert.Throws<ArgumentException>(() => new LanPairingClient(issued.Hint, otp));
     }
+
+    // ---- one-tap enrolment (a joining device raises the operator's prompt; nobody types a code) ----
+
+    private static LanPairingServer Configured(TimeProvider? clock = null)
+    {
+        var server = new LanPairingServer(clock);
+        server.Configure(Endpoint, Pin);
+        return server;
+    }
+
+    [Fact]
+    public void Join_prompts_by_default_and_is_refused_when_the_shop_switches_pairing_off()
+    {
+        using var server = Configured();
+        Assert.True(server.PairingEnabled);
+        var ticket = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        Assert.Equal("Quầy 2", server.PendingJoin()!.DeviceName);
+        Assert.Equal(LanJoinState.Pending, server.PendingJoin()!.State);
+        // The shop-level switch is authoritative: turning it off drops the pending prompt entirely.
+        server.PairingEnabled = false;
+        Assert.Null(server.PendingJoin());
+        Assert.False(server.ApproveJoin(ticket.RequestId));
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+
+        var clock = new Clock();
+        using var other = Configured(clock);
+        clock.Now = clock.Now.AddSeconds(5);
+        Assert.Null(server.RequestJoin("Quầy 3"));
+        Assert.IsType<LanJoinTicket>(other.RequestJoin("Quầy 3"));
+    }
+
+    [Fact]
+    public void Approved_join_hands_the_secret_once_and_completes_the_same_SRP_proof()
+    {
+        using var server = Configured();
+        var ticket = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        // Pending: nothing is handed over before the operator decides.
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+        Assert.True(server.ApproveJoin(ticket.RequestId));
+        Assert.Equal(LanJoinState.Approved, server.PendingJoin()!.State);
+        var approval = Assert.IsType<LanJoinApproval>(server.TakeApproval(ticket.RequestId));
+        Assert.Equal(ticket.RequestId, approval.RequestId);
+        // Single hand-over: the server keeps no second copy of the secret.
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+        var hint = Assert.IsType<LanPairingHint>(server.GetHint());
+        using var client = new LanPairingClient(hint, approval.Otp6);
+        var evidence = Evidence(server, client);
+        var proof = Assert.IsType<LanPairingEvidenceReply>(server.VerifyEvidenceMessage(evidence));
+        Assert.Equal(new LanPairingEnrollment(Endpoint, Pin), client.VerifyServerEvidence(proof));
+        Assert.False(server.ApproveJoin(ticket.RequestId));
+        Assert.Null(server.GetHint());
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+    }
+
+    [Fact]
+    public void Approval_requires_the_matching_request_and_a_denied_request_never_yields_a_secret()
+    {
+        using var server = Configured();
+        var ticket = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        Assert.False(server.ApproveJoin(Guid.NewGuid()));
+        Assert.True(server.DenyJoin(ticket.RequestId));
+        Assert.False(server.ApproveJoin(ticket.RequestId));
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+        Assert.Equal(LanJoinState.Denied, server.PendingJoin()!.State);
+        Assert.Null(server.GetHint());
+    }
+
+    [Fact]
+    public void Join_expires_on_its_own_clock_and_an_expired_request_cannot_be_approved()
+    {
+        var clock = new Clock();
+        using var server = Configured(clock);
+        var ticket = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        clock.Now = clock.Now.AddMinutes(2);
+        Assert.Null(server.PendingJoin());
+        Assert.False(server.ApproveJoin(ticket.RequestId));
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+    }
+
+    [Fact]
+    public void Prompt_cannot_be_spammed_by_a_repeating_device()
+    {
+        var clock = new Clock();
+        using var server = Configured(clock);
+        var accepted = 0;
+        // Four seconds apart is above the debounce, so only the per-minute ceiling can stop these.
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            clock.Now = clock.Now.AddSeconds(4);
+            if (server.RequestJoin("Máy lạ") is not null) accepted++;
+        }
+        Assert.Equal(LanPairingServer.MaximumJoinRequestsPerMinute, accepted);
+        // Once the oldest request leaves the rolling minute the shop may be prompted again.
+        clock.Now = clock.Now.AddSeconds(4);
+        Assert.NotNull(server.RequestJoin("Máy lạ"));
+
+        var clock2 = new Clock();
+        using var tight = Configured(clock2);
+        Assert.NotNull(tight.RequestJoin("Máy lạ"));
+        clock2.Now = clock2.Now.AddSeconds(1);
+        Assert.Null(tight.RequestJoin("Máy lạ"));
+    }
+
+    [Fact]
+    public void Joining_validates_the_device_name_and_the_newest_request_wins()
+    {
+        var clock = new Clock();
+        using var server = Configured(clock);
+        Assert.Null(server.RequestJoin("   "));
+        Assert.Null(server.RequestJoin(new string('x', LanPairingServer.MaximumDeviceNameLength + 1)));
+        Assert.Null(server.RequestJoin("bad\u0001name"));
+        Assert.Null(server.RequestJoin(null));
+        var first = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        // The newest request replaces the stalled one so a single device cannot hold the prompt.
+        clock.Now = clock.Now.AddSeconds(5);
+        var second = Assert.IsType<LanJoinTicket>(server.RequestJoin("  Máy thu ngân 3  "));
+        Assert.NotEqual(first.RequestId, second.RequestId);
+        Assert.Equal("Máy thu ngân 3", server.PendingJoin()!.DeviceName);
+        Assert.False(server.ApproveJoin(first.RequestId));
+        Assert.True(server.ApproveJoin(second.RequestId));
+    }
+
+    [Fact]
+    public void Issuing_a_typed_code_clears_a_pending_prompt_and_a_join_needs_the_server_identity()
+    {
+        using var server = Configured();
+        Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        server.Issue(Endpoint, Pin);
+        Assert.Null(server.PendingJoin());
+
+        // Without a configured identity there is nothing to approve against, so no prompt is ever accepted.
+        using var unconfigured = new LanPairingServer();
+        Assert.Null(unconfigured.RequestJoin("Quầy 2"));
+    }
+
+    [Fact]
+    public void Approval_secret_is_never_serialised_and_disposal_clears_every_pending_credential()
+    {
+        var server = Configured();
+        var ticket = Assert.IsType<LanJoinTicket>(server.RequestJoin("Quầy 2"));
+        Assert.DoesNotContain("Otp", JsonSerializer.Serialize(ticket, typeof(LanJoinTicket)));
+        Assert.DoesNotContain("Otp", JsonSerializer.Serialize(server.PendingJoin()!, typeof(LanJoinRequestView)));
+        Assert.True(server.ApproveJoin(ticket.RequestId));
+        var approval = Assert.IsType<LanJoinApproval>(server.TakeApproval(ticket.RequestId));
+        // The hand-over DTO carries the secret by design; what must never leak is a log line or a string dump.
+        Assert.DoesNotContain(approval.Otp6, approval.ToString());
+        var approvalJson = JsonSerializer.Serialize(approval, typeof(LanJoinApproval));
+        Assert.Contains(nameof(LanJoinApproval.Otp6), approvalJson);
+        Assert.Equal(1, approvalJson.Split(nameof(LanJoinApproval.Otp6)).Length - 1);
+        server.Dispose();
+        Assert.Null(server.PendingJoin());
+        Assert.Null(server.GetHint());
+        Assert.Null(server.TakeApproval(ticket.RequestId));
+    }
 }

@@ -132,8 +132,11 @@ public sealed class PaymentConfigurationService(
     ISettingsStore settings,
     IProtectedCredentialStore credentials,
     IPaymentConfigurationAuditStore audit,
-    AuthSession auth)
+    AuthSession auth) : IPaymentConfigurationService
 {
+    public Task<bool> PayOsCredentialsConfiguredAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(PayOsCredentialsConfigured);
+
     public bool PayOsCredentialsConfigured => credentials.IsConfigured(PayOsCredentialReferences.ApiKey)
         && credentials.IsConfigured(PayOsCredentialReferences.ChecksumKey);
 

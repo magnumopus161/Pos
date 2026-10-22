@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* One-tap enrolment prompt. A joining device raises this dialog wherever the operator happens to be, so
+   nobody has to walk into Settings and arm anything first. Rendered only on the machine that runs the LAN
+   Server host; on every other role there is no host and the dialog never exists. *@
+@if (Services.GetService<LanServerHost>() is not null)
+{
+    <Dialog Id="lan-pairing-prompt" Dismissable="false" ShowCloseButton="false">
+        <DialogHeader>
+            <DialogTitle>Cho phép thiết bị kết nối?</DialogTitle>
+            <DialogDescription>Thiết bị này muốn ghép với máy chủ bán hàng. Chỉ cho phép khi bạn đang thêm máy mới của quán. Bất kỳ nhân viên nào đang đứng ở máy chủ đều có thể quyết định — không cần tài khoản quản trị và không cần đăng nhập.</DialogDescription>
+        </DialogHeader>
+        @if (_pending is { } pending)
+        {
+            <div class="px-5 py-4" id="lan-pairing-request">
+                <p class="text-sm">Thiết bị <strong id="lan-pairing-request-name">@pending.DeviceName</strong> xin kết nối.</p>
+            </div>
+        }
+        <DialogFooter>
+            <Button Type="button" Variant="outline" OnClick="DenyAsync" Disabled="@_busy" id="lan-pairing-deny">Từ chối</Button>
+            <Button Type="button" OnClick="ApproveAsync" Disabled="@_busy" id="lan-pairing-approve">Cho phép</Button>
+        </DialogFooter>
+    </Dialog>
+}
+
+@code {
+    private LanJoinRequestView? _pending;
+    private bool _busy;
+    private bool _open;
+    private CancellationTokenSource? _watch;
+
+    protected override void OnInitialized()
+    {
+        if (Services.GetService<LanServerHost>() is null) return;
+        var source = new CancellationTokenSource();
+        _watch = source;
+        // The request arrives from another machine, so the prompt is driven by polling the host's own state.
+        _ = Task.Run(async () =>
+        {
+            while (!source.IsCancellationRequested)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(1), source.Token); }
+                catch (OperationCanceledException) { return; }
+                await InvokeAsync(async () =>
+                {
+                    var host = Services.GetService<LanServerHost>();
+                    _pending = host?.PendingJoin() is { State: LanJoinState.Pending } pending ? pending : null;
+                    StateHasChanged();
+                    try
+                    {
+                        if (_pending is not null && !_open) { _open = true; await JS.InvokeVoidAsync("pos.openDialog", "lan-pairing-prompt"); }
+                        else if (_pending is null && _open) { _open = false; await JS.InvokeVoidAsync("pos.closeDialog", "lan-pairing-prompt"); }
+                    }
+                    catch (JSException) { /* the dialog helper is absent on non-UI surfaces; the state still stands */ }
+                });
+            }
+        });
+    }
+
+    private async Task ApproveAsync()
+    {
+        if (_busy || _pending is not { } pending) return;
+        _busy = true;
+        try
+        {
+            // Deliberately NOT gated on SettingsManage or any admin permission: the operator standing at the Server is
+            // the authority on whether a physical device in their shop may join. Requiring an administrator would block
+            // pairing whenever no admin is on site, which is the situation this prompt exists for. The shop-level
+            // on/off policy stays in Settings behind the settings permission.
+            Services.GetRequiredService<LanServerHost>().ApproveJoin(pending.RequestId);
+            await CloseAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DenyAsync()
+    {
+        if (_busy || _pending is not { } pending) return;
+        _busy = true;
+        try
+        {
+            // Denial is equally permission-free and always available: refusing is the safe direction.
+            Services.GetRequiredService<LanServerHost>().DenyJoin(pending.RequestId);
+            await CloseAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CloseAsync()
+    {
+        _pending = null;
+        if (!_open) return;
+        _open = false;
+        try { await JS.InvokeVoidAsync("pos.closeDialog", "lan-pairing-prompt"); }
+        catch (JSException) { }
+    }
+
+    public void Dispose()
+    {
+        _watch?.Cancel();
+        _watch?.Dispose();
+    }
+}

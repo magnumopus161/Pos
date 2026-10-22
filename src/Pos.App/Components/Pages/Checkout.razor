@@ -15,7 +15,7 @@
 <main data-checkout-stage="@_initializationStage" class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" Disabled="@(!CanLeaveCheckout)" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
+        <div><h1 class="ui-title font-display text-lg font-bold tracking-tight sm:text-2xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
         <Button Variant="outline" Size="sm" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở</Button>
     </header>
 
@@ -195,6 +195,16 @@
             <div class="flex justify-between"><span class="text-muted-foreground">Đã thanh toán</span><span class="tabular-nums">@Money.Format(_paymentSession?.PaidAmount ?? 0m)</span></div>
             <div class="flex justify-between font-semibold"><span>Còn lại</span><span class="tabular-nums">@Money.Format(_paymentSession?.Remaining ?? Order.Total)</span></div>
         </div>
+        @if (_unknownOutcome && _paid is null)
+        {
+            @* A lost reply is not a failure and not a success. The Server holds the receipt; the cashier asks it. *@
+            <Alert Variant="destructive" id="checkout-unknown-outcome"><AlertDescription>
+                Kết quả thanh toán chưa rõ. Không thu lại tiền. Bấm Kiểm tra kết quả thanh toán trước khi làm gì khác.
+            </AlertDescription></Alert>
+            <Button Type="button" Variant="outline" Class="w-full" Disabled="@_checkingOutcome" OnClick="CheckOutcomeAsync" id="checkout-check-outcome">
+                <Icon Name="search" />@(_checkingOutcome ? "Đang kiểm tra..." : "Kiểm tra kết quả thanh toán")
+            </Button>
+        }
         @if (_paymentError is not null) { <Alert Variant="destructive"><AlertDescription>@_paymentError</AlertDescription></Alert> }
         @if (_paymentStatus is not null || _printWarning is not null || _invoiceStatus is not null)
         {
@@ -257,6 +267,9 @@
     private PaymentSettings _settings = new();
     private CheckoutCapabilities _capabilities = new(new PaymentSettings(), false, false, false);
     private CheckoutPaid? _paid;
+    // A commit whose reply never arrived may already be committed on the Server; the cashier must reconcile it.
+    private bool _unknownOutcome;
+    private bool _checkingOutcome;
 
     private decimal PaymentRemaining => _paymentSession?.Remaining ?? Order.Total;
     private bool CashSettled => Payment.IsSettled(_tendered, PaymentRemaining);
@@ -287,8 +300,13 @@
     private string SelectedLabel => AllMethods.First(item => item.Value == _mode).Label;
     private bool ManualReady => _manualConfirmed && !string.IsNullOrWhiteSpace(_reference);
     private bool SplitReady => CashAllocation > 0m && SplitTendered >= CashAllocation
+        && _paymentSession is { Status: PaymentSessionStatus.PartiallyPaid } session
+        && session.Remaining == CashAllocation
         && ProviderSucceededLine is { } qrLine
-        && CashAllocation + qrLine.Amount == (_paymentSession?.Total ?? Order.Total);
+        && qrLine.Attempts.Any(attempt => attempt.Status == PaymentAttemptStatus.Succeeded
+            && attempt.Verification != PaymentVerificationLevel.Unverified
+            && !string.IsNullOrWhiteSpace(attempt.ProviderTransactionId))
+        && CashAllocation + qrLine.Amount == session.Total;
     private bool CanUseDynamicQr => _initialized && _capabilities.QrAvailable;
     private PaymentLine? ProviderPendingLine => _paymentSession?.Lines.FirstOrDefault(line =>
         line.Method == (_mode == CheckoutMethod.Card ? PaymentMethod.Card : PaymentMethod.QrTransfer)
@@ -368,6 +386,9 @@
         }
         _initialized = true;
         SetInitializationStage("ready");
+        // A settlement may still be unresolved from an earlier session; the cashier must see it before paying again.
+        try { _unknownOutcome = await Gateway.HasUnknownPaymentAsync(); }
+        catch (Exception) { /* never fail checkout init on the best-effort unknown-outcome probe */ }
         // A fully funded QR recovered after a process restart needs no cashier confirmation.
         // The same transactional save path remains available for manual retry if it fails.
         if (_mode == CheckoutMethod.Qr && _paymentSession?.Status == PaymentSessionStatus.Paid
@@ -383,6 +404,33 @@
             _paymentError = "Không mở được thanh toán: " + ex.Message;
             SetInitializationStage("failed");
         }
+    }
+
+    /// <summary>
+    /// Asks the Server what happened to the settlement whose reply was lost. Only an exact committed receipt is
+    /// accepted; otherwise the unknown state stays and the cashier is told not to take money again.
+    /// </summary>
+    private async Task CheckOutcomeAsync()
+    {
+        if (_checkingOutcome) return;
+        _checkingOutcome = true;
+        _paymentError = null;
+        try
+        {
+            var recovered = await Gateway.ReconcileUnknownPaymentAsync();
+            if (recovered is null)
+            {
+                _paymentError = "Chưa tìm thấy kết quả đã ghi nhận cho yêu cầu này. Không thu lại tiền; liên hệ hỗ trợ để đối soát.";
+                return;
+            }
+            _unknownOutcome = false;
+            _paid = recovered;
+            _paymentSession = recovered.Session;
+            _paymentStatus = $"Đã thanh toán đơn {recovered.OrderCode}.";
+            if (!string.IsNullOrWhiteSpace(recovered.Warning)) _printWarning = recovered.Warning;
+        }
+        catch (Exception ex) { _paymentError = $"Không kiểm tra được kết quả thanh toán: {ex.Message}"; }
+        finally { _checkingOutcome = false; }
     }
 
     private async Task BackToSalesAsync()
@@ -547,6 +595,26 @@
                 _printWarning = _paid.Warning;
                 _paymentStatus = $"Đã thanh toán đơn {_paid.OrderCode}.";
                 _paymentSession = _paid.Session;
+            }
+            catch (CheckoutOperationException ex) when (ex.OutcomeUnknown)
+            {
+                // The gateway could not observe the outcome and the Server may already have committed this exact
+                // intent. Keep the durable intent, never retry blindly, and offer the authoritative reconcile.
+                _unknownOutcome = true;
+                _paymentError = $"Không hoàn tất được thanh toán: {ex.Message}";
+                _paid = null;
+                _saving = false;
+                return;
+            }
+            catch (IOException ex)
+            {
+                // The reply never arrived: the Server may already have committed this exact intent. Never retry
+                // blindly. The durable intent stays and the cashier reconciles it against the Server's receipt.
+                _unknownOutcome = true;
+                _paymentError = $"Không rõ kết quả thanh toán: {ex.Message}";
+                _paid = null;
+                _saving = false;
+                return;
             }
             catch (Exception ex) { _paymentError = $"Không hoàn tất được thanh toán: {ex.Message}"; _paid = null; _saving = false; return; }
         }

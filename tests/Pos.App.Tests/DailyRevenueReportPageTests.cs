@@ -37,7 +37,7 @@ public sealed class DailyRevenueReportPageTests : BunitContext
         Assert.Contains("Giảm giá theo nguồn", cut.Markup);
         Assert.Contains("Coupon", cut.Markup);
         Assert.Contains("Chưa bật tồn kho", cut.Markup);
-        Assert.Contains("chưa cấu hình đồng bộ an toàn", cut.Markup);
+        Assert.Contains("POS chưa có module tồn kho/định lượng đáng tin cậy nên không giả lập số liệu tồn.", cut.Markup);
     }
 
     private sealed class ReportServiceFake(DailyRevenueReport report) : IDailyRevenueReportService

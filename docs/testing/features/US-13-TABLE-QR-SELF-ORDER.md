@@ -1,3 +1,5 @@
+**Capability:** US-13 table QR self-order · **App/schema:** current Development / schema 1 · **Owner:** Product QA · **Last verified:** automated evidence last recorded 2026-09-27; impacted LAN checkout retest required 2026-10-08 · **Manual:** NOT RUN / RETEST REQUIRED.
+
 # US-13 — QR tự gọi món tại bàn
 
 > **RETEST REQUIRED — 2026-09-27 active order code (Product QA/schema 1):** Bàn Occupied/AwaitingPayment gắn mã đơn không cho ghi trạng thái cũ xóa/thay mã. Guest QR→staff open bill WebView 1/1 (`lan-active-code-guest-20260927.trx`), Core 27/27; chưa chạy toàn bộ guest/thiết bị/checkout/hủy/khôi phục sau thay đổi này. Thử invalid QR, quyền, đơn/ca đồng thời, retry/restart, audit/báo cáo, cleanup bằng UAT độc lập. Không đổi schema/config/backup, cần binary mới/restart.

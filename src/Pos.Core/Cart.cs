@@ -169,6 +169,19 @@ public sealed class Cart
             line.ScheduledUnitPrice = _appliedPrices.FirstOrDefault(x => x.ProductId == line.Product.Id)?.AppliedUnitPrice;
     }
 
+    /// <summary>Restores Server-computed pricing snapshots EXACTLY as given. The Client has no price books and no
+    /// service-charge rules, so it can never compute these: this only reproduces the bill the Server priced, which is
+    /// what makes the total and the payment snapshot key survive the round trip. Assigns directly on purpose -
+    /// <c>NotifyChanged()</c> would call <c>Reprice()</c>, which clears both lists when no rules are configured.</summary>
+    internal void ApplyServerPricing(IReadOnlyList<AppliedPriceRuleSnapshot> prices,
+        IReadOnlyList<AppliedServiceChargeSnapshot> charges)
+    {
+        _appliedPrices = prices;
+        _appliedServiceCharges = charges;
+        foreach (var line in _lines)
+            line.ScheduledUnitPrice = prices.FirstOrDefault(price => price.ProductId == line.Product.Id)?.AppliedUnitPrice;
+    }
+
     public string PaymentSnapshotKey()
     {
         var snapshot = new

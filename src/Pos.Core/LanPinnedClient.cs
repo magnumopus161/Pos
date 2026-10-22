@@ -78,6 +78,28 @@ public interface ILanBusinessClient
     /// <summary>Read-only exact receipt lookup of the original settlement; null is unresolved, never proof the POST failed.</summary>
     Task<LanCashPaymentResult?> FindPreparedCheckoutSettlementAsync(LanSettlePreparedCheckoutCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult<LanCashPaymentResult?>(null);
+    /// <summary>Applies a booking deposit to the prepared session. Unknown requires exact receipt lookup before any resend.</summary>
+    Task<LanApplyDepositResult?> ApplyPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanApplyDepositResult?>(null);
+    /// <summary>Asks the SERVER to observe the bound provider request; never creates or settles a payment.</summary>
+    Task<LanSessionQrResult?> RefreshSessionQrAsync(LanSessionQrStatusCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Read-only exact observation receipt; no provider call.</summary>
+    Task<LanSessionQrResult?> FindSessionQrStatusAsync(LanSessionQrStatusCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Asks the Server for a QR on the prepared session. A payment intent: Unknown requires the exact receipt.</summary>
+    Task<LanSessionQrResult?> CreateSessionQrAsync(LanCreateSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Settles the QR-funded session. A settlement intent: Unknown requires the exact receipt before resend.</summary>
+    Task<LanSessionQrResult?> SettleSessionQrAsync(LanSettleSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);
+    /// <summary>Read-only exact receipt lookup of the settlement; null is unresolved, never proof the POST failed.</summary>
+    Task<LanSessionQrResult?> FindSessionQrSettlementAsync(LanSettleSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);    /// <summary>Read-only exact receipt lookup of the session QR; null is unresolved, never proof the POST failed.</summary>
+    Task<LanSessionQrResult?> FindSessionQrAsync(LanCreateSessionQrCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanSessionQrResult?>(null);    /// <summary>Read-only exact receipt lookup of the deposit; null is unresolved, never proof the POST failed.</summary>
+    Task<LanApplyDepositResult?> FindPreparedDepositAsync(LanApplyDepositCommand command, CancellationToken cancellationToken = default) =>
+        Task.FromResult<LanApplyDepositResult?>(null);
     Task<LanWorkspaceSnapshot?> WorkspaceSnapshotAsync(CancellationToken cancellationToken = default);
     Task<LanWorkspaceEventPage?> WorkspaceEventsAsync(string? epoch, long afterSequence, int limit = 64,
         CancellationToken cancellationToken = default);
@@ -168,9 +190,10 @@ public interface ILanBusinessClient
 /// neither Windows nor Android auto-discovers a host or trusts a new certificate.
 /// Not registered by MAUI or used for POS business operations.
 /// </summary>
-public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, IDisposable
+public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionReadClient, ILanLicenseClient, ILanBusinessClient, ILanUnauthorizedNotifier, ILanServiceInvoker, IDisposable
 {
     private readonly HttpClient _http;
+    private readonly HttpClient _serviceHttp;
     private string? _token;
     public event Action? Unauthorized;
     public Uri Endpoint => _http.BaseAddress!;
@@ -198,6 +221,8 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
                 CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), expected)
         };
         _http = new HttpClient(handler) { BaseAddress = endpoint, Timeout = TimeSpan.FromSeconds(10) };
+        // Shared-service calls include reports, backups and diagnostics that legitimately take longer.
+        _serviceHttp = new HttpClient(handler, disposeHandler: false) { BaseAddress = endpoint, Timeout = TimeSpan.FromSeconds(120) };
     }
 
     public async Task<bool> HealthAsync(CancellationToken cancellationToken = default)
@@ -263,14 +288,22 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
     {
         var token = CurrentToken;
         if (token is null) return null;
-        using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/license");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await SendOrNullAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response is null) return null;
-        ClearTokenOnUnauthorized(response, token);
-        return response.IsSuccessStatusCode
-            ? await ReadJsonOrNullAsync<LicenseStatus>(response.Content, cancellationToken).ConfigureAwait(false)
-            : null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/license");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            ClearTokenOnUnauthorized(response, token);
+            return response.IsSuccessStatusCode
+                ? await ReadJsonOrNullAsync<LicenseStatus>(response.Content, cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception error) when (IsTransportOrBodyError(error, cancellationToken))
+        {
+            // A lost licence reply is an unreachable server, not an expired licence; callers must not
+            // render "bản quyền đã hết" for a network outage on the shared Client page.
+            throw new IOException(ServiceUnavailableMessage, error);
+        }
     }
 
     public async Task<LanActor?> MeAsync(CancellationToken cancellationToken = default)
@@ -1189,6 +1222,7 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
     public void Dispose()
     {
         SetToken(null);
+        _serviceHttp.Dispose();
         _http.Dispose();
     }
 

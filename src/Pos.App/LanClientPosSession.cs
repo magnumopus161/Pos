@@ -13,10 +13,12 @@ internal sealed class LanClientPosSession : IPosSession, IDisposable
     private readonly ILanSessionClient _client;
     private readonly ILanUnauthorizedNotifier? _notifier;
     private readonly SemaphoreSlim _authTransitions = new(1, 1);
+    private readonly ILanRemoteSessionService? _remote;
 
-    public LanClientPosSession(ILanSessionClient client)
+    public LanClientPosSession(ILanSessionClient client, ILanRemoteSessionService? remote = null)
     {
         _client = client;
+        _remote = remote;
         _notifier = client as ILanUnauthorizedNotifier;
         if (_notifier is not null) _notifier.Unauthorized += OnUnauthorized;
     }
@@ -72,7 +74,7 @@ internal sealed class LanClientPosSession : IPosSession, IDisposable
             if (!IsCurrent(generation)) return (false, AuthSession.GenericLoginFailure);
             if (read.Status == LanSessionReadStatus.Authenticated && read.Snapshot is not null)
             {
-                if (!Apply(read.Snapshot, generation)) return (false, AuthSession.GenericLoginFailure);
+                if (!Apply(read.Snapshot, generation, await ReadRemoteStateAsync(read.Snapshot))) return (false, AuthSession.GenericLoginFailure);
             }
             else
             {
@@ -98,10 +100,23 @@ internal sealed class LanClientPosSession : IPosSession, IDisposable
     }
 
     public Task<(bool Success, string? Error)> OpenShiftAsync(WorkShift shift, long openingCash, DateOnly? businessDate = null) =>
-        Task.FromResult<(bool, string?)>((false, "Mở ca từ máy khách chưa được máy chủ hỗ trợ."));
+        OpenShiftAsync(WorkShiftTemplate.Defaults.First(x => x.Shift == shift), openingCash, businessDate);
 
-    public Task<(bool Success, string? Error)> OpenShiftAsync(WorkShiftTemplate template, long openingCash, DateOnly? businessDate = null) =>
-        Task.FromResult<(bool, string?)>((false, "Mở ca từ máy khách chưa được máy chủ hỗ trợ."));
+    /// <summary>The Server opens and persists the shift for this bearer's own account, as on the Server UI.</summary>
+    public async Task<(bool Success, string? Error)> OpenShiftAsync(WorkShiftTemplate template, long openingCash, DateOnly? businessDate = null)
+    {
+        if (_remote is null) return (false, "Mở ca từ máy khách chưa được máy chủ hỗ trợ.");
+        if (!IsAuthenticated) return (false, "Phiên đăng nhập đã hết hạn.");
+        AdministrationResult result;
+        try { result = await _remote.OpenShiftAsync(template, openingCash, businessDate); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        {
+            return (false, error.Message);
+        }
+        if (!result.Success) return (false, result.Error);
+        await RefreshAsync();
+        return HasOpenShift ? (true, null) : (false, "Máy chủ chưa xác nhận ca đã mở. Thử lại.");
+    }
 
     public bool HasPermission(PosPermission permission)
     {
@@ -146,7 +161,7 @@ internal sealed class LanClientPosSession : IPosSession, IDisposable
         {
             var result = await reader.ReadSessionAsync();
             if (result.Status == LanSessionReadStatus.Authenticated && result.Snapshot is not null)
-                Apply(result.Snapshot, generation);
+                Apply(result.Snapshot, generation, await ReadRemoteStateAsync(result.Snapshot));
             else if (result.Status == LanSessionReadStatus.Unauthorized)
                 ClearLocal(generation);
 
@@ -163,14 +178,39 @@ internal sealed class LanClientPosSession : IPosSession, IDisposable
         lock (_sync) return generation == _generation;
     }
 
-    private bool Apply(LanSessionSnapshot snapshot, long generation)
+    /// <summary>
+    /// The Server's own (redacted) account and shift records, so every shared page shows exactly what the
+    /// Server UI shows. Unavailable on older Servers; the snapshot projection is used instead.
+    /// </summary>
+    private async Task<LanRemoteSessionState?> ReadRemoteStateAsync(LanSessionSnapshot snapshot)
+    {
+        if (_remote is null) return null;
+        try
+        {
+            var state = await _remote.CurrentAsync();
+            return state.User.Id == snapshot.UserId ? state : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+            or NotSupportedException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private bool Apply(LanSessionSnapshot snapshot, long generation, LanRemoteSessionState? state = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var user = new UserAccount(snapshot.UserId, snapshot.UserId, snapshot.UserId.ToUpperInvariant(), snapshot.DisplayName,
-            snapshot.RoleId, snapshot.RoleName, true, "", snapshot.Permissions.ToHashSet(), true, now, now);
+        // Permissions always come from the bearer snapshot; the Server record supplies display facts only.
+        var user = state?.User is { } account
+            ? account with { PasswordHash = "", RoleClaims = snapshot.Permissions.ToHashSet(), DisplayName = snapshot.DisplayName,
+                RoleId = snapshot.RoleId, RoleName = snapshot.RoleName, IsActive = true, RoleIsActive = true }
+            : new UserAccount(snapshot.UserId, snapshot.UserId, snapshot.UserId.ToUpperInvariant(), snapshot.DisplayName,
+                snapshot.RoleId, snapshot.RoleName, true, "", snapshot.Permissions.ToHashSet(), true, now, now);
         var session = snapshot.HasOpenShift && snapshot.WorkSessionId is { Length: > 0 } shiftId
-            ? new WorkSession(shiftId, snapshot.UserId, snapshot.DisplayName, snapshot.RoleId, snapshot.RoleName,
-                DateOnly.FromDateTime(DateTime.Today), WorkShift.Morning, 0, now)
+            ? state?.WorkSession is { } shift && shift.Id == shiftId
+                ? shift
+                : new WorkSession(shiftId, snapshot.UserId, snapshot.DisplayName, snapshot.RoleId, snapshot.RoleName,
+                    DateOnly.FromDateTime(DateTime.Today), WorkShift.Morning, 0, now)
             : null;
         lock (_sync)
         {

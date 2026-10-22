@@ -18,7 +18,12 @@ public sealed class SubscriptionPricingStore(IPricingStore inner, ISubscriptionW
 
 public sealed class SubscriptionPromotionStore(IPromotionStore inner, ISubscriptionWriteAccess access) : IPromotionStore
 {
-    public Task<IReadOnlyList<PromotionRule>> AllAsync(CancellationToken ct = default) => inner.AllAsync(ct);
+    public async Task<IReadOnlyList<PromotionRule>> AllAsync(CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Promotions, ct); }
+        catch (UnauthorizedAccessException) { return []; }
+        return await inner.AllAsync(ct);
+    }
     public async Task<IReadOnlyList<PromotionRule>> ActiveAsync(DateTimeOffset now, CancellationToken ct = default)
     {
         try { await access.RequireAsync(LicenseModules.Promotions, ct); }
@@ -31,7 +36,12 @@ public sealed class SubscriptionPromotionStore(IPromotionStore inner, ISubscript
 
 public sealed class SubscriptionCouponStore(ICouponStore inner, ISubscriptionWriteAccess access) : ICouponStore
 {
-    public Task<IReadOnlyList<Coupon>> AllAsync(CancellationToken ct = default) => inner.AllAsync(ct);
+    public async Task<IReadOnlyList<Coupon>> AllAsync(CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Promotions, ct); }
+        catch (UnauthorizedAccessException) { return []; }
+        return await inner.AllAsync(ct);
+    }
     public async Task SaveAsync(Coupon coupon, CancellationToken ct = default)
     { await access.RequireAsync(LicenseModules.Promotions, ct); await inner.SaveAsync(coupon, ct); }
     public async Task<Coupon?> FindActiveByCodeAsync(string code, CancellationToken ct = default)
@@ -56,10 +66,30 @@ public sealed class SubscriptionCouponStore(ICouponStore inner, ISubscriptionWri
 
 public sealed class SubscriptionLoyaltyStore(ILoyaltyLedgerStore inner, ISubscriptionWriteAccess access) : ILoyaltyLedgerStore
 {
-    public Task<int> AvailablePointsAsync(string customerId, CancellationToken ct = default) => inner.AvailablePointsAsync(customerId, ct);
-    public Task<int> TotalAvailablePointsAsync(CancellationToken ct = default) => inner.TotalAvailablePointsAsync(ct);
-    public Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken ct = default) => inner.EntriesAsync(customerId, ct);
-    public Task<int> EarnedPointsAsync(string customerId, DateTimeOffset since, CancellationToken ct = default) => inner.EarnedPointsAsync(customerId, since, ct);
+    public async Task<int> AvailablePointsAsync(string customerId, CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Loyalty, ct); }
+        catch (UnauthorizedAccessException) { return 0; }
+        return await inner.AvailablePointsAsync(customerId, ct);
+    }
+    public async Task<int> TotalAvailablePointsAsync(CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Loyalty, ct); }
+        catch (UnauthorizedAccessException) { return 0; }
+        return await inner.TotalAvailablePointsAsync(ct);
+    }
+    public async Task<IReadOnlyList<LoyaltyLedgerEntry>> EntriesAsync(string customerId, CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Loyalty, ct); }
+        catch (UnauthorizedAccessException) { return []; }
+        return await inner.EntriesAsync(customerId, ct);
+    }
+    public async Task<int> EarnedPointsAsync(string customerId, DateTimeOffset since, CancellationToken ct = default)
+    {
+        try { await access.RequireAsync(LicenseModules.Loyalty, ct); }
+        catch (UnauthorizedAccessException) { return 0; }
+        return await inner.EarnedPointsAsync(customerId, since, ct);
+    }
     public async Task<LoyaltyLedgerEntry> EarnAsync(string customerId, string orderId, decimal eligibleNetSpend, LoyaltyPolicy policy,
         string actorId, string workSessionId, string key, DateTimeOffset now, CancellationToken ct = default)
     { await access.RequireAsync(LicenseModules.Loyalty, ct); return await inner.EarnAsync(customerId, orderId, eligibleNetSpend, policy, actorId, workSessionId, key, now, ct); }

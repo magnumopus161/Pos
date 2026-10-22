@@ -8,7 +8,7 @@
         <CardHeader Class="border-b border-border">
             <div>
                 <CardTitle>Kết nối thiết bị phụ (LAN)</CardTitle>
-                <CardDescription>Nhập địa chỉ và mã chứng chỉ này trên máy Client để ghép với máy chủ. Mã chứng chỉ là dấu vân tay công khai, không phải mật khẩu.</CardDescription>
+                <CardDescription>Máy Client tự tìm cửa hàng trong cùng mạng. Khi máy khách xin kết nối, máy chủ hiện hộp thoại Cho phép / Từ chối. Chỉ khi mạng chặn tự tìm, bạn mới cần nhập địa chỉ bên dưới trên máy khách.</CardDescription>
             </div>
             <CardAction>
                 <Badge Variant="@(info.IsRunning ? "default" : "outline")">@(info.IsRunning ? "Đang chạy" : "Chưa chạy")</Badge>
@@ -39,13 +39,7 @@
                         <Input id="lan-server-endpoint" readonly="readonly" Value="@info.Endpoint" Class="font-mono" />
                         <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.Endpoint, "Đã sao chép địa chỉ."))" aria-label="Sao chép địa chỉ máy chủ"><Icon Name="copy" />Sao chép</Button>
                     </div>
-                </Field>
-                <Field>
-                    <FieldLabel For="lan-server-pin">Mã chứng chỉ (SHA-256)</FieldLabel>
-                    <div class="flex gap-2">
-                        <Input id="lan-server-pin" readonly="readonly" Value="@info.CertificateSha256" Class="font-mono" />
-                        <Button Type="button" Variant="outline" OnClick="@(() => CopyAsync(info.CertificateSha256, "Đã sao chép mã chứng chỉ."))" aria-label="Sao chép mã chứng chỉ"><Icon Name="copy" />Sao chép</Button>
-                    </div>
+                    <FieldDescription>Chỉ cần khi mạng chặn tự tìm: nhập địa chỉ này trên máy khách rồi bấm Ghép máy 1 chạm.</FieldDescription>
                 </Field>
                 @if (_notice is not null)
                 {
@@ -59,7 +53,7 @@
         <AlertDialogHeader Class="px-5 pb-3 pt-5">
             <AlertDialogTitle>Tạo lại chứng chỉ máy chủ?</AlertDialogTitle>
             <AlertDialogDescription>
-                Chỉ dùng khi địa chỉ mạng của máy chủ đã thay đổi. Mọi máy Client đã ghép sẽ mất kết nối và phải ghép lại bằng địa chỉ cùng mã chứng chỉ mới. Dữ liệu bán hàng không bị xóa.
+                Chỉ dùng khi địa chỉ mạng của máy chủ đã thay đổi. Mọi máy Client đã ghép sẽ mất kết nối và phải ghép lại: máy khách nhập địa chỉ mới rồi bạn bấm Cho phép trên hộp thoại. Dữ liệu bán hàng không bị xóa.
             </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter Class="border-t border-border gap-2 px-5 pb-5 pt-3">
