@@ -316,8 +316,10 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
 
         var vat = Page.Locator("#vat-rate");
         await vat.FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
         var save = Button("Lưu VAT");
+        // Logical keyboard order is rate → pricing-mode radio group → Save (the group has one or two tab stops).
+        for (var step = 0; step < 5 && !await save.EvaluateAsync<bool>("e => e === document.activeElement"); step++)
+            await Page.Keyboard.PressAsync("Tab");
         await Expect(save).ToBeFocusedAsync();
         var focus = await save.EvaluateAsync<string>("""
             e => {
@@ -334,7 +336,7 @@ public sealed class WebViewNavigationTests : WebViewFeatureFixture
         });
 
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(Page.GetByText("Đã lưu mức VAT cho toàn cửa hàng.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu chính sách VAT cho toàn cửa hàng.").First).ToBeVisibleAsync();
         Assert.That(await Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth + 1"), Is.True,
             $"Settings must not overflow horizontally at {width}px.");
         foreach (var control in new[]

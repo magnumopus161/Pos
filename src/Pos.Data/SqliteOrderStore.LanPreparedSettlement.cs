@@ -35,7 +35,7 @@ public sealed partial class SqliteOrderStore : ILanPreparedSettlementStore
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var users = (await ((IUserStore)new SqliteUserStore(_databasePath)).AllAsync())
             .ToDictionary(user => user.Id, StringComparer.Ordinal);
-        var license = _licenseStatus is null ? null : await _licenseStatus();
+        LicenseStatus? license = null; // Licence enforcement removed: never read distribution state on the money path.
         var inventoryLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory);
         var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
         var promotionsLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);

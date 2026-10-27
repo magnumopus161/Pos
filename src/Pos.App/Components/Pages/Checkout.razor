@@ -15,7 +15,7 @@
 <main data-checkout-stage="@_initializationStage" class="ui-form-surface min-w-0 shrink-0 bg-background lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <header class="ui-page-header flex shrink-0 items-center">
         <Button Variant="ghost" Size="icon" OnClick="BackToSalesAsync" Disabled="@(!CanLeaveCheckout)" aria-label="Quay lại bán hàng"><Icon Name="arrow-left" /></Button>
-        <div><h1 class="ui-title font-display text-lg font-bold tracking-tight sm:text-2xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@(Order.DiningTable?.TableName ?? "Mang đi")</span></div>
+        <div><h1 class="ui-title font-display text-lg font-bold tracking-tight sm:text-2xl">Thanh toán</h1><p class="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">@_code</p><span class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">@ServiceModes.Label(Order)</span></div>
         <Button Variant="outline" Size="sm" OnClick="@(() => Nav.NavigateTo("/bills"))">Bill đang mở</Button>
     </header>
 
@@ -189,7 +189,10 @@
             {
                 <div class="flex justify-between"><span>Phụ thu · @charge.RuleName</span><span>@Money.Format(charge.Amount)</span></div>
             }
-            <div class="flex justify-between"><span class="text-muted-foreground">VAT @VatLabel</span><span>@Money.Format(Order.Tax)</span></div>
+            @if (Vat.ShowTransactionalRow(Order.VatRate))
+            {
+                <div class="flex justify-between" data-vat-row><span class="text-muted-foreground">@(Order.VatMode == VatPricingMode.TaxInclusive ? $"Đã gồm VAT {VatLabel}" : $"VAT {VatLabel}")</span><span>@Money.Format(Order.Tax)</span></div>
+            }
             <Separator />
             <div class="flex items-baseline justify-between font-bold"><span>Tổng</span><span class="ui-amount text-primary">@Money.Format(Order.Total)</span></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Đã thanh toán</span><span class="tabular-nums">@Money.Format(_paymentSession?.PaidAmount ?? 0m)</span></div>

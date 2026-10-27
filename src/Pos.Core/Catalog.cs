@@ -661,6 +661,16 @@ public interface ISettingsStore
 {
     Task<decimal> GetVatRateAsync();
     Task SetVatRateAsync(decimal rate);
+    /// <summary>Whole VAT policy (rate + pricing mode + revision). Stores without mode support are legacy exclusive.</summary>
+    async Task<VatPolicy> GetVatPolicyAsync() => VatPolicy.Legacy(await GetVatRateAsync());
+    /// <summary>Atomically saves rate + mode and returns the new policy with a strictly increasing revision.</summary>
+    async Task<VatPolicy> SetVatPolicyAsync(decimal rate, VatPricingMode mode)
+    {
+        if (mode != VatPricingMode.TaxExclusive)
+            throw new NotSupportedException("Kho cài đặt này chưa hỗ trợ giá đã gồm VAT.");
+        await SetVatRateAsync(rate);
+        return VatPolicy.Legacy(rate);
+    }
     Task<PaymentSettings> GetPaymentSettingsAsync() => Task.FromResult(new PaymentSettings());
     Task SetPaymentSettingsAsync(PaymentSettings settings) => Task.CompletedTask;
     Task<ReceiptInvoiceSettings> GetReceiptInvoiceSettingsAsync() => Task.FromResult(ReceiptInvoiceSettings.Default);

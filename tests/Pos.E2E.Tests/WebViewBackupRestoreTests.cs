@@ -62,7 +62,7 @@ public sealed class WebViewBackupRestoreTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Frozen_source_package_activates_a_fresh_profile_but_blocks_sales_until_signed_reissue()
+    public async Task Frozen_source_package_activates_a_fresh_profile_that_sells_without_and_after_signed_reissue()
     {
         const string migratedProduct = "Món bàn giao E2E";
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -92,13 +92,16 @@ public sealed class WebViewBackupRestoreTests : WebViewFeatureFixture
                 await page.Locator("#username").FillAsync("admin-e2e");
                 await page.Locator("#password").FillAsync(Password);
                 await page.GetByRole(AriaRole.Button, new() { Name = "Đăng nhập", Exact = true }).ClickAsync();
-                await Expect(page.Locator("#license-sale-blocked")).ToBeVisibleAsync();
+                // Licence enforcement removed (owner decision 2026-10-26): a handed-over profile without an
+                // entitlement is never sale-blocked; the reissue below is informational only.
+                await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bán hàng", Exact = true })).ToBeVisibleAsync();
+                await Expect(page.Locator("#license-sale-blocked")).ToHaveCountAsync(0);
                 await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/menu-management");
                 await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sửa món " + migratedProduct, Exact = true }))
-                    .ToBeVisibleAsync(); // read-only catalogue remains available
+                    .ToBeVisibleAsync(); // migrated catalogue remains available
                 await page.EvaluateAsync("route => Blazor.navigateTo(route)", "/support");
                 await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Kiểm tra thiết bị", Exact = true })).ToBeVisibleAsync();
-                await Expect(page.Locator("#distribution-status")).ToContainTextAsync("Hết hạn");
+                await Expect(page.Locator("#distribution-status")).ToContainTextAsync("Không yêu cầu bản quyền");
                 var now = DateTimeOffset.UtcNow;
                 var envelope = TestSignedEnvelopeSigner.Sign(new LicenseEntitlement("reissued-test-shop", "Standard",
                     now.AddMinutes(-1), now.AddMonths(1)), signer);

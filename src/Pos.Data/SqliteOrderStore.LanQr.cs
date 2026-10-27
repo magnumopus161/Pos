@@ -187,7 +187,7 @@ public sealed partial class SqliteOrderStore
         var settings = new SqliteSettingsStore(_databasePath);
         var loyaltyPolicy = await settings.GetLoyaltyPolicyAsync();
         var toggles = await settings.GetFeatureToggleSettingsAsync();
-        var license = _licenseStatus is null ? null : await _licenseStatus();
+        LicenseStatus? license = null; // Licence enforcement removed: never read distribution state on the money path.
         var allowLoyalty = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
         if (license is not null && !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory))
             toggles = toggles with { InventoryEnabled = false, RecipeEnabled = false };

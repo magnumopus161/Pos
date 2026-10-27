@@ -26,6 +26,21 @@
 
 # US-33 — Bán hàng, checkout, đơn hàng, lịch sử và in hóa đơn
 
+## 2026-10-27 — Licence removal, VAT policy and `Tại chỗ`: RETEST REQUIRED
+
+Licence/trial no longer blocks any sale or module: retest a profile with an expired/absent licence selling, paying, kitchen dispatch and LAN save without any "bản quyền đã hết" block (Support shows "Không yêu cầu bản quyền"). Retest totals under both VAT modes and `Tại chỗ`/table/`Mang đi` through cart, checkout, receipt, history and reports as in US-32 (VAT) and US-01 (`Tại chỗ`). Historical PASS rows for sales/checkout/receipts are not renewed by automation. See `docs/user/CASHIER-GUIDE.md`.
+
+## 2026-10-26 — Compact cart actions: RETEST REQUIRED
+
+Owner Product QA; Development/schema 1. Prior manual PASS for member/discount/kitchen/label/table/cart controls is historical after this UI change; **RETEST REQUIRED**, not renewed by automation. No change to monetary calculations, payment protocol, SQLite schema, backup/rollback or hardware transport. Rebuilt complete app/restart required. Automated coverage: `OrderScreenCartActionVisibilityTests`, `WebViewCartActionVisibilityTests`, `WebViewCartTests`, and focused kitchen/label/distribution regression cases; record actual results before claiming PASS.
+
+- At 320/390/1280px, verify the two-column secondary actions and full-width checkout with empty, populated and cleared carts; focus each visible action using the keyboard, verify accessible name, long member names, readable totals, no horizontal overflow and no empty status placeholders.
+- Turn customers and label printer off/on in Settings, save and revisit sales; hidden means absent, including per-line print/reprint. Repeat after native restart. Deny lookup permission and CustomerProfiles entitlement; member action must be absent with no customer write.
+- Turn dining off, verify no table choices/transfer; turn it on, assign/reserve a real table, verify transfer entry and the existing ownership/conflict behavior. No selected table must not show an inactive transfer placeholder.
+- Turn promotions/coupon off: hide coupon controls but retain permitted manual discounts; confirm manager approval still works. Empty/busy controls remain temporarily disabled only when the feature is available.
+- Send kitchen/print preview once, verify result or recoverable error remains readable below actions, and retry does not alter cart quantities. Disabled or unavailable printer/client contract must not be invoked. Validate licence denial separately; no new table, ticket, print job or audit write should result from rendering the UI.
+- Recheck totals, checkout, open bills and downstream receipt/report against the pre-change baseline. Use synthetic data; clear only reconciled test carts through supported UI. Real printers, Android, native touch/IME and independent UAT remain NOT RUN until separately recorded.
+
 > **RETEST REQUIRED — 2026-10-03 QR settlement/receipt follow-up (Development/schema 1; Product QA):** Optional explicit verified-order commit and exact receipt added; query-only Paid session is not sales success. Test restart/lost reply/provider fault with same intent, guard denials, one order/bill Paid/table NeedsCleaning/receipt/report/audit, no duplicates/no QR cash ledger and reconciled cleanup. Client storage remains unchanged and QR UI/capability off. Core 132/132, non-HTTPS App 124/124; HTTPS attempted lifecycle 0/1 before route; manual/WebView/physical/live/independent NOT RUN. [Checklist](../LAN-QR-PAYMENT.md).
 
 > **RETEST REQUIRED — 2026-10-03 QR recovery adapter (Development/schema 1; Product QA):** Query-only transport added; operator QR remains unavailable and pending QR still blocks competing sales/payment actions. Retest restart recovery, exact command retention under 404/409/503/unavailable, auth/shift/licence denial and no local success/intent clear; distinguish provider-funded session from committed order/table/history/receipt/report effects. Core 36/36 and non-HTTPS App 116/116 do not restore manual PASS. 29 authored HTTPS cases fail PFX private-key import before route; integration/manual/physical/WebView NOT VERIFIED/NOT RUN. [Checklist](../LAN-QR-PAYMENT.md).

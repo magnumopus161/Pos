@@ -26,13 +26,32 @@ public sealed record LanDraftDiscount(LanDraftDiscountKind Kind, decimal Value, 
 public sealed record LanSaveDraftBillCommand(Guid CommandId, IReadOnlyList<LanDraftBillLine> Lines,
     string? TableId = null, string? ExpectedTableRevision = null, Guid? ReservationId = null,
     IReadOnlyList<LanDraftDiscount>? Discounts = null, string? RequestedOrderCode = null,
-    string? CustomerId = null, string? CouponId = null, int? LoyaltyPoints = null);
+    string? CustomerId = null, string? CouponId = null, int? LoyaltyPoints = null,
+    // The VAT policy revision the Client displayed. Omitted (null) only for pre-upgrade commands so stored CommandJson
+    // receipts still replay byte-for-byte. A present revision that is no longer current is rejected as VatPolicyChanged.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? VatPolicyRevision = null,
+    // Bounded service-mode token ("takeaway" | "dinein"). Omitted when null: a missing token always means legacy
+    // (takeaway without a table, dine-in with a table), so pre-upgrade receipts keep replaying.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServiceMode = null);
 
-public enum LanDraftBillOutcome { Applied, Replayed, Conflict, Invalid }
+/// <summary>Bounded LAN wire tokens for the service mode. No Vietnamese text and no enum integers on the wire.</summary>
+public static class LanServiceModeTokens
+{
+    public const string Takeaway = "takeaway";
+    public const string DineIn = "dinein";
+    public static bool IsKnown(string? token) => token is Takeaway or DineIn;
+}
+
+// Values are appended only: existing numeric values must keep their meaning for stored receipts.
+public enum LanDraftBillOutcome { Applied, Replayed, Conflict, Invalid, VatPolicyChanged }
 
 /// <summary>Total is a server quotation, not payment proof. Missing lookup remains unknown.</summary>
 public sealed record LanDraftBillResult(LanDraftBillOutcome Outcome, string? BillId = null,
-    string? OrderCode = null, int? Revision = null, decimal? Total = null, decimal? VatRate = null);
+    string? OrderCode = null, int? Revision = null, decimal? Total = null, decimal? VatRate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VatPricingMode? VatMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? VatPolicyRevision = null,
+    // Authoritative service-mode echo so a Client detects divergence instead of assuming agreement.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServiceMode = null);
 
 /// <summary>Host freshly authorizes actor, open shift, Sales and (for dine-in) Tables. New customer attachments also require CustomersLookup/CustomersManage and CustomerProfiles; coupon and loyalty intents require their modules. The Server creates loyalty holds atomically with accepted drafts; omitted entitlement arguments fail closed for loyalty. Exact actor/shift receipts remain replayable after entitlement changes.</summary>
 public interface ILanDraftBillStore
@@ -59,6 +78,11 @@ public static class LanDraftBillValidation
         if (command.CouponId is { } couponId && !Id(couponId)) return false;
         if (command.LoyaltyPoints is { } points && (points is < 1 or > 1_000_000 ||
             command.CustomerId is null || command.RequestedOrderCode is null)) return false;
+        // Null = a pre-upgrade command (accepted, priced under the Server's current policy). A present revision is >= 0.
+        if (command.VatPolicyRevision is < 0) return false;
+        // Unknown token or a table combined with takeaway fails closed. A missing token is always legacy.
+        if (command.ServiceMode is { } mode && (!LanServiceModeTokens.IsKnown(mode) ||
+            (mode == LanServiceModeTokens.Takeaway && command.TableId is not null))) return false;
         return command.Lines.All(line => line is not null && Id(line.ProductId) && line.Quantity is >= 1 and <= 100 &&
             // Combo component choices and override approvals remain separate Server-authoritative intents.
             line.ComboId is null && line.Note is { Length: <= 500 } &&

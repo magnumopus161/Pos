@@ -143,33 +143,67 @@
             <Card Size="sm" Class="shadow-none">
                 <CardHeader Class="border-b border-border">
                     <CardTitle>Thuế giá trị gia tăng (VAT)</CardTitle>
-                    <CardDescription>Áp dụng một mức thuế chung được tính trực tiếp vào hóa đơn cho toàn cửa hàng.</CardDescription>
+                    <CardDescription>Một mức thuế và một cách hiểu giá bán chung cho toàn cửa hàng.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <Field>
+                <CardContent Class="space-y-4">
+                    <Field Invalid="@(_vatError && _vatMessage is not null)">
                         <FieldLabel For="vat-rate" Class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Mức VAT (%)
                         </FieldLabel>
-                        <div class="flex flex-col sm:flex-row sm:items-center gap-3 max-w-lg">
-                            <div class="relative flex-1">
-                                <Input id="vat-rate" type="number" min="0" max="100" step="0.01"
-                                       @bind-Value="_vatPercent" Class="pr-9 font-semibold" />
-                                <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">%</span>
-                            </div>
-                            <Button OnClick="SaveVat">
-                                <Icon Name="check" />
-                                Lưu VAT
-                            </Button>
+                        <div class="relative max-w-xs">
+                            <Input id="vat-rate" type="text" inputmode="decimal"
+                                   @bind-Value="_vatPercent" Class="pr-9 font-semibold"
+                                   aria-invalid="@(_vatError && _vatMessage is not null ? "true" : null)"
+                                   aria-describedby="@(_vatError && _vatMessage is not null ? "vat-rate-error" : null)" />
+                            <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">%</span>
                         </div>
                         @if (_vatError && _vatMessage is not null)
                         {
-                            <FieldError role="alert">@_vatMessage</FieldError>
+                            <FieldError id="vat-rate-error" role="alert">@_vatMessage</FieldError>
                         }
                         else
                         {
-                            <FieldDescription>Mức thuế tham khảo cho dịch vụ F&amp;B là 8% hoặc 10%.</FieldDescription>
+                            <FieldDescription>Từ 0 đến 100, tối đa 2 chữ số thập phân. Mức tham khảo cho F&amp;B là 8% hoặc 10%.</FieldDescription>
                         }
                     </Field>
+                    <Field>
+                        <FieldLabel>Giá bán đã nhập</FieldLabel>
+                        <RadioGroup Class="grid gap-2 sm:grid-cols-2" aria-label="Cách hiểu giá bán so với VAT">
+                            <Label Class="@VatModeClass(VatPricingMode.TaxExclusive)" For="vat-mode-exclusive">
+                                <RadioGroupItem id="vat-mode-exclusive" name="vat-pricing-mode" value="TaxExclusive"
+                                                Checked="@(_vatMode == VatPricingMode.TaxExclusive)"
+                                                CheckedChanged="@((bool selected) => SetVatMode(VatPricingMode.TaxExclusive, selected))" />
+                                <span class="font-medium">Chưa gồm VAT (cộng thêm thuế)</span>
+                            </Label>
+                            <Label Class="@VatModeClass(VatPricingMode.TaxInclusive)" For="vat-mode-inclusive">
+                                <RadioGroupItem id="vat-mode-inclusive" name="vat-pricing-mode" value="TaxInclusive"
+                                                Checked="@(_vatMode == VatPricingMode.TaxInclusive)"
+                                                CheckedChanged="@((bool selected) => SetVatMode(VatPricingMode.TaxInclusive, selected))" />
+                                <span class="font-medium">Đã gồm VAT (giá khách trả)</span>
+                            </Label>
+                        </RadioGroup>
+                        <FieldDescription id="vat-mode-example">@VatExample</FieldDescription>
+                    </Field>
+                    @if (_vatModeChangePending)
+                    {
+                        <Alert id="vat-mode-confirm" role="alert">
+                            <AlertDescription Class="space-y-2">
+                                <span class="block">Đổi cách hiểu giá không sửa số tiền đã nhập trong thực đơn. Chỉ đơn mới chưa có chính sách VAT mới dùng cách tính mới; bill đang mở, đơn đã bán và hóa đơn đã in giữ nguyên.</span>
+                                <span class="flex flex-wrap gap-2">
+                                    <Button Size="sm" OnClick="ConfirmVatModeChangeAsync"><Icon Name="check" />Xác nhận đổi</Button>
+                                    <Button Size="sm" Variant="outline" OnClick="CancelVatModeChange"><Icon Name="x" />Hủy</Button>
+                                </span>
+                            </AlertDescription>
+                        </Alert>
+                    }
+                    <Button OnClick="SaveVat" Disabled="@_savingVat">
+                        <Icon Name="check" />
+                        Lưu VAT
+                    </Button>
+                    @if (!_vatError && _vatMessage is not null)
+                    {
+                        <p class="text-xs text-positive-text" role="status">@_vatMessage</p>
+                    }
                 </CardContent>
             </Card>
 
@@ -745,8 +779,19 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var rate = await SettingsStore.GetVatRateAsync();
-        _vatPercent = Vat.ToPercentage(rate).ToString("0.##");
+        try
+        {
+            var vatPolicy = await SettingsStore.GetVatPolicyAsync();
+            _vatPercent = Vat.ToPercentage(vatPolicy.Rate).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+            _vatMode = _savedVatMode = vatPolicy.Mode;
+        }
+        catch (InvalidDataException)
+        {
+            // A malformed stored policy must not lock the owner out of the page that repairs it: show the defaults and
+            // say so; saving a valid policy replaces the bad row.
+            _vatError = true;
+            _vatMessage = "Chính sách VAT đã lưu bị hỏng. Nhập lại mức VAT và cách tính rồi bấm Lưu VAT để khôi phục.";
+        }
 
         var payments = await SettingsStore.GetPaymentSettingsAsync();
         _cashEnabled = payments.CashEnabled;
@@ -1484,20 +1529,116 @@ private string CloudMessageClass => $"sm:col-span-2 {(_cloudError ? "text-destru
             Copies = copies, Transport = transport, Host = _labelHost, Port = port, WidthMm = width, HeightMm = height }).Validate();
     }
 
+    private VatPricingMode _vatMode = VatPricingMode.TaxExclusive;
+    private VatPricingMode _savedVatMode = VatPricingMode.TaxExclusive;
+    private bool _vatModeChangePending;
+    private bool _savingVat;
+
+    private string VatModeClass(VatPricingMode mode) =>
+        $"flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 transition-colors {(_vatMode == mode ? "border-primary bg-primary/5 text-foreground" : "border-border bg-background text-muted-foreground hover:border-primary/40")}";
+
+    private void SetVatMode(VatPricingMode mode, bool selected)
+    {
+        if (!selected) return;
+        _vatMode = mode;
+        _vatModeChangePending = false;
+    }
+
+    /// <summary>Worked example under the currently entered rate (falls back to 10% for an invalid entry).</summary>
+    private string VatExample
+    {
+        get
+        {
+            var rate = TryParseVatPercent(_vatPercent, out var percentage, out _) ? percentage / 100m : 0.10m;
+            const decimal price = 25_000m;
+            var tax = Vat.Compute(price, rate, _vatMode);
+            var label = $"{Vat.ToPercentage(rate):0.##}%";
+            return _vatMode == VatPricingMode.TaxInclusive
+                ? $"Ví dụ giá {Money.Format(price)}, VAT {label}: khách trả {Money.Format(price)}, trong đó VAT {Money.Format(tax)} và giá chưa thuế {Money.Format(price - tax)}."
+                : $"Ví dụ giá {Money.Format(price)}, VAT {label}: cộng VAT {Money.Format(tax)}, khách trả {Money.Format(price + tax)}.";
+        }
+    }
+
+    /// <summary>
+    /// Accepts the vi-VN decimal comma or '.', rejects mixed/ambiguous separators, excess scale and out-of-range values
+    /// instead of silently rounding.
+    /// </summary>
+    internal static bool TryParseVatPercent(string? text, out decimal percentage, out string? error)
+    {
+        percentage = 0m;
+        error = null;
+        var value = (text ?? "").Trim();
+        if (value.Length == 0) { error = "Nhập mức VAT từ 0 đến 100%."; return false; }
+        if (value.Contains(',') && value.Contains('.')) { error = "Chỉ dùng một dấu thập phân (dấu phẩy hoặc dấu chấm)."; return false; }
+        var normalized = value.Replace(',', '.');
+        if (normalized.Count(character => character == '.') > 1 || normalized.Any(character => !(char.IsAsciiDigit(character) || character == '.')))
+        { error = "Mức VAT chỉ gồm chữ số và một dấu thập phân."; return false; }
+        if (!decimal.TryParse(normalized, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out percentage))
+        { error = "Mức VAT không hợp lệ."; return false; }
+        if (percentage is < 0m or > 100m) { error = "VAT phải nằm trong khoảng từ 0 đến 100%."; return false; }
+        if (decimal.Round(percentage, 2) != percentage) { error = "VAT chỉ có tối đa 2 chữ số thập phân."; return false; }
+        return true;
+    }
+
     private async Task SaveVat()
     {
-        if (!decimal.TryParse(_vatPercent, out var percentage) || percentage is < 0m or > 100m)
+        if (!TryParseVatPercent(_vatPercent, out var percentage, out var error))
         {
             _vatError = true;
-            _vatMessage = "VAT phải nằm trong khoảng từ 0 đến 100%.";
+            _vatMessage = error;
             return;
         }
+        // Changing the pricing mode needs an explicit confirmation: catalog numbers are reinterpreted, not converted.
+        if (_vatMode != _savedVatMode && !_vatModeChangePending)
+        {
+            _vatModeChangePending = true;
+            _vatError = false;
+            _vatMessage = null;
+            return;
+        }
+        await PersistVatAsync(percentage);
+    }
 
-        var rate = Vat.FromPercentage(percentage);
-        await SettingsStore.SetVatRateAsync(rate);
-        Order.SetVatRate(rate);
-        _vatError = false;
-        _vatMessage = "Đã lưu mức VAT cho toàn cửa hàng.";
-        await JS.InvokeVoidAsync("toast.success", _vatMessage);
+    private async Task ConfirmVatModeChangeAsync()
+    {
+        if (!TryParseVatPercent(_vatPercent, out var percentage, out var error))
+        {
+            _vatError = true;
+            _vatMessage = error;
+            _vatModeChangePending = false;
+            return;
+        }
+        await PersistVatAsync(percentage);
+    }
+
+    private void CancelVatModeChange()
+    {
+        _vatModeChangePending = false;
+        _vatMode = _savedVatMode;
+    }
+
+    private async Task PersistVatAsync(decimal percentage)
+    {
+        if (_savingVat) return;
+        _savingVat = true;
+        try
+        {
+            var saved = await SettingsStore.SetVatPolicyAsync(Vat.FromPercentage(percentage), _vatMode);
+            _savedVatMode = saved.Mode;
+            _vatModeChangePending = false;
+            // Only an empty, untracked cart adopts the new policy; a cart/bill that already captured one keeps it.
+            if (Order.IsEmpty && Order.OpenBillId is null && !Order.IsPaymentLocked) Order.SetVatPolicy(saved);
+            _vatError = false;
+            _vatMessage = "Đã lưu chính sách VAT cho toàn cửa hàng.";
+            await JS.InvokeVoidAsync("toast.success", _vatMessage);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidOperationException
+            or InvalidDataException or IOException or NotSupportedException or ArgumentException)
+        {
+            // Nothing partial is saved: the store writes rate + mode + revision in one transaction.
+            _vatError = true;
+            _vatMessage = "Chưa lưu được chính sách VAT. " + exception.Message;
+        }
+        finally { _savingVat = false; }
     }
 }

@@ -49,6 +49,8 @@ public sealed class LanServerHostOneTapPairingTests
             
 
             var ticket = await PostAsync<LanJoinTicketReply>(http, "api/v1/pairing/request", new LanJoinRequestCommand("Máy quầy 2"));
+            // Started after the reply, so it never over-estimates the time since the server accepted the request.
+            var firstRequestAt = System.Diagnostics.Stopwatch.StartNew();
             var request = Assert.IsType<LanJoinTicketReply>(ticket);
             Assert.Equal("Máy quầy 2", request.DeviceName);
 
@@ -83,10 +85,18 @@ public sealed class LanServerHostOneTapPairingTests
                 "api/v1/pairing/prove", evidence));
             Assert.Equal(new LanPairingEnrollment(hint.Endpoint, pin), client.VerifyServerEvidence(proof));
 
-            // The shop-level switch is still on, so another device may ask and get its own prompt.
+            // The shop-level switch is still on, so another device may ask and get its own prompt. The
+            // request debounce (LanPairingServer.MinimumJoinInterval) is wall-clock based; the old NotFound
+            // expectation only held when the SRP hand-over above finished inside that window, so it was
+            // timing-dependent. Wait out the debounce to assert the documented contract deterministically.
             Assert.True(host.PairingEnabled);
-            using (var after = await http.PostAsJsonAsync("api/v1/pairing/request", new LanJoinRequestCommand("Máy quầy 3"), Json))
-                Assert.Equal(System.Net.HttpStatusCode.NotFound, after.StatusCode);
+            var remaining = LanPairingServer.MinimumJoinInterval - firstRequestAt.Elapsed;
+            if (remaining > TimeSpan.Zero) await Task.Delay(remaining + TimeSpan.FromMilliseconds(100));
+            var next = Assert.IsType<LanJoinTicketReply>(await PostAsync<LanJoinTicketReply>(http, "api/v1/pairing/request",
+                new LanJoinRequestCommand("Máy quầy 3")));
+            Assert.Equal("Máy quầy 3", next.DeviceName);
+            Assert.NotEqual(request.RequestId, next.RequestId);
+            Assert.Equal(next.RequestId, Assert.IsType<LanJoinRequestView>(host.PendingJoin()).RequestId);
         }
         finally
         {

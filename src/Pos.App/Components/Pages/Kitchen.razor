@@ -27,7 +27,7 @@
                     {
                         <Card Size="sm" @key="ticket.Id">
                             <CardHeader>
-                                <CardTitle>@ticket.OrderCode · @(ticket.TableName ?? "Mang đi")</CardTitle>
+                                <CardTitle>@ticket.OrderCode · @ticket.ServiceLabel</CardTitle>
                                 <CardDescription>@ticket.StationName · @ticket.SentAt.ToString("HH:mm dd/MM") · Người gửi: @ticket.ActorId</CardDescription>
                                 <Badge Variant="outline">@KindLabel(ticket.Kind)</Badge>
                                 @if (ticket.Kind == KitchenTicketKind.Routing) { <CardDescription>@ticket.SafeError</CardDescription> }

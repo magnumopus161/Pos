@@ -132,7 +132,8 @@ public sealed record LicenseStatus(
     int DeviceLimit = 1,
     string LastPaidOrderReference = "")
 {
-    public bool CanStartSale => State is LicenseState.Trial or LicenseState.Active or LicenseState.OfflineGrace;
+    // Licence enforcement removed (owner decision 2026-10-26): state is informational only.
+    public bool CanStartSale => true;
     public IReadOnlyList<string> LicensedModules { get; init; } = LicensedModules ?? [];
 }
 
@@ -224,11 +225,9 @@ public static class LicensePolicy
     {
         var effectiveNow = now < lastObservedAt ? lastObservedAt : now;
         if (entitlement is null)
-        {
-            var trialUntil = trialStartedAt.AddDays(trialDays);
-            var state = effectiveNow <= trialUntil ? LicenseState.Trial : LicenseState.Expired;
-            return Status(state, effectiveNow, trialUntil, state == LicenseState.Trial ? "Đang dùng thử." : "Thời gian dùng thử đã hết.");
-        }
+            // No trial clock any more: an unlicensed install is fully usable.
+            return Status(LicenseState.Active, effectiveNow, effectiveNow,
+                "Không yêu cầu bản quyền — tất cả chức năng đang mở.");
         if (entitlement.Perpetual)
         {
             var supportUntil = entitlement.SupportUntil ?? entitlement.ExpiresAt;

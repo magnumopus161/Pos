@@ -835,6 +835,7 @@ public sealed partial class SqliteOpenBillStore(string databasePath, Func<Task<L
         await _db.CreateTableAsync<ProductRow>();
         await _db.CreateTableAsync<CategoryRow>();
         await _db.CreateTableAsync<ProductOptionAssignmentRow>();
+        await _db.CreateTableAsync<SettingRow>(); // The VAT policy is read in the creation transaction.
         await _db.CreateTableAsync<LanPlainBillCreateRow>();
         await _db.CreateTableAsync<LanTableReservationRow>();
         try { await _db.ExecuteAsync("ALTER TABLE lan_plain_bill_create_commands ADD COLUMN ReservationId TEXT"); }
@@ -871,6 +872,10 @@ public sealed partial class SqliteOpenBillStore(string databasePath, Func<Task<L
             var area = connection.Find<DiningAreaRow>(table.AreaId);
             if (area is null || area.IsArchived) return;
             var cart = new Cart();
+            // The plain-bill intent carries no price, so the Server captures its CURRENT whole VAT policy (rate + mode +
+            // revision) like the draft path; a malformed policy fails closed (no bill is created).
+            try { cart.SetVatPolicy(SqliteSettingsStore.ReadVatPolicy(connection).Validate()); }
+            catch (Exception policyError) when (policyError is InvalidDataException or ArgumentException or InvalidOperationException) { return; }
             var orderCode = "LAN-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
             cart.AssignOrderCode(orderCode);
             cart.AttachDiningTable(new(table.Id, table.Name, area.Id, area.Name));

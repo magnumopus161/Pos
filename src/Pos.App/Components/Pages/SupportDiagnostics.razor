@@ -289,21 +289,21 @@
     private static string ChannelLabel(ReleaseChannel channel) => channel == ReleaseChannel.Pilot ? "Pilot" : "Stable";
     private static string PlanLabel(LicenseStatus license)
     {
-        if (string.IsNullOrWhiteSpace(license.Edition)) return license.State == LicenseState.Trial ? "Dùng thử" : "Chưa xác định";
+        if (string.IsNullOrWhiteSpace(license.Edition)) return "Không yêu cầu bản quyền";
         try { return LicensePlans.ByCode(license.Edition).Name; }
         catch (InvalidOperationException) { return license.Edition; }
     }
 
     private static string LicenseTermLabel(LicenseStatus license) => license.Perpetual
         ? "Mua một lần"
-        : $"còn {license.DaysRemaining} ngày";
+        : string.IsNullOrWhiteSpace(license.Edition) ? "Không giới hạn" : $"còn {license.DaysRemaining} ngày";
 
     private static string SupportUntilLabel(LicenseStatus license) => license.SupportUntil is { } until
         ? until.ToLocalTime().ToString("dd/MM/yyyy")
         : license.Perpetual ? "Không kèm thời hạn" : "Theo thời hạn license";
 
     private static string ModuleCountLabel(LicenseStatus license) => license.LicensedModules.Count == 0
-        ? "Theo gói mặc định"
+        ? "Tất cả chức năng"
         : $"{license.LicensedModules.Count} module đã cấp";
 
     private static string LicenseLabel(LicenseState state) => state switch

@@ -107,9 +107,14 @@ public sealed class LanDeploymentRoleTests
             Assert.DoesNotContain("LocalDistributionService", source);
             Assert.DoesNotContain("@inject AuthSession", source);
             Assert.Contains("IPosSession", source);
-            Assert.Contains("ILicenseStatusSource", source);
-            Assert.Contains("GetLicenseStatusAsync", source);
         }
+        // Licence enforcement removed (owner decision 2026-10-26): route admission no longer reads the
+        // licence at all; navigation still reads it only through the read-only status contract.
+        var routeView = File.ReadAllText(Path.Combine(app, "Components/AppRouteView.razor"));
+        Assert.DoesNotContain("GetLicenseStatusAsync", routeView);
+        var navigationState = File.ReadAllText(Path.Combine(app, "Components/Layout/PosNavigationState.cs"));
+        Assert.Contains("ILicenseStatusSource", navigationState);
+        Assert.Contains("GetLicenseStatusAsync", navigationState);
         var contract = typeof(ILicenseStatusSource);
         Assert.DoesNotContain(contract.GetMethods(), method => method.Name.Contains("Import") || method.Name.Contains("Settings"));
         var composition = File.ReadAllText(Path.Combine(app, "MauiProgram.LocalAuthority.cs"));

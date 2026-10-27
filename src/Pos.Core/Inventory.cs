@@ -350,7 +350,7 @@ public sealed class InMemoryInventoryStore : IInventoryStore
         var refs = orders.Select(o => o.Code).ToHashSet(StringComparer.Ordinal);
         var cost = _movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type is InventoryMovementType.Sale or InventoryMovementType.Reversal).Sum(m => -m.QuantityDelta * m.UnitCost);
         var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
-        var revenue = paid.Sum(o => o.NetSalesSubtotal);
+        var revenue = paid.Sum(o => o.NetSalesExcludingVat); // VAT included in the price is not revenue
         var sales = _movements.Where(movement => refs.Contains(movement.ReferenceId ?? "") && movement.Type == InventoryMovementType.Sale).ToList();
         var reliable = paid.All(order => sales.Any(movement => movement.ReferenceId == order.Code))
             && sales.All(CostIsKnown);

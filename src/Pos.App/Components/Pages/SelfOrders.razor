@@ -65,7 +65,7 @@
                                             <p><strong>@line.Quantity × @line.Product.Name</strong>@if (line.SelectedOptions.Count > 0) { <span class="text-muted-foreground"> · @string.Join(" · ", line.SelectedOptions.Select(option => option.ValueLabel))</span> }@if (!string.IsNullOrWhiteSpace(line.Note)) { <span> · “@line.Note”</span> }</p>
                                         }
                                     </div>
-                                    <div class="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Tạm tính <strong>@Money.Format(request.Subtotal)</strong></span><span>Giảm <strong>@Money.Format(request.DiscountTotal)</strong></span><span>VAT <strong>@Money.Format(request.Tax)</strong></span><span>Tổng <strong>@Money.Format(request.Total)</strong></span></div>
+                                    <div class="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Tạm tính <strong>@Money.Format(request.Subtotal)</strong></span><span>Giảm <strong>@Money.Format(request.DiscountTotal)</strong></span>@{ var requestVat = RequestVatPolicy(request); }@if (requestVat is null || Vat.ShowTransactionalRow(requestVat.Rate)) { <span data-vat-row>@(requestVat?.Mode == VatPricingMode.TaxInclusive ? "Đã gồm VAT" : "VAT") <strong>@Money.Format(request.Tax)</strong></span> }<span>Tổng <strong>@Money.Format(request.Total)</strong></span></div>
                                     @if (request.Status == SelfOrderRequestStatus.Pending)
                                     {
                                         <div class="mt-3 flex flex-wrap gap-2"><Button Size="sm" OnClick="@(() => AcceptAsync(request.Id))"><Icon Name="check" />Xác nhận</Button><DialogTrigger Target="self-order-reject" Size="sm" Variant="outline" @onclick="@(() => BeginReject(request.Id))"><Icon Name="x" />Từ chối</DialogTrigger></div>
@@ -120,6 +120,17 @@
 </Dialog>
 
 @code {
+    /// <summary>The request's captured VAT policy (from its immutable cart snapshot); null when unreadable.</summary>
+    private static VatPolicy? RequestVatPolicy(SelfOrderRequest request)
+    {
+        try
+        {
+            var snapshot = JsonSerializer.Deserialize<OpenBillCartSnapshot>(request.CartJson);
+            return snapshot is null ? null : new VatPolicy(snapshot.VatRate, snapshot.VatMode, snapshot.VatPolicyRevision);
+        }
+        catch (JsonException) { return null; }
+    }
+
     private IReadOnlyList<DiningArea> _areas = [];
     private IReadOnlyList<DiningTable> _tables = [];
     private IReadOnlyList<SelfOrderSession> _sessions = [];

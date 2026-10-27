@@ -37,16 +37,19 @@ public sealed class PosNavigationStateTests : BunitContext
     {
         public int Reads { get; private set; }
         public FeatureToggleSettings Features { get; set; } = new();
+        /// <summary>Optional per-read result (1-based read number), used to tell stale loads from newer ones.</summary>
+        public Func<int, FeatureToggleSettings>? PerRead { get; set; }
         public Exception? Failure { get; set; }
         public TaskCompletionSource? Gate { get; set; }
         public Task<decimal> GetVatRateAsync() => Task.FromResult(0m);
         public Task SetVatRateAsync(decimal rate) => Task.CompletedTask;
         public async Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync()
         {
-            Reads++;
-            if (Gate is not null) await Gate.Task;
+            var read = ++Reads;
+            var gate = Gate;
+            if (gate is not null) await gate.Task;
             if (Failure is not null) throw Failure;
-            return Features;
+            return PerRead?.Invoke(read) ?? Features;
         }
     }
 
@@ -81,19 +84,29 @@ public sealed class PosNavigationStateTests : BunitContext
         public void Start() { }
     }
 
+    // Licence enforcement removed (owner decision 2026-10-26): a missing, unreadable, invalid or
+    // changing licence snapshot never hides a permitted route; permissions and feature toggles still do.
     [Fact]
-    public async Task Nothing_paid_or_optional_is_visible_before_the_first_load_completes()
+    public async Task Nothing_optional_is_visible_before_the_first_load_and_licence_never_hides_core_routes()
     {
         var (state, session, _, _) = Create();
-        session.Permissions.Add(PosPermission.SalesAccess);
+        session.Permissions.UnionWith([PosPermission.SalesAccess, PosPermission.DiningManage, PosPermission.ReportsOrders]);
 
+        // Before the first settings read, toggle-dependent modules are treated as OFF; the missing
+        // licence snapshot no longer hides toggle-independent permitted routes.
         Assert.False(state.IsLoaded);
-        Assert.Empty(state.VisibleItems());
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/");
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/tables");
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/orders");
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/settings");
 
         await state.EnsureLoadedAsync();
 
         Assert.True(state.IsLoaded);
         Assert.Contains(state.VisibleItems(), item => item.Href == "/");
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/tables");
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/orders");
+        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/settings");
     }
 
     [Fact]
@@ -130,48 +143,57 @@ public sealed class PosNavigationStateTests : BunitContext
     }
 
     [Fact]
-    public async Task Unreadable_licence_fails_closed_for_paid_modules_but_keeps_recovery_pages()
+    public async Task Unreadable_licence_never_hides_permitted_routes_or_recovery_pages()
     {
         var (state, session, _, license) = Create();
         license.Failure = new InvalidDataException("tampered");
         session.Permissions.UnionWith([PosPermission.SalesAccess, PosPermission.SettingsManage]);
         await state.EnsureLoadedAsync();
 
-        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/");
+        Assert.True(state.IsLoaded);
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/");
         Assert.Contains(state.VisibleItems(), item => item.Href == "/settings");
     }
 
     [Fact]
-    public async Task A_licence_change_hides_paid_modules_until_the_new_entitlement_is_read()
+    public async Task A_licence_change_reloads_navigation_without_hiding_permitted_routes()
     {
-        var (state, session, _, license) = Create();
+        var (state, session, settings, license) = Create();
         session.Permissions.Add(PosPermission.SalesAccess);
         await state.EnsureLoadedAsync();
         Assert.Contains(state.VisibleItems(), item => item.Href == "/");
+        var reads = settings.Reads;
 
         var reloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        state.Changed += () => reloaded.TrySetResult();
+        state.Changed += () => { if (state.IsLoaded) reloaded.TrySetResult(); };
         license.Status = new LicenseStatus(LicenseState.Invalid, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, "invalid");
         license.Raise();
 
         await reloaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/");
+        Assert.True(settings.Reads > reads);
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/");
     }
 
     [Fact]
-    public async Task An_older_slow_load_never_overwrites_a_newer_entitlement()
+    public async Task An_older_slow_load_never_overwrites_a_newer_snapshot()
     {
         var (state, session, settings, license) = Create();
-        session.Permissions.Add(PosPermission.SalesAccess);
-        settings.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Permissions.UnionWith([PosPermission.SalesAccess, PosPermission.DiningManage]);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Read 1 (the slow, stale load) would hide tables; read 2 (the newer load) shows them.
+        settings.PerRead = read => read == 1 ? new FeatureToggleSettings { DiningEnabled = false } : new FeatureToggleSettings();
+        settings.Gate = gate;
         var first = state.EnsureLoadedAsync();                    // generation 1 waits on the settings gate
-        license.Status = new LicenseStatus(LicenseState.Invalid, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, "invalid");
-        license.Raise();                                          // generation 2 supersedes it
-        settings.Gate.SetResult();
+        settings.Gate = null;
+        license.Raise();                                          // generation 2 supersedes it and completes first
+        await state.EnsureLoadedAsync();
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/tables");
+        gate.SetResult();
         await first;
         await Task.Delay(100);
 
-        Assert.DoesNotContain(state.VisibleItems(), item => item.Href == "/");
+        Assert.True(state.IsLoaded);
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/tables");
     }
 
     [Fact]
@@ -211,21 +233,28 @@ public sealed class PosNavigationStateTests : BunitContext
     }
 
     [Fact]
-    public async Task License_invalidation_notifies_hidden_paid_links_before_reload_finishes()
+    public async Task License_invalidation_notifies_immediately_and_keeps_permitted_links_visible()
     {
         var (state, session, settings, license) = Create();
         session.Permissions.Add(PosPermission.SalesAccess);
         await state.EnsureLoadedAsync();
         Assert.Contains(state.VisibleItems(), item => item.Href == "/");
         settings.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var notifiedHidden = false;
-        state.Changed += () => notifiedHidden |= !state.VisibleItems().Any(item => item.Href == "/");
+        var notifications = 0;
+        var hiddenInAnyNotification = false;
+        state.Changed += () =>
+        {
+            notifications++;
+            hiddenInAnyNotification |= !state.VisibleItems().Any(item => item.Href == "/");
+        };
         license.Status = new(LicenseState.Invalid, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, "invalid");
         license.Raise();
-        var hiddenBeforeReloadFinished = notifiedHidden;
+        var notifiedBeforeReloadFinished = notifications > 0;
         settings.Gate.SetResult();
         await state.EnsureLoadedAsync();
-        Assert.True(hiddenBeforeReloadFinished, "Paid links must disappear immediately when entitlement is invalidated.");
+        Assert.True(notifiedBeforeReloadFinished, "The shell must be told about a licence change immediately.");
+        Assert.False(hiddenInAnyNotification, "Licence state must never hide a permitted route.");
+        Assert.Contains(state.VisibleItems(), item => item.Href == "/");
     }
 
     [Fact]

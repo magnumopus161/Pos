@@ -165,7 +165,7 @@ public sealed class WebViewReportTests : WebViewFeatureFixture
         await CreateProduct();
         await Navigate("/");
         await AddToCart();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         await Page.Locator("#discount-reason").FillAsync("Khuyến mãi E2E");
         await Button(Dialog("discounts-promotions"), "Giảm 10%").ClickAsync();
         await Button(Dialog("discounts-promotions"), "Đóng").ClickAsync();

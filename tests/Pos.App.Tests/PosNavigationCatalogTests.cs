@@ -41,10 +41,21 @@ public sealed class PosNavigationCatalogTests
     }
 
     [Fact]
-    public void Paid_modules_do_not_flash_before_license_is_loaded()
+    public void Missing_or_expired_license_never_hides_a_permitted_route()
     {
-        var item = PosNavigationCatalog.Items.Single(x => x.Href == "/");
-        Assert.False(PosNavigationCatalog.CanSee(item, _ => true, new(), null));
+        // Licence enforcement removed (owner decision 2026-10-26): only permission and feature
+        // toggles gate navigation.
+        var sale = PosNavigationCatalog.Items.Single(x => x.Href == "/");
+        var kitchen = PosNavigationCatalog.Items.Single(x => x.Href == "/kitchen");
+        Assert.True(PosNavigationCatalog.CanSee(sale, _ => true, new(), null));
+        Assert.True(PosNavigationCatalog.CanSee(kitchen, _ => true, new(), null));
+        var now = DateTimeOffset.UtcNow;
+        var expiredMini = new LicenseStatus(LicenseState.Expired, now, now.AddDays(-1), 0, "",
+            LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-1");
+        Assert.True(PosNavigationCatalog.CanSee(kitchen, _ => true, new(), expiredMini));
+        Assert.False(PosNavigationCatalog.CanSee(sale, _ => false, new(), null));
+        var tables = PosNavigationCatalog.Items.Single(x => x.Href == "/tables");
+        Assert.False(PosNavigationCatalog.CanSee(tables, _ => true, new() { DiningEnabled = false }, null));
     }
 
     [Fact]

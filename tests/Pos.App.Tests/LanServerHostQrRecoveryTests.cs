@@ -38,22 +38,11 @@ public sealed class LanServerHostQrRecoveryTests
         Assert.Equal(f.Preparation.Session.Version, (await f.Orders.FindPaymentSessionAsync(f.Preparation.Session.OrderCode))!.Version);
     }
 
-    [Theory]
-    [InlineData("shift")]
-    [InlineData("expired")]
-    [InlineData("sales")]
-    [InlineData("tables")]
-    public async Task Live_shift_and_licence_denial_keep_authenticated_session_and_pending_receipt(string denial)
+    [Fact]
+    public async Task Live_shift_denial_keeps_authenticated_session_and_pending_receipt()
     {
         using var f = await Fixture.CreateAsync();
-        if (denial == "shift") await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
-        if (denial == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
-        if (denial is "sales" or "tables")
-            f.License.Status = f.License.Status with
-            {
-                LicensedModules = denial == "sales" ? [LicenseModules.Tables] : [LicenseModules.Sales],
-                LastPaidOrderReference = "test-subscription", Perpetual = false
-            };
+        await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
         await f.AssertStatusAsync(f.Command, f.Token, HttpStatusCode.Forbidden);
         using var session = new HttpRequestMessage(HttpMethod.Get, "api/v1/session");
         session.Headers.Authorization = new AuthenticationHeaderValue("Bearer", f.Token);
@@ -61,6 +50,33 @@ public sealed class LanServerHostQrRecoveryTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(f.Provider.References);
         await f.AssertUnsettledAsync();
+    }
+
+    // Licence enforcement removed (owner decision 2026-10-26): an expired or tier-limited licence no
+    // longer denies QR recovery; the provider is queried and the observation is recorded.
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("sales")]
+    [InlineData("tables")]
+    public async Task Licence_state_never_denies_qr_recovery(string licence)
+    {
+        using var f = await Fixture.CreateAsync();
+        ApplyLicence(f, licence);
+        await f.AssertStatusAsync(f.Command, f.Token, HttpStatusCode.OK, LanQrRecoveryOutcome.Recorded);
+        Assert.Single(f.Provider.References);
+        Assert.Equal(PaymentSessionStatus.Paid, (await f.Orders.FindPaymentSessionAsync(f.Preparation.Session.OrderCode))!.Status);
+        await f.AssertUnsettledAsync();
+    }
+
+    private static void ApplyLicence(Fixture f, string licence)
+    {
+        if (licence == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
+        if (licence is "sales" or "tables")
+            f.License.Status = f.License.Status with
+            {
+                LicensedModules = licence == "sales" ? [LicenseModules.Tables] : [LicenseModules.Sales],
+                LastPaidOrderReference = "test-subscription", Perpetual = false
+            };
     }
 
     [Theory]
@@ -232,7 +248,8 @@ public sealed class LanServerHostQrRecoveryTests
         Assert.True(await client.LoginAsync("admin", "password"));
         var unauthorized = 0;
         client.Unauthorized += () => unauthorized++;
-        f.License.Status = f.License.Status with { State = LicenseState.Expired };
+        // Licence no longer produces 403; a closed shift is the remaining live 403 denial.
+        await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
         Assert.Null(await client.RecoverQrPaymentAsync(f.Command));
         Assert.Equal("admin", (await client.SessionAsync())?.UserId);
         Assert.Equal(0, unauthorized);
@@ -289,10 +306,7 @@ public sealed class LanServerHostQrRecoveryTests
     [InlineData("revoked")]
     [InlineData("permission")]
     [InlineData("shift")]
-    [InlineData("expired")]
-    [InlineData("sales")]
-    [InlineData("tables")]
-    public async Task Settlement_and_receipt_revalidate_auth_shift_and_licence(string denial)
+    public async Task Settlement_and_receipt_revalidate_auth_and_shift(string denial)
     {
         using var f = await Fixture.CreateAsync();
         await f.Orders.ApplyQrProviderResultAsync(f.Command, f.Preparation.Session.Version, QueryProvider.Proof, "admin", "shift");
@@ -301,12 +315,6 @@ public sealed class LanServerHostQrRecoveryTests
         if (denial == "revoked") f.Registry.Revoke(token);
         if (denial == "permission") token = await f.LoginAsync("limited");
         if (denial == "shift") await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
-        if (denial == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
-        if (denial is "sales" or "tables") f.License.Status = f.License.Status with
-        {
-            LicensedModules = denial == "sales" ? [LicenseModules.Tables] : [LicenseModules.Sales],
-            LastPaidOrderReference = "test-subscription", Perpetual = false
-        };
         var expected = denial is "anonymous" or "revoked" or "permission" ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
         foreach (var route in new[] { SettleRoute, SettlementReceiptRoute })
         {
@@ -315,6 +323,26 @@ public sealed class LanServerHostQrRecoveryTests
         }
         Assert.Empty(f.Provider.References);
         await f.AssertUnsettledAsync();
+    }
+
+    // Licence enforcement removed (owner decision 2026-10-26): settlement and its receipt succeed exactly
+    // once whatever the licence state; the provider is not re-queried.
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("sales")]
+    [InlineData("tables")]
+    public async Task Settlement_and_receipt_are_never_licence_denied(string licence)
+    {
+        using var f = await Fixture.CreateAsync();
+        await f.Orders.ApplyQrProviderResultAsync(f.Command, f.Preparation.Session.Version, QueryProvider.Proof, "admin", "shift");
+        ApplyLicence(f, licence);
+        var committed = await f.AssertSettlementAsync(SettleRoute, f.Command, f.Token, HttpStatusCode.OK, LanQrSettlementOutcome.Applied);
+        Assert.Equal(f.Preparation.Session.OrderCode, committed.OrderCode);
+        Assert.Equal(committed with { Outcome = LanQrSettlementOutcome.Replayed },
+            await f.AssertSettlementAsync(SettlementReceiptRoute, f.Command, f.Token, HttpStatusCode.OK, LanQrSettlementOutcome.Replayed));
+        Assert.Empty(f.Provider.References);
+        var db = new SQLiteAsyncConnection(f.Database);
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM orders"));
     }
 
     [Fact]

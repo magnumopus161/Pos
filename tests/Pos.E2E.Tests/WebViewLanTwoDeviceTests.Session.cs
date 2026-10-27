@@ -292,7 +292,7 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [Test]
     [Category("LanSession")]
-    public async Task Windows_expired_licence_withholds_client_business_reads_and_writes_without_losing_server_data()
+    public async Task Windows_expired_licence_never_withholds_client_business_access_or_loses_server_data()
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await using var f = await PairFixture.CreateAsync(new Dictionary<string, string>
@@ -313,13 +313,14 @@ public sealed partial class WebViewLanTwoDeviceTests
         await f.Server.Page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(f.Server.Page.Locator("#distribution-status")).ToContainTextAsync("Hết hạn");
 
+        // Licence enforcement removed (owner decision 2026-10-26): the expired licence is informational; the
+        // LAN Client keeps business reads, and writes are only validated (an empty body is rejected, not 403).
         foreach (var route in new[] { "api/v2/workspace/snapshot", "api/v1/catalog", "api/v1/bills/active" })
-            Assert.That(await StatusAsync(f.Raw, route), Is.EqualTo(HttpStatusCode.Forbidden), route);
+            Assert.That(await StatusAsync(f.Raw, route), Is.EqualTo(HttpStatusCode.OK), route);
         foreach (var route in new[] { "api/v1/bills/draft", "api/v1/bills/lock", "api/v1/payments/cash" })
-            Assert.That(await StatusAsync(f.Raw, route), Is.EqualTo(HttpStatusCode.Forbidden), route);
+            Assert.That(await StatusAsync(f.Raw, route), Is.Not.AnyOf(HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized), route);
         Assert.That(f.Counts(), Is.EqualTo(before));
-        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bills WHERE Id=?", created.BillId!), Is.EqualTo(1), "Licence denial must never erase the saved bill.");
-        // The LAN Client session itself stays valid: only business access is withheld.
+        Assert.That(f.Value<int>("SELECT COUNT(*) FROM open_bills WHERE Id=?", created.BillId!), Is.EqualTo(1), "A licence change must never erase the saved bill.");
         Assert.That((await f.Api.SessionAsync())?.UserId, Is.EqualTo(f.Actor.UserId));
     }
 }

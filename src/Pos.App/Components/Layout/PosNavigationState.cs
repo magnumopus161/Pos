@@ -49,8 +49,20 @@ internal sealed class PosNavigationState : IDisposable
     public bool CanSee(PosNavigationItem item)
     {
         var snapshot = Volatile.Read(ref _snapshot);
-        return PosNavigationCatalog.CanSee(item, _auth.HasPermission, snapshot.Features, snapshot.License);
+        // Licence no longer hides anything, so until the first settings read completes optional toggle-dependent
+        // modules are evaluated as OFF: a disabled module never flashes in the sidebar/bottom bar/launcher.
+        return PosNavigationCatalog.CanSee(item, _auth.HasPermission, snapshot.Loaded ? snapshot.Features : OptionalModulesOff,
+            snapshot.License);
     }
+
+    private static readonly FeatureToggleSettings OptionalModulesOff = new(
+        InventoryEnabled: false, RecipeEnabled: false, PurchasingEnabled: false, StockAlertsEnabled: false,
+        HardBlockOutOfStock: false, AllowNegativeStock: false, CustomersEnabled: false, ReservationsEnabled: false,
+        SelfOrderEnabled: false, OnlineOrdersEnabled: false, ReportsEnabled: false, CashLedgerEnabled: false,
+        ShiftsEnabled: false, WorkforceEnabled: false, FinancialCorrectionsEnabled: false, PaymentReconciliationEnabled: false,
+        EInvoicesEnabled: false, PromotionsEnabled: false, PricingEnabled: false, DiningEnabled: false,
+        BranchReportsEnabled: false, HardwareSupportEnabled: false, DataProtectionEnabled: false,
+        DataOnboardingEnabled: false, SupportEnabled: false);
 
     public IReadOnlyList<PosNavigationItem> VisibleItems() => [.. PosNavigationCatalog.Items.Where(CanSee)];
 

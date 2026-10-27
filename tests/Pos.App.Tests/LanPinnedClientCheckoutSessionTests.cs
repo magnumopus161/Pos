@@ -206,10 +206,9 @@ public sealed class LanPinnedClientCheckoutSessionTests
         Assert.Equal(0, f.Rows("orders"));
     }
 
+    // Licence enforcement removed (owner decision 2026-10-26): a closed shift is the only live 403 here.
     [Theory]
-    [InlineData("expired")]
     [InlineData("shift")]
-    [InlineData("sales")]
     public async Task Live_403_keeps_the_bearer_and_the_caller_intent_and_changes_nothing(string denial)
     {
         using var f = await Fixture.CreateAsync();
@@ -217,12 +216,7 @@ public sealed class LanPinnedClientCheckoutSessionTests
         var unauthorized = 0;
         client.Unauthorized += () => unauthorized++;
         var prepareCommand = f.PrepareCommand();
-        if (denial == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
         if (denial == "shift") await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
-        if (denial == "sales") f.License.Status = f.License.Status with
-        {
-            LicensedModules = [LicenseModules.Tables], LastPaidOrderReference = "test-subscription", Perpetual = false
-        };
 
         Assert.Null(await client.PrepareCheckoutAsync(prepareCommand));
         Assert.Null(await client.FindCheckoutPreparationReceiptAsync(prepareCommand));
@@ -233,10 +227,6 @@ public sealed class LanPinnedClientCheckoutSessionTests
         Assert.Equal(0, unauthorized);
         Assert.Equal(0, f.Rows("payment_sessions"));
         Assert.Equal(OpenBillState.Open, (await f.Store.FindAsync(f.BillId))!.State);
-        if (denial != "shift") Assert.Equal("admin", (await client.SessionAsync())?.UserId); // bearer survived
-
-        if (denial == "expired") f.License.Status = f.License.Status with { State = LicenseState.Active };
-        if (denial == "sales") f.License.Status = f.License.Status with { LicensedModules = [LicenseModules.Sales, LicenseModules.Tables] };
         if (denial == "shift")
         {
             // Reopen the same test session row so the existing bearer remains valid. SaveAsync is insert-only;
@@ -247,6 +237,31 @@ public sealed class LanPinnedClientCheckoutSessionTests
         }
         // The very same command ID then proceeds on the same bearer.
         Assert.Equal(LanCheckoutPreparationOutcome.Applied, (await client.PrepareCheckoutAsync(prepareCommand))?.Outcome);
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("sales")]
+    public async Task Licence_state_never_denies_prepare_or_settle_over_pinned_https(string licence)
+    {
+        using var f = await Fixture.CreateAsync();
+        using var client = await f.LoginAsync();
+        var unauthorized = 0;
+        client.Unauthorized += () => unauthorized++;
+        if (licence == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
+        if (licence == "sales") f.License.Status = f.License.Status with
+        {
+            LicensedModules = [LicenseModules.Tables], LastPaidOrderReference = "test-subscription", Perpetual = false
+        };
+        var prepareCommand = f.PrepareCommand();
+        var prepared = await client.PrepareCheckoutAsync(prepareCommand);
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared?.Outcome);
+        Assert.Equal(LanCheckoutPreparationOutcome.Replayed, (await client.FindCheckoutPreparationReceiptAsync(prepareCommand))?.Outcome);
+        var settle = f.SettleCommand(prepared!, new(prepared!.Session!.Total, prepared.Session.Total, 0m, null));
+        Assert.Equal(LanCashPaymentOutcome.Applied, (await client.SettlePreparedCheckoutAsync(settle))?.Outcome);
+        Assert.Equal(1, f.Rows("orders"));
+        Assert.Equal(0, unauthorized);
+        Assert.Equal("admin", (await client.SessionAsync())?.UserId);
     }
 
     [Fact]
@@ -375,15 +390,19 @@ public sealed class LanPinnedClientCheckoutSessionTests
     {
         using var f = await Fixture.CreateAsync();
         using var run = await f.NewRunAsync();
-        // The Server commits the preparation, then the licence lapses: the hydration read is a live 403.
-        f.Stores!.AfterPrepare = () => f.License.Status = f.License.Status with { State = LicenseState.Expired };
+        // The Server commits the preparation, then the shift closes: the hydration read is a live 403.
+        // (Licence enforcement was removed on 2026-10-26, so a closed shift is the remaining live 403.)
+        f.Stores!.AfterPrepare = () => f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin").GetAwaiter().GetResult();
         await Assert.ThrowsAsync<CheckoutOperationException>(() => run.Gateway.OpenAsync(run.Cart));
         Assert.Equal(1, f.Rows("lan_checkout_preparation_commands"));
         var storedId = run.StoredPrepareCommandId();
         Assert.False(run.Cart.IsPaymentLocked); // nothing was tracked from an unverified read
 
         f.Stores.AfterPrepare = null;
-        f.License.Status = f.License.Status with { State = LicenseState.Active };
+        // Reopen the same session row so the existing bearer remains valid (SaveAsync is insert-only).
+        using (var db = new SQLiteConnection(f.Database))
+            db.Execute("UPDATE work_sessions SET Status = ?, ClosedAt = NULL, ClosedByUserId = '' WHERE Id = ?",
+                (int)WorkSessionStatus.Open, "shift");
         var resumed = await run.Gateway.OpenAsync(run.Cart);
         Assert.True(resumed.Recovered);
         Assert.Equal(storedId, run.StoredPrepareCommandId()); // same command, never a new UUID

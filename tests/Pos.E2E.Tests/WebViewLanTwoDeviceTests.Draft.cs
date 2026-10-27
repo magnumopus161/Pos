@@ -337,7 +337,7 @@ public sealed partial class WebViewLanTwoDeviceTests
     [TestCase("sales")]
     [TestCase("tables")]
     [Category("LanDraftBill")]
-    public async Task Windows_draft_signed_licence_denial_preserves_ledger_and_existing_receipt(string denial)
+    public async Task Windows_draft_signed_licence_never_denies_and_preserves_ledger_and_existing_receipt(string denial)
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
@@ -362,20 +362,22 @@ public sealed partial class WebViewLanTwoDeviceTests
         await import.FocusAsync();
         await f.Server.Page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(f.Server.Page.Locator("#distribution-status")).ToContainTextAsync(denial == "expired" ? "Hết hạn" : "Hoạt động");
+        // Licence enforcement removed (owner decision 2026-10-26): the expired/tier-limited licence is shown
+        // on Support but the exact draft and its receipt still replay without new rows.
         foreach (var route in new[] { DraftRoute, DraftReceiptRoute })
         {
             using var response = await f.Raw.PostAsJsonAsync(route, intent);
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }
         Assert.That(f.Counts(), Is.EqualTo(before));
-        // An authenticated denial is not permission to erase a committed receipt or create another ID.
+        // A licence change never erases a committed receipt or creates another ID.
         using var db = new SQLiteConnection(f.Database);
         Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM lan_draft_bill_commands WHERE CommandId=?", intent.CommandId.ToString("D")), Is.EqualTo(1));
     }
 
     [Test]
     [Category("LanDraftBill")]
-    public async Task Windows_draft_gates_promotions_and_customer_attachment_on_current_entitlements()
+    public async Task Windows_draft_gates_customer_attachment_on_permission_but_never_on_licence_tier()
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
@@ -398,32 +400,29 @@ public sealed partial class WebViewLanTwoDeviceTests
             Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That(f.Counts(), Is.EqualTo(before));
 
+        // Licence enforcement removed (owner decision 2026-10-26): a Sales-only tier no longer blocks
+        // customer attachment, automatic promotions or new coupon intents; permissions still do (above).
         await f.LoginRawAsync();
         var entitlement = new LicenseEntitlement("draft-entitlement-denials", "Sales only", now.AddDays(-1), now.AddDays(30), 14,
             Modules: [LicenseModules.Sales, LicenseModules.Reports], LastPaidOrderReference: "SYNTHETIC-DRAFT-DENIALS");
         await f.ImportLicenseAsync(entitlement, signer, "draft-entitlement-denials");
-        using (var denied = await f.Raw.PostAsJsonAsync(DraftRoute, customerIntent))
-            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), "CustomerProfiles is required for a new customer attachment.");
-        Assert.That(f.Counts(), Is.EqualTo(before));
+        Assert.That((await f.Api.SaveDraftBillAsync(customerIntent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
 
-        // Existing automatic rules are hidden from an unentitled draft, not silently applied from raw SQLite.
+        // Existing automatic rules keep applying whatever the tier.
         var automaticIntent = await f.IntentAsync(false);
         var automatic = await f.Api.SaveDraftBillAsync(automaticIntent);
         Assert.That(automatic?.Outcome, Is.EqualTo(LanDraftBillOutcome.Applied));
-        Assert.That(automatic!.Total, Is.EqualTo(54_000m));
-        Assert.That((await new SqliteOpenBillStore(f.Database).FindAsync(automatic.BillId!))!.RestoreCart().Adjustments, Is.Empty);
+        Assert.That(automatic!.Total, Is.LessThan(54_000m));
+        Assert.That((await new SqliteOpenBillStore(f.Database).FindAsync(automatic.BillId!))!.RestoreCart().Adjustments, Is.Not.Empty);
 
-        // An exact coupon receipt created while entitled remains replayable after the entitlement changes.
+        // An exact coupon receipt remains replayable after the licence changes, without new rows.
         var beforeReplay = f.Counts();
         Assert.That((await f.Api.SaveDraftBillAsync(licensedCouponIntent))?.Outcome, Is.EqualTo(LanDraftBillOutcome.Replayed));
         Assert.That(f.Counts(), Is.EqualTo(beforeReplay));
 
-        // A fresh coupon intent is denied and cannot add a bill, receipt, or audit event.
-        var beforeCouponDenial = f.Counts();
-        using (var denied = await f.Raw.PostAsJsonAsync(DraftRoute,
-            (await f.IntentAsync(false)) with { CouponId = "draft-coupon" }))
-            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        Assert.That(f.Counts(), Is.EqualTo(beforeCouponDenial));
+        // A fresh coupon intent is accepted.
+        Assert.That((await f.Api.SaveDraftBillAsync((await f.IntentAsync(false)) with { CouponId = "draft-coupon" }))?.Outcome,
+            Is.EqualTo(LanDraftBillOutcome.Applied));
     }
 
     private sealed class DraftNativeFixture : IAsyncDisposable

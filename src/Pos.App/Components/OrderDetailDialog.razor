@@ -104,7 +104,10 @@
         {
             <div class="flex justify-between gap-4"><span>Phụ thu · @charge.RuleName</span><span class="tabular-nums">@Money.Format(charge.Amount)</span></div>
         }
-        <div class="flex justify-between gap-4 text-muted-foreground"><span>Thuế (VAT @VatLabel)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
+        @if (Vat.ShowTransactionalRow(Order.VatRate))
+        {
+            <div class="flex justify-between gap-4 text-muted-foreground" data-vat-row><span>@Vat.Label(Order.VatRate, Order.VatMode)</span><span class="tabular-nums">@Money.Format(Order.Tax)</span></div>
+        }
             <Separator />
             <div class="flex items-baseline justify-between gap-4 text-base font-bold"><span>Gross sale</span><span class="text-xl text-primary tabular-nums">@Money.Format(Order.Total)</span></div>
             @if (_corrections.Count > 0)

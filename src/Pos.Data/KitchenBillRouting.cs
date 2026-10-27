@@ -69,7 +69,7 @@ internal static class KitchenBillRouting
         var cart = target.RestoreCart();
         var ticket = new KitchenTicket("route-" + Guid.NewGuid().ToString("N"), target.OrderCode, cart.DiningTable?.TableName,
             "routing", "Điều phối phục vụ", KitchenTicketKind.Routing, cart.Lines.Select(KitchenTicket.ToLine).ToArray(),
-            DateTimeOffset.UtcNow, actor, shift, SafeError: $"{action}: {source.OrderCode} ({source.RestoreCart().DiningTable?.TableName ?? "Mang đi"}) → {target.OrderCode} ({cart.DiningTable?.TableName ?? "Mang đi"}). Trạng thái chế biến giữ trên phiếu gốc.");
+            DateTimeOffset.UtcNow, actor, shift, ServiceMode: ServiceModes.Token(cart.SalesChannel), SafeError: $"{action}: {source.OrderCode} ({ServiceModes.Label(source.RestoreCart())}) → {target.OrderCode} ({ServiceModes.Label(cart)}). Trạng thái chế biến giữ trên phiếu gốc.");
         connection.Insert(SqliteKitchenTicketStore.ToRow(ticket));
     }
 }

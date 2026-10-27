@@ -177,7 +177,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Pinned_plain_bill_create_requires_current_shift_modules_and_replays_original_intent_only()
+    public async Task Pinned_plain_bill_create_requires_current_shift_ignores_licence_and_replays_original_intent_only()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-plain-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -212,10 +212,10 @@ public sealed class LanApiTransportProbeTests
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("api/v1/bills/plain", command)).StatusCode);
             await shifts.SaveAsync(new WorkSession("shift", "admin", "admin", UserRole.Administrator,
                 DateOnly.FromDateTime(DateTime.Today), WorkShift.Morning, 0, now));
-            status = status with { LicensedModules = [LicenseModules.Sales] };
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("api/v1/bills/plain", command)).StatusCode);
             Assert.Empty(await bills.ActiveAsync());
-            status = status with { LicensedModules = [LicenseModules.Sales, LicenseModules.Tables] };
+            // Licence enforcement removed (owner decision 2026-10-26): a Sales-only paid tier no longer
+            // blocks a table bill; only the live shift (above) gates it.
+            status = status with { LicensedModules = [LicenseModules.Sales] };
             var created = await client.PostAsJsonAsync("api/v1/bills/plain", command);
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
             var applied = (await created.Content.ReadFromJsonAsync<LanCreateBillResult>())!;
@@ -244,8 +244,10 @@ public sealed class LanApiTransportProbeTests
                 (await client.PostAsJsonAsync("api/v1/bills/plain",
                     command with { Lines = [new("tea", 3)] })).StatusCode);
             status = status with { State = LicenseState.Expired };
-            Assert.Equal(HttpStatusCode.Forbidden,
-                (await client.PostAsJsonAsync("api/v1/bills/plain/receipt", command)).StatusCode);
+            var expiredReceipt = await client.PostAsJsonAsync("api/v1/bills/plain/receipt", command);
+            Assert.Equal(HttpStatusCode.OK, expiredReceipt.StatusCode);
+            Assert.Equal(applied with { Outcome = LanCreateBillOutcome.Replayed },
+                await expiredReceipt.Content.ReadFromJsonAsync<LanCreateBillResult>());
             Assert.Single(await bills.ActiveAsync());
             Assert.Equal(applied.OrderCode, (await tables.TablesAsync()).Single().CurrentOrderCode);
         }
@@ -253,7 +255,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Pinned_tables_query_rechecks_permission_shift_and_current_paid_module_without_exposing_order_codes()
+    public async Task Pinned_tables_query_rechecks_permission_and_shift_ignores_licence_and_never_exposes_order_codes()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-tables-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -289,12 +291,13 @@ public sealed class LanApiTransportProbeTests
             Assert.Single(visible.Areas);
             Assert.Equal("Bàn 1", Assert.Single(visible.Tables).Name);
             Assert.DoesNotContain("SECRET-ORDER-CODE", System.Text.Json.JsonSerializer.Serialize(visible));
+            // Licence enforcement removed (owner decision 2026-10-26): tier/expiry changes never hide tables.
             status = status with { LicensedModules = [LicenseModules.Sales] };
-            Assert.Null(await client.TablesAsync()); // licence changed without another login
+            Assert.NotNull(await client.TablesAsync());
             status = status with { LicensedModules = [LicenseModules.Tables] };
-            Assert.Null(await client.TablesAsync()); // a missing sales module does not permit checkout
+            Assert.NotNull(await client.TablesAsync());
             status = status with { LicensedModules = [LicenseModules.Sales, LicenseModules.Tables], State = LicenseState.Expired };
-            Assert.Null(await client.TablesAsync());
+            Assert.DoesNotContain("SECRET-ORDER-CODE", System.Text.Json.JsonSerializer.Serialize(Assert.IsType<LanTablesSnapshot>(await client.TablesAsync())));
             status = status with { State = LicenseState.Active };
             await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.TablesAsync()); // shift closed after token issuance
@@ -321,7 +324,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Pinned_menu_is_display_only_and_rechecks_shift_role_and_sales_entitlement()
+    public async Task Pinned_menu_is_display_only_and_rechecks_shift_and_role_but_not_licence()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-menu-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -356,10 +359,11 @@ public sealed class LanApiTransportProbeTests
             Assert.DoesNotContain("Archived", System.Text.Json.JsonSerializer.Serialize(await client.MenuAsync()));
             await products.SaveAsync(coffee with { Price = 16000m });
             Assert.Equal(16000m, Assert.Single((await client.MenuAsync())!.Items, p => p.Id == coffee.Id).DisplayPrice);
+            // Licence enforcement removed (owner decision 2026-10-26): tier/expiry never hides the menu.
             license = license with { LicensedModules = [LicenseModules.Tables] };
-            Assert.Null(await client.MenuAsync());
+            Assert.NotNull(await client.MenuAsync());
             license = license with { LicensedModules = [LicenseModules.Sales], State = LicenseState.Expired };
-            Assert.Null(await client.MenuAsync());
+            Assert.NotNull(await client.MenuAsync());
             license = license with { State = LicenseState.Active };
             await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.MenuAsync());
@@ -382,7 +386,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Active_bills_discovery_redacts_cart_and_rechecks_shift_and_entitlement()
+    public async Task Active_bills_discovery_redacts_cart_and_rechecks_shift_but_not_licence()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-bills-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -435,9 +439,10 @@ public sealed class LanApiTransportProbeTests
             Assert.Equal(locked.Revision, (await client.BillDetailAsync(saved.Id))!.Bill.Revision);
             await bills.TransitionAsync(locked.Id, locked.Revision, OpenBillState.Paid, "admin", "shift");
             Assert.Null(await client.BillDetailAsync(saved.Id));
+            // Licence enforcement removed (owner decision 2026-10-26): a tier without Sales no longer hides bills.
             license = license with { LicensedModules = [LicenseModules.Tables] };
-            Assert.Null(await client.ActiveBillsAsync());
-            Assert.Null(await client.BillDetailAsync(saved.Id));
+            Assert.NotNull(await client.ActiveBillsAsync());
+            Assert.Null(await client.BillDetailAsync(saved.Id)); // paid bill stays hidden for a non-licence reason
             license = license with { LicensedModules = [LicenseModules.Sales] };
             await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.ActiveBillsAsync());
@@ -447,7 +452,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Pinned_bill_quantity_edit_requires_live_shift_and_entitlement_and_survives_lost_reply()
+    public async Task Pinned_bill_quantity_edit_requires_live_shift_not_licence_and_survives_lost_reply()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-edit-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -494,7 +499,12 @@ public sealed class LanApiTransportProbeTests
             Assert.Equal(2, (await bills.AuditAsync(bill.Id)).Count);
             Assert.Equal(LanBillEditOutcome.Conflict, (await client.ChangeBillQuantityAsync(
                 intent with { CommandId = Guid.NewGuid() }))!.Outcome);
-            license = license with { LicensedModules = [LicenseModules.Tables] };
+            // Licence enforcement removed (owner decision 2026-10-26): replay and receipt stay available.
+            license = license with { LicensedModules = [LicenseModules.Tables], State = LicenseState.Expired };
+            Assert.Equal(LanBillEditOutcome.Replayed, (await client.ChangeBillQuantityAsync(intent))!.Outcome);
+            Assert.Equal(LanBillEditOutcome.Applied, (await client.FindCommittedBillQuantityAsync(intent))!.Outcome);
+            Assert.Equal(2, (await bills.AuditAsync(bill.Id)).Count);
+            await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.ChangeBillQuantityAsync(intent));
             Assert.Null(await client.FindCommittedBillQuantityAsync(intent));
         }
@@ -549,7 +559,12 @@ public sealed class LanApiTransportProbeTests
             Assert.Equal(2, (await bills.AuditAsync(saved.Id)).Count);
             Assert.Equal(LanBillLockOutcome.Conflict,
                 (await client.LockBillAsync(new(Guid.NewGuid(), saved.Id, saved.Revision)))!.Outcome);
-            license = license with { LicensedModules = [LicenseModules.Tables] };
+            // Licence enforcement removed (owner decision 2026-10-26): replay and receipt stay available.
+            license = license with { LicensedModules = [LicenseModules.Tables], State = LicenseState.Expired };
+            Assert.Equal(LanBillLockOutcome.Replayed, (await client.LockBillAsync(intent))!.Outcome);
+            Assert.Equal(LanBillLockOutcome.Applied, (await client.FindCommittedBillLockAsync(intent))!.Outcome);
+            Assert.Equal(2, (await bills.AuditAsync(saved.Id)).Count);
+            await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.LockBillAsync(intent));
             Assert.Null(await client.FindCommittedBillLockAsync(intent));
         }
@@ -557,7 +572,7 @@ public sealed class LanApiTransportProbeTests
     }
 
     [Fact]
-    public async Task Mark_clean_commits_once_and_survives_lost_reply_restart_revision_and_entitlement_changes()
+    public async Task Mark_clean_commits_once_and_survives_lost_reply_restart_revision_and_licence_changes()
     {
         var path = Path.Combine(Path.GetTempPath(), "pos-lan-command-" + Guid.NewGuid().ToString("N") + ".db3");
         using var certificate = CreateCertificate();
@@ -659,12 +674,15 @@ public sealed class LanApiTransportProbeTests
             Assert.Null(await client.MarkCleanAsync(intent)); // old bearer stays revoked
             Assert.True(await client.LoginAsync("admin", "password"));
             Assert.Equal(LanCommandOutcome.Replayed, (await client.MarkCleanAsync(intent))!.Outcome);
+            // Licence enforcement removed (owner decision 2026-10-26): expiry or a missing Tables module no
+            // longer hides the replay/receipt.
             status = status with { State = LicenseState.Expired };
-            Assert.Null(await client.MarkCleanAsync(intent)); // even receipts cannot bypass an expired entitlement
-            Assert.Null(await client.FindCommittedCleanAsync(intent));
+            Assert.Equal(LanCommandOutcome.Replayed, (await client.MarkCleanAsync(intent))!.Outcome);
+            Assert.Equal(applied, await client.FindCommittedCleanAsync(intent));
             status = status with { State = LicenseState.Active, LicensedModules = [LicenseModules.Sales] };
-            Assert.Null(await client.MarkCleanAsync(intent)); // missing Tables entitlement
-            Assert.Null(await client.FindCommittedCleanAsync(intent));
+            Assert.Equal(LanCommandOutcome.Replayed, (await client.MarkCleanAsync(intent))!.Outcome);
+            Assert.Equal(applied, await client.FindCommittedCleanAsync(intent));
+            Assert.Equal(2, (await tables.AuditEventsAsync()).Count); // replays never duplicate audit
             status = status with { LicensedModules = [LicenseModules.Sales, LicenseModules.Tables] };
             await shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
             Assert.Null(await client.MarkCleanAsync(intent));

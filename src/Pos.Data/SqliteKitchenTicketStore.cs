@@ -30,6 +30,8 @@ internal sealed class KitchenTicketRow
     public int PrintAttemptCount { get; set; }
     public int PrintState { get; set; }
     public string SafeError { get; set; } = "";
+    /// <summary>Additive (2026-10-26): "takeaway" | "dinein" | "delivery"; NULL for legacy rows.</summary>
+    public string? ServiceMode { get; set; }
 }
 
 [Table("kitchen_line_progress")]
@@ -182,7 +184,8 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         row.WorkSessionId,
         row.PrintAttemptCount,
         (PrintJobState)row.PrintState,
-        row.SafeError);
+        row.SafeError,
+        row.ServiceMode is "takeaway" or "dinein" or "delivery" ? row.ServiceMode : null);
 
     private static KitchenStationRow ToRow(KitchenStation station) => new()
     {
@@ -208,6 +211,7 @@ public sealed class SqliteKitchenTicketStore(string databasePath) : IKitchenTick
         PrintAttemptCount = ticket.PrintAttemptCount,
         PrintState = (int)ticket.PrintState,
         SafeError = ticket.SafeError,
+        ServiceMode = ticket.ServiceMode,
     };
 
     private static T? Deserialize<T>(string json)

@@ -56,29 +56,25 @@ public interface ISubscriptionWriteAccess
 /// UI visibility and a previously loaded licence snapshot are not authorization.</summary>
 public sealed class SubscriptionWriteAccess(Func<CancellationToken, Task<LicenseStatus>> getLicense) : ISubscriptionWriteAccess
 {
-    public async Task RequireAsync(string module, CancellationToken cancellationToken = default)
+    // Licence enforcement removed (owner decision 2026-10-26): never reads or enforces licence state.
+    public Task RequireAsync(string module, CancellationToken cancellationToken = default)
     {
-        var status = await getLicense(cancellationToken);
-        if (!SubscriptionAccess.AllowsExistingOrSubscription(status, module))
-            throw new UnauthorizedAccessException($"Gói thuê bao không cho phép thao tác {module}.");
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = getLicense;
+        return Task.CompletedTask;
     }
 }
 
 public static class SubscriptionAccess
 {
-    // Only paid subscription periods carry a signed order reference. Preserve the existing
-    // perpetual and trial contracts until their separate migration policy is approved.
-    public static bool RequiresModuleGate(LicenseStatus status) =>
-        !string.IsNullOrWhiteSpace(status.LastPaidOrderReference) && !status.Perpetual;
+    // 2026-10-26 owner decision: licence/trial enforcement is removed. Licence state is kept only as
+    // informational data (Support page); it never blocks a sale, a module, a route or a LAN request.
+    // Staff permissions and local feature toggles remain the only access controls.
+    public static bool RequiresModuleGate(LicenseStatus status) => false;
 
-    public static bool Allows(LicenseStatus status, string module) =>
-        !string.IsNullOrWhiteSpace(module)
-        && status.CanStartSale
-        && status.LicensedModules.Contains(module, StringComparer.OrdinalIgnoreCase);
+    public static bool Allows(LicenseStatus status, string module) => !string.IsNullOrWhiteSpace(module);
 
-    public static bool AllowsExistingOrSubscription(LicenseStatus status, string module) =>
-        status.State != LicenseState.Invalid
-        && (!RequiresModuleGate(status) || Allows(status, module));
+    public static bool AllowsExistingOrSubscription(LicenseStatus status, string module) => !string.IsNullOrWhiteSpace(module);
 
     // One mapping drives both navigation visibility and direct-route checks. Recovery
     // screens (settings, support, backup) are intentionally not gated by a paid module.

@@ -31,6 +31,9 @@ public static class Receipt
         if (!string.IsNullOrWhiteSpace(snapshot.CashierName)) sb.AppendLine(Truncate($"Thu ngân: {snapshot.CashierName}", width));
         if (!string.IsNullOrWhiteSpace(snapshot.Customer))
             sb.AppendLine(Truncate($"Khách: {snapshot.Customer}", width));
+        // Service mode printed from the captured snapshot: `Mang đi`, `Tại chỗ`, `Giao hàng` or the table name.
+        if (!string.IsNullOrWhiteSpace(snapshot.ServiceLabel))
+            sb.AppendLine(Truncate($"Phục vụ: {snapshot.ServiceLabel}", width));
         sb.AppendLine(new string('-', width));
 
         foreach (var item in snapshot.Items)
@@ -84,7 +87,11 @@ public static class Receipt
         if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tổng giảm", "-" + Money.Amount(snapshot.DiscountTotal), width));
         foreach (var charge in snapshot.ServiceCharges)
             sb.AppendLine(Pair("Phụ thu " + charge.RuleName, Money.Amount(charge.Amount), width));
-        sb.AppendLine(Pair($"Thuế VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
+        // A captured effective rate of exactly 0% omits the transactional VAT row (presentation only; data is kept).
+        if (Vat.ShowTransactionalRow(snapshot.VatRate))
+            sb.AppendLine(Pair(snapshot.VatMode == VatPricingMode.TaxInclusive
+                ? $"Đã gồm VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%"
+                : $"Thuế VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
         sb.AppendLine(Pair("TỔNG CỘNG", Money.Amount(snapshot.Total), width));
 
         if (snapshot.Payments.Count > 0)

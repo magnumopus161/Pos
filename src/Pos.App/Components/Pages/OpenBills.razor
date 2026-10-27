@@ -28,7 +28,7 @@
                         {
                             var cart = bill.RestoreCart();
                             <Item data-testid="open-bill" @key="bill.Id">
-                                <ItemContent><ItemTitle>@bill.OrderCode · @(cart.DiningTable?.TableName ?? "Mang đi")</ItemTitle><ItemDescription>@cart.ItemCount món · @Money.Format(cart.Total) · @(bill.State == OpenBillState.Open ? "Đang mở" : "Khóa thanh toán")</ItemDescription></ItemContent>
+                                <ItemContent><ItemTitle>@bill.OrderCode · @ServiceModes.Label(cart)</ItemTitle><ItemDescription>@cart.ItemCount món · @Money.Format(cart.Total) · @(bill.State == OpenBillState.Open ? "Đang mở" : "Khóa thanh toán")</ItemDescription></ItemContent>
                                 <ItemActions><Button Variant="outline" Size="sm" Disabled="@(_busy || !_canSwitch)" OnClick="@(() => Select(bill))">Chọn</Button></ItemActions>
                             </Item>
                         }
@@ -39,7 +39,7 @@
                     var cart = selected.RestoreCart();
                     var locked = selected.State != OpenBillState.Open;
                     <Card Size="sm" data-testid="bill-editor">
-                        <CardHeader><CardTitle>@selected.OrderCode</CardTitle><CardDescription>@(cart.DiningTable?.TableName ?? "Mang đi") · @Money.Format(cart.Total)</CardDescription></CardHeader>
+                        <CardHeader><CardTitle>@selected.OrderCode</CardTitle><CardDescription>@ServiceModes.Label(cart) · @Money.Format(cart.Total)</CardDescription></CardHeader>
                         <CardContent Class="space-y-4">
                             <div class="flex flex-wrap gap-2">
                                 <Button Disabled="@(_busy || !_canSwitch)" OnClick="OpenSelected"><Icon Name="eye" />@(locked ? "Tiếp tục thanh toán" : "Mở bill bán hàng")</Button>
@@ -94,7 +94,7 @@
         .Concat(_tables.Where(item => item.Status == DiningTableStatus.Available).Select(item => new Choice(item.Id, item.Name))).ToArray();
     private IReadOnlyList<Choice> MergeBillChoices => new[] { new Choice("none", "Chọn bill đích") }
         .Concat(_bills.Where(item => item.Id != _selected?.Id && item.State == OpenBillState.Open)
-            .Select(item => new Choice(item.Id, $"{item.OrderCode} · {item.RestoreCart().DiningTable?.TableName ?? "Mang đi"}"))).ToArray();
+            .Select(item => new Choice(item.Id, $"{item.OrderCode} · {ServiceModes.Label(item.RestoreCart())}"))).ToArray();
     private string? _error, _message;
     private string _targetTable = "none", _mergeTarget = "none";
     private string[] _quantities = [];

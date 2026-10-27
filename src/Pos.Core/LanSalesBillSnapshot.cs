@@ -12,7 +12,8 @@ public sealed record LanSalesBillSnapshot(string BillId, string OrderCode, int R
     OrderSource Source = OrderSource.Counter, SalesChannel SalesChannel = SalesChannel.Takeaway,
     string BranchId = "*", CustomerSnapshot? Customer = null,
     IReadOnlyList<AppliedPriceRuleSnapshot>? AppliedPrices = null,
-    IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null)
+    IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null,
+    VatPricingMode VatMode = VatPricingMode.TaxExclusive, long VatPolicyRevision = 0)
 {
     public static LanSalesBillSnapshot? FromBill(OpenBill bill)
     {
@@ -38,14 +39,15 @@ public sealed record LanSalesBillSnapshot(string BillId, string OrderCode, int R
             cart.Lines.Select(line => new LanSalesBillLine(line.Product, line.Quantity, line.SelectedOptions, line.Note)).ToArray(),
             cart.VatRate, cart.Total, cart.DiningTable, cart.Reservation, cart.Adjustments.ToArray(),
             cart.Source, cart.SalesChannel, cart.BranchId, cart.CustomerSnapshot,
-            cart.AppliedPrices.ToArray(), cart.AppliedServiceCharges.ToArray());
+            cart.AppliedPrices.ToArray(), cart.AppliedServiceCharges.ToArray(), cart.VatMode, cart.VatPolicyRevision);
     }
 
     public OpenBill RestoreBill()
     {
         if (string.IsNullOrWhiteSpace(BillId) || string.IsNullOrWhiteSpace(OrderCode) || Revision < 0 ||
             State is not (OpenBillState.Open or OpenBillState.PaymentInProgress) ||
-            Lines is null or { Count: < 1 or > 32 } || VatRate is < 0 or > 1 || Total < 0)
+            Lines is null or { Count: < 1 or > 32 } || VatRate is < 0 or > 1 || Total < 0 ||
+            !Enum.IsDefined(VatMode) || VatPolicyRevision < 0)
             throw new InvalidOperationException("Dữ liệu bill từ máy chủ không hợp lệ.");
         if (Reservation is { } reservation && !ValidReservation(reservation))
             throw new InvalidOperationException("Dữ liệu booking từ máy chủ không hợp lệ.");
@@ -59,7 +61,8 @@ public sealed record LanSalesBillSnapshot(string BillId, string OrderCode, int R
         if (AppliedServiceCharges is { Count: > 0 } charges && !ValidAppliedServiceCharges(charges))
             throw new InvalidOperationException("Phụ phí dịch vụ từ máy chủ không hợp lệ.");
         var cart = new Cart();
-        cart.SetVatRate(VatRate);
+        // The bill's captured VAT policy (rate + mode + revision) is replayed exactly; the Client never re-reads Settings.
+        cart.SetVatPolicy(new VatPolicy(VatRate, VatMode, VatPolicyRevision));
         foreach (var line in Lines)
         {
             if (line is null || line.Product is null || line.Product.Price < 0 || line.Quantity is < 1 or > 100 ||

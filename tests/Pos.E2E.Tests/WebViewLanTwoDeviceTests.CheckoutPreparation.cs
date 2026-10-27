@@ -89,7 +89,7 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [Test]
     [Category("LanCheckoutPreparation")]
-    public async Task Windows_coupon_reservation_requires_current_promotions_module_but_exact_receipts_replay()
+    public async Task Windows_coupon_reservation_ignores_licence_modules_and_exact_receipts_replay()
     {
         using var signer = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
         await using var f = await DraftNativeFixture.CreateAsync(new Dictionary<string, string>
@@ -125,17 +125,17 @@ public sealed partial class WebViewLanTwoDeviceTests
         Assert.That(replay.Session?.Id, Is.EqualTo(prepared.Session!.Id));
         Assert.That(PreparationState(f), Is.EqualTo(beforeReplay));
 
-        var beforeDenied = PreparationState(f);
-        var denied = await PreparationResultAsync(f, PreparationRoute, deniedPrepare, HttpStatusCode.BadRequest);
-        Assert.That(denied.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Invalid));
-        Assert.That(PreparationState(f), Is.EqualTo(beforeDenied));
+        // Licence enforcement removed (owner decision 2026-10-26): a tier without Promotions no longer
+        // refuses a new coupon reservation.
+        var second = await PreparationResultAsync(f, PreparationRoute, deniedPrepare);
+        Assert.That(second.Outcome, Is.EqualTo(LanCheckoutPreparationOutcome.Applied));
         using (var db = new SQLiteConnection(f.Database, SQLiteOpenFlags.ReadOnly))
         {
-            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_reservations"), Is.EqualTo(1));
-            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM payment_sessions"), Is.EqualTo(1));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM coupon_reservations"), Is.EqualTo(2));
+            Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM payment_sessions"), Is.EqualTo(2));
         }
 
-        // Existing funded checkout remains settleable after Promotions expires; only new reservations are denied.
+        // The earlier funded checkout remains settleable exactly once.
         var session = prepared.Session!;
         var settle = new LanSettlePreparedCheckoutCommand(Guid.NewGuid(), licensedBill.Id, prepared.BillRevision!.Value,
             session.Id, session.Version, new(session.Total, session.Total, 0m, null));
@@ -197,7 +197,7 @@ public sealed partial class WebViewLanTwoDeviceTests
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
                 code, (int)LoyaltyLedgerEntryType.Redeem), Is.EqualTo(1));
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM loyalty_ledger_entries WHERE OrderId=? AND Type=?",
-                code, (int)LoyaltyLedgerEntryType.Earn), Is.EqualTo(0)); // new earning is not entitled after module removal
+                code, (int)LoyaltyLedgerEntryType.Earn), Is.EqualTo(1)); // licence enforcement removed (2026-10-26): earning is never tier-gated
             Assert.That(db.ExecuteScalar<int>("SELECT COUNT(*) FROM discount_audit_events WHERE Action IN ('LoyaltyApply','LoyaltyRedeem')"), Is.EqualTo(2));
         }
         await f.RestartBothAsync();

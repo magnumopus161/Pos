@@ -79,14 +79,16 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Expect(Page.GetByTestId("einvoice-credential-status")).ToContainTextAsync("Chưa cấu hình");
     }
 
-    [TestCase("-0.01")][TestCase("100.01")][TestCase("")]
-    public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value)
+    [TestCase("-0.01", "Mức VAT chỉ gồm chữ số và một dấu thập phân.")]
+    [TestCase("100.01", "VAT phải nằm trong khoảng từ 0 đến 100%.")]
+    [TestCase("", "Nhập mức VAT từ 0 đến 100%.")]
+    public async Task Invalid_vat_is_rejected_without_overwriting_saved_value(string value, string message)
     {
         await Start("open-shift", "/settings");
         await Expect(Page.Locator("#vat-rate")).ToHaveValueAsync("8");
         await Page.Locator("#vat-rate").FillAsync(value);
         await Button("Lưu VAT").ClickAsync();
-        await Expect(Page.GetByText("VAT phải nằm trong khoảng từ 0 đến 100%.")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#vat-rate-error")).ToContainTextAsync(message);
         await Navigate("/orders");
         await Expect(Page.GetByText("Chưa có đơn hàng", new() { Exact = true })).ToBeVisibleAsync();
         await Navigate("/settings");
@@ -99,12 +101,13 @@ public sealed class WebViewSettingsTests : WebViewFeatureFixture
         await Start("open-shift", "/settings");
         await Page.Locator("#vat-rate").FillAsync(value);
         await Button("Lưu VAT").ClickAsync();
-        await Expect(Page.GetByText("Đã lưu mức VAT cho toàn cửa hàng.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Đã lưu chính sách VAT cho toàn cửa hàng.").First).ToBeVisibleAsync();
         await App.RestartAsync();
         await Login();
         await OpenShift();
         await Navigate("/settings");
-        await Expect(Page.Locator("#vat-rate")).ToHaveValueAsync(value);
+        // Settings shows the vi-VN decimal separator after reload.
+        await Expect(Page.Locator("#vat-rate")).ToHaveValueAsync(value.Replace('.', ','));
     }
 
     [Test]

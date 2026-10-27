@@ -122,7 +122,9 @@ public sealed record BranchReportSnapshot(
     {
         // The report exposes a single tax total with the configured rate snapshot applied at checkout.
         // Keep the row structure so richer per-rate breakdowns can be added without changing the file format.
-        var baseAmount = report.GrossRevenue - report.TaxTotal;
+        // The taxable base is summed per order (net of discounts, plus taxable service charges, VAT removed when the
+        // price already included it). Reports built without it fall back to the previous approximation.
+        var baseAmount = report.TaxableBaseTotal ?? report.GrossRevenue - report.TaxTotal;
         var rate = baseAmount > 0m ? Math.Round(report.TaxTotal / baseAmount * 100m, 2, MidpointRounding.AwayFromZero) : 0m;
         return report.TaxTotal == 0m && baseAmount == 0m
             ? []

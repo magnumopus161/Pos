@@ -115,22 +115,25 @@ public sealed class KitchenTicketTests
     }
 
     [Fact]
-    public async Task Paid_plan_without_kitchen_does_not_dispatch_or_mark_lines_sent_even_in_background()
+    public async Task Paid_plan_without_kitchen_or_expired_licence_still_dispatches_exactly_once()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): dispatch never reads the licence.
         var path = Path.Combine(Path.GetTempPath(), $"pos-kitchen-tier-{Guid.NewGuid():N}.db3");
         var store = new SqliteKitchenTicketStore(path);
         var cart = new Cart();
         cart.Add(new Product("tea", "Trà", 20_000m, "Trà"));
         var now = DateTimeOffset.UtcNow;
-        var license = new LicenseStatus(LicenseState.Active, now, now.AddDays(30), 30, "",
+        var license = new LicenseStatus(LicenseState.Expired, now, now.AddDays(-1), 0, "",
             LicensedModules: SubscriptionPlans.Standard.Modules, LastPaidOrderReference: "SUB-1");
-        var dispatch = new KitchenTicketDispatchService(store, () => Task.FromResult(license));
-        Assert.Empty(await dispatch.SendChangesAsync(cart, "ORD-PLAN", "cashier"));
-        Assert.Equal(PreparationLineStatus.New, cart.Lines[0].PreparationStatus);
-        Assert.Empty(await store.TicketsByOrderAsync("ORD-PLAN"));
-        license = license with { LastPaidOrderReference = "", LicensedModules = [LicenseModules.Kitchen] };
+        var reads = 0;
+        var dispatch = new KitchenTicketDispatchService(store, () => { reads++; return Task.FromResult(license); });
         Assert.Single(await dispatch.SendChangesAsync(cart, "ORD-PLAN", "cashier"));
+        Assert.Equal(PreparationLineStatus.Sent, cart.Lines[0].PreparationStatus);
         Assert.Single(await store.TicketsByOrderAsync("ORD-PLAN"));
+        // Already-sent lines are not dispatched again.
+        Assert.Empty(await dispatch.SendChangesAsync(cart, "ORD-PLAN", "cashier"));
+        Assert.Single(await store.TicketsByOrderAsync("ORD-PLAN"));
+        Assert.Equal(0, reads);
     }
 
     [Fact]

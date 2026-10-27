@@ -96,8 +96,10 @@ public sealed class OnlineOrderTests : IDisposable
     }
 
     [Fact]
-    public async Task Subscription_expiry_denies_online_intake_and_completion_without_financial_mutation()
+    public async Task Subscription_expiry_does_not_block_online_intake_or_completion()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): Mini/expired periods never block;
+        // completion still stays idempotent (exactly one financial order).
         var licence = new SwitchableDistributionService
         {
             StatusOverride = new LicenseStatus(LicenseState.Active, Now, Now.AddDays(30), 30, "",
@@ -108,13 +110,15 @@ public sealed class OnlineOrderTests : IDisposable
         var received = await context.Service.ImportAsync(Submission("accepted-before-expiry", 54_000m));
         var preparing = await context.Service.StartPreparingAsync(received.Id, context.Manager, context.Session.Id);
         licence.StatusOverride = licence.StatusOverride with { State = LicenseState.Expired };
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => context.Service.ImportAsync(Submission("denied", 54_000m)));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => context.Service.CompleteAsync(preparing.Id, context.Manager, context.Session));
-        Assert.Single(await context.Store.OrdersAsync());
-        Assert.Empty(await context.Orders.ByDateAsync(DateOnly.FromDateTime(Now.Date)));
-        licence.StatusOverride = licence.StatusOverride with { State = LicenseState.Active };
+        var afterExpiry = await context.Service.ImportAsync(Submission("after-expiry", 54_000m));
+        Assert.Equal(OnlineOrderStatus.Received, afterExpiry.Status);
+        Assert.Equal(2, (await context.Store.OrdersAsync()).Count);
         Assert.Equal(OnlineOrderStatus.Completed,
             (await context.Service.CompleteAsync(preparing.Id, context.Manager, context.Session)).Status);
+        Assert.Single(await context.Orders.ByDateAsync(DateOnly.FromDateTime(Now.Date)));
+        Assert.Equal(OnlineOrderStatus.Completed,
+            (await context.Service.CompleteAsync(preparing.Id, context.Manager, context.Session)).Status);
+        Assert.Single(await context.Orders.ByDateAsync(DateOnly.FromDateTime(Now.Date)));
     }
 
     private async Task<Context> CreateAsync(IDistributionService? distribution = null)

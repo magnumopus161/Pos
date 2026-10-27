@@ -70,7 +70,7 @@ public sealed partial class SqliteOpenBillStore : ILanBillMergeStore
                 !TableStillOwned(db, sourceSnapshot.Table, source.OrderCode) || !TableStillOwned(db, targetSnapshot.Table, target.OrderCode) ||
                 !PortableMerge(sourceSnapshot) || !PortableMerge(targetSnapshot) ||
                 sourceSnapshot.Lines.Count == 0 || targetSnapshot.Lines.Count == 0 ||
-                (long)sourceSnapshot.Lines.Count + targetSnapshot.Lines.Count > 1000 || sourceSnapshot.VatRate != targetSnapshot.VatRate ||
+                (long)sourceSnapshot.Lines.Count + targetSnapshot.Lines.Count > 1000 || sourceSnapshot.VatRate != targetSnapshot.VatRate || sourceSnapshot.VatMode != targetSnapshot.VatMode ||
                 sourceSnapshot.Source != targetSnapshot.Source || sourceSnapshot.SalesChannel != targetSnapshot.SalesChannel ||
                 sourceSnapshot.BranchId != targetSnapshot.BranchId ||
                 JsonSerializer.Serialize(sourceSnapshot.Customer) != JsonSerializer.Serialize(targetSnapshot.Customer)) return;

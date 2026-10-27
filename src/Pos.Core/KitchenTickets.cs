@@ -54,9 +54,17 @@ public sealed record KitchenTicket(
     string? WorkSessionId = null,
     int PrintAttemptCount = 0,
     PrintJobState PrintState = PrintJobState.Queued,
-    string SafeError = "")
+    string SafeError = "",
+    // Bounded service-mode token captured at creation ("takeaway" | "dinein" | "delivery"). A ticket can exist for a
+    // cart that was never saved as a bill, so the mode cannot be derived later. Legacy tickets have null.
+    string? ServiceMode = null)
 {
     public bool IsReprint => Kind == KitchenTicketKind.Reprint;
+
+    /// <summary>`Mang đi`, `Tại chỗ`, `Giao hàng` or the table name; legacy tickets without a mode read as before.</summary>
+    public string ServiceLabel => ServiceMode is null
+        ? (string.IsNullOrWhiteSpace(TableName) ? ServiceModes.TakeawayLabel : TableName)
+        : ServiceModes.Label(ServiceModes.FromToken(ServiceMode), TableName);
 
     public KitchenTicket ReprintCopy(string actorId, string? workSessionId = null) => this with
     {
@@ -92,15 +100,16 @@ public sealed record KitchenTicket(
                 group.Select(ToLine).ToArray(),
                 DateTimeOffset.Now,
                 RequireActor(actorId),
-                string.IsNullOrWhiteSpace(workSessionId) ? null : workSessionId.Trim()))
+                string.IsNullOrWhiteSpace(workSessionId) ? null : workSessionId.Trim(),
+                ServiceMode: ServiceModes.Token(cart.SalesChannel)))
             .ToArray();
         if (history is null) return desired;
         return Changes(desired, history.Where(ticket => ticket.OrderCode == orderCode.Trim() && ticket.Kind != KitchenTicketKind.Routing).ToArray(),
-            orderCode.Trim(), cart.DiningTable?.TableName, RequireActor(actorId), workSessionId);
+            orderCode.Trim(), cart.DiningTable?.TableName, RequireActor(actorId), workSessionId, ServiceModes.Token(cart.SalesChannel));
     }
 
     private static IReadOnlyList<KitchenTicket> Changes(IReadOnlyList<KitchenTicket> desired,
-        IReadOnlyList<KitchenTicket> history, string orderCode, string? tableName, string actorId, string? workSessionId)
+        IReadOnlyList<KitchenTicket> history, string orderCode, string? tableName, string actorId, string? workSessionId, string serviceMode)
     {
         static string Key(KitchenTicket ticket, KitchenTicketLine line) => System.Text.Json.JsonSerializer.Serialize(
             new { ticket.StationId, line.ProductId, line.ProductName, line.Options, line.Note });
@@ -124,7 +133,7 @@ public sealed record KitchenTicket(
                 group.Key.Cancel ? KitchenTicketKind.Cancel : history.Count == 0 ? KitchenTicketKind.New : KitchenTicketKind.Add,
                 group.Select(value => value.Line with { Id = "line-" + Guid.NewGuid().ToString("N"),
                     Quantity = Math.Abs(value.Delta), Status = group.Key.Cancel ? PreparationLineStatus.Cancelled : PreparationLineStatus.Sent }).ToArray(),
-                DateTimeOffset.Now, actorId, workSessionId)).ToArray();
+                DateTimeOffset.Now, actorId, workSessionId, ServiceMode: serviceMode)).ToArray();
     }
 
     private static KitchenStation StationFor(string category, IReadOnlyList<KitchenStation> stations, KitchenStation defaultStation) =>
@@ -166,8 +175,7 @@ public sealed class KitchenTicketDispatchService(IKitchenTicketStore tickets, Fu
         string actorId,
         string? workSessionId = null)
     {
-        if (getLicense is not null && !SubscriptionAccess.AllowsExistingOrSubscription(await getLicense(), LicenseModules.Kitchen))
-            return []; // Automatic dispatch is optional; never write tickets for a tier without kitchen.
+        _ = getLicense; // Licence enforcement removed (owner decision 2026-10-26).
         var stations = await tickets.StationsAsync();
         var history = await tickets.TicketsByOrderAsync(orderCode);
         var batch = KitchenTicket.FromCart(cart, stations, orderCode, actorId, workSessionId, history);

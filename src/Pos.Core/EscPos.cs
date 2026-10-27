@@ -105,7 +105,8 @@ public interface IReceiptPrinter
         await PrintAsync(new Order(snapshot.OrderCode, snapshot.PaidAt, snapshot.Items, snapshot.Subtotal, snapshot.VatRate, snapshot.Tax, snapshot.Total,
             PaymentMethod.Cash, firstPayment?.Tendered ?? snapshot.Total, firstPayment?.Change ?? 0m,
             OrderStatus.Paid, snapshot.Customer, snapshot.Note, CashierName: snapshot.CashierName, WorkSessionId: snapshot.WorkSessionId,
-            DiscountTotal: snapshot.DiscountTotal, NetSubtotal: snapshot.Subtotal - snapshot.DiscountTotal, Adjustments: snapshot.Adjustments));
+            DiscountTotal: snapshot.DiscountTotal, NetSubtotal: snapshot.Subtotal - snapshot.DiscountTotal, Adjustments: snapshot.Adjustments,
+            SalesChannel: snapshot.SalesChannel, VatMode: snapshot.VatMode));
         return PrinterSendResult.Printed();
     }
 }

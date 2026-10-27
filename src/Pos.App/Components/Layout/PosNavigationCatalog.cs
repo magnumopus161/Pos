@@ -43,7 +43,8 @@ internal static class PosNavigationCatalog
     internal static bool SubscriptionEnabled(string href, LicenseStatus? license)
     {
         var module = SubscriptionAccess.RequiredModuleForPath(href);
-        return module is null || (license is not null && SubscriptionAccess.AllowsExistingOrSubscription(license, module));
+        // Licence enforcement removed: a missing licence snapshot no longer hides a route.
+        return module is null || license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, module);
     }
 
     internal static bool FeatureEnabled(string href, FeatureToggleSettings features) => href switch

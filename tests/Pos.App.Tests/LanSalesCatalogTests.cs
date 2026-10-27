@@ -228,11 +228,13 @@ public sealed class LanSalesCatalogTests
         foreach (var setter in setters)
         {
             // Null payloads deliberately cannot bypass a missing remote command through interface defaults.
-            var parameterType = setter.GetParameters().Single().ParameterType;
-            object? argument = parameterType == typeof(decimal) ? 0m : null;
+            // Value-type parameters (VAT rate, VAT pricing mode) need a default value; reference payloads stay null.
+            var arguments = setter.GetParameters()
+                .Select(parameter => parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null)
+                .ToArray();
             var error = await Record.ExceptionAsync(async () =>
             {
-                try { await (Task)setter.Invoke(settings, [argument])!; }
+                try { await (Task)setter.Invoke(settings, arguments)!; }
                 catch (System.Reflection.TargetInvocationException wrapped) when (wrapped.InnerException is not null)
                 { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw(); }
             });

@@ -18,6 +18,20 @@
 > **Historical LAN cash-only prototype note — 2026-09-30:** This described the early payment slice only; it is superseded for automated Windows flows by the shared cash/QR/EDC/split and cross-register bill tests linked above. It remains correct that provider/terminal hardware, printer/drawer, refund and manual UAT are not accepted by those synthetic tests.
 # Hướng dẫn Thu ngân
 
+## Hình thức phục vụ `Tại chỗ`, VAT đã gồm trong giá, và bản quyền — 2026-10-27, bản phát triển/schema 1
+
+**Hình thức phục vụ** nằm ở ô *Hình thức phục vụ* trên màn bán hàng: `Mang đi`, `Tại chỗ` (khách ngồi tại quán nhưng chưa gán bàn) hoặc một bàn cụ thể. `Tại chỗ` luôn có, kể cả khi quán chưa tạo khu vực/bàn nào, không cần module bàn và không đổi trạng thái bàn nào. Khi quán **chưa có bàn nào** (đọc danh mục bàn thành công), giỏ mới tự mặc định `Tại chỗ`; nếu có bàn hoặc không đọc được danh mục thì mặc định `Mang đi`. Quán chỉ bán mang đi nên giữ `Mang đi`, vì `Tại chỗ` dùng bảng giá/phụ thu của kênh tại chỗ. Đổi giữa `Mang đi` và `Tại chỗ`/bàn giữ nguyên món nhưng tính lại giá và **nêu tên** giảm giá bị bỏ; đổi giữa `Tại chỗ` và bàn không đổi tiền và giữ giảm giá. Rời bàn quay về `Tại chỗ`. Bill đã lưu hoặc đang thanh toán giữ hình thức đã chọn; đơn giao hàng (online) hiển thị `Giao hàng` chỉ đọc. Tên hình thức được in trên phiếu bếp, tem ly (`Bàn: Tại chỗ`) và hóa đơn (`Phục vụ: …`). Gọi món qua phục vụ LAN và QR vẫn gắn với bàn; muốn chuyển/gộp bàn thì gán bàn cho bill trước.
+
+**VAT**: quản lý chọn *Chưa gồm VAT* (cộng thêm thuế — như trước) hoặc *Đã gồm VAT* (giá nhập là giá khách trả: giá 25.000 ₫ VAT 10% thu 25.000 ₫, trong đó VAT 2.273 ₫). Khi VAT bằng 0% dòng VAT được ẩn trên giỏ, thanh toán, hóa đơn và chi tiết đơn (dữ liệu vẫn lưu). Đổi cách tính cần xác nhận, không tự đổi số tiền trong thực đơn, và chỉ áp dụng cho đơn mới; bill đang mở/đơn đã bán giữ chính sách cũ. Nếu máy khách LAN báo "Chính sách VAT trên máy chủ vừa thay đổi", kiểm tra tổng mới rồi lưu lại.
+
+**Bản quyền**: ứng dụng không còn khóa bán hàng hay chức năng theo bản quyền/thời gian dùng thử; trang Hỗ trợ chỉ hiển thị thông tin. Owner Product Operations; manual UAT **RETEST REQUIRED**.
+
+## Thao tác dưới giỏ hàng — 2026-10-26, bản phát triển/schema 1
+
+Các nút phụ nằm trong lưới hai cột; **Hoàn tất** vẫn chiếm trọn hàng. **Thành viên** chỉ hiện khi bật khách hàng, có module và quyền tra cứu; khi đã gắn khách, nút hiện tên khách. **In tem ly** và nút in/in lại từng món chỉ hiện khi cấu hình in tem đã bật và thiết bị hỗ trợ. **Gửi bar/bếp** chỉ hiện khi có module và dịch vụ bếp. **Chuyển bàn** chỉ hiện khi bật quản lý bàn, có module và đơn đang gắn bàn. Không có bàn thì không còn nút mờ “Chưa chọn bàn”. Kết quả/lỗi gửi bếp và in tem hiện riêng bên dưới, không ẩn nội dung lỗi dài.
+
+**Giảm giá** thủ công và **Bill đang mở** là nghiệp vụ cơ bản: tắt khuyến mãi/coupon không tắt giảm giá được phép. Nút trống giỏ hoặc đang bận có thể tạm khóa; khác với tính năng bị tắt, vốn không xuất hiện. Sau khi quản lý lưu cấu hình, vào lại màn bán hàng để nạp trạng thái mới. Client LAN chưa hỗ trợ in tem thì không hiện nút in, không dùng cài đặt máy in cục bộ để giả lập hỗ trợ. Không đổi tiền/thuế, dữ liệu đơn hoặc schema. Owner Product Operations; manual UAT **RETEST REQUIRED**, chưa có nghiệm thu phần cứng/Android.
+
 ## Điều hướng màn hình nhỏ — Development 2026-10-04
 
 Dưới 768px, dùng thanh dưới để mở nhanh các chức năng được cấp quyền; nút **Chức năng** mở toàn bộ chức năng còn lại theo nhóm. Không còn nút hamburger. Mỗi ô là một liên kết; màn hình Chức năng cũng hiển thị tài khoản, vai trò/ca và **Đăng xuất**. Trên màn hình rộng từ 768px, tiếp tục dùng thanh bên; nếu đang ở Chức năng khi mở rộng cửa sổ, app về trang được phép. Checkout không có thanh dưới.

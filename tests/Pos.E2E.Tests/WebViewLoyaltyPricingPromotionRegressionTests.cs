@@ -73,7 +73,7 @@ public sealed class WebViewLoyaltyPricingPromotionRegressionTests : WebViewFeatu
 
         await Navigate("/");
         await AddToCart(product: productName);
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         var discounts = Dialog("discounts-promotions");
         await Expect(discounts.Locator("#loyalty-points")).ToBeDisabledAsync();
         await Expect(Button(discounts, "Đổi điểm")).ToBeDisabledAsync();
@@ -85,7 +85,7 @@ public sealed class WebViewLoyaltyPricingPromotionRegressionTests : WebViewFeatu
         await Expect(customerDialog.GetByText("3 điểm", new() { Exact = false })).ToBeVisibleAsync();
         await Button(customerDialog, "Gắn").ClickAsync();
         await Button(customerDialog, "Đóng").ClickAsync();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         await Expect(discounts).ToContainTextAsync("Khả dụng: 3 điểm");
 
         foreach (var invalid in new[] { "0", "-1", "3", "4" })

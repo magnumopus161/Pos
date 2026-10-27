@@ -66,7 +66,7 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
         await Navigate("/");
         await AddToCart();
         var discounts = Dialog("discounts-promotions");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         await Expect(discounts.GetByText("Tự động tại quầy", new() { Exact = true })).ToBeVisibleAsync();
         await Page.Locator("#coupon-code").FillAsync("INVALID");
         await discounts.GetByRole(AriaRole.Button, new() { Name = "Áp dụng", Exact = true }).First.ClickAsync();
@@ -189,7 +189,7 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
         await Expect(cart).ToContainTextAsync("10.000 ₫");
         await Expect(cart).ToContainTextAsync("97.200 ₫");
         await Expect(cart).Not.ToContainTextAsync("US2709-BILL5");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         var discounts = Dialog("discounts-promotions");
         await Expect(discounts.GetByText("Không được chọn trong nhóm us27-stack", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(discounts.GetByText("Đang tạm tắt", new() { Exact = false })).ToBeVisibleAsync();
@@ -278,7 +278,7 @@ public sealed class WebViewPromotionTests : WebViewFeatureFixture
 
     private async Task ApplyCouponAndRedeemAsync(string couponCode, int points)
     {
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         var discounts = Dialog("discounts-promotions");
         await Expect(discounts.GetByText("Khả dụng: 100 điểm", new() { Exact = false })).ToBeVisibleAsync();
         await discounts.Locator("#coupon-code").FillAsync(couponCode.ToLowerInvariant());

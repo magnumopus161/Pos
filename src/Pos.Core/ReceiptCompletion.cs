@@ -133,7 +133,11 @@ public sealed record ReceiptSnapshot(
     string ContactQrPayload = "",
     decimal BasePriceSubtotal = 0m,
     IReadOnlyList<AppliedServiceChargeSnapshot>? ServiceCharges = null,
-    SalesChannel SalesChannel = SalesChannel.Takeaway)
+    SalesChannel SalesChannel = SalesChannel.Takeaway,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    VatPricingMode VatMode = VatPricingMode.TaxExclusive,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ServiceLabel = null)
 {
     public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];
 
@@ -158,7 +162,10 @@ public sealed record ReceiptSnapshot(
         settings.Footer.ContactQrPayload,
         order.BasePriceSubtotal,
         order.ServiceCharges,
-        order.SalesChannel);
+        order.SalesChannel,
+        order.VatMode,
+        // Takeaway receipts keep their existing layout; dine-in prints `Tại chỗ`/table, delivery `Giao hàng`.
+        order.SalesChannel == SalesChannel.Takeaway ? null : ServiceModes.Label(order));
 
     private static IReadOnlyList<ReceiptPaymentLine> PaymentLines(Order order)
     {

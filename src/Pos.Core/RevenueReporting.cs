@@ -87,6 +87,8 @@ public sealed record DailyRevenueReport(
     IReadOnlyList<ChannelRevenueRow>? Channels = null)
 {
     public IReadOnlyList<HourlySalesRow> Hours { get; init; } = [];
+    /// <summary>Σ order taxable base (before VAT, both pricing modes); null when not computed (older producers).</summary>
+    public decimal? TaxableBaseTotal { get; init; }
     public IReadOnlyList<ChannelRevenueRow> Channels { get; init; } = Channels ?? [];
     public decimal DiscountTotal => DiscountSources?.Sum(row => row.Amount) ?? 0m;
     public int CouponRedemptionCount => DiscountSources?.FirstOrDefault(row => row.Source == PriceAdjustmentSource.Coupon)?.AdjustmentCount ?? 0;
@@ -193,6 +195,7 @@ public static class DailyRevenueReportBuilder
                     group.Sum(order => order.Total), netRevenue == 0m ? 0m : group.Sum(order => order.Total) / netRevenue * 100m)).ToList())
         {
             // Use the historical local offset, matching the persisted order date.
+            TaxableBaseTotal = paidOrders.Sum(order => order.TaxableNet),
             Hours = [.. paidOrders.GroupBy(order => order.PlacedAt.Hour)
                 .OrderBy(group => group.Key)
                 .Select(group => new HourlySalesRow(group.Key, group.Count(),

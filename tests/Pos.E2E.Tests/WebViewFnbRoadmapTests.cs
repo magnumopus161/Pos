@@ -265,7 +265,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await AddToCart("chia đôi");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Tăng số lượng", Exact = true }).ClickAsync();
         await ObserveAsync("Áp giảm giá 10% để kiểm tách/gộp vẫn giữ đúng tổng tiền, VAT và discount");
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         await Page.Locator("#discount-reason").FillAsync("E2E chia bill");
         await Button(Dialog("discounts-promotions"), "Giảm 10%").ClickAsync();
         await Button(Dialog("discounts-promotions"), "Đóng").ClickAsync();
@@ -773,7 +773,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Button(Dialog("customer-lookup"), "Gắn").ClickAsync();
         await Button(Dialog("customer-lookup"), "Đóng").ClickAsync();
         await AddToCart();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Giảm giá & khuyến mãi" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Giảm giá & khuyến mãi", Exact = true }).ClickAsync();
         var discounts = Dialog("discounts-promotions");
         await Expect(discounts).ToContainTextAsync("Khả dụng: 7 điểm");
         await Page.Locator("#loyalty-points").FillAsync("7");
@@ -808,8 +808,9 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await Navigate("/");
         await AddConfiguredProductToCart("50% đường");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Tăng số lượng", Exact = true }).ClickAsync();
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "In tem ly" }).ClickAsync();
-        await Expect(Page.GetByText("Tem đang tắt")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "In tem ly", Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "In tem " + Product, Exact = true })).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "In lại tem " + Product, Exact = true })).ToHaveCountAsync(0);
 
         await Navigate("/settings");
         await Page.GetByText("Bật in tem ly").ClickAsync();
@@ -824,7 +825,7 @@ public sealed class WebViewFnbRoadmapTests : WebViewFeatureFixture
         await WaitForFilesAsync(labelFolder, 1);
         var preview = await File.ReadAllTextAsync(Directory.GetFiles(labelFolder, "*.txt").Single());
         Assert.That(preview, Does.Contain("TEM LY").And.Contain("Order: ORD-").And.Contain("Tem: 1/2").And.Contain("Tem: 2/2"));
-        Assert.That(preview, Does.Contain(Product).And.Contain("+ Size tem: L").And.Contain("Ghi chú: 50% đường").And.Contain("Bàn: Mang đi"));
+        Assert.That(preview, Does.Contain(Product).And.Contain("+ Size tem: L").And.Contain("Ghi chú: 50% đường").And.Contain("Bàn: Tại chỗ"));
         Assert.That(preview, Does.Match(@"\d{2}:\d{2} \d{2}/\d{2}"));
         Assert.That(preview, Does.Not.Contain("HÓA ĐƠN").And.Not.Contain("Thanh toán").And.Not.Contain("VAT"));
     }

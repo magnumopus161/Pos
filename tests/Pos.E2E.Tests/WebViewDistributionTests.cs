@@ -22,7 +22,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             ["POS_RELEASE_CHANNEL"] = "Stable"
         };
         await StartWithEnvironment("/support", environment);
-        await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Dùng thử");
+        await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Không yêu cầu bản quyền");
         await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Stable");
 
         var now = DateTimeOffset.UtcNow;
@@ -49,15 +49,17 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Signed_subscription_tiers_hide_unlicensed_links_on_desktop_and_mobile_and_deny_direct_routes()
+    public async Task Signed_subscription_tiers_never_hide_links_or_deny_direct_routes_on_desktop_and_mobile()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): every imported tier keeps every
+        // permitted, toggle-enabled module visible and reachable; the import itself is still verified.
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await StartWithEnvironment("/support", new Dictionary<string, string>
         {
             ["POS_LICENSE_PUBLIC_KEY_PEM"] = signer.ExportSubjectPublicKeyInfoPem()
         });
         // Inventory is off by default; turn its independent store toggle on so the
-        // missing Mini/Standard links really test subscription entitlement, not toggle state.
+        // inventory link reflects tier handling, not toggle state.
         await Navigate("/settings");
         await Page.GetByRole(AriaRole.Switch, new() { Name = "Bật kho nguyên liệu" }).ClickAsync();
         await Button("Lưu tính năng").ClickAsync();
@@ -80,48 +82,50 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
         try
         {
             await ImportAsync(SubscriptionPlans.Mini, 0);
-            await Expect(sidebar.Locator("a[href='/tables']")).ToHaveCountAsync(0);
-            await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(0);
-            await Expect(sidebar.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(0);
+            await Expect(sidebar.Locator("a[href='/tables']")).ToHaveCountAsync(1);
+            await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(1);
+            await Expect(sidebar.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(1);
+            await Expect(sidebar.Locator("a[href='/kitchen']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/orders']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/support']")).ToHaveCountAsync(1);
             await Navigate("/menu-management");
             await CreateProduct();
             await Navigate("/");
             await AddToCart();
-            await Expect(Page.Locator("button[data-target='customer-lookup']")).ToHaveCountAsync(0);
-            await Expect(Button("Gửi bar/bếp")).ToHaveCountAsync(0);
+            await Expect(Page.Locator("#license-sale-blocked")).ToHaveCountAsync(0);
+            await Expect(Page.Locator("button[data-target='customer-lookup']")).ToHaveCountAsync(1);
+            await Expect(Button("Gửi bar/bếp")).ToHaveCountAsync(1);
             await Page.Locator("button[data-target='discounts-promotions']").ClickAsync();
-            await Expect(Page.Locator("#coupon-code")).ToHaveCountAsync(0);
-            await Expect(Page.Locator("#loyalty-points")).ToHaveCountAsync(0);
+            await Expect(Page.Locator("#coupon-code")).ToHaveCountAsync(1);
+            await Expect(Page.Locator("#loyalty-points")).ToHaveCountAsync(1);
             await Button(Dialog("discounts-promotions"), "Đóng").ClickAsync();
             await Navigate("/tables");
-            await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/access-denied$"));
+            await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/tables$"));
             await Navigate("/support");
             await ImportAsync(SubscriptionPlans.Lite, 1);
             await Expect(sidebar.Locator("a[href='/tables']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/promotions']")).ToHaveCountAsync(1);
-            await Expect(sidebar.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(0);
+            await Expect(sidebar.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(1);
             await ImportAsync(SubscriptionPlans.Standard, 2);
             await Expect(sidebar.Locator("a[href='/waiter-devices']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/self-orders']")).ToHaveCountAsync(1);
-            await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(0);
+            await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(1);
             await Page.SetViewportSizeAsync(390, 800);
-            // Mobile navigation is the /functions launcher (bottom bar tab), which must follow the same entitlement.
+            // Mobile navigation is the /functions launcher (bottom bar tab), which follows the same rules.
             await Page.Locator(".pos-bottom-nav [data-slot='floating-dock-desktop'] a[data-nav-tab='/functions']").ClickAsync();
             await Expect(Page.Locator("a[data-feature-tile='/waiter-devices']")).ToHaveCountAsync(1);
-            await Expect(Page.Locator("a[data-feature-tile='/inventory']")).ToHaveCountAsync(0);
+            await Expect(Page.Locator("a[data-feature-tile='/inventory']")).ToHaveCountAsync(1);
             await Navigate("/support");
             await ImportAsync(SubscriptionPlans.ProFnb, 3);
             await Expect(sidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(1);
             await Expect(sidebar.Locator("a[href='/branch-reports']")).ToHaveCountAsync(1);
-            await Expect(sidebar.Locator("a[href='/kitchen']")).ToHaveCountAsync(0);
+            await Expect(sidebar.Locator("a[href='/kitchen']")).ToHaveCountAsync(1);
             await App.RestartAsync();
             await Login();
             await OpenShift();
             var restartedSidebar = Page.Locator("[aria-label='Điều hướng chính']");
             await Expect(restartedSidebar.Locator("a[href='/inventory']")).ToHaveCountAsync(1);
-            await Expect(restartedSidebar.Locator("a[href='/kitchen']")).ToHaveCountAsync(0);
+            await Expect(restartedSidebar.Locator("a[href='/kitchen']")).ToHaveCountAsync(1);
         }
         finally { foreach (var path in paths) File.Delete(path); }
     }
@@ -139,7 +143,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
         await Expect(Page.Locator("#distribution-download-update")).ToHaveCountAsync(0);
         await Page.Locator("#distribution-check-update").ClickAsync();
         await Expect(Page.Locator("#distribution-download-update")).ToHaveCountAsync(0); // No update channel configured.
-        await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Dùng thử");
+        await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Không yêu cầu bản quyền");
         var now = DateTimeOffset.UtcNow;
         var active = TestSignedEnvelopeSigner.Sign(
             new LicenseEntitlement("us20-verified", "Standard", now.AddDays(-1), now.AddDays(45), 14), signer);
@@ -171,7 +175,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             await UploadAsync("tampered", JsonSerializer.Serialize(active with { Payload = Convert.ToBase64String("tampered"u8) }));
             await Expect(Page.GetByText("Chữ ký", new() { Exact = false })).ToBeVisibleAsync();
             await Expect(Page.Locator("#distribution-license-file")).ToHaveAttributeAsync("aria-invalid", "true");
-            await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Dùng thử");
+            await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Không yêu cầu bản quyền");
 
             await UploadAsync("active", JsonSerializer.Serialize(active));
             await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Hoạt động");
@@ -222,7 +226,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             await Expect(Page.GetByRole(AriaRole.Alert).Last).ToBeVisibleAsync();
             await Expect(Page.Locator("#distribution-download-update")).ToHaveCountAsync(0);
             await Expect(Page.Locator("#distribution-update-package")).ToHaveCountAsync(0);
-            await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Dùng thử");
+            await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Không yêu cầu bản quyền");
         }
         await CheckUnavailableAsync();
         await App.RestartAsync();
@@ -233,7 +237,7 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
     }
 
     [Test]
-    public async Task Expired_signed_license_blocks_new_sale_but_keeps_support_available()
+    public async Task Expired_signed_license_is_shown_but_never_blocks_a_new_sale()
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await StartWithEnvironment("/menu-management", new Dictionary<string, string>
@@ -258,10 +262,12 @@ public sealed class WebViewDistributionTests : WebViewFeatureFixture
             await importButton.FocusAsync();
             await Page.Keyboard.PressAsync("Enter");
             await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Hết hạn");
+            // Licence enforcement removed (owner decision 2026-10-26): the expired state is informational.
             await Navigate("/");
-            await Expect(Page.Locator("#license-sale-blocked")).ToBeVisibleAsync();
-            await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = "License gate E2E" })).ToBeDisabledAsync();
+            await Expect(Page.Locator("#license-sale-blocked")).ToHaveCountAsync(0);
+            await Expect(Page.Locator("button[data-target='product-configurator']").Filter(new() { HasText = "License gate E2E" })).ToBeEnabledAsync();
             await Navigate("/support");
+            await Expect(Page.Locator("#distribution-status")).ToContainTextAsync("Hết hạn");
             await Expect(Page.Locator("#distribution-status")).ToBeVisibleAsync();
         }
         finally { File.Delete(licensePath); }

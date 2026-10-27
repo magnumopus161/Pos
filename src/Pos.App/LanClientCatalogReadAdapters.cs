@@ -87,6 +87,10 @@ internal sealed class LanClientComboStore(LanClientSalesCatalogSource catalog) :
 internal sealed class LanClientOperationalSettingsStore(LanClientSalesCatalogSource catalog) : ISettingsStore
 {
     public async Task<decimal> GetVatRateAsync() => (await catalog.GetAsync().ConfigureAwait(false)).VatRate;
+    // The Client reads the Server's whole VAT policy (rate + mode + revision) and can never override it.
+    public async Task<VatPolicy> GetVatPolicyAsync() => (await catalog.GetAsync().ConfigureAwait(false)).VatPolicy.Validate();
+    public Task<VatPolicy> SetVatPolicyAsync(decimal rate, VatPricingMode mode) =>
+        Task.FromException<VatPolicy>(new UnauthorizedAccessException("Cài đặt thuộc máy chủ."));
     public async Task<FeatureToggleSettings> GetFeatureToggleSettingsAsync() =>
         (await catalog.GetAsync().ConfigureAwait(false)).FeatureToggles;
     public async Task<LoyaltyPolicy> GetLoyaltyPolicyAsync() =>

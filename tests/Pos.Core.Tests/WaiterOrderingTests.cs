@@ -52,6 +52,26 @@ public sealed class WaiterOrderingTests : IDisposable
     }
 
     [Fact]
+    public async Task Waiter_edit_keeps_the_vat_policy_the_bill_captured_when_settings_change_later()
+    {
+        var c = await CreateAsync(price: 40_000m);
+        var token = await PairAsync(c);
+        var settings = new SqliteSettingsStore(Database);
+        var inclusive = await settings.SetVatPolicyAsync(0.10m, VatPricingMode.TaxInclusive);
+        var first = await c.Service.SaveBillAsync(token, new("one", "table", null, 0, [new("product", 2, ["large"], "")]));
+        Assert.Equal(90_000m, first.Total); // tax-inclusive: VAT is extracted, never added on top
+
+        await settings.SetVatPolicyAsync(0.08m, VatPricingMode.TaxExclusive); // owner flips the policy afterwards
+        var edited = await c.Service.SaveBillAsync(token, new("two", "table", first.BillId, first.Revision, [new("product", 3, ["large"], "")]));
+
+        var cart = (await c.Bills.FindAsync(edited.BillId))!.RestoreCart();
+        Assert.Equal(VatPricingMode.TaxInclusive, cart.VatMode);
+        Assert.Equal(0.10m, cart.VatRate);
+        Assert.Equal(inclusive.Revision, cart.VatPolicyRevision);
+        Assert.Equal(135_000m, edited.Total); // still no tax added after the edit
+    }
+
+    [Fact]
     public async Task Reassigned_table_rejects_waiter_edit_without_bill_audit_receipt_or_journal_event()
     {
         var c = await CreateAsync();
@@ -76,24 +96,28 @@ public sealed class WaiterOrderingTests : IDisposable
     }
 
     [Fact]
-    public async Task Expired_license_blocks_new_bill_but_not_edits_to_an_existing_bill()
+    public async Task Expired_license_allows_new_bill_and_edits_to_an_existing_bill()
     {
+        // Licence enforcement removed (owner decision 2026-10-26).
         var c = await CreateAsync();
         var token = await PairAsync(c);
         var existing = await c.Service.SaveBillAsync(token, new("existing", "table", null, 0, [new("product", 1, ["large"])]));
         await new SqliteDiningTableStore(Database).SaveTableAsync(new("table-2", "area", "Bàn 2"));
-        var blockedService = await CreateServiceAsync(c.Clock, distribution: new ExpiredDistributionService());
+        var expiredService = await CreateServiceAsync(c.Clock, distribution: new ExpiredDistributionService());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => blockedService.SaveBillAsync(token,
-            new("new-blocked", "table-2", null, 0, [new("product", 1, ["large"])])));
-        var edited = await blockedService.SaveBillAsync(token,
+        var created = await expiredService.SaveBillAsync(token,
+            new("new-allowed", "table-2", null, 0, [new("product", 1, ["large"])]));
+        Assert.NotEqual(existing.BillId, created.BillId);
+        var edited = await expiredService.SaveBillAsync(token,
             new("edit-allowed", "table", existing.BillId, existing.Revision, [new("product", 2, ["large"])]));
         Assert.True(edited.Revision > existing.Revision);
     }
 
     [Fact]
-    public async Task Paid_mini_cannot_create_or_edit_waiter_bill_even_with_valid_device_token()
+    public async Task Paid_mini_can_create_and_edit_waiter_bill_with_valid_device_token()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): a tier without waiter-lan no longer
+        // blocks; the device token/permission checks remain the only gate.
         var c = await CreateAsync();
         var token = await PairAsync(c);
         var existing = await c.Service.SaveBillAsync(token, new("existing", "table", null, 0, [new("product", 1, ["large"])]));
@@ -104,15 +128,17 @@ public sealed class WaiterOrderingTests : IDisposable
                 "", LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-TEST")
         };
         var service = await CreateServiceAsync(c.Clock, distribution: mini);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveBillAsync(token,
-            new("new-denied", "table-2", null, 0, [new("product", 1, ["large"])])));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveBillAsync(token,
-            new("edit-denied", "table", existing.BillId, existing.Revision, [new("product", 2, ["large"])])));
-        Assert.Equal(existing.Revision, (await c.Bills.FindAsync(existing.BillId))!.Revision);
-        mini.StatusOverride = mini.StatusOverride with { LicensedModules = SubscriptionPlans.Standard.Modules };
+        var created = await service.SaveBillAsync(token,
+            new("new-allowed", "table-2", null, 0, [new("product", 1, ["large"])]));
+        Assert.NotEqual(existing.BillId, created.BillId);
         var allowed = await service.SaveBillAsync(token,
             new("edit-allowed", "table", existing.BillId, existing.Revision, [new("product", 2, ["large"])]));
         Assert.True(allowed.Revision > existing.Revision);
+        Assert.Equal(allowed.Revision, (await c.Bills.FindAsync(existing.BillId))!.Revision);
+        // A revoked device token is still refused regardless of licence.
+        await c.Service.RevokeAsync(c.Manager, (await c.Service.DevicesAsync(c.Manager)).Single().Id);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.SaveBillAsync(token,
+            new("after-revoke", "table", existing.BillId, allowed.Revision, [new("product", 3, ["large"])])));
     }
 
     [Fact]

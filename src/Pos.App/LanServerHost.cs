@@ -433,7 +433,7 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
                 await JsonAsync(context, result.Outcome switch
                 {
                     LanDraftBillOutcome.Invalid => 400,
-                    LanDraftBillOutcome.Conflict => 409,
+                    LanDraftBillOutcome.Conflict or LanDraftBillOutcome.VatPolicyChanged => 409,
                     _ => 200
                 }, result);
             });
@@ -1042,7 +1042,14 @@ internal sealed partial class LanServerHost : IDisposable, ILanServerBootstrap
         }
         if (!current.HasOpenShift || string.IsNullOrWhiteSpace(current.WorkSessionId))
             return new(null, 403, Permissions: current.Permissions);
-        var status = await _license.GetLicenseStatusAsync(context.Token).ConfigureAwait(false);
+        LicenseStatus status;
+        try { status = await _license.GetLicenseStatusAsync(context.Token).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // Licence enforcement was removed: an unreadable/corrupt distribution state must never turn a business
+            // request into a 500 or a denial. The (informational) status is replaced by the unrestricted one.
+            status = LicensePolicy.Evaluate(null, DateTimeOffset.UtcNow, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        }
         if (!status.CanStartSale ||
             !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Sales) ||
             (requireTables && !SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Tables)))

@@ -174,7 +174,7 @@ public sealed partial class WebViewLanTwoDeviceTests
     [TestCase("sales")]
     [TestCase("tables")]
     [Category("LanQrSettlement")]
-    public async Task Windows_QR_signed_native_licence_denial_preserves_funded_intent_across_restart(string denial)
+    public async Task Windows_QR_signed_native_licence_never_denies_funded_settlement_across_restart(string denial)
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await using var f = await QrWebViewFixture.CreateAsync(serverEnvironment: new Dictionary<string, string>
@@ -200,17 +200,17 @@ public sealed partial class WebViewLanTwoDeviceTests
             await import.FocusAsync();
             await f.Server.Page.Keyboard.PressAsync("Enter");
             await Assertions.Expect(f.Server.Page.Locator("#distribution-status")).ToContainTextAsync(denial == "expired" ? "Hết hạn" : "Hoạt động");
+            // Licence enforcement removed (owner decision 2026-10-26): the funded intent settles exactly
+            // once despite the expired/tier-limited licence, and replays identically after restart.
             for (var restart = 0; restart < 2; restart++)
             {
                 foreach (var route in new[] { QrSettleRoute, QrReceiptRoute })
                 {
                     using var result = await f.Raw.PostAsJsonAsync(route, f.Command);
-                    Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                    Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 }
-                Assert.That(await f.CountsAsync(), Is.EqualTo(before));
-                await f.AssertUnsettledAsync();
-                Assert.That((await new SqliteOrderStore(f.Database).FindPaymentSessionAsync(f.Bill.OrderCode))!.Status,
-                    Is.EqualTo(PaymentSessionStatus.Paid), "Denied settlement retains verified funding, not a new unpaid attempt.");
+                Assert.That(await f.CountsAsync(), Is.Not.EqualTo(before));
+                await f.AssertCommittedAsync();
                 if (restart == 0)
                 {
                     await f.Server.RestartAsync(childArguments:

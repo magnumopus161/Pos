@@ -36,30 +36,42 @@ public sealed class LanServerHostCheckoutPreparationTests
         await f.AssertOpenAsync();
     }
 
-    [Theory]
-    [InlineData("shift")]
-    [InlineData("expired")]
-    [InlineData("sales")]
-    [InlineData("tables")]
-    public async Task Fresh_shift_and_entitlements_fail_closed_even_for_takeaway(string denial)
+    [Fact]
+    public async Task Fresh_shift_fails_closed_even_for_takeaway()
     {
         using var f = await Fixture.CreateAsync();
-        if (denial == "shift") await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
-        if (denial == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
-        if (denial is "sales" or "tables") f.License.Status = f.License.Status with
-        {
-            LicensedModules = denial == "sales" ? [LicenseModules.Tables] : [LicenseModules.Sales],
-            LastPaidOrderReference = "test-subscription", Perpetual = false
-        };
+        await f.Shifts.MarkClosedAsync("shift", DateTimeOffset.UtcNow, "admin");
         foreach (var route in new[] { Route, Receipt })
             await f.AssertStatusAsync(route, f.Command, HttpStatusCode.Forbidden, f.Token);
         await f.AssertOpenAsync();
     }
 
+    // Licence enforcement removed (owner decision 2026-10-26): expired or tier-limited licences never deny
+    // checkout preparation; the command applies once and its receipt replays it.
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("sales")]
+    [InlineData("tables")]
+    public async Task Licence_state_never_denies_prepare_or_receipt(string licence)
+    {
+        using var f = await Fixture.CreateAsync();
+        if (licence == "expired") f.License.Status = f.License.Status with { State = LicenseState.Expired };
+        if (licence is "sales" or "tables") f.License.Status = f.License.Status with
+        {
+            LicensedModules = licence == "sales" ? [LicenseModules.Tables] : [LicenseModules.Sales],
+            LastPaidOrderReference = "test-subscription", Perpetual = false
+        };
+        var prepared = await f.ResultAsync(Route, f.Command);
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, prepared.Outcome);
+        Assert.Equal(LanCheckoutPreparationOutcome.Replayed, (await f.ResultAsync(Receipt, f.Command)).Outcome);
+        Assert.Equal(OpenBillState.PaymentInProgress, (await f.Store.FindAsync(f.Command.BillId))!.State);
+        using var db = new SQLiteConnection(f.Database);
+        Assert.Equal(1, db.ExecuteScalar<int>("SELECT COUNT(*) FROM payment_sessions"));
+    }
+
     [Theory]
     [InlineData("missing", HttpStatusCode.NotImplemented)]
     [InlineData("store", HttpStatusCode.ServiceUnavailable)]
-    [InlineData("license", HttpStatusCode.ServiceUnavailable)]
     public async Task Optional_missing_and_outage_are_unresolved_and_retryable(string fault, HttpStatusCode expected)
     {
         using var f = await Fixture.CreateAsync(fault);
@@ -73,6 +85,15 @@ public sealed class LanServerHostCheckoutPreparationTests
         f.License.Throw = false;
         await f.RestartAsync();
         Assert.Equal(LanCheckoutPreparationOutcome.Applied, (await f.ResultAsync(Route, f.Command)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_licence_read_outage_no_longer_affects_checkout_preparation()
+    {
+        // Licence enforcement was removed: an unreadable licence/distribution state never fails or delays a request.
+        using var f = await Fixture.CreateAsync("license");
+        Assert.Equal(LanCheckoutPreparationOutcome.Applied, (await f.ResultAsync(Route, f.Command)).Outcome);
+        Assert.Equal(LanCheckoutPreparationOutcome.Replayed, (await f.ResultAsync(Route, f.Command)).Outcome);
     }
 
     [Fact]

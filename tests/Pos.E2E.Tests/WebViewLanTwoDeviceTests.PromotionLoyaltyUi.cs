@@ -160,7 +160,7 @@ public sealed partial class WebViewLanTwoDeviceTests
 
     [Test]
     [Category("LanCouponLoyaltyUi")]
-    public async Task Windows_client_hides_unentitled_coupon_promotion_loyalty_ui_and_saves_full_price_draft()
+    public async Task Windows_client_keeps_coupon_promotion_loyalty_ui_for_any_tier_and_saves_promoted_draft()
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await using var f = await PairFixture.CreateAsync(new Dictionary<string, string>
@@ -182,21 +182,20 @@ public sealed partial class WebViewLanTwoDeviceTests
         {
             await PairFixture.AddItemToCartAsync(client.Page, CoffeeName);
             var cart = client.Page.GetByRole(AriaRole.Complementary, new() { Name = "Current Order Cart", Exact = true });
-            await Assertions.Expect(cart).Not.ToContainTextAsync("LAN UI disabled promotion");
-            Assert.That(await client.Page.Locator("button[data-target='customer-lookup']").CountAsync(), Is.Zero,
-                "Customer attachment requires the CustomerProfiles entitlement.");
+            // Licence enforcement removed (owner decision 2026-10-26): a Sales-only tier no longer hides
+            // promotions, customer attachment, coupons or loyalty on the LAN Client.
+            await Assertions.Expect(cart).ToContainTextAsync("LAN UI disabled promotion");
+            await Assertions.Expect(client.Page.Locator("button[data-target='customer-lookup']")).ToHaveCountAsync(1);
             await client.Page.Locator("button[data-target='discounts-promotions']").ClickAsync();
             var discounts = client.Page.Locator("dialog#discounts-promotions");
-            Assert.That(await discounts.Locator("#coupon-code").CountAsync(), Is.Zero,
-                "The Client must hide coupons when Promotions is not entitled.");
-            Assert.That(await discounts.Locator("#loyalty-points").CountAsync(), Is.Zero,
-                "The Client must hide redemption when Loyalty is not entitled.");
+            await Assertions.Expect(discounts.Locator("#coupon-code")).ToHaveCountAsync(1);
+            await Assertions.Expect(discounts.Locator("#loyalty-points")).ToHaveCountAsync(1);
             await discounts.GetByRole(AriaRole.Button, new() { Name = "Đóng", Exact = true }).ClickAsync();
 
             await PairFixture.SaveCurrentBillAsync(client);
             var saved = (await new SqliteOpenBillStore(f.Database).ActiveAsync()).Single().RestoreCart();
-            Assert.That(saved.Adjustments, Is.Empty);
-            Assert.That(saved.Total, Is.EqualTo(32_400m));
+            Assert.That(saved.Adjustments, Is.Not.Empty);
+            Assert.That(saved.Total, Is.LessThan(32_400m));
             Assert.That((await new SqliteCouponStore(f.Database).AllAsync()).Single(item => item.Id == couponId).Used, Is.Zero);
             await Assertions.Expect(client.Page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
         }

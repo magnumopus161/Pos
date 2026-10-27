@@ -509,42 +509,33 @@ public sealed class LanServerHostTests
                 Assert.Equal(3, splitConflict.SourceBill!.Revision);
                 Assert.Equal(1, (await client.BillDetailAsync(splitApplied.TargetBill.Id))!.Lines[0].Quantity);
 
+                // Licence enforcement removed (owner decision 2026-10-26): a Sales-only paid tier no longer
+                // turns table-scoped routes into 403. Bearer authentication is still required.
                 license.Status = new LicenseStatus(LicenseState.Active, now, now.AddDays(30), 30, "sales-only",
                     LicensedModules: [LicenseModules.Sales], LastPaidOrderReference: "paid");
                 using var raw = RawClient(host.Origin, host.CertificateSha256!);
                 var token = await LoginTokenAsync(raw, "admin", "password");
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/split", split, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/split/receipt", split, token)).StatusCode);
                 Assert.Equal(HttpStatusCode.Unauthorized,
                     (await raw.PostAsJsonAsync("api/v1/bills/split", split)).StatusCode);
                 Assert.Equal(HttpStatusCode.Unauthorized,
                     (await raw.PostAsJsonAsync("api/v1/bills/split/receipt", split)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/merge", merge, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/merge/receipt", merge, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/transfer", transfer, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/transfer/receipt", transfer, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/void-final-line", finalVoid, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/void-final-line/receipt", finalVoid, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/add-line", addition, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/add-line/receipt", addition, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/line-note", intent with { CommandId = Guid.NewGuid() }, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/line-note/receipt", intent, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/line-options", optionsIntent, token)).StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden,
-                    (await PostBearerAsync(raw, "api/v1/bills/line-options/receipt", optionsIntent, token)).StatusCode);
+                foreach (var (path, body) in new (string, object)[]
+                {
+                    ("api/v1/bills/split/receipt", split), ("api/v1/bills/merge/receipt", merge),
+                    ("api/v1/bills/transfer/receipt", transfer), ("api/v1/bills/void-final-line/receipt", finalVoid),
+                    ("api/v1/bills/add-line/receipt", addition), ("api/v1/bills/line-note/receipt", intent),
+                    ("api/v1/bills/line-options/receipt", optionsIntent),
+                    ("api/v1/bills/split", split), ("api/v1/bills/merge", merge), ("api/v1/bills/transfer", transfer),
+                    ("api/v1/bills/void-final-line", finalVoid), ("api/v1/bills/add-line", addition),
+                    ("api/v1/bills/line-note", intent with { CommandId = Guid.NewGuid() }),
+                    ("api/v1/bills/line-options", optionsIntent),
+                })
+                {
+                    var status = (await PostBearerAsync(raw, path, body, token)).StatusCode;
+                    Assert.True(status is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized),
+                        $"{path} must not be licence-denied but returned {(int)status}.");
+                }
+                Assert.Equal(HttpStatusCode.OK, (await GetBearerAsync(raw, "api/v1/session", token)).StatusCode);
 
                 license.Status = ActiveLicense(now);
                 token = await LoginTokenAsync(raw, "admin", "password");
@@ -575,7 +566,7 @@ public sealed class LanServerHostTests
     }
 
     [Fact]
-    public async Task Business_routes_use_operation_permissions_and_do_not_reveal_receipts_after_auth_shift_or_license_loss()
+    public async Task Business_routes_use_operation_permissions_and_do_not_reveal_receipts_after_auth_or_shift_loss_while_licence_never_denies()
     {
         var root = Path.Combine(Path.GetTempPath(), "pos-lan-authz-" + Guid.NewGuid().ToString("N"));
         var database = Path.Combine(root, "pos.db3");
@@ -701,18 +692,20 @@ public sealed class LanServerHostTests
                 (await PostBearerAsync(raw, "api/v1/tables/mark-clean/receipt", cleanIntent, token)).StatusCode);
             await shifts.SaveAsync(new WorkSession("shift2", "cashier", "cashier", UserRole.Cashier,
                 DateOnly.FromDateTime(DateTime.Today), WorkShift.Afternoon, 0, DateTimeOffset.UtcNow));
+            // Licence enforcement removed (owner decision 2026-10-26): with a fresh open shift, an expired
+            // or Sales-only paid licence no longer turns business routes into 403; the bearer stays valid.
             license.Status = ActiveLicense(now) with { State = LicenseState.Expired };
             token = await LoginTokenAsync(raw, "cashier", "password");
-            foreach (var endpoint in new[] { "api/v1/payments/checkout", "api/v1/payments/checkout/receipt" })
-                Assert.Equal(HttpStatusCode.Forbidden, (await PostBearerAsync(raw, endpoint, checkout, token)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await PostBearerAsync(raw, "api/v1/payments/checkout/receipt", checkout, token)).StatusCode);
             license.Status = ActiveLicense(now) with { LicensedModules = [LicenseModules.Sales], LastPaidOrderReference = "test-paid-subscription", Perpetual = false };
-            foreach (var endpoint in new[] { "api/v1/payments/checkout", "api/v1/payments/checkout/receipt" })
-                Assert.Equal(HttpStatusCode.Forbidden, (await PostBearerAsync(raw, endpoint, checkout, token)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await PostBearerAsync(raw, "api/v1/payments/checkout/receipt", checkout, token)).StatusCode);
             license.Status = ActiveLicense(now) with { State = LicenseState.Expired };
-            Assert.Equal(HttpStatusCode.Forbidden,
+            Assert.NotEqual(HttpStatusCode.Forbidden,
                 (await PostBearerAsync(raw, "api/v1/tables/mark-clean/receipt", cleanIntent, token)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await GetBearerAsync(raw, "api/v1/session", token)).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden,
+            Assert.NotEqual(HttpStatusCode.Forbidden,
                 (await PostBearerAsync(raw, "api/v1/bills/lock/receipt", lockIntent, token)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await GetBearerAsync(raw, "api/v1/session", token)).StatusCode);
         }

@@ -82,7 +82,11 @@ public sealed record Order(
     ReservationSnapshot? ReservationSnapshot = null,
     OrderSource Source = OrderSource.Counter,
     string OnlineChannelCode = "",
-    string ExternalOrderId = "")
+    string ExternalOrderId = "",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    VatPricingMode VatMode = VatPricingMode.TaxExclusive,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    long VatPolicyRevision = 0)
 {
     public PaymentMethod Method { get; init; } = PaymentMethods.Normalize(Method);
     public IReadOnlyList<PaymentLine> Payments { get; init; } = Payments ?? [];
@@ -90,6 +94,25 @@ public sealed record Order(
     public IReadOnlyList<AppliedServiceChargeSnapshot> ServiceCharges { get; init; } = ServiceCharges ?? [];
     public decimal BasePriceSubtotal => Items.Sum(x => x.SnapshotBasePrice * x.Quantity);
     public decimal NetSalesSubtotal => NetSubtotal == 0m && DiscountTotal == 0m ? Subtotal : NetSubtotal;
+    /// <summary>
+    /// Taxable amount before VAT: product sales after discount plus taxable service charges, with the VAT that is
+    /// already inside the price removed in tax-inclusive mode. It is the base the order's tax was computed on.
+    /// </summary>
+    public decimal TaxableNet => NetSalesSubtotal + TaxableServiceChargeTotal - (VatMode == VatPricingMode.TaxInclusive ? Tax : 0m);
+    /// <summary>
+    /// Product sales after discount WITHOUT VAT. In tax-exclusive mode this is <see cref="NetSalesSubtotal"/>; in
+    /// tax-inclusive mode the VAT share of the product sales is taken out (margin and similar must not count VAT as revenue).
+    /// </summary>
+    public decimal NetSalesExcludingVat
+    {
+        get
+        {
+            if (VatMode != VatPricingMode.TaxInclusive || Tax <= 0m) return NetSalesSubtotal;
+            var taxableGross = NetSalesSubtotal + TaxableServiceChargeTotal;
+            return taxableGross <= 0m ? NetSalesSubtotal
+                : NetSalesSubtotal - decimal.Round(Tax * NetSalesSubtotal / taxableGross, 0, MidpointRounding.AwayFromZero);
+        }
+    }
     public int ItemCount => Items.Sum(i => i.Quantity);
     public string PaymentSummary => Payment.Summary(Payments, Method);
 
@@ -142,7 +165,8 @@ public sealed record Order(
             cart.DiscountTotal, cart.NetSubtotal, cart.Adjustments.ToList(), cart.CustomerSnapshot, cart.DiningTable,
             cart.SalesChannel, cart.BranchId, cart.ServiceChargeTotal, cart.TaxableServiceChargeTotal,
             cart.AppliedServiceCharges.ToList(), ReservationSnapshot: cart.Reservation,
-            Source: cart.Source == OrderSource.Counter && cart.DiningTable is not null ? OrderSource.Table : cart.Source);
+            Source: cart.Source == OrderSource.Counter && cart.DiningTable is not null ? OrderSource.Table : cart.Source,
+            VatMode: cart.VatMode, VatPolicyRevision: cart.VatPolicyRevision);
     }
 
     public static Order FromPaymentSession(

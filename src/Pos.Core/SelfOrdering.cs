@@ -158,7 +158,7 @@ public sealed class SelfOrderService(
         cart.AssignOrderCode(orderCode);
         var request = new SelfOrderRequest(id, session.Id, table.Id, table.Name, orderCode,
             submission.IdempotencyKey.Trim(), JsonSerializer.Serialize(new OpenBillCartSnapshot(cart.Lines, cart.Adjustments,
-                cart.VatRate, null, cart.DiningTable)), cart.Subtotal, cart.DiscountTotal, cart.ServiceChargeTotal,
+                cart.VatRate, null, cart.DiningTable, VatMode: cart.VatMode, VatPolicyRevision: cart.VatPolicyRevision)), cart.Subtotal, cart.DiscountTotal, cart.ServiceChargeTotal,
             cart.Tax, cart.Total, SelfOrderRequestStatus.Pending, now, now,
             RequestFingerprint: Fingerprint(cart));
         var replay = await store.FindRequestByIdempotencyAsync(session.Id, request.IdempotencyKey, cancellationToken);
@@ -276,7 +276,7 @@ public sealed class SelfOrderService(
         foreach (var product in await products.SellableAsync())
         {
             var cart = new Cart();
-            cart.SetVatRate(await settings.GetVatRateAsync());
+            cart.SetVatPolicy(await settings.GetVatPolicyAsync());
             cart.ConfigurePricing(priceBooks, serviceCharges, clock: _clock);
             cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, areaName));
             cart.Add(product);
@@ -315,7 +315,7 @@ public sealed class SelfOrderService(
         var productAssignments = (await assignments.AllAsync()).GroupBy(item => item.ProductId)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var cart = new Cart();
-        cart.SetVatRate(await settings.GetVatRateAsync());
+        cart.SetVatPolicy(await settings.GetVatPolicyAsync());
         cart.ConfigurePricing(await pricing.PriceBooksAsync(cancellationToken), await pricing.ServiceChargesAsync(cancellationToken), clock: _clock);
         cart.AttachDiningTable(new(table.Id, table.Name, table.AreaId, ""));
         foreach (var input in lines)
@@ -376,17 +376,12 @@ public sealed class SelfOrderService(
 
     public static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 
-    private async Task RequireNewSaleAsync(CancellationToken cancellationToken)
+    // Licence enforcement removed (owner decision 2026-10-26): new self-orders are never licence-blocked.
+    private Task RequireNewSaleAsync(CancellationToken cancellationToken)
     {
-        if (distribution is null) return;
-        try
-        {
-            var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
-            if (licence.CanStartSale && SubscriptionAccess.AllowsExistingOrSubscription(licence, SubscriptionModules.SelfOrder)) return;
-        }
-        catch (OperationCanceledException) { throw; }
-        catch { }
-        throw new InvalidOperationException("Bản quyền hoặc thời gian dùng thử đã hết; không thể bắt đầu đơn mới.");
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = distribution;
+        return Task.CompletedTask;
     }
 
     private static string RequireActor(string actorId) => string.IsNullOrWhiteSpace(actorId)

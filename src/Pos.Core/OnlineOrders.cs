@@ -54,12 +54,12 @@ public sealed class OnlineOrderService(
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
-    private async Task RequireSalesEntitlementAsync(CancellationToken cancellationToken)
+    // Licence enforcement removed (owner decision 2026-10-26).
+    private Task RequireSalesEntitlementAsync(CancellationToken cancellationToken)
     {
-        if (distribution is null) return;
-        var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
-        if (!SubscriptionAccess.AllowsExistingOrSubscription(licence, LicenseModules.Sales))
-            throw new UnauthorizedAccessException("Gói thuê bao không cho phép nhận hoặc hoàn tất đơn online.");
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = distribution;
+        return Task.CompletedTask;
     }
 
     public async Task SaveMappingAsync(ExternalCatalogMapping mapping, UserAccount actor, CancellationToken cancellationToken = default)
@@ -207,7 +207,7 @@ public sealed class OnlineOrderService(
         var maps = (await store.MappingsAsync(submission.ChannelCode, cancellationToken)).Where(x => x.IsActive).ToList();
         var issues = new List<OnlineOrderIssue>();
         var cart = new Cart();
-        cart.SetVatRate(await settings.GetVatRateAsync());
+        cart.SetVatPolicy(await settings.GetVatPolicyAsync());
         cart.ConfigurePricing(await pricing.PriceBooksAsync(cancellationToken), await pricing.ServiceChargesAsync(cancellationToken));
         cart.SetSalesChannel(SalesChannel.Delivery);
         cart.SetSource(OrderSource.Delivery);
@@ -257,7 +257,8 @@ public sealed class OnlineOrderService(
                 issues.Add(new("PAYMENT_MISMATCH", "Thanh toán provider không khớp tổng VND hoặc thiếu tham chiếu.", submission.ExternalOrderId));
         }
         var json = cart.IsEmpty ? "" : JsonSerializer.Serialize(new OpenBillCartSnapshot(cart.Lines, cart.Adjustments,
-            cart.VatRate, null, null, Source: OrderSource.Delivery));
+            cart.VatRate, null, null, Source: OrderSource.Delivery,
+            VatMode: cart.VatMode, VatPolicyRevision: cart.VatPolicyRevision));
         return (json, cart.Total, issues);
     }
 

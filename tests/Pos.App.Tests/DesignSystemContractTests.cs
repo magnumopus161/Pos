@@ -5,6 +5,27 @@ namespace Pos.App.Tests;
 public sealed partial class DesignSystemContractTests
 {
     [Fact]
+    public void Windows_debug_devtools_enable_native_shortcuts_without_auto_opening()
+    {
+        var source = File.ReadAllText(RepositoryPath("src/Pos.App/MainPage.xaml.cs"));
+        var start = source.IndexOf("#if DEBUG && WINDOWS", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = source.IndexOf("#endif", start, StringComparison.Ordinal);
+        var debugBlock = source[start..end];
+        Assert.Contains("BlazorWebViewInitialized", debugBlock);
+        Assert.Contains("Settings.AreDevToolsEnabled = true;", debugBlock);
+        Assert.Contains("Settings.AreBrowserAcceleratorKeysEnabled = true;", debugBlock);
+        var optIn = debugBlock.IndexOf("Contains(\"--open-devtools\"", StringComparison.Ordinal);
+        Assert.True(optIn >= 0);
+        Assert.DoesNotContain("OpenDevToolsWindow", debugBlock[..optIn]);
+        Assert.Contains("NavigationCompleted", debugBlock[optIn..]);
+        Assert.Contains("DispatcherQueue.TryEnqueue(() => core.OpenDevToolsWindow())", debugBlock[optIn..]);
+        Assert.DoesNotContain("WEBVIEW_DIAGNOSTIC", source);
+        Assert.DoesNotContain("console.error", source);
+        Assert.DoesNotContain("AreDevToolsEnabled", source.Remove(start, end - start));
+    }
+
+    [Fact]
     public void Razor_components_do_not_use_drop_shadow_tokens()
     {
         var violations = RazorFiles()
