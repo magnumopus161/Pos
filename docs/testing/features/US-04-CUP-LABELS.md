@@ -71,14 +71,14 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
 ## Focused E2E rerun — 2026-09-25
 
-With `POS_RUN_WEBVIEW_E2E=1`, current Debug Windows MAUI WebView label toggle/preview and profile validation/restart/selected-line reprint passed **2/2** (`tests/Pos.E2E.Tests/TestResults/other-us04-label-current.trx`). This does not cover US04-04 label-specific denial or physical TCP disconnect/rapid-click; manual statuses below remain unchanged. Full WebView suite deferred in favor of the two mapped label tests.
+With `POS_RUN_UNO_E2E=1`, current Debug Windows MAUI WebView label toggle/preview and profile validation/restart/selected-line reprint passed **2/2** (`tests/Pos.E2E.Tests/TestResults/other-us04-label-current.trx`). This does not cover US04-04 label-specific denial or physical TCP disconnect/rapid-click; manual statuses below remain unchanged. Full WebView suite deferred in favor of the two mapped label tests.
 
 ## Automated evidence — 2026-09-20 current-tree rerun
 

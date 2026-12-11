@@ -2,7 +2,7 @@
 
 Earlier pre-strict physical run (shared font/title APK; 2026-10-10) passed **6 PASS / 1 multi-device NotExecuted / 0 FAIL** (`current-font-title-physical-android-wifi.trx`, 10m23s) on vivo V2134 Android 12/API 31 arm64 over actual `wlan0`, no adb reverse. The APK with Manrope/20px-title changes (SHA-256 `F0988B743D84CA0C0BAACEA314A9918C9520033884C70E0B21EDD60C886B6CEE`) was installed only to `com.beansandbills.pos.lane2e` via `install -r`, no clear/uninstall. FieldError/aria, held-touch/no-zoom, manual endpoint, permission denial and discovery scenarios passed. The authorized Server apphost was restored to Low after the run; no process remained and ADB reported `device` afterward. Independent operator UAT, TalkBack, native IME/safe-area/rotation, second Android, repeat/second-network Wi-Fi reliability, loyalty manual UAT and signed/hardware deployment gates remain open. Owner: execution agent + hardware/UAT owner; component library bceb11b.
 
-**2026-10-10 strict-source physical Android run:** Built from code commit `755b1e7`. The dedicated lane2e arm64 APK ([artifact](../../artifacts/remaining-acceptance/physical-lan-strict-r17/client/com.beansandbills.pos.lane2e-Signed.apk), SHA-256 `E616EBC5FDC2133D3A07C44C074FC73AA32CBCF19B75934FF8C4079DB5CD7F5F`) passed `aapt` identity/debuggable checks and was installed via harness `adb install -r` to `com.beansandbills.pos.lane2e` only; no clear/uninstall. The selected `WebViewPhysicalAndroidLanTests|WebViewPhysicalAndroidMobileTests|WebViewPhysicalAndroidWifiDiagnosticTests` finished **6 PASS / 1 multi-device NotExecuted / 0 FAIL** in 9m51s on vivo V2134 Android 12/API 31 over actual `wlan0`, no `adb reverse` ([TRX](../../tests/Pos.E2E.Tests/TestResults/current-strict-r17-physical-android-wifi.trx)). The redacted identity and transport attachments confirm the exact APK hash/model and Wi-Fi/no-reverse/`wlan0`. Passing coverage includes pair/login/cash/restart/outage recovery, permission denial, disabled-shop/operator-denial/retry, repeated discovery, manual-endpoint payment, field-error/aria and held-touch/no-zoom diagnostics. The multi-device concurrency case was NotExecuted because only one explicit phone was available; this run does not prove two-device concurrency, loyalty/promotion/inventory scenarios, or independent operator UAT. The exact Server apphost `6BC607DE3E93D3A6CB602635BBE6AC988B9E4F26FFD90A3BD120B38C45CA6191` (DLL `4438390232F1C4C6ADD75848EA848E3AE47174C3B319E145A2F284BA766872B4`) was temporarily Medium under the exact-hash run authorization and restored/verified Low; no matching process remained, ADB reported `device`, and payload hashes were unchanged. The TRX also records six non-failing `Cleanup pending` warnings while a temporary SQLite file was locked during the 2-second cleanup retry. Follow-up found no POS/test-host process; the six warned paths still contained generated app/WebView profile data including `data/pos.db3`. After verifying all six exact GUID directories were inside the isolated `artifacts/e2e-tmp/pos-webview-e2e` root and were not reparse points, we removed only those six; other E2E temp/evidence folders were left untouched. Earlier offline/unauthorized preflight attempts eventually stabilized; they did not install or relabel anything.
+**2026-10-10 strict-source physical Android run:** Built from code commit `755b1e7`. The dedicated lane2e arm64 APK (`com.beansandbills.pos.lane2e-Signed.apk`, SHA-256 `E616EBC5FDC2133D3A07C44C074FC73AA32CBCF19B75934FF8C4079DB5CD7F5F`) passed `aapt` identity/debuggable checks and was installed via harness `adb install -r` to `com.beansandbills.pos.lane2e` only; no clear/uninstall. The selected `WebViewPhysicalAndroidLanTests|WebViewPhysicalAndroidMobileTests|WebViewPhysicalAndroidWifiDiagnosticTests` finished **6 PASS / 1 multi-device NotExecuted / 0 FAIL** in 9m51s on vivo V2134 Android 12/API 31 over actual `wlan0`, no `adb reverse` (`current-strict-r17-physical-android-wifi.trx`). The redacted identity and transport attachments confirm the exact APK hash/model and Wi-Fi/no-reverse/`wlan0`. Passing coverage includes pair/login/cash/restart/outage recovery, permission denial, disabled-shop/operator-denial/retry, repeated discovery, manual-endpoint payment, field-error/aria and held-touch/no-zoom diagnostics. The multi-device concurrency case was NotExecuted because only one explicit phone was available; this run does not prove two-device concurrency, loyalty/promotion/inventory scenarios, or independent operator UAT. The exact Server apphost `6BC607DE3E93D3A6CB602635BBE6AC988B9E4F26FFD90A3BD120B38C45CA6191` (DLL `4438390232F1C4C6ADD75848EA848E3AE47174C3B319E145A2F284BA766872B4`) was temporarily Medium under the exact-hash run authorization and restored/verified Low; no matching process remained, ADB reported `device`, and payload hashes were unchanged. The TRX also records six non-failing `Cleanup pending` warnings while a temporary SQLite file was locked during the 2-second cleanup retry. Follow-up found no POS/test-host process; the six warned paths still contained generated app/WebView profile data including `data/pos.db3`. After verifying all six exact GUID directories were inside the isolated `artifacts/e2e-tmp/pos-webview-e2e` root and were not reparse points, we removed only those six; other E2E temp/evidence folders were left untouched. Earlier offline/unauthorized preflight attempts eventually stabilized; they did not install or relabel anything.
 
 ## Safety and scope
 
@@ -13,16 +13,16 @@ Earlier pre-strict physical run (shared font/title APK; 2026-10-10) passed **6 P
 - Parent serializes all builds and test launches. Do not run beside other native LAN/WebView suites. No OS, firewall, WiFi, rotation, permission, system-setting or power-policy changes are performed. Any such prerequisite needs parent/operator authorization.
 - The Android activity has **no Intent-extras-to-command-line bridge**. `am start -W -n <resolved MAUI component> --es pos.e2e.harness physical-lan --ez pos.e2e.synthetic true` passes metadata, not startup configuration. No Android bootstrap, certificate injection, direct remote login or cookie injection is used.
 
-Implementation: [device harness](../../tests/Pos.E2E.Tests/PhysicalAndroidApp.cs), [real Server fixture](../../tests/Pos.E2E.Tests/PhysicalAndroidLanFixture.cs), [feature scenarios](../../tests/Pos.E2E.Tests/WebViewPhysicalAndroidLanTests.cs). Existing [Windows real-app launcher](../../tests/Pos.E2E.Tests/WebViewApp.cs) owns an isolated Server store and WebView2 profile. The existing private pairing fixture cannot be directly reused: it binds loopback and requires a Windows Client binary. This fixture reuses the launcher, production Server stores and the same real shared-page interaction patterns instead.
+Implementation: `PhysicalAndroidApp.cs`, `PhysicalAndroidLanFixture.cs`, `WebViewPhysicalAndroidLanTests.cs`. Existing `WebViewApp.cs` owns an isolated Server store and WebView2 profile. The existing private pairing fixture cannot be directly reused: it binds loopback and requires a Windows Client binary. This fixture reuses the launcher, production Server stores and the same real shared-page interaction patterns instead.
 
 ## Prerequisite builds — parent only
 
 Run sequentially from the repository root after checking outstanding build/test jobs. Android requires the Android workload, SDK/build-tools and arm64 device support. Do not delete shared intermediate directories while another stream owns them; this repository has known cross-role intermediate-output contention.
 
 ```powershell
-dotnet publish src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0 -c Debug -p:PosDeploymentRole=LanServer -o artifacts/physical-android/server
+dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -c Debug -p:PosDeploymentRole=LanServer -o artifacts/physical-android/server
 
-dotnet publish src/Pos.App/Pos.App.csproj -f net10.0-android -c Debug -p:EnablePosAndroid=true -p:PosDeploymentRole=LanClient -p:ApplicationId=com.beansandbills.pos.lane2e -p:ApplicationTitle="POS LAN E2E" -p:RuntimeIdentifier=android-arm64 -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -o artifacts/physical-android/client
+dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net10.0-android -c Debug -p:EnablePosAndroid=true -p:PosDeploymentRole=LanClient -p:ApplicationId=com.beansandbills.pos.lane2e -p:ApplicationTitle="POS LAN E2E" -p:RuntimeIdentifier=android-arm64 -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -o artifacts/physical-android/client
 
 dotnet build tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug
 ```
@@ -35,7 +35,7 @@ These variables configure tests only. They introduce no production setting or re
 
 | Variable | Contract/default |
 | --- | --- |
-| `POS_RUN_WEBVIEW_E2E` | Required `1`; otherwise tests skip, never pass evidence. |
+| `POS_RUN_UNO_E2E` | Required `1`; otherwise tests skip, never pass evidence. |
 | `POS_E2E_LAN_SERVER_APP_PATH` | Required path to fresh Debug Windows LanServer executable; must include published WebView assets. |
 | `POS_E2E_ANDROID_APK_PATH` | Required path to dedicated Debug APK. |
 | `POS_E2E_ADB_PATH` | Absolute adb path; defaults to `C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe`. |
@@ -49,9 +49,9 @@ These variables configure tests only. They introduce no production setting or re
 Example setup (replace placeholders locally, not with credentials/customer data):
 
 ```powershell
-$env:POS_RUN_WEBVIEW_E2E = '1'
+$env:POS_RUN_UNO_E2E = '1'
 $env:POS_E2E_ADB_PATH = 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
-$env:POS_E2E_LAN_SERVER_APP_PATH = (Resolve-Path 'artifacts/physical-android/server/Pos.App.exe').Path
+$env:POS_E2E_LAN_SERVER_APP_PATH = (Resolve-Path 'artifacts/physical-android/server/Pos.Uno.exe').Path
 $env:POS_E2E_ANDROID_APK_PATH = '<absolute signed lane2e APK path>'
 $env:POS_E2E_ANDROID_SERIALS = '10HBCA0DT4001KH' # Add second/third authorized physical serials for multi-device acceptance.
 $env:POS_E2E_ANDROID_TRANSPORT = 'wifi'
@@ -62,7 +62,7 @@ Read-only parent preflight: `adb devices -l`, device Android/model, SDK aapt ava
 
 ## Exact focused test commands
 
-Parent first runs the fast [APK safety contracts](../../tests/Pos.E2E.Tests/PhysicalAndroidHarnessContractTests.cs), which launch no adb/app/browser and require no device opt-in:
+Parent first runs the fast `PhysicalAndroidHarnessContractTests.cs`, which launch no adb/app/browser and require no device opt-in:
 
 ```powershell
 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-build --filter 'TestCategory=AndroidHarnessContract' --logger 'trx;LogFileName=android-harness-contracts.trx'
@@ -107,17 +107,17 @@ No full WebView suite is selected. Opt-in is mandatory. A failure before the rea
 ## Earlier WLAN follow-up (2026-10-09, before the discovery fixes)
 
 - APK identity verified with aapt: exact `com.beansandbills.pos.lane2e`, debuggable, arm64; harness safety contracts **8/8 PASS** (`remaining-physical-harness-contracts.trx`). Only the dedicated APK was installed/updated; no clear/uninstall/business package access.
-- Discovery-based single-client selection **0/3 PASS, 3 failed, 0 skipped** ([TRX](../../tests/Pos.E2E.Tests/TestResults/remaining-physical-android-wifi.trx)): timeout waiting for discovered Server; pairing, cash/recovery and permission assertions not reached. Private host text in failure logs was redacted without changing counters/outcomes, and future discovery timeout diagnostics omit the endpoint.
-- Separate [manual-endpoint diagnostic](../../tests/Pos.E2E.Tests/WebViewPhysicalAndroidWifiDiagnosticTests.cs) **1/1 PASS** ([TRX](../../tests/Pos.E2E.Tests/TestResults/remaining-physical-wifi-manual-endpoint-diagnostic.trx)): existing endpoint UI → one-tap request → Server approval → login → one cash order/ledger → no Client database. Uses `wifi`, verifies Android route `wlan0` and no reverse tunnel. No broadcast-discovery pass or full original scenario pass is inferred.
+- Discovery-based single-client selection **0/3 PASS, 3 failed, 0 skipped** (`remaining-physical-android-wifi.trx`): timeout waiting for discovered Server; pairing, cash/recovery and permission assertions not reached. Private host text in failure logs was redacted without changing counters/outcomes, and future discovery timeout diagnostics omit the endpoint.
+- Separate `WebViewPhysicalAndroidWifiDiagnosticTests.cs` **1/1 PASS** (`remaining-physical-wifi-manual-endpoint-diagnostic.trx`): existing endpoint UI → one-tap request → Server approval → login → one cash order/ledger → no Client database. Uses `wifi`, verifies Android route `wlan0` and no reverse tunnel. No broadcast-discovery pass or full original scenario pass is inferred.
 - Exact final Server apphost/DLL hashes were checked before each launch. User explicitly authorized this physical test session's temporary Low→Medium→Low; Server label restored/verified Low, no DACL/firewall/trust changes. Host's existing rule allows exact executable TCP/UDP; lack of discovery is under investigation, not proven network isolation or product root cause.
 - New diagnostic changes tests only, no production configuration/schema/package identity behavior. Manual WiFi/recovery, multi-client concurrency, keyboard/safe-area and signed deployment remain open.
 
 ## Historical result on the connected device (2026-10-08, USB transport)
 
-`FullyQualifiedName~WebViewPhysicalAndroidLanTests`, `POS_RUN_WEBVIEW_E2E=1`,
+`FullyQualifiedName~WebViewPhysicalAndroidLanTests`, `POS_RUN_UNO_E2E=1`,
 `POS_E2E_ANDROID_TRANSPORT=usb-reverse`, APK `com.beansandbills.pos.lane2e` (debuggable, arm64-v8a, install `-r`),
 rebuilt from the final source after the Server-priced bill and manual-discount settlement gates, including the coupon/promotion fail-closed preparation guard: **3 passed, 1 skipped, 0 failed**,
-[TRX](../../tests/Pos.E2E.Tests/TestResults/physical-android-final-current.trx). This supersedes earlier 3/1/0 runs from pre-projection source; counts remain unchanged.
+`physical-android-final-current.trx`. This supersedes earlier 3/1/0 runs from pre-projection source; counts remain unchanged.
 
 - **PASS** `Pair_login_cash_restart_and_server_outage_recovery_device1`: real one-tap request → operator approval in the
   Windows UI → wrong password stays on login with zero orders → valid login → exact cash sale committed Server-side →

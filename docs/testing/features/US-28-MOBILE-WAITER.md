@@ -123,21 +123,21 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewWaiterTests` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewWaiterTests` với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
 ## Automated evidence — 2026-09-15 final US28 run
 
-- Command: `POS_RUN_WEBVIEW_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~WebViewWaiterTests" --logger "trx;LogFileName=us28-final-20260915.trx" --results-directory TestResults`.
+- Command: `POS_RUN_UNO_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-build --filter "FullyQualifiedName~WebViewWaiterTests" --logger "trx;LogFileName=us28-final-20260915.trx" --results-directory TestResults`.
 - Result: **4/4 passed, 0 failed, 0 skipped in 1m12s**.
 - Evidence: `TestResults/us28-final-20260915.trx` (local test artifact; do not treat as deployment sign-off).
 - User confirmed **US28-01..06 PASS** on 2026-09-15.
 
 ## Historical automated evidence — 2026-09-14 Settings toggle rerun
 
-- App and E2E projects built successfully with serialized MSBuild against `C:/tmp/pos-build-us28-toggle-serial/.../Pos.App.exe`.
+- App and E2E projects built successfully with serialized MSBuild against `C:/tmp/pos-build-us28-toggle-serial/.../Pos.Uno.exe`.
 - New persisted Settings-toggle case: **1/1 passed**.
 - Full `WebViewWaiterTests` grouped run: **3/4 passed**, with the one failure occurring before assertions while initial WebView content was unavailable; isolated retry of that manager/phone case passed **1/1**. All four waiter cases therefore have current focused passing executions.
 - 2026-09-14 route-split regression run: **10/10 passed, 0 failed, 0 skipped**. It covers the four waiter workflows, four `/waiter-devices` responsive surfaces, route permission denial, and verifies that disabling US13 hides only QR self-order while US28 navigation/direct route remain available.

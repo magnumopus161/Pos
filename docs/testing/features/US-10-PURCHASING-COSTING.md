@@ -359,9 +359,9 @@ Evidence tối thiểu:
 
 - Core: `tests/Pos.Core.Tests/InventoryTests.cs` — movement, moving-average cost và idempotency.
 - WebView: `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs`.
-- Evidence 2026-09-12: focused WebView runs with `POS_RUN_WEBVIEW_E2E=1` passed for optional-card hiding (`Inventory_optional_cards_follow_feature_toggles_and_dependencies`, **1/1**), supplier/archive and disabled inventory route coverage (**2/2**), receive idempotency (**1/1**), plus recipe/stock-alert coverage (**2/2**).
-- Permission evidence 2026-09-12: `POS_RUN_WEBVIEW_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied" -p:BuildTailwind=false` — **11/11 passed**.
-- Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_WEBVIEW_E2E=1`; skipped là **NOT RUN**.
+- Evidence 2026-09-12: focused WebView runs with `POS_RUN_UNO_E2E=1` passed for optional-card hiding (`Inventory_optional_cards_follow_feature_toggles_and_dependencies`, **1/1**), supplier/archive and disabled inventory route coverage (**2/2**), receive idempotency (**1/1**), plus recipe/stock-alert coverage (**2/2**).
+- Permission evidence 2026-09-12: `POS_RUN_UNO_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied" -p:BuildTailwind=false` — **11/11 passed**.
+- Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_UNO_E2E=1`; skipped là **NOT RUN**.
 - Automated test không thay thế manual UAT về nội dung, bố cục và thao tác người dùng.
 
 ## Bằng chứng thủ công

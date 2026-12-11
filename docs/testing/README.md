@@ -1,70 +1,91 @@
 # Manual feature testing
 
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa dry-run độc lập
+**Applies to:** current development build (`src/Pos.Uno`) · **Schema:** 1 · **Owner:** Product QA · **Last verified:** not yet dry-run by a non-author
 
-Thư mục [`features`](features/) chứa hướng dẫn UAT cho các capability hiện hành trong roadmap và các US bổ sung cho nền tảng app đã có test coverage nhưng trước đây bị thiếu trong danh sách manual: US-00, US-31, US-32, US-33, US-34. Mỗi guide dùng dữ liệu synthetic và kiểm tra happy path, invalid/boundary, disabled/unavailable, permission denial, restart/offline, failure/retry/recovery, persisted/report effects và cleanup. Danh sách tài khoản/role mẫu để chuẩn bị database UAT nằm ở [`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md).
+The [`features`](features/) folder holds the UAT guides for the capabilities that currently exist in the product. They
+cover the roadmap features plus the platform guides that used to be missing from the manual list: US-00, US-31, US-32,
+US-33 and US-34. Every guide uses synthetic data and checks the happy path, invalid/boundary input, disabled or
+unavailable states, permission denial, restart/offline behaviour, failure/retry/recovery, persisted report or audit
+effects, and cleanup. Sample accounts and roles for preparing a UAT database are listed in
+[`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md), and the current automated evidence is summarised in
+[`UNO-E2E-STATUS.md`](UNO-E2E-STATUS.md).
 
-## Danh sách US theo thứ tự test từ lúc khởi động app
+## Guide order for a full manual regression
 
-Thứ tự này dùng cho full manual regression trên database/profile sạch: bắt đầu từ cài đặt/khởi động, qua cấu hình nền, vận hành bán hàng, kiểm tra back-office, rồi mới tới đối soát offline, licence/update và quality gates.
+The order below follows the app from first start to release gate. Use it on a clean profile and database: install and
+start, configure the platform, run sales, check the back office, then close out offline reconciliation, distribution and
+the quality gates.
 
-| Thứ tự | US | Khi test trong luồng khởi động/vận hành |
+| Order | Feature | When to test it in the start-up/operational flow |
 |---:|---|---|
-| 1 | [US-20 — Installer, update, rollback và license](features/US-20-DISTRIBUTION-LICENSE.md) | Trước khi mở app: cài đặt, identity, data path, license/grace. |
-| 2 | [US-30 — Tài liệu, UAT, đào tạo và triển khai](features/US-30-DOCUMENTATION.md) | Chuẩn bị test account, cấu hình, backup/runbook và checklist dry-run. |
-| 3 | [US-00 — Khởi động, setup, đăng nhập, session và mở ca](features/US-00-STARTUP-AUTH-SESSION-SHIFT.md) | Mở app lần đầu: setup admin, login/logout, route gate, open shift. |
-| 4 | [US-31 — Quản lý người dùng, vai trò và phân quyền](features/US-31-USER-ROLE-ADMINISTRATION.md) | Tạo đủ role/account UAT trước khi kiểm tra permission denial. |
-| 5 | [US-34 — Settings, navigation, UI contract và accessibility](features/US-34-SETTINGS-NAVIGATION-UI-ACCESSIBILITY.md) | Smoke navigation/settings/shared UI trước khi đi sâu domain. |
-| 6 | [US-15 — Sao lưu, phục hồi và xuất dữ liệu](features/US-15-BACKUP-RESTORE.md) | Xác nhận backup/restore baseline trước khi nhập hoặc sửa dữ liệu lớn. |
-| 7 | [US-26 — Import dữ liệu và onboarding](features/US-26-DATA-ONBOARDING.md) | Nạp dữ liệu mẫu/go-live nếu không tạo thủ công. |
-| 8 | [US-32 — Quản lý món, danh mục, VAT, option và combo](features/US-32-MENU-CATALOG-OPTIONS-COMBOS-VAT.md) | Tạo menu/catalog nền trước khi bán hàng. |
-| 9 | [US-01 — Bàn và khu vực](features/US-01-DINING-TABLES.md) | Cấu hình khu vực/bàn đầu tiên sau setup/login. |
-| 10 | [US-21 — Thiết bị và chẩn đoán hỗ trợ](features/US-21-HARDWARE-SUPPORT.md) | Cấu hình/kiểm tra printer, label, cash drawer, support bundle. |
-| 11 | [US-08 — Kho nguyên liệu](features/US-08-INVENTORY.md) | Tạo nguyên liệu, tồn đầu kỳ và đơn vị tính. |
-| 12 | [US-10 — Nhà cung cấp, nhập hàng và giá vốn](features/US-10-PURCHASING-COSTING.md) | Tạo supplier/phiếu nhập để có tồn và giá vốn. |
-| 13 | [US-09 — Công thức và tự động trừ kho](features/US-09-RECIPES.md) | Gắn công thức vào món/option trước khi bán. |
-| 14 | [US-11 — Cảnh báo và chặn hết món](features/US-11-STOCK-ALERTS.md) | Kiểm tra low/out-of-stock trước checkout. |
-| 15 | [US-06 — Khách hàng](features/US-06-CUSTOMERS.md) | Tạo/tìm khách trước khi gắn vào order. |
-| 16 | [US-07 — Loyalty và hạng thành viên](features/US-07-LOYALTY.md) | Cấu hình điểm/hạng sau khi có khách hàng. |
-| 17 | [US-24 — Price book và service charge](features/US-24-CONTEXTUAL-PRICING.md) | Thiết lập giá/phụ thu trước khi tạo đơn. |
-| 18 | [US-27 — Khuyến mãi, coupon và loyalty live](features/US-27-LIVE-PROMOTIONS.md) | Tạo coupon/promotion live trước checkout. |
-| 19 | [US-23 — Đặt bàn, waitlist và tiền cọc](features/US-23-RESERVATIONS.md) | Tạo đặt bàn/cọc trước khi mở bill tại bàn. |
-| 20 | [US-33 — Bán hàng, checkout, đơn hàng, lịch sử và in hóa đơn](features/US-33-SALES-CHECKOUT-ORDERS-HISTORY-RECEIPTS.md) | Kiểm tra counter sales nền trước các luồng bill/payment nâng cao. |
-| 21 | [US-02 — Chuyển bàn, gộp và tách bill](features/US-02-BILL-OPERATIONS.md) | Vận hành open bill: chuyển/gộp/tách trước thanh toán. |
-| 22 | [US-04 — In tem ly](features/US-04-CUP-LABELS.md) | In tem cho line/cart sau khi chọn món/options. |
-| 23 | [US-13 — QR tự gọi món tại bàn](features/US-13-TABLE-QR-SELF-ORDER.md) | Khách tạo order từ bàn, nhân viên duyệt vào bill. |
-| 24 | [US-28 — Mobile waiter qua LAN](features/US-28-MOBILE-WAITER.md) | Nhân viên order tại bàn qua thiết bị phụ. |
-| 25 | [US-14 — Đơn giao hàng/online](features/US-14-ONLINE-ORDERS.md) | Nhận/mapping đơn từ kênh ngoài vào POS. |
-| 26 | [US-25 — Thanh toán tích hợp và đối soát](features/US-25-PAYMENT-RECONCILIATION.md) | Thanh toán provider, callback/polling và exception queue. |
-| 27 | [US-19 — Hóa đơn điện tử production](features/US-19-EINVOICE.md) | Phát hành/retry/correction invoice sau paid order. |
-| 28 | [US-16 — Hủy và hoàn tiền giao dịch](features/US-16-FINANCIAL-CORRECTIONS.md) | Sửa sai paid order, kiểm tra reversal liên hoàn. |
-| 29 | [US-17 — Sổ quỹ và thu/chi](features/US-17-CASH-LEDGER.md) | Paid-in/out, refund/change ledger và close-shift reconciliation. |
-| 30 | [US-05 — Báo cáo món, option và ca](features/US-05-PERFORMANCE-REPORTS.md) | Đối chiếu doanh thu, top item, payment mix sau khi có dữ liệu bán. |
-| 31 | [US-18 — Khôi phục crash và idempotency](features/US-18-CRASH-RECOVERY.md) | Restart/fault injection sau khi có cart/bill/payment/ledger. |
-| 32 | [US-29 — Chấm công, lịch làm và báo cáo nhân sự](features/US-29-WORKFORCE.md) | Kiểm tra nhân sự sau khi user/ca/vận hành cơ bản đã ổn. |
-| 33 | [US-22 — Cổng chất lượng và bảo mật phát hành](features/US-22-RELEASE-GATE.md) | Chạy cuối cùng để gom evidence, waiver và quyết định release. |
+| 1 | [US-20 — Installer, update, rollback and licence](features/US-20-DISTRIBUTION-LICENSE.md) | Before opening the app: installation, identity, data path, licence/grace. |
+| 2 | [US-30 — Documentation, UAT, training and deployment](features/US-30-DOCUMENTATION.md) | Prepare test accounts, configuration, backup/runbook and the dry-run checklist. |
+| 3 | [US-00 — Start-up, setup, sign-in, session and open shift](features/US-00-STARTUP-AUTH-SESSION-SHIFT.md) | First launch: administrator setup, sign-in/sign-out, route gating, open shift. |
+| 4 | [US-31 — Users, roles and permissions](features/US-31-USER-ROLE-ADMINISTRATION.md) | Create the UAT roles/accounts before testing permission denial. |
+| 5 | [US-34 — Settings, navigation, UI contract and accessibility](features/US-34-SETTINGS-NAVIGATION-UI-ACCESSIBILITY.md) | Navigation/settings/shared-UI smoke before going deeper into the domain. |
+| 6 | [US-15 — Backup, restore and data export](features/US-15-BACKUP-RESTORE.md) | Confirm the backup/restore baseline before importing or changing large data sets. |
+| 7 | [US-26 — Data import and onboarding](features/US-26-DATA-ONBOARDING.md) | Load sample or go-live data when it is not entered by hand. |
+| 8 | [US-32 — Menu, catalogue, VAT, options and combos](features/US-32-MENU-CATALOG-OPTIONS-COMBOS-VAT.md) | Create the base catalogue before selling. |
+| 9 | [US-01 — Tables and areas](features/US-01-DINING-TABLES.md) | Configure the first areas/tables after setup and sign-in. |
+| 10 | [US-21 — Hardware and support diagnostics](features/US-21-HARDWARE-SUPPORT.md) | Configure and check printer, label, cash drawer and the support bundle. |
+| 11 | [US-08 — Ingredient inventory](features/US-08-INVENTORY.md) | Create ingredients, opening stock and units. |
+| 12 | [US-10 — Suppliers, purchasing and cost](features/US-10-PURCHASING-COSTING.md) | Create suppliers and purchase receipts so stock and cost exist. |
+| 13 | [US-09 — Recipes and automatic stock deduction](features/US-09-RECIPES.md) | Attach recipes to products/options before selling. |
+| 14 | [US-11 — Stock alerts and blocking](features/US-11-STOCK-ALERTS.md) | Check low/out-of-stock handling before checkout. |
+| 15 | [US-06 — Customers](features/US-06-CUSTOMERS.md) | Create and search a customer before attaching one to an order. |
+| 16 | [US-07 — Loyalty and membership tiers](features/US-07-LOYALTY.md) | Configure points and tiers once customers exist. |
+| 17 | [US-24 — Price books and service charges](features/US-24-CONTEXTUAL-PRICING.md) | Set prices and surcharges before creating orders. |
+| 18 | [US-27 — Promotions, coupons and live loyalty](features/US-27-LIVE-PROMOTIONS.md) | Create live coupons/promotions before checkout. |
+| 19 | [US-23 — Reservations, waitlist and deposits](features/US-23-RESERVATIONS.md) | Create a reservation/deposit before opening a bill at that table. |
+| 20 | [US-33 — Sales, checkout, orders, history and receipts](features/US-33-SALES-CHECKOUT-ORDERS-HISTORY-RECEIPTS.md) | Verify baseline counter sales before advanced bill/payment flows. |
+| 21 | [US-02 — Bill transfer, merge and split](features/US-02-BILL-OPERATIONS.md) | Operate open bills: transfer, merge and split before payment. |
+| 22 | [US-04 — Cup labels](features/US-04-CUP-LABELS.md) | Print labels for lines/cart after choosing products and options. |
+| 23 | [US-13 — Table QR self-ordering](features/US-13-TABLE-QR-SELF-ORDER.md) | A guest orders from the table; staff approve it into a bill. |
+| 24 | [US-28 — LAN mobile waiter](features/US-28-MOBILE-WAITER.md) | Staff order at the table from a secondary device. |
+| 25 | [US-14 — Delivery/online orders](features/US-14-ONLINE-ORDERS.md) | Receive and map external-channel orders into the POS. |
+| 26 | [US-25 — Integrated payments and reconciliation](features/US-25-PAYMENT-RECONCILIATION.md) | Provider payments, callback/polling and the exception queue. |
+| 27 | [US-19 — Production e-invoice](features/US-19-EINVOICE.md) | Issue, retry and correct invoices after a paid order. |
+| 28 | [US-16 — Cancellation and refund](features/US-16-FINANCIAL-CORRECTIONS.md) | Correct a paid order and check the chained reversal. |
+| 29 | [US-17 — Cash ledger and paid in/out](features/US-17-CASH-LEDGER.md) | Paid-in/out, refund/change entries and close-shift reconciliation. |
+| 30 | [US-05 — Item, option and shift reports](features/US-05-PERFORMANCE-REPORTS.md) | Compare revenue, top items and payment mix once sales data exists. |
+| 31 | [US-18 — Crash recovery and idempotency](features/US-18-CRASH-RECOVERY.md) | Restart and fault injection once cart/bill/payment/ledger data exists. |
+| 32 | [US-29 — Attendance, scheduling and workforce reports](features/US-29-WORKFORCE.md) | Check workforce once users, shifts and basic operations are stable. |
+| 33 | [US-22 — Release quality and security gate](features/US-22-RELEASE-GATE.md) | Run last, to collect evidence, waivers and the release decision. |
 
-Website license Pos ngoài US-01→US-30: [License portal website](features/LICENSE-PORTAL-WEBSITE.md). Bộ [Commercial account registration](features/COMMERCIAL-ACCOUNT-REGISTRATION.md) đã bị **xoá ngày 2026-09-11** cùng nền tảng Commercial; mọi case trong đó là `BLOCKED` và không được tính là bằng chứng.
+Beyond US-01→US-30 there are two extra guides: the [licence portal website](features/LICENSE-PORTAL-WEBSITE.md) and
+[branch reports offline](features/BRANCH-REPORTS-OFFLINE.md). The [Commercial account registration](features/COMMERCIAL-ACCOUNT-REGISTRATION.md)
+guide was **retired on 2026-09-11** together with the Commercial platform: every case in it is `BLOCKED` and it is not
+evidence of anything.
 
-## Cách chạy và theo dõi tiến độ
+## How to run a guide and track progress
 
-Tất cả feature guide hiện hành dùng cùng checklist thực thi:
+Every current feature guide follows the same execution checklist:
 
-1. Mở guide theo đúng thứ tự trong bảng trên và điền `App version/commit`, `Database/profile`, `Tester`, `Ngày giờ`.
-2. Kiểm tra điều kiện tiên quyết và dữ liệu synthetic; không dùng dữ liệu khách hàng thật.
-3. Chạy từng dòng có ID (`US00-01`, `US01-01`, …) theo thứ tự và cập nhật ngay một trạng thái:
-   - `PASS`: đã chạy thủ công và đạt trên build/profile đã ghi;
-   - `FAIL`: kết quả sai, phải ghi issue/evidence;
-   - `BLOCKED`: chưa thể chạy vì dependency/config/hardware, phải ghi blocker;
-   - `NOT RUN`: chưa chạy;
-   - `RETEST REQUIRED`: evidence PASS cũ không còn hợp lệ do thay đổi liên quan.
-4. Ghi screenshot/log đã redaction hoặc issue ngay tại cột **Evidence / Issue** của case, không chỉ ghi kết quả chung ở cuối feature.
-5. Chạy automated filter được map với `POS_RUN_WEBVIEW_E2E=1` nếu là WebView; skipped là chưa chạy và automated PASS không tự đổi manual case thành PASS.
-6. Hoàn tất phần ảnh hưởng liên quan và cleanup trước khi sang guide tiếp theo.
-7. Một người không phải tác giả dry-run trên profile/database sạch. Không chuyển Done/Go nếu chữ ký, provider/hardware hoặc clean-machine evidence còn trống.
+1. Open the guide in the order given above and fill in `App version/commit`, `Database/profile`, `Tester` and
+   `Date/time`.
+2. Check the prerequisites and prepared synthetic data. Never use real customer data.
+3. Run every line that has an ID (`US00-01`, `US01-01`, …) in order and set exactly one status immediately:
+   - `PASS` — executed by hand on the recorded build/profile and it worked;
+   - `FAIL` — wrong result; record an issue and evidence;
+   - `BLOCKED` — cannot run because of a missing dependency/config/hardware; record the blocker;
+   - `NOT RUN` — not executed;
+   - `RETEST REQUIRED` — the old `PASS` is no longer valid because related code, configuration, permission or shared UI changed.
+4. Put redacted screenshots/logs or the issue reference in the case's **Evidence / Issue** cell, not only in a summary at
+   the end of the feature.
+5. For automation, run the focused Uno E2E group with `POS_RUN_UNO_E2E=1` (see
+   [`UNO-E2E-STATUS.md`](UNO-E2E-STATUS.md)). A skipped test counts as "not run", and an automated pass never turns a
+   manual case into `PASS` on its own.
+6. Finish the affected cases and the cleanup before moving to the next guide.
+7. A person who is not the feature author dry-runs the guide on a clean profile/database. Do not mark a feature `Done` or
+   the release `GO` while signatures, provider/hardware evidence or clean-machine evidence are still missing.
 
-## Kiểm soát drift
+## Drift control
 
-Chạy `powershell -File scripts/test-documentation.ps1`. Gate yêu cầu đủ 30 guide roadmap bắt buộc, chấp nhận thêm guide bổ sung cho nền tảng app, đồng thời kiểm tra metadata/sections/scenarios, **bảng tiến độ theo từng case có ID + trạng thái + evidence**, local links hợp lệ, catalog đủ literal environment keys và không có assignment secret đáng ngờ. Kết quả được lưu dưới `artifacts/documentation-gate/` và release gate thu thập thành evidence bắt buộc.
+Run `powershell -File scripts/test-documentation.ps1`. The gate requires all 30 mandatory roadmap guides, accepts extra
+platform guides, and checks metadata/sections/scenarios, a **per-case progress table with ID + status + evidence**,
+valid local links, a complete literal environment-key catalogue, and the absence of suspicious secret assignments.
+Results are written under `artifacts/documentation-gate/`, and the release gate collects them as mandatory evidence.
 
-Automated coverage lịch sử và lệnh chạy nằm tại [`tests/Pos.E2E.Tests/COVERAGE.md`](../../tests/Pos.E2E.Tests/COVERAGE.md). Manual UAT không thay thế unit/component/E2E; automated tests không thay thế manual UAT, training hoặc external certification.
+Automated coverage and the exact commands live in
+[`tests/Pos.E2E.Tests/COVERAGE.md`](../../tests/Pos.E2E.Tests/COVERAGE.md). Manual UAT does not replace unit/component/E2E
+tests, and automated tests do not replace manual UAT, training or external certification.

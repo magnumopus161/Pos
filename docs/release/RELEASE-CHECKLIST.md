@@ -18,7 +18,7 @@ Run from a clean, immutable candidate commit on the dedicated Windows release ru
 
 This also runs the documentation gate, which requires all 30 feature guides, mandatory persona/operational files, valid local links, cataloged literal environment keys, and no suspicious secret assignment. Missing signed manual evidence keeps the default invocation at NO-GO.
 
-The gate runs audited restore, deterministic Release build, signed MSIX and update-manifest verification, clean install/upgrade/data-retention rehearsal, Core/App/migration tests, the complete real WebView suite with `POS_RUN_WEBVIEW_E2E=1`, keyboard/page-quality extraction, and a transitive package audit. It retains logs, TRX, evidence, and decisions under `artifacts/release-gate`.
+The gate runs audited restore, deterministic Release build, signed MSIX and update-manifest verification, clean install/upgrade/data-retention rehearsal, Core/App/migration tests, the complete real WebView suite with `POS_RUN_UNO_E2E=1`, keyboard/page-quality extraction, and a transitive package audit. It retains logs, TRX, evidence, and decisions under `artifacts/release-gate`.
 
 ## Evidence contract
 

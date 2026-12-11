@@ -1,6 +1,6 @@
 # US-08 — Kho nguyên liệu
 
-> **2026-10-10 LAN inventory integration — RETEST REQUIRED:** LAN draft checkout preflights recipe/stock policy before payment without deducting, then records stock movement atomically with settlement. Prior App 139/139 and native `LanCheckoutPreparation` 17/17 evidence ([historical TRX](../../../tests/Pos.E2E.Tests/TestResults/lan-checkout-preparation-current.trx)) predates authorization/remote-method changes and is not current acceptance. The pre-strict combined App regression 153/153 is historical for the final DTO/adapter; current strict Core/App regressions pass 19/19 and 68/68; the pre-Round48 strict-source native draft/preparation E2Es passed 47/47, 0 skipped and now need current-source retest after the Round48 E2E startup-guard change (see [LAN draft acceptance](../LAN-DRAFT-BILL.md)); the broader 54-case selection was 53/54 with one transient local-sale back-button timeout, which passed 1/1 in isolation, including inventory no-deduction-at-prepare/exactly-once settlement. Run manual US08-19 on a dedicated approved environment; do not change labels without explicit approval. See [LAN draft acceptance](../LAN-DRAFT-BILL.md).
+> **2026-10-10 LAN inventory integration — RETEST REQUIRED:** LAN draft checkout preflights recipe/stock policy before payment without deducting, then records stock movement atomically with settlement. Prior App 139/139 and native `LanCheckoutPreparation` 17/17 evidence (`lan-checkout-preparation-current.trx`) predates authorization/remote-method changes and is not current acceptance. The pre-strict combined App regression 153/153 is historical for the final DTO/adapter; current strict Core/App regressions pass 19/19 and 68/68; the pre-Round48 strict-source native draft/preparation E2Es passed 47/47, 0 skipped and now need current-source retest after the Round48 E2E startup-guard change (see [LAN draft acceptance](../LAN-DRAFT-BILL.md)); the broader 54-case selection was 53/54 with one transient local-sale back-button timeout, which passed 1/1 in isolation, including inventory no-deduction-at-prepare/exactly-once settlement. Run manual US08-19 on a dedicated approved environment; do not change labels without explicit approval. See [LAN draft acceptance](../LAN-DRAFT-BILL.md).
 
 **Capability:** US-08 — Kho nguyên liệu · **Route:** `/inventory` · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
@@ -108,7 +108,7 @@ Các case sau không dùng xác nhận thủ công thay thế:
 - `US08-10`: restart/persistence.
 - `US08-11`: failure/retry/idempotency.
 
-Chạy với `POS_RUN_WEBVIEW_E2E=1`; skipped là **NOT RUN**, không phải PASS. Ghi tên test, tổng passed/failed và đường dẫn `.trx` vào evidence trước khi đổi trạng thái.
+Chạy với `POS_RUN_UNO_E2E=1`; skipped là **NOT RUN**, không phải PASS. Ghi tên test, tổng passed/failed và đường dẫn `.trx` vào evidence trước khi đổi trạng thái.
 
 ## Ảnh hưởng liên quan
 

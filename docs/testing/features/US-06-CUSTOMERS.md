@@ -82,8 +82,8 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; `Customer_create_search_attach_checkout_and_history_snapshot_persist`, `Customer_history_archive_and_duplicate_failure_retry_are_actionable`, và customer case của `Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; chạy với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; `Customer_create_search_attach_checkout_and_history_snapshot_persist`, `Customer_history_archive_and_duplicate_failure_retry_are_actionable`, và customer case của `Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; chạy với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 

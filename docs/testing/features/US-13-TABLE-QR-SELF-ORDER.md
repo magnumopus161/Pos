@@ -96,14 +96,14 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; complete US13 filter: `FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; complete US13 filter: `FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders` với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
 ## Automated evidence
 
-- 2026-09-14 current post-US28-split run: `POS_RUN_WEBVIEW_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us13-us28-split/bin/Pos.App/debug_net10.0-windows10.0.19041.0_win-x64/Pos.App.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-build --filter "FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders" ...` — **9/9 passed, 0 failed, 0 skipped, 2m29s**. TRX local: `tests/Pos.E2E.Tests/TestResults/us13-after-us28-split-2026-09-14.trx` (TestResults là artifact được git-ignore theo policy).
+- 2026-09-14 current post-US28-split run: `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us13-us28-split/bin/Pos.App/debug_net10.0-windows10.0.19041.0_win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-build --filter "FullyQualifiedName~WebViewSelfOrderTests|Name~Disabled_self_order_module_is_hidden_and_direct_route_is_denied|Name~self-orders" ...` — **9/9 passed, 0 failed, 0 skipped, 2m29s**. TRX local: `tests/Pos.E2E.Tests/TestResults/us13-after-us28-split-2026-09-14.trx` (TestResults là artifact được git-ignore theo policy).
 - 2026-09-13 historical run: `WebViewSelfOrderTests` — **3/3 passed**.
 - 2026-09-14 `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --no-restore --filter FullyQualifiedName~SelfOrderTests ...` — **6/6 passed**.
 - The 9-test run contains 3 `WebViewSelfOrderTests`, 4 responsive `/self-orders` surface tests, 1 cashier permission test and 1 disabled-module test; these tests were executed, not inferred or skipped.

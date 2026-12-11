@@ -65,8 +65,8 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewWorkforceTests` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewWorkforceTests` với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
@@ -104,14 +104,14 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 - Focused workforce surface audits at 1440 px and 390 px: **2/2 passed**; TRX: `TestResults/us29-time-input-responsive-20260915.trx`.
 - `DesignSystemContractTests`: **15/15 passed** after the UI change.
 - Manual visual retest is still required at desktop and narrow width before restoring US29-01 to PASS.
-- Earlier same-day `WebViewWorkforceTests.Attendance_break_restart_schedule_and_reasoned_correction_are_durable`: **1/1 passed, 0 failed, 0 skipped** in 32 seconds with `POS_RUN_WEBVIEW_E2E=1`; TRX: `TestResults/us29-workforce-rerun-20260915.trx`.
+- Earlier same-day `WebViewWorkforceTests.Attendance_break_restart_schedule_and_reasoned_correction_are_durable`: **1/1 passed, 0 failed, 0 skipped** in 32 seconds with `POS_RUN_UNO_E2E=1`; TRX: `TestResults/us29-workforce-rerun-20260915.trx`.
 - The first invocation reached CSV export before the asynchronous JS callback completed; the E2E assertion was synchronized with the callback and the focused rerun passed. This was test timing stabilization, not a product behavior repair.
 - User independently confirmed the basic US29-01 attendance/restart steps on the local UAT-29 employee profile. Schedule, correction and CSV remain automated evidence rather than manual sign-off.
 
 ## Automated evidence — 2026-09-14 focused rerun
 
-- App build: **succeeded**, 0 errors, output `C:/tmp/pos-build-us29-verify/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.App.exe`.
-- `WebViewWorkforceTests.Attendance_break_restart_schedule_and_reasoned_correction_are_durable`: **1/1 passed** with `POS_RUN_WEBVIEW_E2E=1`; includes two app restarts, audit actor/reason and workforce CSV assertions.
+- App build: **succeeded**, 0 errors, output `C:/tmp/pos-build-us29-verify/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe`.
+- `WebViewWorkforceTests.Attendance_break_restart_schedule_and_reasoned_correction_are_durable`: **1/1 passed** with `POS_RUN_UNO_E2E=1`; includes two app restarts, audit actor/reason and workforce CSV assertions.
 - `WebViewUserTests.Disabled_workforce_module_is_hidden_and_direct_route_is_denied`: **1/1 passed**.
 - Focused cashier permission parameter for `/workforce`: **1/1 passed**.
 - Core `WorkforceTests` plus adjacent `WorkShiftSchedulerTests`: **12/12 passed**; the workforce subset is **6/6** and covers state guards, overlap, version/replay safety, retention/audit, report attribution and CSV export permission.
