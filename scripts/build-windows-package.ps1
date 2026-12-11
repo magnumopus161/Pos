@@ -31,8 +31,8 @@ if ($eku.Count -eq 0 -or $codeSigningOid -notin $eku) { throw 'Signing certifica
 $packageDir = Join-Path $OutputDirectory 'package'
 Remove-Item $packageDir -Recurse -Force -ErrorAction SilentlyContinue
 $protectedHashPaths = @{
-    'Pos.Core.dll' = Join-Path $root 'src/Pos.App/obj/protected-core.sha256'
-    'Pos.Data.dll' = Join-Path $root 'src/Pos.App/obj/protected-data.sha256'
+    'Pos.Core.dll' = Join-Path $root 'src/Pos.Uno/obj/protected-core.sha256'
+    'Pos.Data.dll' = Join-Path $root 'src/Pos.Uno/obj/protected-data.sha256'
 }
 foreach ($receipt in $protectedHashPaths.Values) { Remove-Item -LiteralPath $receipt -Force -ErrorAction SilentlyContinue }
 if ($ProtectAssemblies) {
@@ -46,12 +46,12 @@ if (-not $alreadyInstalled) { $store.Add($certificate) }
 $store.Close()
 try {
     # Package version is cached in generated manifests; clean first so consecutive channel builds cannot reuse it.
-    & dotnet clean src/Pos.App/Pos.App.csproj -c Release -f net10.0-windows10.0.19041.0 --nologo --verbosity quiet
+    & dotnet clean src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) { throw "MSIX clean failed with exit code $LASTEXITCODE." }
     # MSBuild signs by certificate thumbprint, so the PFX password never enters process arguments or logs.
     $protectionProperties = @()
     if ($ProtectAssemblies) { $protectionProperties = @('-p:PosProtectAssemblies=true', '-p:PublishReadyToRun=false') }
-    & dotnet publish src/Pos.App/Pos.App.csproj -c Release -f net10.0-windows10.0.19041.0 `
+    & dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 `
         -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=true `
         -p:PackageCertificateThumbprint=$($certificate.Thumbprint) `
         -p:ApplicationDisplayVersion=$Version -p:ApplicationVersion=$Build -p:AppxPackageVersion="$Version.$Build" `
@@ -73,7 +73,7 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -n
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
 try {
-    # This is packaging hygiene, not obfuscation: the app's IL and Blazor assets remain
+    # This is packaging hygiene, not obfuscation: the app's IL and XAML/Skia assets remain
     # inspectable. Never ship symbols, a private key or a local environment file.
     $forbidden = @($archive.Entries | Where-Object {
         $_.FullName -match '(?i)(^|/)(\.env($|\.)|[^/]+\.(pdb|pfx|snk|key|pem)$)'

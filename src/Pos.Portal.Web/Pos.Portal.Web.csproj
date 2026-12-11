@@ -22,15 +22,9 @@
     <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
-  <ItemGroup>
-    <Content Include="..\Pos.App\wwwroot\brand.css" Link="wwwroot\brand.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\compact.css" Link="wwwroot\compact.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\fonts.css" Link="wwwroot\fonts.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\fonts\**\*" Link="wwwroot\fonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
   <!-- Tailwind v3 is the Portal default; PortalTailwind3Preview=false builds the v4 rollback host. -->
   <PropertyGroup>
-    <PortalTailwind3Preview Condition="'$(PortalTailwind3Preview)' == ''">true</PortalTailwind3Preview>
+    <PortalTailwind3Preview Condition="'$(PortalTailwind3Preview)' == ''">false</PortalTailwind3Preview>
     <DefineConstants Condition="'$(PortalTailwind3Preview)' == 'true'">$(DefineConstants);PORTAL_TAILWIND3_PREVIEW</DefineConstants>
   </PropertyGroup>
   <Target Name="RemovePortalTailwind3Preview" BeforeTargets="PrepareForBuild" Condition="'$(PortalTailwind3Preview)' != 'true'">

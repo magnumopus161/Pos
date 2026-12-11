@@ -1,0 +1,231 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Pos.Uno.Presentation;
+
+public sealed partial class SettingsPage : UserControl
+{
+    private readonly SettingsViewModel _viewModel;
+    private SettingsModel _model => _viewModel.Model;
+    private bool _suppress;
+    private int _activeSection;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _pairingTimer;
+
+    public SettingsPage(SettingsViewModel viewModel)
+    {
+        _viewModel = viewModel;
+        InitializeComponent();
+        DataContext = viewModel;
+        Loaded += OnLoaded;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _suppress = true;
+        try { await _model.InitializeAsync(); }
+        finally { _suppress = false; }
+        // Keep whatever tab the operator already chose while settings were still loading.
+        ApplyActiveTab(_activeSection);
+        await SyncReceiptAdapterSelectionAsync();
+        await _model.RefreshClientPairingAsync();
+        StartPairingPoll();
+    }
+
+    /// <summary>
+    /// A joining Client waits only a short while, so the Server prompt is polled while this page is open.
+    /// Approval itself stays an explicit operator action.
+    /// </summary>
+    private void StartPairingPoll()
+    {
+        if (_pairingTimer is not null)
+        {
+            return;
+        }
+
+        _pairingTimer = DispatcherQueue.CreateTimer();
+        _pairingTimer.Interval = TimeSpan.FromSeconds(2);
+        _pairingTimer.IsRepeating = true;
+        _pairingTimer.Tick += async (_, _) =>
+        {
+            try
+            {
+                await _model.RefreshClientPairingAsync();
+            }
+            catch
+            {
+                // The pairing surface is best-effort; a failed poll must never break settings.
+            }
+        };
+        _pairingTimer.Start();
+    }
+
+    private void OnLanPairingToggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppress || sender is not ToggleSwitch toggle)
+        {
+            return;
+        }
+
+        var enabled = toggle.IsOn;
+        _ = DispatcherQueue.TryEnqueue(async () => await _model.SetLanPairingEnabledAsync(enabled));
+    }
+
+    private async void OnSectionClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string text } && int.TryParse(text, out var section))
+        {
+            _activeSection = section;
+            ApplyActiveTab(section);
+            await _model.SelectSectionAsync(section);
+        }
+    }
+
+    private void ApplyActiveTab(int section)
+    {
+        var active = (Style)Application.Current.Resources["PosPrimaryButtonStyle"];
+        var outline = (Style)Application.Current.Resources["PosOutlineButtonStyle"];
+
+        TabGeneralBtn.Style = section == 0 ? active : outline;
+        TabPaymentBtn.Style = section == 1 ? active : outline;
+        TabPrintBtn.Style = section == 2 ? active : outline;
+        TabShiftsBtn.Style = section == 3 ? active : outline;
+        TabFeaturesBtn.Style = section == 4 ? active : outline;
+
+        SectionGeneralPanel.Visibility = section == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SectionPaymentPanel.Visibility = section == 1 ? Visibility.Visible : Visibility.Collapsed;
+        SectionPrintPanel.Visibility = section == 2 ? Visibility.Visible : Visibility.Collapsed;
+        SectionShiftsPanel.Visibility = section == 3 ? Visibility.Visible : Visibility.Collapsed;
+        SectionFeaturesPanel.Visibility = section == 4 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnVatPercentTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppress) return;
+        await _model.UpdateVatExampleAsync();
+    }
+
+    private async void OnVatModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        await _model.UpdateVatModeAsync(VatModeCombo.SelectedIndex);
+    }
+
+    private async void OnEdcModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (EdcModeCombo.SelectedItem is ComboBoxItem { Tag: string mode })
+            await _model.EdcModeInput.UpdateAsync(_ => mode);
+    }
+
+    private async void OnPayOsApiKeyChanged(object sender, RoutedEventArgs e)
+        => await _model.PayOsApiKeyInput.UpdateAsync(_ => PayOsApiKeyBox.Password);
+
+    private async void OnPayOsChecksumChanged(object sender, RoutedEventArgs e)
+        => await _model.PayOsChecksumKeyInput.UpdateAsync(_ => PayOsChecksumBox.Password);
+
+    private async void OnPaymentAdminPassChanged(object sender, RoutedEventArgs e)
+        => await _model.PaymentAdminPasswordInput.UpdateAsync(_ => PaymentAdminPassBox.Password);
+
+    /// <summary>
+    /// Shows the saved adapter. Without this the combo always displayed FilePreview, so the next save silently
+    /// reverted a WindowsRaw/TCP printer to the preview adapter.
+    /// </summary>
+    private async Task SyncReceiptAdapterSelectionAsync()
+    {
+        var saved = await _model.ReceiptAdapter;
+        if (string.IsNullOrWhiteSpace(saved))
+        {
+            return;
+        }
+
+        foreach (var item in ReceiptAdapterCombo.Items)
+        {
+            if (item is ComboBoxItem { Tag: string tag } && string.Equals(tag, saved, StringComparison.Ordinal))
+            {
+                _suppress = true;
+                try { ReceiptAdapterCombo.SelectedItem = item; }
+                finally { _suppress = false; }
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The ComboBox selection is the operator's actual choice; push it into the model before saving so a
+    /// selection that did not raise SelectionChanged can never persist as the previous adapter.
+    /// </summary>
+    private async void OnSaveReceiptSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        if (ReceiptAdapterCombo.SelectedItem is ComboBoxItem { Tag: string adapter })
+        {
+            await _model.ReceiptAdapter.UpdateAsync(_ => adapter);
+        }
+
+        await _model.SaveReceiptInvoiceSettingsAsync();
+    }
+
+    private async void OnReceiptAdapterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (ReceiptAdapterCombo.SelectedItem is ComboBoxItem { Tag: string adapter })
+            await _model.ReceiptAdapter.UpdateAsync(_ => adapter);
+    }
+
+    private async void OnLabelTransportChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (LabelTransportCombo.SelectedItem is ComboBoxItem { Tag: string transport })
+            await _model.LabelTransport.UpdateAsync(_ => transport);
+    }
+
+    private async void OnInvoiceModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (InvoiceModeCombo.SelectedItem is ComboBoxItem { Tag: string mode })
+            await _model.InvoiceMode.UpdateAsync(_ => mode);
+    }
+
+    private async void OnInvoiceProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (InvoiceProviderCombo.SelectedItem is ComboBoxItem { Tag: string provider })
+            await _model.InvoiceProvider.UpdateAsync(_ => provider);
+    }
+
+    private async void OnInvoiceClientIdChanged(object sender, RoutedEventArgs e)
+        => await _model.InvoiceClientIdInput.UpdateAsync(_ => InvoiceClientIdBox.Password);
+
+    private async void OnInvoiceClientSecretChanged(object sender, RoutedEventArgs e)
+        => await _model.InvoiceClientSecretInput.UpdateAsync(_ => InvoiceClientSecretBox.Password);
+
+    private async void OnLoyaltyBasisChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (LoyaltyBasisCombo.SelectedItem is ComboBoxItem { Tag: string basis })
+            await _model.LoyaltyEarnBasisInput.UpdateAsync(_ => basis);
+    }
+
+    private async void OnMoveShiftUpClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingsShiftRow row })
+            await _model.MoveShiftUpAsync(row);
+    }
+
+    private async void OnMoveShiftDownClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingsShiftRow row })
+            await _model.MoveShiftDownAsync(row);
+    }
+
+    private async void OnEditShiftClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingsShiftRow row })
+            await _model.EditShiftAsync(row);
+    }
+
+    private async void OnRemoveShiftClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingsShiftRow row })
+            await _model.RemoveShiftAsync(row);
+    }
+}

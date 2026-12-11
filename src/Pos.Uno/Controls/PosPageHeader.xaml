@@ -1,0 +1,27 @@
+<UserControl
+    x:Class="Pos.Uno.Controls.PosPageHeader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Background="{StaticResource CardBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="16,14">
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="TitleTextBlock"
+                           Style="{StaticResource PosPageTitleStyle}" />
+                <TextBlock x:Name="SubtitleTextBlock"
+                           Style="{StaticResource PosFieldDescriptionStyle}"
+                           Visibility="Collapsed" />
+            </StackPanel>
+            <ContentPresenter x:Name="ActionPresenter"
+                              Grid.Column="1"
+                              VerticalAlignment="Center" />
+        </Grid>
+    </Border>
+</UserControl>

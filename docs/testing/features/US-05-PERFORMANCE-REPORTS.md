@@ -1,5 +1,7 @@
 # US-05 — Báo cáo món, option và ca
 
+> **RETEST REQUIRED — 2026-12-11 Uno report filters:** date/shift/cashier controls now use two readable columns instead of four compressed controls plus an action. Retest filtering, long employee names, date dropdowns, empty/populated, disabled/error, export and narrow/desktop. Real Uno paid-order report/export E2E passed after change; manual acceptance remains open. No schema/config/backup impact.
+
 **Capability:** US-05 — Báo cáo món, option và ca · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — all six cases PASS (AUTOMATED); manual release UAT pending
 
 > Trạng thái chứng cứ: full `WebViewReportTests` hiện tại đạt **10/10** với `POS_RUN_WEBVIEW_E2E=1`. Coverage mới chứng minh toggle báo cáo fail-closed qua restart nhưng bán hàng vẫn dùng được, và refresh/export lặp lại không nhân đôi số liệu. Access và responsive/accessibility evidence trước đó vẫn áp dụng. Đây là automated evidence; manual release UAT vẫn bắt buộc.

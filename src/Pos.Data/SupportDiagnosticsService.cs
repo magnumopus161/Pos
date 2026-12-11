@@ -62,12 +62,61 @@ public sealed class RotatingSupportEventLog(string logDirectory) : ISupportEvent
 public sealed class ProfileReceiptPrinter(string previewFolder, string shopName) : IReceiptPrinter
 {
     private readonly FilePreviewReceiptPrinter _preview = new(previewFolder, shopName);
+    private readonly WindowsRawReceiptPrinter _windowsRaw = new(new FilePreviewReceiptPrinter(previewFolder, shopName));
     public Task PrintAsync(Order order) => _preview.PrintAsync(order);
+
+    public Task<PrinterSendResult> SendRawAsync(byte[] payload, PrinterProfile profile, string documentName, CancellationToken cancellationToken = default)
+    {
+        if (profile.AdapterType == PrinterAdapterType.FilePreview)
+        {
+            return _preview.SendRawAsync(payload, profile, documentName, cancellationToken);
+        }
+
+        if (profile.AdapterType == PrinterAdapterType.WindowsRaw)
+        {
+            return _windowsRaw.SendRawAsync(payload, profile, documentName, cancellationToken);
+        }
+
+        if (profile.AdapterType != PrinterAdapterType.Tcp9100)
+        {
+            return Task.FromResult(PrinterSendResult.Failed("Adapter máy in này chưa nằm trong compatibility matrix đã nghiệm thu."));
+        }
+
+        if (Uri.CheckHostName(profile.Host.Trim()) == UriHostNameType.Unknown || profile.Port is < 1 or > 65535)
+        {
+            return Task.FromResult(PrinterSendResult.Failed("Địa chỉ hoặc cổng máy in hóa đơn không hợp lệ."));
+        }
+
+        return SendOverTcpAsync(payload, profile, cancellationToken);
+    }
+
+    private static async Task<PrinterSendResult> SendOverTcpAsync(byte[] payload, PrinterProfile profile, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(profile.TimeoutSeconds, 1, 15)));
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(profile.Host.Trim(), profile.Port, timeout.Token);
+            await client.GetStream().WriteAsync(payload, timeout.Token);
+            return PrinterSendResult.Printed();
+        }
+        catch (OperationCanceledException)
+        {
+            return PrinterSendResult.Unknown("Hết thời gian chờ; cần kiểm tra máy in trước khi thử lại để tránh in trùng.");
+        }
+        catch (Exception ex) when (ex is SocketException or IOException)
+        {
+            return PrinterSendResult.Failed("Không kết nối được máy in: " + ex.Message);
+        }
+    }
 
     public async Task<PrinterSendResult> SendAsync(PrintJob job, ReceiptSnapshot snapshot, PrinterProfile profile, CancellationToken cancellationToken = default)
     {
         if (profile.AdapterType == PrinterAdapterType.FilePreview)
             return await _preview.SendAsync(job, snapshot, profile, cancellationToken);
+        if (profile.AdapterType == PrinterAdapterType.WindowsRaw)
+            return await _windowsRaw.SendAsync(job, snapshot, profile, cancellationToken);
         if (profile.AdapterType != PrinterAdapterType.Tcp9100)
             return PrinterSendResult.Failed("Adapter máy in này chưa nằm trong compatibility matrix đã nghiệm thu.");
         if (Uri.CheckHostName(profile.Host.Trim()) == UriHostNameType.Unknown || profile.Port is < 1 or > 65535)

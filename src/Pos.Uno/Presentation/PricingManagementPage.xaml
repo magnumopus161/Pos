@@ -1,0 +1,437 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.PricingManagementPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Bảng giá &amp; phụ thu" Subtitle="Quy tắc theo khung giờ, chi nhánh &amp; kênh bán">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding NewChargeAsync}" Content="Thêm phụ thu" />
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding NewBookAsync}" Content="Thêm bảng giá" />
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1140">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding PricingEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Bảng giá đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding PricingEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <controls:PosAlert Severity="Info"
+                                       Message="Thứ tự tính cố định: Giá niêm yết → giá theo lịch → giảm giá → phụ thu → VAT. Phụ thu taxable đi vào cơ sở VAT; non-taxable không đi vào VAT." />
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Price Books -->
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Price books" Style="{StaticResource PosCardTitleStyle}" />
+                                    <TextBlock Text="Rule ưu tiên cao thắng; sau đó chi nhánh cụ thể, hiệu lực và ID." Style="{StaticResource PosFieldDescriptionStyle}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding PriceBooks, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="2">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding StatusText}" FontSize="11" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="{Binding Code}" /><Run Text=" · v" /><Run Text="{Binding Version}" /><Run Text=" · ưu tiên " /><Run Text="{Binding Priority}" /><Run Text=" · " /><Run Text="{Binding ProductCountText}" />
+                                                        </TextBlock>
+                                                        <TextBlock FontSize="11" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="{Binding ChannelsText}" /><Run Text=" · " /><Run Text="{Binding BranchId}" /><Run Text=" · " /><Run Text="{Binding TimeWindowText}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosOutlineButtonStyle}"
+                                                            Tag="{Binding}" Click="OnEditBookClicked" Content="Sửa" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Service Charges -->
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Phụ thu dịch vụ" Style="{StaticResource PosCardTitleStyle}" />
+                                    <TextBlock Text="Tỷ lệ tính trên giá sau giảm; fixed amount theo VND." Style="{StaticResource PosFieldDescriptionStyle}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding ServiceCharges, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="2">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border Background="{StaticResource AccentBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding ValueText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                            </Border>
+                                                            <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding StatusText}" FontSize="11" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="{Binding Code}" /><Run Text=" · " /><Run Text="{Binding ChannelsText}" /><Run Text=" · " /><Run Text="{Binding BranchId}" /><Run Text=" · " /><Run Text="{Binding VatTreatmentText}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PosOutlineButtonStyle}"
+                                                            Tag="{Binding}" Click="OnEditChargeClicked" Content="Sửa" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Pricing Audit -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Audit gần đây" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="Lý do, actor và phiên bản được lưu bền vững; không chứa secret." Style="{StaticResource PosFieldDescriptionStyle}" />
+                            <ItemsControl ItemsSource="{Binding AuditEvents, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                            <Grid>
+                                                <TextBlock FontSize="12">
+                                                    <Run Text="{Binding Action}" FontWeight="Bold" /><Run Text=" · " /><Run Text="{Binding SafeSummary}" />
+                                                </TextBlock>
+                                                <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" HorizontalAlignment="Right">
+                                                    <Run Text="{Binding ActorName}" /><Run Text=" · " /><Run Text="{Binding TimestampFormatted}" /><Run Text=" · " /><Run Text="{Binding Reason}" />
+                                                </TextBlock>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- PriceBook Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsBookEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="760" MaxHeight="640" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Spacing="2">
+                        <TextBlock Text="{Binding BookEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
+                        <TextBlock Text="Phải preview xung đột đúng phiên bản trước khi phát hành." Style="{StaticResource PosFieldDescriptionStyle}" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="10">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding BookFormError, Mode=OneWay}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Mã rule" ErrorText="{Binding BookCodeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookCodeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Tên bảng giá" ErrorText="{Binding BookNameError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookNameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Chi nhánh">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookBranchInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Múi giờ">
+                                    <ComboBox x:Name="BookZoneCombo" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding TimeZoneChoices, Mode=OneWay}"
+                                              DisplayMemberPath="Label"
+                                              SelectionChanged="OnBookZoneChanged" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Ưu tiên" ErrorText="{Binding BookPriorityError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookPriorityInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Phiên bản" ErrorText="{Binding BookVersionError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookVersionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Từ ngày (yyyy-MM-dd)" ErrorText="{Binding BookDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookFromDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Đến ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookToDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="Bắt đầu (HH:mm)" ErrorText="{Binding BookTimeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookStartTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Kết thúc (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookEndTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <controls:PosField Label="Kênh bán" ErrorText="{Binding BookChannelsError, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <CheckBox Content="Mang đi" IsChecked="{Binding BookTakeawayInput, Mode=TwoWay}" />
+                                    <CheckBox Content="Tại chỗ" IsChecked="{Binding BookDineInInput, Mode=TwoWay}" />
+                                    <CheckBox Content="Giao hàng" IsChecked="{Binding BookDeliveryInput, Mode=TwoWay}" />
+                                </StackPanel>
+                            </controls:PosField>
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controls:PosField Grid.Column="0" Label="Món" ErrorText="{Binding BookProductError, Mode=OneWay}">
+                                            <ComboBox x:Name="BookProductCombo" HorizontalAlignment="Stretch"
+                                                      ItemsSource="{Binding ProductChoices, Mode=OneWay}"
+                                                      DisplayMemberPath="Label"
+                                                      SelectionChanged="OnBookProductChanged" />
+                                        </controls:PosField>
+                                        <controls:PosField Grid.Column="1" Label="Giá mới (VND)" ErrorText="{Binding BookProductPriceError, Mode=OneWay}">
+                                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookProductPriceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        </controls:PosField>
+                                        <Button Grid.Column="2" VerticalAlignment="Bottom" Style="{StaticResource PosOutlineButtonStyle}"
+                                                Command="{Binding AddBookPriceAsync}" Content="Thêm / cập nhật món" />
+                                    </Grid>
+                                    <controls:PosField ErrorText="{Binding BookPricesError, Mode=OneWay}">
+                                        <ItemsControl ItemsSource="{Binding BookPrices, Mode=OneWay}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2">
+                                                        <TextBlock FontSize="12" VerticalAlignment="Center">
+                                                            <Run Text="{Binding ProductName}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding UnitPriceFormatted}" />
+                                                        </TextBlock>
+                                                        <Button HorizontalAlignment="Right" Style="{StaticResource PosGhostButtonStyle}" Tag="{Binding}" Click="OnRemoveBookPriceClicked" Content="Xóa" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:PosField>
+                                </StackPanel>
+                            </Border>
+                            <controls:PosField Label="Lý do thay đổi *" ErrorText="{Binding BookReasonError, Mode=OneWay}">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding BookReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                                    Visibility="{Binding BookPreviewed, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Preview xung đột" Style="{StaticResource PosFieldLabelStyle}" />
+                                    <ItemsControl ItemsSource="{Binding BookConflicts, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock FontSize="12">
+                                                    <Run Text="{Binding ScopeKey}" FontWeight="SemiBold" /><Run Text=": thắng " /><Run Text="{Binding WinnerRuleId}" /><Run Text=" · " /><Run Text="{Binding Resolution}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseBookEditorAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosSecondaryButtonStyle}" Command="{Binding PreviewBookAsync}" Content="Xem xung đột" />
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding SaveBookDraftAsync}" Content="Lưu nháp" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding PublishBookAsync}" Content="Phát hành" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ServiceCharge Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsChargeEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="720" MaxHeight="640" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{Binding ChargeEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="10">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding ChargeFormError, Mode=OneWay}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Mã" ErrorText="{Binding ChargeCodeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeCodeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Tên phụ thu" ErrorText="{Binding ChargeNameError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeNameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Chi nhánh">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeBranchInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Loại">
+                                    <ComboBox x:Name="ChargeKindCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnChargeKindChanged">
+                                        <ComboBoxItem Content="Phần trăm (%)" Tag="Percentage" />
+                                        <ComboBoxItem Content="VND cố định" Tag="FixedAmount" />
+                                    </ComboBox>
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Giá trị" ErrorText="{Binding ChargeValueError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeValueInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="VAT treatment">
+                                    <ComboBox x:Name="ChargeVatCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnChargeVatChanged">
+                                        <ComboBoxItem Content="Taxable" Tag="Taxable" />
+                                        <ComboBoxItem Content="Non-taxable" Tag="NonTaxable" />
+                                    </ComboBox>
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Đơn tối thiểu" ErrorText="{Binding ChargeMinimumError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeMinimumInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Từ ngày (yyyy-MM-dd)" ErrorText="{Binding ChargeDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeFromDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Đến ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeToDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="Bắt đầu (HH:mm)" ErrorText="{Binding ChargeTimeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeStartTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Kết thúc (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeEndTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Ưu tiên" ErrorText="{Binding ChargePriorityError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargePriorityInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Nhóm xung đột" ErrorText="{Binding ChargeGroupError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeGroupInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Phiên bản" ErrorText="{Binding ChargeVersionError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeVersionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <CheckBox Content="Cho cộng dồn" IsChecked="{Binding ChargeCombinableInput, Mode=TwoWay}" />
+                            <controls:PosField Label="Kênh bán" ErrorText="{Binding ChargeChannelsError, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <CheckBox Content="Mang đi" IsChecked="{Binding ChargeTakeawayInput, Mode=TwoWay}" />
+                                    <CheckBox Content="Tại chỗ" IsChecked="{Binding ChargeDineInInput, Mode=TwoWay}" />
+                                    <CheckBox Content="Giao hàng" IsChecked="{Binding ChargeDeliveryInput, Mode=TwoWay}" />
+                                </StackPanel>
+                            </controls:PosField>
+                            <controls:PosField Label="Lý do thay đổi *" ErrorText="{Binding ChargeReasonError, Mode=OneWay}">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ChargeReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                                    Visibility="{Binding ChargePreviewed, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Preview xung đột" Style="{StaticResource PosFieldLabelStyle}" />
+                                    <ItemsControl ItemsSource="{Binding ChargeConflicts, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock FontSize="12">
+                                                    <Run Text="{Binding ScopeKey}" FontWeight="SemiBold" /><Run Text=": thắng " /><Run Text="{Binding WinnerRuleId}" /><Run Text=" · " /><Run Text="{Binding Resolution}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseChargeEditorAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosSecondaryButtonStyle}" Command="{Binding PreviewChargeAsync}" Content="Xem xung đột" />
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding SaveChargeDraftAsync}" Content="Lưu nháp" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding PublishChargeAsync}" Content="Phát hành" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

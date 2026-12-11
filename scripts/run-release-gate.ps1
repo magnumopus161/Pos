@@ -83,9 +83,10 @@ function Add-QualityEvidenceFromFullTrx {
     if (Test-Path $TrxPath) {
         [xml]$trx = Get-Content -Raw $TrxPath
         $selected = @($trx.SelectNodes("//*[local-name()='UnitTestResult']") | Where-Object {
-            $_.testName -like "Surface_*" -or
-            $_.testName -like "Mobile_navigation_does_not_hide_main*" -or
-            $_.testName -eq "Product_dialog_traps_keyboard_focus_and_restores_trigger_on_escape"
+            $_.testName -like "*OperationalShell_NavigatesCoreRoutes_WithoutErrors*" -or
+            $_.testName -like "*BackofficeRoutes_AllRenderCleanly_ForAdmin*" -or
+            $_.testName -like "*FirstRun_SetupValidation_RejectsEmptyOrMismatchedFields*" -or
+            $_.testName -like "*Login_EmptyFields_ShowsFieldValidationErrors*"
         })
     }
     $passedCount = @($selected | Where-Object outcome -EQ "Passed").Count
@@ -94,14 +95,14 @@ function Add-QualityEvidenceFromFullTrx {
     $allPassed = $selected.Count -gt 0 -and $passedCount -eq $selected.Count
     $items.Add([ordered]@{
         Name = "keyboard-page-quality"; Kind = "AutomatedTests"; Status = $(if ($allPassed) { "Passed" } else { "Failed" })
-        RecordedAt = [DateTimeOffset]::UtcNow.ToString("O"); Artifact = $TrxPath; Details = "selected from complete WebView TRX"
+        RecordedAt = [DateTimeOffset]::UtcNow.ToString("O"); Artifact = $TrxPath; Details = "selected from complete Uno E2E TRX"
         Total = $selected.Count; Passed = $passedCount; Failed = $failedCount; Skipped = $skippedCount
         VulnerabilityCount = 0; ApprovedBy = $null
     })
 }
 
 if (-not $SkipAutomatedExecution) {
-    $restore = Invoke-LoggedDotnet "restore-audit" @("restore", "Pos.slnx", "-p:NuGetAudit=true", "-p:NuGetAuditMode=all")
+    $restore = Invoke-LoggedDotnet "restore-audit" @("restore", "Pos.slnx", "-p:Configuration=Release", "-p:NuGetAudit=true", "-p:NuGetAuditMode=all")
     $build = Invoke-LoggedDotnet "release-build" @("build", "Pos.slnx", "-c", "Release", "--no-restore", "-v:minimal")
     $items.Add([ordered]@{
         Name = "release-build"; Kind = "Build"; Status = $(if ($restore.ExitCode -eq 0 -and $build.ExitCode -eq 0) { "Passed" } else { "Failed" })
@@ -185,7 +186,7 @@ if (-not $SkipAutomatedExecution) {
     Add-TestEvidence "core-tests" $coreTrx $core.ExitCode
 
     $appTrx = Join-Path $results "app-tests.trx"
-    $app = Invoke-LoggedDotnet "app-tests" @("test", "tests/Pos.App.Tests/Pos.App.Tests.csproj", "-c", "Release", "--no-restore", "--logger", "trx;LogFileName=app-tests.trx", "--results-directory", $results)
+    $app = Invoke-LoggedDotnet "app-tests" @("test", "tests/Pos.Uno.Tests/Pos.Uno.Tests.csproj", "-c", "Release", "--no-restore", "--logger", "trx;LogFileName=app-tests.trx", "--results-directory", $results)
     Add-TestEvidence "app-tests" $appTrx $app.ExitCode
 
     $migrationTrx = Join-Path $results "migration-restore-tests.trx"
@@ -193,21 +194,21 @@ if (-not $SkipAutomatedExecution) {
     Add-TestEvidence "migration-restore-tests" $migrationTrx $migration.ExitCode
 
     # E2E bootstrap is deliberately compiled out of Release. Validate the Release build above,
-    # then drive an isolated Debug app; native Release-candidate checks remain signed manual evidence.
-    $e2eHarnessBuild = Invoke-LoggedDotnet "e2e-harness-build" @("build", "src/Pos.App/Pos.App.csproj", "-c", "Debug", "--no-restore", "-v:minimal")
-    $debugApp = Join-Path $root "src\Pos.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Pos.App.exe"
-    $env:POS_RUN_WEBVIEW_E2E = "1"
-    $env:POS_E2E_APP_PATH = $debugApp
+    # then drive an isolated Debug Uno Desktop app; native Release-candidate checks remain signed manual evidence.
+    $e2eHarnessBuild = Invoke-LoggedDotnet "e2e-harness-build" @("build", "src/Pos.Uno/Pos.Uno.csproj", "-f", "net10.0-desktop", "-c", "Debug", "-v:minimal")
+    $debugApp = Join-Path $root "src\Pos.Uno\bin\Debug\net10.0-desktop\Pos.Uno.dll"
+    $env:POS_RUN_UNO_E2E = "1"
+    $env:POS_UNO_DLL_PATH = $debugApp
     try {
-        $webviewTrx = Join-Path $results "webview-tests.trx"
-        $webview = Invoke-LoggedDotnet "webview-tests" @("test", "tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj", "-c", "Release", "--no-build", "--logger", "trx;LogFileName=webview-tests.trx", "--results-directory", $results)
-        Add-TestEvidence "webview-tests" $webviewTrx $webview.ExitCode
-        Add-QualityEvidenceFromFullTrx $webviewTrx
+        $unoE2eTrx = Join-Path $results "uno-e2e-tests.trx"
+        $unoE2e = Invoke-LoggedDotnet "webview-tests" @("test", "tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj", "-c", "Release", "--no-build", "--logger", "trx;LogFileName=uno-e2e-tests.trx", "--results-directory", $results)
+        Add-TestEvidence "webview-tests" $unoE2eTrx $unoE2e.ExitCode
+        Add-QualityEvidenceFromFullTrx $unoE2eTrx
     }
     finally {
-        Remove-Item Env:POS_RUN_WEBVIEW_E2E -ErrorAction SilentlyContinue
-        Remove-Item Env:POS_E2E_APP_PATH -ErrorAction SilentlyContinue
-        Get-Process Pos.App -ErrorAction SilentlyContinue | Stop-Process -Force
+        Remove-Item Env:POS_RUN_UNO_E2E -ErrorAction SilentlyContinue
+        Remove-Item Env:POS_UNO_DLL_PATH -ErrorAction SilentlyContinue
+        Get-Process Pos.Uno -ErrorAction SilentlyContinue | Stop-Process -Force
     }
 
     $previousAudit = $env:NuGetAudit

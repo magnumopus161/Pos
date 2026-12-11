@@ -1,15 +1,16 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Pos.App/Pos.App.csproj" />
     <Project Path="src/Pos.Core/Pos.Core.csproj" />
     <Project Path="src/Pos.Data/Pos.Data.csproj" />
     <Project Path="src/Pos.Portal.Web/Pos.Portal.Web.csproj" />
+    <Project Path="src/Pos.Uno/Pos.Uno.csproj" />
+    <Project Path="src/Pos.Uno.Presentation/Pos.Uno.Presentation.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Pos.App.Tests/Pos.App.Tests.csproj" />
     <Project Path="tests/Pos.Core.Tests/Pos.Core.Tests.csproj" />
     <Project Path="tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj" />
     <Project Path="tests/Pos.Portal.Web.Tests/Pos.Portal.Web.Tests.csproj" />
+    <Project Path="tests/Pos.Uno.Tests/Pos.Uno.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Pos.DocumentationGate/Pos.DocumentationGate.csproj" />

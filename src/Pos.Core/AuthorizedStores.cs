@@ -334,7 +334,9 @@ public sealed class AuthorizedComboStore(IComboStore inner, AuthSession auth) : 
 {
     public Task<IReadOnlyList<ComboProduct>> AllAsync()
     {
-        Require(PosPermission.CatalogManage);
+        // Selling combos needs the combo definitions; publishing them still needs CatalogManage.
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.CatalogManage))
+            throw new UnauthorizedAccessException();
         return inner.AllAsync();
     }
 
@@ -372,7 +374,9 @@ public sealed class AuthorizedProductStore(IProductStore inner, AuthSession auth
 {
     public Task<IReadOnlyList<Product>> AllAsync()
     {
-        Require(PosPermission.CatalogManage);
+        // Cashiers have to render the sales catalogue; only writes require CatalogManage.
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.CatalogManage))
+            throw new UnauthorizedAccessException();
         return inner.AllAsync();
     }
 
@@ -621,7 +625,14 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth, ID
 
     public async Task<string> NextCodeAsync()
     {
-        Require(PosPermission.SalesCheckout);
+        // Reserving the next draft order code is part of rendering the sales surface, so read-only roles
+        // (auditor, reports-only) must not be thrown out of the shell for it; committing money still
+        // requires SalesCheckout on the settlement path.
+        if (!auth.HasPermission(PosPermission.SalesCheckout) && !auth.HasPermission(PosPermission.SalesAccess))
+        {
+            throw new UnauthorizedAccessException();
+        }
+
         await RequireSalesEntitlementAsync();
         return await inner.NextCodeAsync();
     }

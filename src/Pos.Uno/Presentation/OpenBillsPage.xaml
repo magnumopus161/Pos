@@ -1,0 +1,206 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.OpenBillsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Bill đang mở">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                            IsEnabled="{Binding IsBusy, Mode=OneWay, Converter={StaticResource InverseBool}}"
+                            Command="{Binding ReloadAndSaveAsync}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                            <TextBlock Text="Lưu bill hiện tại / làm mới" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                            IsEnabled="{Binding CanSwitch, Mode=OneWay}"
+                            Command="{Binding CreateNewBillAsync}"
+                            Content="Bill mới" />
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <controls:PosAlert Severity="Destructive" Message="{Binding ErrorMessage, Mode=OneWay}" />
+                <controls:PosAlert Severity="Positive" Message="{Binding StatusMessage, Mode=OneWay}" />
+
+                <ProgressRing IsActive="{Binding IsLoading, Mode=OneWay}"
+                              Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                              Width="32" Height="32" HorizontalAlignment="Center" Margin="0,24" />
+
+                <!-- Empty state -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Padding="28"
+                        Visibility="{Binding HasBills, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center">
+                        <TextBlock Text="Chưa có bill đang mở" Style="{StaticResource PosCardTitleStyle}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Thêm món tại màn hình bán hàng, rồi chọn Bill đang mở để lưu."
+                                   Style="{StaticResource PosFieldDescriptionStyle}"
+                                   TextAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2-column Bill Workspace -->
+                <Grid ColumnSpacing="14"
+                      Visibility="{Binding HasBills, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Active Open Bills List -->
+                    <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}" VerticalAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Danh sách bill" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="Chọn một bill để xem hoặc thao tác. Bill chờ thanh toán được khóa."
+                                       Style="{StaticResource PosFieldDescriptionStyle}" />
+
+                            <ItemsControl ItemsSource="{Binding Bills, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="0,8">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Spacing="2">
+                                                    <TextBlock FontSize="13" FontWeight="SemiBold">
+                                                        <Run Text="{Binding OrderCode}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding ServiceLabel}" />
+                                                    </TextBlock>
+                                                    <TextBlock FontSize="11" Foreground="{StaticResource MutedForegroundBrush}">
+                                                        <Run Text="{Binding ItemCount}" />
+                                                        <Run Text=" món · " />
+                                                        <Run Text="{Binding TotalFormatted}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding StateLabel}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <Button Grid.Column="1"
+                                                        Style="{StaticResource PosOutlineButtonStyle}"
+                                                        Tag="{Binding Id}"
+                                                        Click="OnSelectBillClicked"
+                                                        Content="Chọn" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right: Selected Bill Operations -->
+                    <Border Grid.Column="1"
+                            Style="{StaticResource PosCardBorderStyle}"
+                            VerticalAlignment="Top"
+                            Visibility="{Binding HasSelectedBill, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding SelectedBill.OrderCode, Mode=OneWay}" Style="{StaticResource PosPageTitleStyle}" />
+                                <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                    <Run Text="{Binding SelectedBill.ServiceLabel, Mode=OneWay}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding SelectedBill.TotalFormatted, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        IsEnabled="{Binding CanSwitch, Mode=OneWay}"
+                                        Command="{Binding OpenSelectedAsync}"
+                                        Content="Mở bill / Thanh toán" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Visibility="{Binding SelectedBill.IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding UnlockAsync}"
+                                        Content="Hủy phiên chưa có giao dịch" />
+                            </StackPanel>
+
+                            <!-- Operations when bill is Open -->
+                            <StackPanel Spacing="12"
+                                        Visibility="{Binding SelectedBill.IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                                <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+                                <controls:PosField Label="Chuyển đến bàn trống">
+                                    <ComboBox x:Name="TransferTableCombo"
+                                              HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding TransferTableChoices, Mode=OneWay}"
+                                              DisplayMemberPath="Label"
+                                              SelectionChanged="OnTransferTableSelectionChanged" />
+                                </controls:PosField>
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding TransferAsync}"
+                                        Content="Xác nhận chuyển bàn" />
+
+                                <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+                                <controls:PosField Label="Gộp bill này vào bill đích"
+                                                   Description="Bill nguồn đóng, bàn nguồn được trả trống; giữ bàn của bill đích.">
+                                    <ComboBox x:Name="MergeTargetCombo"
+                                              HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding MergeBillChoices, Mode=OneWay}"
+                                              DisplayMemberPath="Label"
+                                              SelectionChanged="OnMergeTargetSelectionChanged" />
+                                </controls:PosField>
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding MergeAsync}"
+                                        Content="Xác nhận gộp bill" />
+
+                                <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+                                <TextBlock Text="Tách bill — nhập số lượng chuyển sang bill mới:"
+                                           FontSize="12"
+                                           FontWeight="SemiBold" />
+
+                                <ItemsControl ItemsSource="{Binding SplitLines, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <controls:PosField Label="{Binding ProductName}"
+                                                               Description="{Binding Details}"
+                                                               Margin="0,0,0,8">
+                                                <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                         Tag="{Binding Index}"
+                                                         Text="{Binding QuantityText, Mode=OneWay}"
+                                                         TextChanged="OnSplitQuantityTextChanged" />
+                                            </controls:PosField>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding PreviewSplitAsync}"
+                                        Content="Xem trước tách bill" />
+
+                                <controls:PosAlert Severity="Info"
+                                                   Message="{Binding PreviewSummary, Mode=OneWay}" />
+
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Visibility="{Binding HasPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding SplitAsync}"
+                                        Content="Xác nhận tách bill" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

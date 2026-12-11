@@ -1,0 +1,220 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.SupportDiagnosticsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Hỗ trợ &amp; chẩn đoán" Subtitle="Thông tin chi nhánh, bản quyền, cập nhật &amp; gói hỗ trợ kỹ thuật">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        Command="{Binding ExportSupportBundleAsync}"
+                        Content="Xuất gói hỗ trợ" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Hỗ trợ &amp; chẩn đoán đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Quick hardware & endpoint test -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Kiểm tra nhanh thiết bị &amp; kết nối" Style="{StaticResource PosCardTitleStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding TestReceiptPrinterAsync}"
+                                        Content="Test máy in hóa đơn" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding TestLabelPrinterAsync}"
+                                        Content="Test máy in tem" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding ReceiptResultText, Mode=OneWay}"
+                                       Visibility="{Binding ReceiptResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding LabelResultText, Mode=OneWay}"
+                                       Visibility="{Binding LabelResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" TextWrapping="Wrap" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Điểm mạng kiểm tra (host:port)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             Text="{Binding EndpointInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="1" VerticalAlignment="Bottom"
+                                        Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding TestNetworkEndpointAsync}"
+                                        Content="Kiểm tra mạng" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding NetworkResultText, Mode=OneWay}"
+                                       Visibility="{Binding NetworkResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Store Identity & Distribution -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Định danh cửa hàng &amp; bản quyền" Style="{StaticResource PosCardTitleStyle}" />
+
+                            <Grid ColumnSpacing="12" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0">
+                                    <TextBlock Text="Tổ chức" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding OrganizationText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="1">
+                                    <TextBlock Text="Chi nhánh" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding StoreText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="0">
+                                    <TextBlock Text="Thiết bị" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding DeviceText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="1">
+                                    <TextBlock Text="Mã bản quyền" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding LicenseIdText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="0">
+                                    <TextBlock Text="Phiên bản ứng dụng" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding AppBuildText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="1">
+                                    <TextBlock Text="Schema &amp; kênh cập nhật" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding SchemaChannelText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="0">
+                                    <TextBlock Text="Gói bản quyền" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding PlanText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="1">
+                                    <TextBlock Text="Trạng thái &amp; hỗ trợ" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding LicenseStateText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="0">
+                                    <TextBlock Text="Giới hạn" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding LimitsText, Mode=OneWay}" FontSize="12" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="1">
+                                    <TextBlock Text="Module đang mở" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock Text="{Binding ModulesText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding LicenseMessageText, Mode=OneWay}"
+                                       Visibility="{Binding LicenseMessageText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding StartupSafetyText, Mode=OneWay}"
+                                       Visibility="{Binding StartupSafetyText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding SupportUntilText, Mode=OneWay}"
+                                       Visibility="{Binding SupportUntilText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" />
+
+                            <StackPanel Visibility="{Binding DistributionError, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                                <controls:PosAlert Severity="Destructive" Message="{Binding DistributionError, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <Grid ColumnSpacing="8" Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Đường dẫn file bản quyền (.json)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="C:\Licenses\store-license.json"
+                                             Text="{Binding LicenseFilePathInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="1" VerticalAlignment="Bottom"
+                                        Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding ImportLicenseFromPathAsync}"
+                                        Content="Nhập bản quyền" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding LicenseFileError, Mode=OneWay}"
+                                       Visibility="{Binding LicenseFileError, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Foreground="{StaticResource DestructiveBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Updates & Support Bundle -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Cập nhật ứng dụng &amp; gói hỗ trợ" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="{Binding UpdateMessageText, Mode=OneWay}"
+                                       Visibility="{Binding UpdateMessageText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ReleaseNotesText, Mode=OneWay}"
+                                       Visibility="{Binding ReleaseNotesText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding BackupBeforeMigrationText, Mode=OneWay}"
+                                       Visibility="{Binding BackupBeforeMigrationText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding CheckUpdatesAsync}"
+                                        Content="Kiểm tra cập nhật" />
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Visibility="{Binding CanDownloadUpdate, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DownloadUpdateAsync}"
+                                        Content="Tải &amp; xác minh cập nhật" />
+                                <Button Style="{StaticResource PosGhostButtonStyle}"
+                                        Visibility="{Binding HasAvailableUpdate, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DeferUpdateAsync}"
+                                        Content="Hoãn 24 giờ" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding VerifiedUpdateText, Mode=OneWay}"
+                                       Visibility="{Binding VerifiedUpdateText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" Foreground="{StaticResource AccentForegroundBrush}" TextWrapping="Wrap" />
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                                    Visibility="{Binding BundleFileNameText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding BundleFileNameText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding BundleDetailsText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

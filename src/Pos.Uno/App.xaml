@@ -1,0 +1,23 @@
+<Application
+    x:Class="Pos.Uno.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:conv="using:Pos.Uno.Converters"
+    RequestedTheme="Light">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="Styles/BrandTokens.xaml" />
+                <ResourceDictionary Source="Styles/CompactControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <conv:BoolToVisibilityConverter x:Key="InverseBoolToVisibility" Invert="True" />
+            <conv:InverseBoolConverter x:Key="InverseBool" />
+            <conv:StringToVisibilityConverter x:Key="StringToVisibility" />
+            <conv:StringToImageSourceConverter x:Key="StringToImageSource" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

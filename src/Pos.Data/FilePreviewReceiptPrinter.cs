@@ -40,6 +40,15 @@ public sealed class FilePreviewReceiptPrinter : IReceiptPrinter
 
     public Task PrintAsync(Order order) => SendLegacyAsync(order);
 
+    public async Task<PrinterSendResult> SendRawAsync(byte[] payload, PrinterProfile profile, string documentName, CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_folder);
+        var safeName = string.Join("_", documentName.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        var path = Path.Combine(_folder, $"{safeName}.raw.bin");
+        await File.WriteAllBytesAsync(path, payload, cancellationToken).ConfigureAwait(false);
+        return PrinterSendResult.Printed();
+    }
+
     public async Task<PrinterSendResult> SendAsync(PrintJob job, ReceiptSnapshot snapshot, PrinterProfile profile, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(_folder);

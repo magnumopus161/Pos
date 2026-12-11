@@ -1,5 +1,7 @@
 # US-06 — Khách hàng
 
+> **RETEST REQUIRED — 2026-12-11 Uno customer editor layout:** dense customer rows now use three readable columns across three rows rather than five inputs and actions in one clipped row. Retest create/edit, long names/phones/emails/tier values, disabled/archived state, validation, save/history/archive/restore, narrow/desktop and keyboard/screen-reader labels. External focused Uno flow still fails its pre-existing UIA Text assertion after saving one customer; no manual PASS restored. No schema/config/backup impact.
+
 > **2026-10-09 LAN customer-access policy — RETEST REQUIRED:** Remote loyalty balance/history reads and redemption reservation now require CustomersLookup or CustomersManage in addition to sales/checkout access; known customer IDs alone are not authorization. App dispatcher regressions pass within `LanRemoteServiceTests` 9/9, but native protocol/manual role checks remain part of the current RETEST. No customer data/schema/config/backup-format change.
 
 > **2026-09-25 E2E rerun:** nhóm AuthTablesCustomersRegression 10/11 (lỗi URL first-run cũ, đã cập nhật test và rerun 1/1); flow khách hàng không lỗi trong batch. [Chi tiết/TRX](RETEST-E2E-20260925.md). Manual phân trang/permission US06 còn RETEST REQUIRED.

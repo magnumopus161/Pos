@@ -99,6 +99,13 @@ public interface IReceiptPrinter
     /// <summary>In hoá đơn. Ném lỗi nếu không tới được máy in — gọi bên ngoài phải bắt.</summary>
     Task PrintAsync(Order order);
 
+    /// <summary>
+    /// Gửi byte ESC/POS thô không phải hoá đơn (ví dụ xung mở két) tới máy in đã cấu hình. Adapter không hỗ
+    /// trợ lệnh thô phải fail closed thay vì im lặng thành công.
+    /// </summary>
+    Task<PrinterSendResult> SendRawAsync(byte[] payload, PrinterProfile profile, string documentName, CancellationToken cancellationToken = default)
+        => Task.FromResult(PrinterSendResult.Failed("Adapter máy in này không hỗ trợ lệnh thô."));
+
     async Task<PrinterSendResult> SendAsync(PrintJob job, ReceiptSnapshot snapshot, PrinterProfile profile, CancellationToken cancellationToken = default)
     {
         var firstPayment = snapshot.Payments.Count > 0 ? snapshot.Payments[0] : null;

@@ -1,0 +1,112 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.OpenShiftPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Padding="16">
+            <Border Style="{StaticResource PosCardBorderStyle}"
+                    MaxWidth="520"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Padding="24">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Mở ca làm việc"
+                                   Style="{StaticResource PosPageTitleStyle}" />
+                        <TextBlock Text="{Binding OperatorSummary, Mode=OneWay}"
+                                   Style="{StaticResource PosFieldDescriptionStyle}" />
+                    </StackPanel>
+
+                    <controls:PosField Label="Chọn ca làm việc"
+                                       Description="{Binding ShiftSelectionMessage, Mode=OneWay}"
+                                       ErrorText="{Binding ShiftError, Mode=OneWay}">
+                        <ItemsControl ItemsSource="{Binding Shifts, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Click="OnShiftClicked"
+                                            Tag="{Binding Id}"
+                                            Style="{StaticResource PosOutlineButtonStyle}"
+                                            MinWidth="136"
+                                            Padding="12,10">
+                                        <StackPanel Spacing="2" HorizontalAlignment="Center">
+                                            <TextBlock Text="{Binding Label}"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding Hours}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource MutedForegroundBrush}"
+                                                       HorizontalAlignment="Center" />
+                                            <TextBlock Text="Đang chọn"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource PrimaryBrush}"
+                                                       Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                                       HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </controls:PosField>
+
+                    <controls:PosField Label="Tiền mặt đầu ca (VND)"
+                                       ErrorText="{Binding OpeningCashError, Mode=OneWay}">
+                        <StackPanel Spacing="8">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                     InputScope="Number"
+                                     Text="{Binding OpeningCashText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Style="{StaticResource PosSecondaryButtonStyle}"
+                                        Content="+500.000 đ"
+                                        Tag="500000"
+                                        Click="OnCashPresetClicked" />
+                                <Button Style="{StaticResource PosSecondaryButtonStyle}"
+                                        Content="+1.000.000 đ"
+                                        Tag="1000000"
+                                        Click="OnCashPresetClicked" />
+                                <Button Style="{StaticResource PosSecondaryButtonStyle}"
+                                        Content="+2.000.000 đ"
+                                        Tag="2000000"
+                                        Click="OnCashPresetClicked" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Content="Đặt lại 0"
+                                        Click="OnResetCashClicked" />
+                            </StackPanel>
+                        </StackPanel>
+                    </controls:PosField>
+
+                    <controls:PosAlert Severity="Destructive"
+                                       Message="{Binding FormError, Mode=OneWay}" />
+
+                    <StackPanel Spacing="8" Padding="0,6,0,0">
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                Height="38"
+                                Command="{Binding OpenShiftAsync}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ProgressRing Width="14"
+                                              Height="14"
+                                              IsActive="{Binding IsBusy, Mode=OneWay}"
+                                              Visibility="{Binding IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Text="Bắt đầu ca" />
+                                <FontIcon Glyph="&#xE72A;" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource PosGhostButtonStyle}"
+                                HorizontalAlignment="Center"
+                                Content="Đăng xuất"
+                                Command="{Binding LogoutAsync}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

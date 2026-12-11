@@ -1,0 +1,310 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.PromotionManagementPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Khuyến mãi &amp; coupon" Subtitle="Tự động theo nhóm cộng dồn và mã giảm giá">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding NewCouponAsync}" Content="Thêm coupon" />
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding NewPromotionAsync}" Content="Thêm khuyến mãi" />
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding PromotionsEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Khuyến mãi đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding PromotionsEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Automatic Promotions -->
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Khuyến mãi tự động" Style="{StaticResource PosCardTitleStyle}" />
+                                <ItemsControl ItemsSource="{Binding Promotions, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="2">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border Background="{StaticResource AccentBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding BenefitText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                            </Border>
+                                                            <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding StatusText}" FontSize="11" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="Nhóm: " /><Run Text="{Binding StackingGroup}" /><Run Text=" · Ưu tiên " /><Run Text="{Binding Priority}" /><Run Text=" · v" /><Run Text="{Binding Version}" />
+                                                        </TextBlock>
+                                                        <TextBlock FontSize="11" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="{Binding DateRangeText}" /><Run Text=" · " /><Run Text="{Binding MinimumSpendText}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnTogglePromotionClicked" Content="{Binding ToggleText}" />
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditPromotionClicked" Content="Sửa" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Coupons -->
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Mã coupon" Style="{StaticResource PosCardTitleStyle}" />
+                                <ItemsControl ItemsSource="{Binding Coupons, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="2">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding Code}" FontWeight="Bold" FontSize="12" />
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border Background="{StaticResource AccentBrush}" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="{Binding BenefitText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                            <Run Text="{Binding UsageText}" /><Run Text=" · " /><Run Text="{Binding StatusText}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding DateRangeText}" FontSize="11" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnToggleCouponClicked" Content="{Binding ToggleText}" />
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditCouponClicked" Content="Sửa" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Promotion Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsPromotionEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="660" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{Binding PromotionEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="10">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding PromoFormError, Mode=OneWay}" />
+                            <controls:PosField Label="Tên khuyến mãi" ErrorText="{Binding PromoLabelError, Mode=OneWay}">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoLabelInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Loại giảm">
+                                    <ComboBox x:Name="PromoKindCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnPromoKindChanged">
+                                        <ComboBoxItem Content="Phần trăm (%)" Tag="Percentage" />
+                                        <ComboBoxItem Content="Số tiền (VND)" Tag="FixedAmount" />
+                                    </ComboBox>
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Giá trị" ErrorText="{Binding PromoValueError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoValueInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Đơn tối thiểu (VND)" ErrorText="{Binding PromoMinimumError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoMinimumSpendInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Từ ngày (yyyy-MM-dd)" ErrorText="{Binding PromoDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoStartsDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Giờ bắt đầu (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoStartsTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="Đến ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoEndsDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Giờ kết thúc (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoEndsTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Nhóm cộng dồn" ErrorText="{Binding PromoGroupError, Mode=OneWay}">
+                                    <ComboBox x:Name="PromoStackGroupCombo" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding StackingGroupChoices, Mode=OneWay}"
+                                              DisplayMemberPath="Label"
+                                              SelectionChanged="OnPromoGroupChanged" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Ưu tiên" ErrorText="{Binding PromoPriorityError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoPriorityInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="2" Label="Phiên bản" ErrorText="{Binding PromoVersionError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoVersionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <controls:PosField Label="Tên nhóm cộng dồn tùy chỉnh"
+                                               Visibility="{Binding IsCustomStackingGroup, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PromoCustomStackingGroupInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <CheckBox Content="Đang kích hoạt" IsChecked="{Binding PromoIsActiveInput, Mode=TwoWay}" />
+                                <CheckBox Content="Cho phép cộng dồn cùng nhóm" IsChecked="{Binding PromoCombinableInput, Mode=TwoWay}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding ClosePromotionEditorAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding SavePromotionAsync}" Content="Lưu khuyến mãi" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Coupon Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsCouponEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="660" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{Binding CouponEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="10">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding CouponFormError, Mode=OneWay}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Mã coupon" ErrorText="{Binding CouponCodeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponCodeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Tên chương trình" ErrorText="{Binding CouponLabelError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponLabelInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Loại" ErrorText="{Binding CouponKindError, Mode=OneWay}">
+                                    <ComboBox x:Name="CouponKindCombo" HorizontalAlignment="Stretch" SelectedIndex="1" SelectionChanged="OnCouponKindChanged">
+                                        <ComboBoxItem Content="Phần trăm (%)" Tag="Percentage" />
+                                        <ComboBoxItem Content="Số tiền (VND)" Tag="FixedAmount" />
+                                    </ComboBox>
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Giá trị" ErrorText="{Binding CouponValueError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponValueInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="Đơn tối thiểu" ErrorText="{Binding CouponMinimumError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponMinimumInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Giới hạn lượt (0=KGH)" ErrorText="{Binding CouponLimitError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponLimitInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid Style="{StaticResource PosFormGridStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Từ ngày (yyyy-MM-dd)" ErrorText="{Binding CouponDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponStartsDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Giờ (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponStartsTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="0" Label="Đến ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponEndsDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Giờ (HH:mm)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CouponEndsTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <CheckBox Content="Cho phép dùng chung khuyến mãi khác" IsChecked="{Binding CouponCombinableInput, Mode=TwoWay}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseCouponEditorAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding SaveCouponAsync}" Content="Lưu coupon" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

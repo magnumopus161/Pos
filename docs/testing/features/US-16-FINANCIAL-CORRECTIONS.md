@@ -1,5 +1,7 @@
 # US-16 — Hủy và hoàn tiền giao dịch
 
+> **RETEST REQUIRED — 2026-12-11 Uno partial-refund input:** quantity column increased from 100px to 140px. Retest numeric values/boundaries, disabled rows, field errors, correction submission and narrow/desktop; no manual PASS restored. No schema/config/backup impact.
+
 **Capability:** US-16 — Hủy và hoàn tiền giao dịch · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
 
 > Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.

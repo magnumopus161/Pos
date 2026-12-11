@@ -1,5 +1,7 @@
 # US-23 — Đặt bàn, waitlist và tiền cọc
 
+> **RETEST REQUIRED — 2026-12-11 Uno booking editor layout:** contact/party/date now use a two-column grid and start/end time share a readable row; shared dropdowns reserve arrow space. Retest create/edit, long names, invalid boundary, disabled/permission, conflict override, save/search/restart and narrow/desktop. Real Uno create/search E2E passed after change; manual acceptance remains open. No schema/config/backup impact.
+
 > **2026-09-25 E2E rerun:** Reservation 2/2 (`us-retest-19-20-23-24-25-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Manual US23 RETEST REQUIRED với lễ tân/tiền cọc trên build mới.
 
 **Capability:** US-23 — Đặt bàn, waitlist và tiền cọc · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh

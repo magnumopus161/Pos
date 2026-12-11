@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="Pos.Uno.Controls.PosField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="4">
+        <TextBlock x:Name="LabelBlock"
+                   Style="{StaticResource PosFieldLabelStyle}"
+                   Visibility="Collapsed" />
+        <ContentPresenter x:Name="FieldContentPresenter" />
+        <TextBlock x:Name="DescriptionBlock"
+                   Style="{StaticResource PosFieldDescriptionStyle}"
+                   Visibility="Collapsed" />
+        <TextBlock x:Name="ErrorBlock"
+                   Style="{StaticResource PosFieldErrorStyle}"
+                   Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>
