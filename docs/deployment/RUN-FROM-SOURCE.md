@@ -10,13 +10,8 @@ Cả bốn cấu hình **dùng chung một mã nguồn** `src/Pos.App` (MAUI Bla
    ```powershell
    dotnet --list-sdks   # cần 10.0.3xx hoặc 10.0.4xx
    ```
-2. **Submodules** (bắt buộc trước lần build đầu):
-   ```bash
-   git submodule update --init --recursive
-   ```
-   `vendor/Unpoly.Blazor.Shadcn` và `vendor/BlazorHybrid.TitleBarKit` là thành phần build, thiếu sẽ không compile.
-3. **Node.js** trên PATH. `Pos.App.csproj` chạy Tailwind CLI trước mỗi build để sinh `wwwroot/app.css` từ `Styles/app.tailwind.css` (không sửa tay `app.css`). Target Tailwind v3 probe tự chạy `npm ci` vào `vendor/Unpoly.Blazor.Shadcn/tools` và `demo/Unpoly.Blazor.Shadcn.Demo` nếu thiếu `node_modules`; trên máy chậm lần build đầu sẽ lâu hơn vì bước này.
-4. **Visual Studio**: cài workload ".NET desktop development" + ".NET Multi-platform App UI development" (MAUI). VS bản 18.x (2026) là cần thiết vì dự án dùng .NET 10.
+2. **Không còn submodule hay Node.js** (từ 2026-12-12): `vendor/Unpoly.Blazor.Shadcn` đã bị xoá, app POS (`src/Pos.Uno`) chỉ dùng XAML + XAML resource dictionary, portal (`src/Pos.Portal.Web`) là HTML thuần với `portal.css` — không có bước Tailwind/`npm ci` nào. Không cần `git submodule update`.
+3. **Visual Studio**: cài workload ".NET desktop development" (Windows) và ".NET Multi-platform App UI development" (MAUI) nếu build Android. VS bản 18.x (2026) là cần thiết vì dự án dùng .NET 10. Build Android cần thêm workload `android` (`dotnet workload install android`) và một Android SDK.
 
 ## Bốn cấu hình build
 

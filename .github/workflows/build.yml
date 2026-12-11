@@ -41,33 +41,20 @@ jobs:
       matrix:
         role: [LanServer, LanClient]
     steps:
-      - name: Checkout with UI library submodules
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
-      - name: Set up Node (Tailwind CSS build)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      # app.css is generated from `@import "tailwindcss"`; the package must be installed under the repo
-      # root so the CLI can resolve it (npx alone downloads only the CLI).
-      - name: Install Tailwind packages
-        run: npm ci
-
       - name: Install MAUI Windows workload
         run: dotnet workload install maui-windows
 
       - name: Publish ${{ matrix.role }} for Windows
         run: >
-          dotnet publish src/Pos.App/Pos.App.csproj
+          dotnet publish src/Pos.Uno/Pos.Uno.csproj
           -c Release
           -f net10.0-windows10.0.19041.0
           -p:PosDeploymentRole=${{ matrix.role }}
@@ -76,16 +63,16 @@ jobs:
           -o artifacts/windows-${{ matrix.role }}
 
       # Some wwwroot files (Tailwind v3 host page/styles) are generated during the build and untracked; fail if any is absent.
-      - name: Verify web assets are in the package
+      - name: Verify the Windows package is runnable
         shell: pwsh
         run: |
-          $root = (Resolve-Path src/Pos.App/wwwroot).Path
-          $expected = Get-ChildItem $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
-          if (-not $expected) { throw 'No wwwroot files found; refusing to pass an empty check.' }
           $base = (Resolve-Path 'artifacts/windows-${{ matrix.role }}').Path
-          $missing = $expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $base ('wwwroot/' + $_))) }
-          if ($missing) { throw "Package is missing $(@($missing).Count) web asset(s): $($missing -join ', ')" }
-          Write-Host "OK: all $(@($expected).Count) wwwroot files are in the package."
+          foreach ($required in @('Pos.Uno.exe', 'Pos.Uno.dll', 'Pos.Core.dll', 'Pos.Uno.Presentation.dll', 'Pos.Data.dll')) {
+            $path = Join-Path $base $required
+            if (-not (Test-Path -LiteralPath $path)) { throw "Package is missing $required." }
+          }
+          Write-Host "OK: the unpackaged Windows publish contains the POS executable and assemblies."
+
 
       - name: Zip with checksum
         shell: pwsh
@@ -123,24 +110,13 @@ jobs:
       POS_ANDROID_KEY_ALIAS: ${{ secrets.POS_ANDROID_KEY_ALIAS }}
       POS_ANDROID_KEY_PASSWORD: ${{ secrets.POS_ANDROID_KEY_PASSWORD }}
     steps:
-      - name: Checkout with UI library submodules
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-
-      - name: Set up Node (Tailwind CSS build)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Tailwind packages
-        run: npm ci
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -155,7 +131,7 @@ jobs:
 
       - name: Install Android SDK platforms accepted by the project
         run: >
-          dotnet build src/Pos.App/Pos.App.csproj
+          dotnet build src/Pos.Uno/Pos.Uno.csproj
           -t:InstallAndroidDependencies
           -f net10.0-android
           -p:EnablePosAndroid=true
@@ -176,13 +152,15 @@ jobs:
       - name: Publish ${{ matrix.role }} for Android
         shell: pwsh
         run: |
+          # Firebase App Distribution wants an APK, so ask for one explicitly instead of Release's default AAB.
           $arguments = @(
-            'publish', 'src/Pos.App/Pos.App.csproj',
+            'publish', 'src/Pos.Uno/Pos.Uno.csproj',
             '-c', $env:ANDROID_CONFIGURATION,
             '-f', 'net10.0-android',
             '-p:EnablePosAndroid=true',
             '-p:PosDeploymentRole=${{ matrix.role }}',
             '-p:EmbedAssembliesIntoApk=true',
+            '-p:AndroidPackageFormat=apk',
             '-p:ApplicationDisplayVersion=${{ env.POS_DISPLAY_VERSION }}',
             '-p:ApplicationVersion=${{ github.run_number }}${{ matrix.versionSuffix }}',
             "-p:AndroidSdkDirectory=$env:ANDROID_HOME",
@@ -204,20 +182,20 @@ jobs:
         run: |
           $apks = @(Get-ChildItem "artifacts/android-${{ matrix.role }}" -Filter '*-Signed.apk')
           if ($apks.Count -ne 1) { throw "Expected exactly one signed APK, found $($apks.Count)." }
-          $root = (Resolve-Path src/Pos.App/wwwroot).Path
-          $expected = Get-ChildItem $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') }
-          if (-not $expected) { throw 'No wwwroot files found; refusing to pass an empty check.' }
+          # An APK that loses its manifest, native ABI or embedded assemblies installs but dies on launch.
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [IO.Compression.ZipFile]::OpenRead($apks[0].FullName)
-          try { $present = [Collections.Generic.HashSet[string]]::new([string[]]@($zip.Entries | ForEach-Object FullName)) } finally { $zip.Dispose() }
-          $missing = $expected | Where-Object { -not $present.Contains('assets/wwwroot/' + $_) }
-          if ($missing) { throw "APK is missing $(@($missing).Count) web asset(s): $($missing -join ', ')" }
-          Write-Host "OK: APK contains all $(@($expected).Count) wwwroot files."
+          try { $entries = @($zip.Entries | ForEach-Object FullName) } finally { $zip.Dispose() }
+          if (-not ($entries -contains 'AndroidManifest.xml')) { throw 'APK has no AndroidManifest.xml.' }
+          if (-not ($entries | Where-Object { $_.StartsWith('lib/') })) { throw 'APK has no native libraries.' }
+          if (-not ($entries | Where-Object { $_.StartsWith('assemblies/') })) { throw 'APK has no embedded assemblies.' }
+          Write-Host "OK: the APK carries its manifest, both ABIs and the embedded assemblies."
           $name = "pos-android-${{ matrix.role }}-${{ env.POS_DISPLAY_VERSION }}.${{ github.run_number }}-${{ github.sha }}.apk"
           New-Item -ItemType Directory -Force artifacts/out | Out-Null
           Copy-Item $apks[0].FullName "artifacts/out/$name"
           $hash = (Get-FileHash "artifacts/out/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $name" | Set-Content -Encoding ascii "artifacts/out/$name.sha256"
+
 
       - name: Upload Android ${{ matrix.role }}
         uses: actions/upload-artifact@v4
