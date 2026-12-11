@@ -36,7 +36,7 @@
                 <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{keyError}}</div></div>
                 <!--endif-->
                 <!--unless keyError-->
-                <pre style="overflow-x:auto;font-size:.72rem;line-height:1.5;margin:0">{{publicKey}}</pre>
+                <pre class="portal-code">{{publicKey}}</pre>
                 <!--endunless-->
             </div>
         </div>
@@ -47,7 +47,7 @@
             </div>
             <div class="ui-card-body portal-muted">
                 <div>Cổng đang dùng: <strong>{{provider}}</strong></div>
-                <pre style="overflow-x:auto;font-size:.72rem;line-height:1.5;margin:0">{{webhookUrl}}</pre>
+                <pre class="portal-code">{{webhookUrl}}</pre>
                 <div>Cổng thanh toán phải gọi được địa chỉ này qua HTTPS, nếu không license sẽ không tự phát hành.</div>
             </div>
         </div>

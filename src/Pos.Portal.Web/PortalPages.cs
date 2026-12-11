@@ -217,17 +217,17 @@ public static class PortalPages
         {
             var rate = prices.ForPlan(plan.Code);
             var amount = period == "yearly" ? rate.Yearly : rate.Monthly;
-            planCards.Append("<div class=\"ui-card\">")
-                     .Append("<div class=\"ui-card-header\"><div class=\"ui-card-title\">")
+            planCards.Append("<div class=\"ui-card portal-plan-card\">")
+                     .Append("<div class=\"ui-card-header\"><h3 class=\"ui-card-title\">")
                      .Append(PortalHtml.Escape(PortalSubscriptionBrand.PlanName(plan.Code)))
-                     .Append("</div><div class=\"ui-card-description\">")
+                     .Append("</h3><div class=\"ui-card-description\">")
                      .Append(period == "yearly" ? "Thanh toán theo năm" : "Thanh toán theo tháng")
                      .Append("</div></div><div class=\"portal-price\">")
                      .Append(PortalHtml.Escape(PortalCopy.FormatVnd(amount)))
                      .Append("</div><div class=\"ui-card-body\"><ul class=\"portal-list\">");
             foreach (var module in plan.IncludedModules)
             {
-                planCards.Append("<li>").Append(PortalHtml.Escape(module)).Append("</li>");
+                planCards.Append("<li>").Append(PortalHtml.Escape(PortalCopy.ModuleLabel(module))).Append("</li>");
             }
 
             planCards.Append("</ul></div><div class=\"ui-card-footer\"><a class=\"ui-btn ui-btn-outline ui-btn-sm\" href=\"/account?plan=")
@@ -237,9 +237,9 @@ public static class PortalPages
         var packageCards = new StringBuilder();
         foreach (var package in implementation.Packages)
         {
-            packageCards.Append("<div class=\"ui-card\"><div class=\"ui-card-header\"><div class=\"ui-card-title\">")
+            packageCards.Append("<div class=\"ui-card portal-plan-card\"><div class=\"ui-card-header\"><h3 class=\"ui-card-title\">")
                           .Append(PortalHtml.Escape(package.Name))
-                          .Append("</div><div class=\"ui-card-description\">")
+                          .Append("</h3><div class=\"ui-card-description\">")
                           .Append(PortalHtml.Escape(package.Summary))
                           .Append("</div></div><div class=\"portal-price\">")
                           .Append(PortalHtml.Escape(PortalCopy.FormatVnd(package.PriceVnd)))
