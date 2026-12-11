@@ -17,9 +17,4 @@
     <Project Path="tools/Pos.ReleaseGate/Pos.ReleaseGate.csproj" />
     <Project Path="tools/Pos.UpgradeProbe/Pos.UpgradeProbe.csproj" />
   </Folder>
-  <Folder Name="/vendor/" />
-  <Folder Name="/vendor/Unpoly.Blazor.Shadcn/" />
-  <Folder Name="/vendor/Unpoly.Blazor.Shadcn/src/">
-    <Project Path="vendor/Unpoly.Blazor.Shadcn/src/Unpoly.Blazor.Shadcn/Unpoly.Blazor.Shadcn.csproj" />
-  </Folder>
 </Solution>

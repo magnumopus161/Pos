@@ -1,0 +1,27 @@
+<div class="portal-page" style="max-width:34rem">
+    <header class="portal-page-heading">
+        <h1>Xác nhận email</h1>
+        <p>Chỉ xác nhận nếu bạn vừa yêu cầu link đăng nhập. Link dùng một lần và hết hạn sau 15 phút.</p>
+    </header>
+    <!--if missing-->
+    <div class="ui-alert" role="alert"><div class="ui-alert-description">Link thiếu thông tin. Hãy yêu cầu một link mới từ trang tài khoản.</div></div>
+    <div class="portal-actions"><a class="ui-btn ui-btn-outline" href="/account">Về trang tài khoản</a></div>
+    <!--endif-->
+    <!--unless missing-->
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">Tiếp tục với ORKOI</div>
+            <div class="ui-card-description">Không cần mật khẩu. Bạn sẽ được chuyển về gói đã chọn sau khi xác nhận.</div>
+        </div>
+        <div class="ui-card-body">
+            <form method="post" action="/account/confirm-link" class="portal-stack">
+                {{antiforgery|raw}}
+                <input type="hidden" name="id" value="{{id}}" />
+                <input type="hidden" name="token" value="{{token}}" />
+                <input type="hidden" name="plan" value="{{planCode}}" />
+                <div><button class="ui-btn" type="submit">Xác nhận và tiếp tục</button></div>
+            </form>
+        </div>
+    </div>
+    <!--endunless-->
+</div>

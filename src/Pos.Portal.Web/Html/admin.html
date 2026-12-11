@@ -1,0 +1,74 @@
+<div class="portal-page">
+    <header class="portal-page-heading">
+        <h1>Quản trị đơn.</h1>
+        <p>Đối soát đơn cũ đang chờ, tra cứu licence đã cấp và kiểm tra khóa ký. Trang này không hiển thị dữ liệu bán hàng của quán.</p>
+    </header>
+
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">Mở khóa quản trị</div>
+            <div class="ui-card-description">Nhập mã quản trị đã cấu hình trên máy chủ (POS_PORTAL_ADMIN_TOKEN).</div>
+        </div>
+        <div class="ui-card-body">
+            <!--if authError-->
+            <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">Mã quản trị không đúng.</div></div>
+            <!--endif-->
+            <form method="post" action="/admin" class="portal-stack">
+                {{antiforgery|raw}}
+                <div class="ui-field">
+                    <label class="ui-label" for="admin-token">Mã quản trị</label>
+                    <input class="ui-input" id="admin-token" name="token" autocomplete="off" />
+                </div>
+                <div><button class="ui-btn" type="submit" name="action" value="unlock">Xem đơn hàng</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!--if authorized-->
+    <div class="portal-grid portal-grid-2">
+        <div class="ui-card">
+            <div class="ui-card-header">
+                <div class="ui-card-title">Khóa ký license</div>
+                <div class="ui-card-description">Dán giá trị này vào POS_LICENSE_PUBLIC_KEY_PEM trên máy POS của khách.</div>
+            </div>
+            <div class="ui-card-body">
+                <!--if keyError-->
+                <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{keyError}}</div></div>
+                <!--endif-->
+                <!--unless keyError-->
+                <pre style="overflow-x:auto;font-size:.72rem;line-height:1.5;margin:0">{{publicKey}}</pre>
+                <!--endunless-->
+            </div>
+        </div>
+        <div class="ui-card">
+            <div class="ui-card-header">
+                <div class="ui-card-title">Cấu hình cổng thanh toán</div>
+                <div class="ui-card-description">Địa chỉ nhận thông báo thanh toán để khai báo trên trang quản trị của cổng thanh toán.</div>
+            </div>
+            <div class="ui-card-body portal-muted">
+                <div>Cổng đang dùng: <strong>{{provider}}</strong></div>
+                <pre style="overflow-x:auto;font-size:.72rem;line-height:1.5;margin:0">{{webhookUrl}}</pre>
+                <div>Cổng thanh toán phải gọi được địa chỉ này qua HTTPS, nếu không license sẽ không tự phát hành.</div>
+            </div>
+        </div>
+    </div>
+    <!--endif-->
+
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">Đơn gần đây</div>
+            <div class="ui-card-description">{{orderCount}} đơn gần nhất. Đơn thuê bao chỉ cấp licence qua xác nhận PayOS, không qua nút đối soát đơn cũ.</div>
+        </div>
+        <div class="ui-card-body">
+            <!--if message-->
+            <div class="ui-alert"><div class="ui-alert-description">{{message}}</div></div>
+            <!--endif-->
+{{orders|raw}}
+            <form method="post" action="/admin" class="portal-actions">
+                {{antiforgery|raw}}
+                <input type="hidden" name="token" value="{{token}}" />
+                <button class="ui-btn ui-btn-outline" type="submit" name="action" value="refresh">Tải lại danh sách</button>
+            </form>
+        </div>
+    </div>
+</div>
