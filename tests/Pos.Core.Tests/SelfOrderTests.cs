@@ -54,8 +54,9 @@ public sealed class SelfOrderTests : IDisposable
     }
 
     [Fact]
-    public async Task Expired_license_rejects_new_public_submission_but_preserves_idempotent_retry()
+    public async Task Expired_license_accepts_new_public_submission_and_preserves_idempotent_retry()
     {
+        // Licence enforcement removed (owner decision 2026-10-26).
         var license = new SwitchableDistributionService();
         var context = await CreateAsync(distribution: license);
         var issue = await context.Service.IssueAsync("table", TimeSpan.FromHours(1), SelfOrderRoutingMode.StaffApproval, "http://127.0.0.1:8787/");
@@ -64,14 +65,17 @@ public sealed class SelfOrderTests : IDisposable
         license.CanStartSale = false;
 
         Assert.Equal(acceptedBeforeExpiry.Id, (await context.Service.SubmitAsync(issue.Token, input)).Id);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.SubmitAsync(issue.Token,
-            new("blocked-sale", [new("product", 1, ["large"])], "table")));
-        Assert.Single(await context.Store.RequestsAsync());
+        var afterExpiry = await context.Service.SubmitAsync(issue.Token,
+            new("after-expiry-sale", [new("product", 1, ["large"])], "table"));
+        Assert.Equal(SelfOrderRequestStatus.Pending, afterExpiry.Status);
+        Assert.NotEqual(acceptedBeforeExpiry.Id, afterExpiry.Id);
+        Assert.Equal(2, (await context.Store.RequestsAsync()).Count);
     }
 
     [Fact]
-    public async Task Paid_mini_denies_new_guest_request_while_standard_allows_it()
+    public async Task Paid_mini_accepts_new_guest_request_like_every_other_tier()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): a tier without self-order no longer blocks.
         var licence = new SwitchableDistributionService
         {
             StatusOverride = new LicenseStatus(LicenseState.Active, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(30), 30,
@@ -79,13 +83,15 @@ public sealed class SelfOrderTests : IDisposable
         };
         var context = await CreateAsync(distribution: licence);
         var issue = await context.Service.IssueAsync("table", TimeSpan.FromHours(1), SelfOrderRoutingMode.StaffApproval, "http://127.0.0.1:8787/");
+        var mini = await context.Service.SubmitAsync(issue.Token,
+            new("mini-allowed", [new("product", 1, ["large"])], "table"));
+        Assert.Equal(SelfOrderRequestStatus.Pending, mini.Status);
+        Assert.Single(await context.Store.RequestsAsync());
+        // Token revocation still fails closed regardless of licence.
+        await context.Service.RevokeAsync(issue.Session.Id);
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.SubmitAsync(issue.Token,
-            new("mini-denied", [new("product", 1, ["large"])], "table")));
-        Assert.Empty(await context.Store.RequestsAsync());
-        licence.StatusOverride = licence.StatusOverride with { LicensedModules = SubscriptionPlans.Standard.Modules };
-        var allowed = await context.Service.SubmitAsync(issue.Token,
-            new("standard-allowed", [new("product", 1, ["large"])], "table"));
-        Assert.Equal(SelfOrderRequestStatus.Pending, allowed.Status);
+            new("after-revoke", [new("product", 1, ["large"])], "table")));
+        Assert.Single(await context.Store.RequestsAsync());
     }
 
     [Fact]

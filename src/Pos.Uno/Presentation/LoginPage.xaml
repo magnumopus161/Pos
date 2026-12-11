@@ -1,0 +1,82 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Padding="16">
+            <Border Style="{StaticResource PosCardBorderStyle}"
+                    MaxWidth="420"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Padding="24">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <Border Width="44"
+                                Height="44"
+                                CornerRadius="12"
+                                Background="{StaticResource PrimaryContainerBrush}"
+                                BorderBrush="{StaticResource SecondaryButtonBorderBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Left">
+                            <FontIcon Glyph="&#xE77B;"
+                                      Foreground="{StaticResource PrimaryBrush}"
+                                      FontSize="20"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="Đăng nhập POS"
+                                   Style="{StaticResource PosPageTitleStyle}"
+                                   Margin="0,6,0,0" />
+                        <TextBlock Text="Tài khoản và dữ liệu được xác thực an toàn ngay trên thiết bị POS này."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" />
+                    </StackPanel>
+
+                    <controls:PosField Label="Tên đăng nhập"
+                                       ErrorText="{Binding UsernameError, Mode=OneWay}">
+                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                 PlaceholderText="Nhập tên đăng nhập"
+                                 Text="{Binding Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:PosField>
+
+                    <controls:PosField Label="Mật khẩu"
+                                       ErrorText="{Binding PasswordError, Mode=OneWay}">
+                        <PasswordBox Style="{StaticResource PosCompactPasswordStyle}"
+                                     PlaceholderText="Nhập mật khẩu"
+                                     Password="{Binding Password, Mode=TwoWay}" />
+                    </controls:PosField>
+
+                    <controls:PosAlert Severity="Destructive"
+                                       Message="{Binding FormError, Mode=OneWay}" />
+
+                    <StackPanel Spacing="8"
+                                Visibility="{Binding ShowConnectServer, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding ConnectServerHint, Mode=OneWay}"
+                                   Style="{StaticResource PosFieldDescriptionStyle}"
+                                   TextWrapping="Wrap" />
+                        <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                Command="{Binding OpenConnectServerAsync}"
+                                Content="Kết nối máy chủ LAN" />
+                    </StackPanel>
+
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            Height="36"
+                            Command="{Binding SignInAsync}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing Width="14"
+                                          Height="14"
+                                          IsActive="{Binding IsBusy, Mode=OneWay}"
+                                          Visibility="{Binding IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="Đăng nhập" />
+                            <FontIcon Glyph="&#xE72A;" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

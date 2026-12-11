@@ -1,0 +1,191 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.DataProtectionPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Sao lưu &amp; khôi phục" Subtitle="Bảo vệ dữ liệu chi nhánh &amp; khôi phục an toàn">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        Command="{Binding LoadAsync}"
+                        Content="Làm mới" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1100">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Bảo vệ dữ liệu đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding BackupHealthNeedsAttention, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Warning" Message="{Binding BackupHealthMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Status summary cards -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Sao lưu gần nhất" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding LastSuccessText, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Trạng thái khôi phục" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding RestorePendingText, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}"
+                            Visibility="{Binding LastErrorText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding LastErrorText, Mode=OneWay}" />
+                    </Border>
+
+                    <!-- Manual backup & export -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Sao lưu &amp; xuất dữ liệu" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="Tạo file .bbbackup chứa dữ liệu SQLite, nhật ký kiểm toán và cấu hình thiết bị, hoặc xuất toàn bộ dữ liệu kinh doanh JSON."
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding CreateBackupAsync}"
+                                        Content="Tạo backup ngay" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding ExportBusinessDataAsync}"
+                                        Content="Xuất dữ liệu kinh doanh" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Destination & Schedule -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Đích lưu trữ &amp; lịch tự động" Style="{StaticResource PosCardTitleStyle}" />
+
+                            <controls:PosField Label="Loại thư mục đích">
+                                <ComboBox x:Name="DestinationKindCombo"
+                                          HorizontalAlignment="Stretch"
+                                          SelectionChanged="OnDestinationKindChanged">
+                                    <ComboBoxItem Tag="OneDrive" Content="OneDrive (tự nhận diện)" />
+                                    <ComboBoxItem Tag="GoogleDrive" Content="Google Drive (tự nhận diện)" />
+                                    <ComboBoxItem Tag="Other" Content="Thư mục tùy chỉnh" />
+                                </ComboBox>
+                            </controls:PosField>
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                                    Visibility="{Binding CloudStatusTitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding CloudStatusTitle, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding CloudStatusDetail, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <controls:PosField Label="Đường dẫn thư mục sao lưu">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                         Text="{Binding DestinationInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Chu kỳ tự động (giờ)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             Text="{Binding IntervalHoursInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <CheckBox Grid.Column="1"
+                                          VerticalAlignment="Bottom"
+                                          Margin="0,0,0,4"
+                                          IsChecked="{Binding ScheduleEnabled, Mode=TwoWay}"
+                                          Content="Bật sao lưu tự động" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding SaveScheduleAsync}"
+                                        Content="Lưu cấu hình sao lưu" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Restore section -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Khôi phục từ bản sao lưu (.bbbackup)" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="Kiểm tra tính toàn vẹn file backup trước khi xếp lịch khôi phục khi khởi động lại ứng dụng."
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Đường dẫn file .bbbackup">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="C:\Backups\pos-backup.bbbackup"
+                                             Text="{Binding RestoreFilePathInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="1"
+                                        VerticalAlignment="Bottom"
+                                        Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding ValidateRestoreFileAsync}"
+                                        Content="Kiểm tra file" />
+                            </Grid>
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                                    Visibility="{Binding HasRestoreValidation, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding RestorePreviewText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+                                    <StackPanel Spacing="4"
+                                                Visibility="{Binding RequiresDeviceIdentityConfirmation, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding RestoreDeviceId, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        <CheckBox IsChecked="{Binding DeviceIdentityConfirmed, Mode=TwoWay}"
+                                                  Content="Xác nhận khôi phục trên thiết bị / bản sao hiện tại" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Spacing="8"
+                                        Visibility="{Binding RestoreIsValid, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <controls:PosField Label="Nhập KHOI PHUC để xác nhận khôi phục">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="KHOI PHUC"
+                                             Text="{Binding RestoreConfirmationInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding QueueRestoreAsync}"
+                                        Content="Xếp lịch khôi phục khi khởi động lại" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -334,7 +334,9 @@ public sealed class AuthorizedComboStore(IComboStore inner, AuthSession auth) : 
 {
     public Task<IReadOnlyList<ComboProduct>> AllAsync()
     {
-        Require(PosPermission.CatalogManage);
+        // Selling combos needs the combo definitions; publishing them still needs CatalogManage.
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.CatalogManage))
+            throw new UnauthorizedAccessException();
         return inner.AllAsync();
     }
 
@@ -372,7 +374,9 @@ public sealed class AuthorizedProductStore(IProductStore inner, AuthSession auth
 {
     public Task<IReadOnlyList<Product>> AllAsync()
     {
-        Require(PosPermission.CatalogManage);
+        // Cashiers have to render the sales catalogue; only writes require CatalogManage.
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.CatalogManage))
+            throw new UnauthorizedAccessException();
         return inner.AllAsync();
     }
 
@@ -419,6 +423,19 @@ public sealed class AuthorizedSettingsStore(ISettingsStore inner, AuthSession au
     {
         if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
         return inner.SetVatRateAsync(rate);
+    }
+
+    public Task<VatPolicy> GetVatPolicyAsync()
+    {
+        if (!auth.HasPermission(PosPermission.SalesAccess) && !auth.HasPermission(PosPermission.SettingsManage))
+            throw new UnauthorizedAccessException();
+        return inner.GetVatPolicyAsync();
+    }
+
+    public Task<VatPolicy> SetVatPolicyAsync(decimal rate, VatPricingMode mode)
+    {
+        if (!auth.HasPermission(PosPermission.SettingsManage)) throw new UnauthorizedAccessException();
+        return inner.SetVatPolicyAsync(rate, mode);
     }
 
     public Task<PaymentSettings> GetPaymentSettingsAsync()
@@ -598,67 +615,24 @@ public sealed class AuthorizedOrderStore(IOrderStore inner, AuthSession auth, ID
 {
     // Null is only for legacy isolated tests; production DI always supplies the local
     // signed-licence evaluator. Do not pass the auth-protected wrapper here.
-    private async Task RequireSalesEntitlementAsync(PaymentSession? settlement = null, bool committing = false)
+    // Licence enforcement removed (owner decision 2026-10-26): sales and settlements are never
+    // licence-blocked, so the former expired-period PayOS recovery exception is no longer needed.
+    private Task RequireSalesEntitlementAsync(PaymentSession? settlement = null, bool committing = false)
     {
-        if (distribution is null) return;
-        var status = (await distribution.GetStatusAsync()).License;
-        if (SubscriptionAccess.AllowsExistingOrSubscription(status, LicenseModules.Sales)) return;
-        // Money can arrive after a period ends. Permit ONLY reconciliation of a previously
-        // persisted, full-amount, provider-verified PayOS intent; never open a new sale/link.
-        if (settlement is not null && await CanFinishExistingPayOsAsync(status, settlement, committing)) return;
-        throw new UnauthorizedAccessException("Gói thuê bao không cho phép bán hàng; giao dịch đã trả tiền cần đối soát theo cùng tham chiếu.");
-    }
-
-    private async Task<bool> CanFinishExistingPayOsAsync(LicenseStatus status, PaymentSession incoming, bool committing)
-    {
-        if (status.State != LicenseState.Expired || !SubscriptionAccess.RequiresModuleGate(status)
-            || !status.LicensedModules.Contains(LicenseModules.Sales, StringComparer.OrdinalIgnoreCase)) return false;
-        var persisted = await inner.FindPaymentSessionAsync(incoming.OrderCode);
-        if (persisted is null || persisted.Id != incoming.Id || persisted.OrderCode != incoming.OrderCode
-            || persisted.CashierId != incoming.CashierId || persisted.WorkSessionId != incoming.WorkSessionId
-            || persisted.Total != incoming.Total || persisted.SnapshotKey != incoming.SnapshotKey
-            || persisted.CreatedAt > status.ValidUntil || persisted.Lines.Count != 1 || incoming.Lines.Count != 1)
-            return false;
-        var oldLine = persisted.Lines[0];
-        var line = incoming.Lines[0];
-        if (oldLine.Id != line.Id || oldLine.Method != PaymentMethod.QrTransfer || line.Method != PaymentMethod.QrTransfer
-            || oldLine.Amount != incoming.Total || line.Amount != incoming.Total
-            || !string.Equals(oldLine.Provider, "PayOS", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(line.Provider, "PayOS", StringComparison.OrdinalIgnoreCase)
-            || oldLine.Attempts.Count != 1 || line.Attempts.Count != 1) return false;
-        var oldAttempt = oldLine.Attempts[0];
-        var attempt = line.Attempts[0];
-        if (oldAttempt.Id != attempt.Id || oldAttempt.IdempotencyKey != attempt.IdempotencyKey
-            || !string.Equals(oldAttempt.Provider, "PayOS", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(attempt.Provider, "PayOS", StringComparison.OrdinalIgnoreCase)
-            || oldAttempt.CreatedAt is not { } created || created > status.ValidUntil
-            || string.IsNullOrWhiteSpace(oldAttempt.ProviderReference)
-            || (oldAttempt.Status is not (PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown or PaymentAttemptStatus.Succeeded))) return false;
-        // Rebinding a deterministic creation-intent order code to PayOS link ID is allowed.
-        // No other provider reference replacement may pass this recovery path.
-        if (oldAttempt.ProviderReference != attempt.ProviderReference
-            && (oldAttempt.SafeMetadata.GetValueOrDefault("creationIntent") != "payos-order-code"
-                || attempt.SafeMetadata.ContainsKey("creationIntent")
-                || oldAttempt.Status == PaymentAttemptStatus.Succeeded
-                || oldLine.Reference != oldAttempt.ProviderReference
-                || !long.TryParse(oldAttempt.ProviderReference, out _)
-                || string.IsNullOrWhiteSpace(attempt.ProviderReference))) return false;
-        if (committing && (persisted.Status != PaymentSessionStatus.Paid || oldLine.Status != PaymentLineStatus.Succeeded
-            || oldAttempt.Status != PaymentAttemptStatus.Succeeded || oldAttempt.Verification == PaymentVerificationLevel.Unverified
-            || oldAttempt.ProviderTransactionId != attempt.ProviderTransactionId)) return false;
-        if (incoming.Status == PaymentSessionStatus.Paid)
-            return line.Status == PaymentLineStatus.Succeeded && attempt.Status == PaymentAttemptStatus.Succeeded
-                && attempt.Verification != PaymentVerificationLevel.Unverified
-                && !string.IsNullOrWhiteSpace(attempt.ProviderTransactionId)
-                && incoming.PaidAmount == incoming.Total;
-        return incoming.Status == PaymentSessionStatus.AwaitingPayment
-            && line.Status is PaymentLineStatus.Pending or PaymentLineStatus.Unknown
-            && attempt.Status is PaymentAttemptStatus.Created or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Unknown;
+        _ = (distribution, settlement, committing);
+        return Task.CompletedTask;
     }
 
     public async Task<string> NextCodeAsync()
     {
-        Require(PosPermission.SalesCheckout);
+        // Reserving the next draft order code is part of rendering the sales surface, so read-only roles
+        // (auditor, reports-only) must not be thrown out of the shell for it; committing money still
+        // requires SalesCheckout on the settlement path.
+        if (!auth.HasPermission(PosPermission.SalesCheckout) && !auth.HasPermission(PosPermission.SalesAccess))
+        {
+            throw new UnauthorizedAccessException();
+        }
+
         await RequireSalesEntitlementAsync();
         return await inner.NextCodeAsync();
     }

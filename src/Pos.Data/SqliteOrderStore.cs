@@ -24,6 +24,9 @@ internal sealed class OrderRow
     public decimal DiscountTotal { get; set; }
     public decimal NetSubtotal { get; set; }
     public decimal VatRate { get; set; } = Vat.DefaultRate;
+    /// <summary>0 = TaxExclusive (legacy default), 1 = TaxInclusive.</summary>
+    public int VatMode { get; set; }
+    public long VatPolicyRevision { get; set; }
     public decimal Tax { get; set; }
     public decimal Total { get; set; }
     public string AdjustmentsJson { get; set; } = "[]";
@@ -145,6 +148,9 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         await EnsureColumnAsync("orders", "Source", "INTEGER NOT NULL DEFAULT 0");
         await EnsureColumnAsync("orders", "OnlineChannelCode", "TEXT NOT NULL DEFAULT ''");
         await EnsureColumnAsync("orders", "ExternalOrderId", "TEXT NOT NULL DEFAULT ''");
+        // VAT policy snapshot (2026-10-26): legacy rows read as TaxExclusive / revision 0, totals unchanged.
+        await EnsureColumnAsync("orders", "VatMode", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("orders", "VatPolicyRevision", "INTEGER NOT NULL DEFAULT 0");
         await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_CustomerId ON orders (CustomerId)");
         await _db.ExecuteAsync("CREATE INDEX IF NOT EXISTS IX_orders_OnlineChannelCode ON orders (OnlineChannelCode)");
         await _db.CreateTableAsync<PaymentSessionRow>();
@@ -238,7 +244,7 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         var settingsStore = new SqliteSettingsStore(_databasePath);
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
-        var license = _licenseStatus is null ? null : await _licenseStatus();
+        LicenseStatus? license = null; // Licence enforcement removed: never read distribution state on the money path.
         var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
         if (license is not null && !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory))
             featureToggles = featureToggles with { InventoryEnabled = false, RecipeEnabled = false };
@@ -288,7 +294,7 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         var settingsStore = new SqliteSettingsStore(_databasePath);
         var loyaltyPolicy = await settingsStore.GetLoyaltyPolicyAsync();
         var featureToggles = await settingsStore.GetFeatureToggleSettingsAsync();
-        var license = _licenseStatus is null ? null : await _licenseStatus();
+        LicenseStatus? license = null; // Licence enforcement removed: never read distribution state on the money path.
         var allowLoyaltyEarn = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Loyalty);
         if (license is not null && !SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory))
             featureToggles = featureToggles with { InventoryEnabled = false, RecipeEnabled = false };
@@ -499,6 +505,8 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         DiscountTotal = o.DiscountTotal,
         NetSubtotal = o.NetSalesSubtotal,
         VatRate = o.VatRate,
+        VatMode = (int)o.VatMode,
+        VatPolicyRevision = o.VatPolicyRevision,
         Tax = o.Tax,
         Total = o.Total,
         Method = (int)o.Method,
@@ -546,7 +554,9 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
         JsonSerializer.Deserialize<List<AppliedServiceChargeSnapshot>>(r.ServiceChargesJson ?? "[]") ?? [],
         string.IsNullOrWhiteSpace(r.PricingCalculationOrder) ? "BasePrice -> ScheduledPrice -> Discount -> ServiceCharge -> VAT" : r.PricingCalculationOrder,
         string.IsNullOrWhiteSpace(r.ReservationSnapshotJson) ? null : JsonSerializer.Deserialize<ReservationSnapshot>(r.ReservationSnapshotJson),
-        (OrderSource)r.Source, r.OnlineChannelCode ?? "", r.ExternalOrderId ?? "");
+        (OrderSource)r.Source, r.OnlineChannelCode ?? "", r.ExternalOrderId ?? "",
+        r.VatMode == (int)Pos.Core.VatPricingMode.TaxInclusive ? Pos.Core.VatPricingMode.TaxInclusive : Pos.Core.VatPricingMode.TaxExclusive,
+        Math.Max(0, r.VatPolicyRevision));
 
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {

@@ -35,9 +35,11 @@ public static class BillOperations
             if (discount.Amount - amount > 0) remainingDiscounts.Add(Allocate(discount, discount.Amount - amount));
         }
         // A split retains table/customer on the original. The new bill is takeaway until explicitly assigned.
+        // An unassigned dine-in (`Tại chỗ`) bill splits into two `Tại chỗ` bills; a table bill keeps the old rule.
         var original = FromLines(source.Id, source.OrderCode, source.Revision, remaining, remainingDiscounts,
-            cart.VatRate, cart.CustomerSnapshot, cart.DiningTable);
-        var target = FromLines(targetCode, targetCode, 0, moved, movedDiscounts, cart.VatRate, cart.CustomerSnapshot, null);
+            cart.VatPolicy, cart.CustomerSnapshot, cart.DiningTable, cart.SalesChannel);
+        var target = FromLines(targetCode, targetCode, 0, moved, movedDiscounts, cart.VatPolicy, cart.CustomerSnapshot, null,
+            cart.DiningTable is null ? cart.SalesChannel : SalesChannel.Takeaway);
         return new(original, target);
     }
 
@@ -49,14 +51,15 @@ public static class BillOperations
         var targetCart = target.RestoreCart();
         var carts = sources.Select(source => { RequireOpen(source); return source.RestoreCart(); }).Prepend(targetCart).ToArray();
         foreach (var cart in carts) RequirePortableDiscounts(cart);
-        if (carts.Any(cart => cart.VatRate != targetCart.VatRate))
-            throw new InvalidOperationException("Không gộp bill có thuế suất khác nhau.");
+        if (carts.Any(cart => cart.VatRate != targetCart.VatRate || cart.VatMode != targetCart.VatMode))
+            throw new InvalidOperationException("Không gộp bill có thuế suất hoặc cách tính VAT khác nhau.");
         if (carts.Select(cart => cart.CustomerSnapshot?.Id).Where(id => id is not null).Distinct().Count() > 1)
             throw new InvalidOperationException("Các bill thuộc khách hàng khác nhau. Hãy xác nhận lại khách trước khi gộp.");
         return FromLines(target.Id, target.OrderCode, target.Revision,
             carts.SelectMany(cart => cart.Lines).Select(line => Copy(line, line.Quantity)).ToArray(),
             carts.SelectMany(cart => cart.Adjustments).Select(discount => Allocate(discount, discount.Amount)).ToArray(),
-            targetCart.VatRate, carts.Select(cart => cart.CustomerSnapshot).FirstOrDefault(customer => customer is not null), targetCart.DiningTable);
+            targetCart.VatPolicy, carts.Select(cart => cart.CustomerSnapshot).FirstOrDefault(customer => customer is not null), targetCart.DiningTable,
+            targetCart.SalesChannel);
     }
 
     private static PriceAdjustment Allocate(PriceAdjustment discount, decimal amount) => discount with
@@ -76,10 +79,13 @@ public static class BillOperations
     }
 
     private static OpenBill FromLines(string id, string code, int revision, IReadOnlyList<CartLine> lines,
-        IReadOnlyList<PriceAdjustment> discounts, decimal vat, CustomerSnapshot? customer, DiningTableSnapshot? table)
+        IReadOnlyList<PriceAdjustment> discounts, VatPolicy vat, CustomerSnapshot? customer, DiningTableSnapshot? table,
+        SalesChannel channel)
     {
         var cart = new Cart();
-        cart.RestoreOpenBill(new(lines, discounts, vat, customer, table), code);
+        // Split/merge keep the source bill's captured VAT policy and service mode; current Settings never reprice them.
+        cart.RestoreOpenBill(new(lines, discounts, vat.Rate, customer, table, SalesChannel: table is not null ? SalesChannel.DineIn : channel,
+            VatMode: vat.Mode, VatPolicyRevision: vat.Revision), code);
         return OpenBill.Capture(id, cart, revision);
     }
 

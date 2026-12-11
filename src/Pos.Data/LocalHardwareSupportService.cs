@@ -74,7 +74,7 @@ public sealed class LocalHardwareSupportService : IHardwareSupportService
             if (!settings.Enabled)
                 return (HardwareProbeStatus.NotConfigured, "Máy in tem đang tắt hoặc chưa được cấu hình.");
             var now = DateTimeOffset.Now;
-            await _labelPrinter.PrintAsync([new CupLabel("TEST-THIET-BI", 1, 1, "Tem kiểm tra", 1, [], "Không phải đơn hàng", "Mang đi", now)], settings, token);
+            await _labelPrinter.PrintAsync([new CupLabel("TEST-THIET-BI", 1, 1, "Tem kiểm tra", 1, [], "Không phải đơn hàng", ServiceModes.TakeawayLabel, now)], settings, token);
             return (HardwareProbeStatus.Succeeded, "Máy in tem đã nhận tem kiểm tra.");
         }, cancellationToken);
 

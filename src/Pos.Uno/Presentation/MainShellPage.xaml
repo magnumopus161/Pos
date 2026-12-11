@@ -1,0 +1,55 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.MainShellPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <!-- Full-bleed surface for Setup / Login / OpenShift / AccessDenied -->
+        <ContentControl x:Name="FullBleedHost"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
+                        Visibility="Collapsed" />
+
+        <!-- Operational shell with responsive NavigationView -->
+        <NavigationView x:Name="ShellNavView"
+                        IsSettingsVisible="False"
+                        IsBackButtonVisible="Auto"
+                        PaneTitle="Beans &amp; Bills"
+                        OpenPaneLength="220"
+                        Background="{StaticResource BackgroundBrush}"
+                        Visibility="Collapsed"
+                        ItemInvoked="OnNavItemInvoked"
+                        BackRequested="OnBackRequested">
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="Chức năng" Tag="__functions__">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80A;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Đăng xuất" Tag="__logout__">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF3B1;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <controls:PosPageHeader x:Name="ShellHeader"
+                                        Grid.Row="0"
+                                        Visibility="Collapsed" />
+
+                <ContentControl x:Name="WorkspaceHost"
+                                Grid.Row="1"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
+            </Grid>
+        </NavigationView>
+    </Grid>
+</UserControl>

@@ -1,0 +1,19 @@
+<section class="portal-page" aria-labelledby="concept-title">
+    <div class="portal-row"><a class="ui-btn ui-btn-outline ui-btn-sm" href="/design-options">← Bộ sưu tập</a><span class="portal-muted">{{designName}}</span><span class="ui-badge">compact</span></div>
+    <!--if found-->
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">{{designName}}</div>
+            <div class="ui-card-description">{{designStyle}}</div>
+        </div>
+        <div class="ui-card-body">
+            <h1 id="concept-title" class="portal-concept-title">{{headline}} <em>{{accent}}</em></h1>
+            <p class="portal-muted">{{description}}</p>
+        </div>
+    </div>
+    <!--endif-->
+    <!--unless found-->
+    <h1 id="concept-title">Mẫu này đã được thay thế.</h1>
+    <div class="portal-actions"><a class="ui-btn ui-btn-outline" href="/design-options">Xem bộ sưu tập</a></div>
+    <!--endunless-->
+</section>

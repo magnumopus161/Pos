@@ -1,14 +1,14 @@
 using Pos.Portal.Web;
-using Unpoly.Blazor;
-using Pos.Portal.Web.Components;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
 // The Pos licence website stays one small project on purpose: public information pages, the published
-// price list, the purchase flow and the two machine endpoints that a payment provider needs. It holds an
-// orders database with buyer contact and payment state only — never POS sales data, never a store database.
+// price list, the purchase flow and the two machine endpoints that a payment provider needs. Pages are
+// plain HTML with a tiny server-side placeholder step, so the site has no component library, no client
+// framework and no asset build step. It holds an orders database with buyer contact and payment state
+// only — never POS sales data, never a store database.
 var builder = WebApplication.CreateBuilder(args);
 
 var options = PortalOptions.FromEnvironment();
@@ -16,6 +16,7 @@ builder.Services.AddSingleton(options);
 // Validate the entire price schedule before serving pages or accepting payments.
 builder.Services.AddSingleton(new PortalSubscriptionPriceSchedule(builder.Configuration));
 builder.Services.AddSingleton(new PortalImplementationPriceSchedule(builder.Configuration));
+builder.Services.AddSingleton(new PortalHtml(builder.Environment.ContentRootPath));
 builder.Services.AddSingleton<PortalOrderStore>();
 builder.Services.AddSingleton<PortalAccountStore>();
 builder.Services.AddSingleton<IPortalVerificationMail, PortalVerificationMail>();
@@ -46,11 +47,7 @@ builder.Services.AddHttpClient<PayOsPaymentGateway>();
 builder.Services.AddSingleton<IPortalPaymentGateway>(sp => sp.GetRequiredService<ManualTransferPaymentGateway>());
 builder.Services.AddSingleton<IPortalPaymentGateway>(sp => sp.GetRequiredService<PayOsPaymentGateway>());
 
-builder.Services.AddRazorComponents();
-// Only explicitly marked, public GET links use fragment navigation. POST/account/admin,
-// licence downloads and PayOS leave the page normally to preserve redirect/cookie semantics.
-builder.Services.AddUnpoly(config => config.MainTargets = ["#main-content"]);
-// Razor component forms require antiforgery middleware even on a site with no accounts.
+// Plain HTML forms post server rendered antiforgery fields, so the middleware is still required.
 builder.Services.AddAntiforgery();
 
 var app = builder.Build();
@@ -65,9 +62,6 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
-// Linked theme assets from Pos.App are static web assets, not physical files in this project's wwwroot.
-app.MapStaticAssets();
-app.UseUnpoly();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -80,7 +74,7 @@ app.MapGet("/guides/backup", () => Results.Redirect("/guides/install", permanent
 // Retired one-time checkout page; preserve bookmarks without maintaining another sales page.
 app.MapGet("/portal", () => Results.Redirect("/pricing", permanent: true));
 app.MapPortalEndpoints();
-app.MapRazorComponents<App>();
+app.MapPortalPages();
 
 // Configuration gaps are logged, not fatal: the marketing pages must stay up while the operator finishes
 // setting up payment or the signing key, and the purchase step then explains what is missing.

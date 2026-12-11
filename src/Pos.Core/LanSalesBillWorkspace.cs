@@ -70,8 +70,16 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
                 }
                 RequireUnchanged(actor.Id, shift.Id, originalKey);
                 command = new(Guid.NewGuid(), Lines(cart), cart.DiningTable?.TableId, tableRevision, reservationId,
-                    DiscountIntents(cart), cart.OrderCode, cart.CustomerSnapshot?.Id, CouponIntent(cart), LoyaltyPointsIntent(cart));
+                    DiscountIntents(cart), cart.OrderCode, cart.CustomerSnapshot?.Id, CouponIntent(cart), LoyaltyPointsIntent(cart),
+                    // Always send the displayed revision (0 included) so even the owner's FIRST VAT change is detected.
+                    cart.VatPolicyRevision, ServiceModeToken(cart));
                 result = await workflow.SaveAsync(command).ConfigureAwait(false);
+                if (result is { State: LanDraftBillWorkflowState.PolicyChanged, Receipt: { VatRate: { } rate, VatMode: { } mode, VatPolicyRevision: { } revision } })
+                {
+                    // Show the refreshed authoritative totals; the operator reviews and saves again with a new intent.
+                    cart.SetVatPolicy(new VatPolicy(rate, mode, revision));
+                    throw new InvalidOperationException(result.Message);
+                }
             }
             if (result.State != LanDraftBillWorkflowState.Committed || result.Receipt is not { } receipt)
                 throw new InvalidOperationException(result.Message ?? "Chưa rõ kết quả lưu bill. Giữ nguyên yêu cầu.");
@@ -80,7 +88,8 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
             var saved = authoritative.RestoreBill();
             RequireUnchanged(actor.Id, shift.Id, originalKey);
             if (saved.Id != receipt.BillId || saved.OrderCode != receipt.OrderCode || saved.Revision != receipt.Revision ||
-                authoritative.Total != receipt.Total || authoritative.VatRate != receipt.VatRate || !Matches(saved.RestoreCart(), command))
+                authoritative.Total != receipt.Total || authoritative.VatRate != receipt.VatRate ||
+                receipt.ServiceMode != command.ServiceMode || !Matches(saved.RestoreCart(), command))
                 throw new InvalidOperationException("Bill đã thay đổi hoặc dữ liệu không khớp biên nhận. Giữ nguyên yêu cầu để đối soát.");
             cart.LoadBill(saved); // Use only authoritative hydrated prices, labels and VAT, not the caller's draft.
             if (!await workflow.AcknowledgeCommittedAsync(command.CommandId).ConfigureAwait(false))
@@ -144,6 +153,7 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
         try { RequireSupported(draft); }
         catch (NotSupportedException) { return false; }
         if (draft.DiningTable?.TableId != command.TableId) return false;
+        if (ServiceModeToken(draft) != command.ServiceMode) return false;
         if (draft.Reservation is { } booking && (!Guid.TryParse(booking.Id, out var bookingId) || bookingId != command.ReservationId))
             return false;
         if (JsonSerializer.Serialize(Lines(draft)) != JsonSerializer.Serialize(command.Lines)) return false;
@@ -156,6 +166,14 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
         }
         catch (NotSupportedException) { return false; }
     }
+    /// <summary>
+    /// Bounded service-mode token, sent only when it differs from the legacy inference (table ⇒ dine-in,
+    /// no table ⇒ takeaway). Unassigned dine-in ("Tại chỗ") is the only such state, so legacy-equivalent intents keep
+    /// their pre-upgrade JSON and stored receipts keep replaying.
+    /// </summary>
+    internal static string? ServiceModeToken(Cart draft) =>
+        draft.SalesChannel == SalesChannel.DineIn && draft.DiningTable is null ? LanServiceModeTokens.DineIn : null;
+
     private static void RequireSupported(Cart draft)
     {
         // Applied prices/service charges are provisional and recomputed by the Server; customer, coupon, promotion and

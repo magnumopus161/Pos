@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Pos.Core;
 
-public enum LanDraftBillWorkflowState { Committed, Unknown, Rejected, Blocked }
+public enum LanDraftBillWorkflowState { Committed, Unknown, Rejected, Blocked, PolicyChanged }
 public sealed record LanDraftBillWorkflowResult(LanDraftBillWorkflowState State,
     LanDraftBillResult? Receipt = null, string? Message = null);
 
@@ -58,6 +58,15 @@ public sealed class LanDraftBillWorkflow(ILanBusinessClient client, ILanDraftBil
             if (receipt is not null) return Observe(receipt, identity, json, frozen.CommandId);
             var result = await client.SaveDraftBillAsync(frozen, cancellationToken).ConfigureAwait(false);
             if (!await ExactAsync(identity, json, cancellationToken).ConfigureAwait(false)) return Blocked("Tài khoản/ca hoặc yêu cầu đã thay đổi; giữ nguyên để đối soát.");
+            if (result is { Outcome: LanDraftBillOutcome.VatPolicyChanged })
+            {
+                // The Server persisted nothing for this command id, so the intent is definitively refused: discard it so the
+                // operator can review the refreshed totals and submit a NEW intent. The old id is never resent.
+                await intents.ClearPendingDraftBillAsync(frozen.CommandId, identity.Actor, identity.Shift, cancellationToken).ConfigureAwait(false);
+                _proof = null;
+                return new(LanDraftBillWorkflowState.PolicyChanged, result,
+                    "Chính sách VAT trên máy chủ vừa thay đổi. Tổng tiền đã được tính lại; kiểm tra rồi lưu bill lại.");
+            }
             return Observe(result, identity, json, frozen.CommandId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

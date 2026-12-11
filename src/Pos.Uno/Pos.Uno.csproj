@@ -1,0 +1,73 @@
+<Project Sdk="Uno.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-desktop;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(EnablePosAndroid)' == 'true'">net10.0-desktop;net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>
+
+    <PosDeploymentRole Condition="'$(PosDeploymentRole)' == ''">Local</PosDeploymentRole>
+    <DefineConstants Condition="'$(PosDeploymentRole)' == 'LanClient'">$(DefineConstants);POS_LAN_CLIENT</DefineConstants>
+    <DefineConstants Condition="'$(PosDeploymentRole)' == 'LanServer'">$(DefineConstants);POS_LAN_SERVER</DefineConstants>
+
+    <OutputType>Exe</OutputType>
+    <UnoSingleProject>true</UnoSingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>Beans &amp; Bills POS</ApplicationTitle>
+    <ApplicationId>com.beansandbills.pos</ApplicationId>
+    <ApplicationDisplayVersion Condition="'$(ApplicationDisplayVersion)' == ''">1.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
+    <WindowsPackageType Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <WindowsAppSDKSelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(WindowsPackageType)' == 'None'">true</WindowsAppSDKSelfContained>
+    <PlatformTarget Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">x64</PlatformTarget>
+    <RuntimeIdentifier Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+    <AppxPackageDir Condition="'$(AppxPackageDir)' == ''">$(MSBuildProjectDirectory)\bin\$(Configuration)\packages\</AppxPackageDir>
+
+    <UnoFeatures>
+      MVUX;
+      Toolkit;
+      Hosting;
+      Logging;
+      Serialization;
+    </UnoFeatures>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Update="Assets\img\products\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pos.Core\Pos.Core.csproj" />
+    <ProjectReference Include="..\Pos.Data\Pos.Data.csproj" />
+    <ProjectReference Include="..\Pos.Uno.Presentation\Pos.Uno.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Update="@(ProjectReference)" GlobalPropertiesToRemove="GenerateAppxPackageOnBuild;AppxPackageSigningEnabled;PackageCertificateThumbprint;AppxPackageDir;AppxPackageVersion" />
+  </ItemGroup>
+
+  <Target Name="ValidatePosDeploymentRole" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PosDeploymentRole)' != 'Local' and '$(PosDeploymentRole)' != 'LanServer' and '$(PosDeploymentRole)' != 'LanClient'"
+           Text="Invalid PosDeploymentRole. Expected Local, LanServer or LanClient." />
+  </Target>
+
+  <Target Name="ValidatePosControlFlowLab" BeforeTargets="_GenerateAppxPackageFile"
+          Condition="'$(PosControlFlowCliPath)' != '' or '$(PosControlFlowCliSha256)' != ''">
+    <Error Condition="'$(PosProtectAssemblies)' != 'true' or '$(PosControlFlowCliPath)' == '' or '$(PosControlFlowCliSha256)' == ''"
+           Text="Control-flow lab requires PosProtectAssemblies=true plus both CLI path and hash." />
+  </Target>
+
+  <Target Name="ProtectPosAssembliesMsixPayload" BeforeTargets="_GenerateAppxPackageFile"
+          Condition="'$(PosProtectAssemblies)' == 'true' and '$(TargetFramework)' == 'net10.0-windows10.0.19041.0'">
+    <Error Condition="'$(WindowsPackageType)' != 'MSIX' or '$(PublishReadyToRun)' != 'false'"
+           Text="Protected MSIX requires WindowsPackageType=MSIX and PublishReadyToRun=false." />
+    <ItemGroup>
+      <_PosCorePayload Include="@(AppxPackagePayload)" Condition="'%(Filename)%(Extension)' == 'Pos.Core.dll'" />
+      <_PosDataPayload Include="@(AppxPackagePayload)" Condition="'%(Filename)%(Extension)' == 'Pos.Data.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_PosCorePayload->Count())' != '1' or '@(_PosDataPayload->Count())' != '1'"
+           Text="Expected exactly one Pos.Core.dll and Pos.Data.dll in the MSIX payload." />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosCorePayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-core.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\protect-pos-assembly.ps1&quot; -AssemblyPath &quot;@(_PosDataPayload->'%(FullPath)')&quot; -HashPath &quot;$(BaseIntermediateOutputPath)protected-data.sha256&quot; -ControlFlowCliPath &quot;$(PosControlFlowCliPath)&quot; -ControlFlowCliSha256 &quot;$(PosControlFlowCliSha256)&quot; -DependencyDirectory &quot;$(TargetDir).&quot;" />
+  </Target>
+</Project>

@@ -117,11 +117,11 @@ US-09 ảnh hưởng trực tiếp tới bán hàng, order history, inventory le
   - `Cashier_has_no_privileged_navigation_and_direct_route_is_denied` — `/inventory` permission denial coverage.
   - `Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order` — tài khoản có Settings nhưng thiếu `SalesAccess` không mở được màn bán hoặc tạo đơn.
 - Core: `Default_and_three_large_variant_items_deduct_two_ingredient_recipes_exactly` — đối chiếu một món mặc định và ba món size L với hai nguyên liệu.
-- Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_WEBVIEW_E2E=1`; skipped là **NOT RUN**.
+- Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_UNO_E2E=1`; skipped là **NOT RUN**.
 - Focused evidence 2026-09-22 cho next-wave M3:
   - `TestResults/next-wave-m3-inventory-gap-audit-final-20260922.trx`: **17/17 passed**, gồm SQLite/in-memory combo component, inactive ingredient, known-zero/missing cost, sale snapshot, reversal và moving average.
   - `TestResults/next-wave-m3-corrections-core-20260922.trx`: **14/14 passed** cho correction/crash, gồm partial/full/void reversal và retry.
-  - `TestResults/next-wave-m3-recipe-webview-final-20260922.trx`: **3/3 passed** với `POS_RUN_WEBVIEW_E2E=1` cho variant replacement, insufficient-stock block, paid retry/restart/offline/history/gross margin.
+  - `TestResults/next-wave-m3-recipe-webview-final-20260922.trx`: **3/3 passed** với `POS_RUN_UNO_E2E=1` cho variant replacement, insufficient-stock block, paid retry/restart/offline/history/gross margin.
 - Focused evidence 2026-09-12:
   - Recipe editor/paging + variant deduction + add-to-cart block + offline/restart/retry/audit/margin: **4/4 passed**.
   - `Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order`: **1/1 passed**.

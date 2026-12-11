@@ -1,0 +1,245 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.FinancialCorrectionsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Hủy / hoàn tiền giao dịch" Subtitle="Bản điều chỉnh bất biến">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                        Visibility="{Binding CanCreateCorrection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                        Command="{Binding OpenEditorAsync}"
+                        Content="Tạo hủy / hoàn tiền" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Hủy / hoàn tiền đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Tổng điều chỉnh hôm nay" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding TotalAdjustedFormatted, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Hoàn tiền mặt" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding CashRefundTotalFormatted, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Số thao tác" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding OperationCount, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Lịch sử hủy / hoàn tiền" Style="{StaticResource PosCardTitleStyle}" />
+                                <TextBlock Text="Người thao tác, ca làm việc, lý do và người phê duyệt được lưu cùng bản điều chỉnh." Style="{StaticResource PosFieldDescriptionStyle}" />
+                            </StackPanel>
+
+                            <ItemsControl ItemsSource="{Binding Rows, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Spacing="2">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding OrderCode}" FontWeight="Bold" FontSize="14" />
+                                                        <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold" />
+                                                        </Border>
+                                                        <Border Background="{StaticResource WarningLightBrush}" CornerRadius="4" Padding="6,2"
+                                                                Visibility="{Binding RequiresInvoiceCorrection, Converter={StaticResource BoolToVisibility}}">
+                                                            <TextBlock Text="Chờ xử lý HĐĐT" FontSize="11" Foreground="{StaticResource WarningTextBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Reason}" FontSize="13" />
+                                                    <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                        <Run Text="{Binding TimestampFormatted}" /><Run Text=" · " /><Run Text="{Binding DetailsText}" /><Run Text=" · " /><Run Text="{Binding ActorName}" /><Run Text=" (" /><Run Text="{Binding ApproverText}" /><Run Text=")" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding AmountFormatted}" FontSize="15" FontWeight="Bold"
+                                                           Foreground="{StaticResource DestructiveTextBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="700" MaxHeight="640" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Spacing="2">
+                        <TextBlock Text="Tạo hủy / hoàn tiền" FontSize="16" FontWeight="Bold" />
+                        <TextBlock Text="Không thể sửa hoặc xóa bản điều chỉnh sau khi xác nhận." Style="{StaticResource PosFieldDescriptionStyle}" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Mã đơn hàng">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" PlaceholderText="ORD-..."
+                                             Text="{Binding OrderCodeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding LoadOrderAsync}" Content="Kiểm tra đơn" />
+                            </Grid>
+
+                            <controls:PosAlert Severity="Destructive" Message="{Binding EditorError, Mode=OneWay}" />
+
+                            <StackPanel Spacing="10" Visibility="{Binding HasLoadedOrder, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding LoadedOrderCode, Mode=OneWay}" FontWeight="Bold" FontSize="14" />
+                                            <TextBlock Text="{Binding LoadedOrderSummary, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        </StackPanel>
+                                        <StackPanel HorizontalAlignment="Right">
+                                            <TextBlock Text="Còn có thể hoàn" Style="{StaticResource PosFieldDescriptionStyle}" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding RemainingFormatted, Mode=OneWay}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <controls:PosField Label="Loại xử lý">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="Void" Click="OnCorrectionTypeClicked" Content="Hủy giao dịch" />
+                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="FullRefund" Click="OnCorrectionTypeClicked" Content="Hoàn toàn bộ" />
+                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="PartialRefund" Click="OnCorrectionTypeClicked" Content="Hoàn một phần" />
+                                    </StackPanel>
+                                </controls:PosField>
+
+                                <StackPanel Spacing="6" Visibility="{Binding IsPartialRefund, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="Chọn dòng và số lượng hoàn" Style="{StaticResource PosFieldLabelStyle}" />
+                                    <ItemsControl ItemsSource="{Binding OrderLines, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,2">
+                                                    <Grid ColumnSpacing="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="140" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="{Binding ProductName}" FontWeight="SemiBold" FontSize="13" />
+                                                            <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                                <Run Text="Còn " /><Run Text="{Binding AvailableQuantity}" /><Run Text=" / " /><Run Text="{Binding OriginalQuantity}" /><Run Text=" × " /><Run Text="{Binding UnitPriceFormatted}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <TextBox Grid.Column="1" Style="{StaticResource PosCompactInputStyle}"
+                                                                 IsEnabled="{Binding CanSelect}"
+                                                                 Tag="{Binding Index}"
+                                                                 Text="{Binding QuantityText, Mode=OneWay}"
+                                                                 TextChanged="OnPartialQtyChanged" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Số tiền hoàn" ErrorText="{Binding AmountError, Mode=OneWay}">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                 IsEnabled="{Binding IsPartialRefund, Mode=OneWay}"
+                                                 Text="{Binding AmountInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Phương thức hoàn">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="Cash" Click="OnRefundMethodClicked" Content="Tiền mặt" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="QrTransfer" Click="OnRefundMethodClicked" Content="QR" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="Card" Click="OnRefundMethodClicked" Content="Thẻ" />
+                                        </StackPanel>
+                                    </controls:PosField>
+                                </Grid>
+
+                                <controls:PosField Label="Lý do bắt buộc *" ErrorText="{Binding ReasonError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="Mô tả sai sót và cách xử lý với khách"
+                                             Text="{Binding ReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+
+                                <StackPanel Spacing="8" Visibility="{Binding NeedsManagerApproval, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                    <controls:PosAlert Severity="Info" Message="Tài khoản hiện tại cần quản lý phê duyệt thao tác này." />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <controls:PosField Grid.Column="0" Label="Tài khoản quản lý">
+                                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ManagerUsernameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        </controls:PosField>
+                                        <controls:PosField Grid.Column="1" Label="Mật khẩu quản lý">
+                                            <PasswordBox x:Name="ManagerPasswordBox" Style="{StaticResource PosCompactPasswordStyle}" PasswordChanged="OnManagerPasswordChanged" />
+                                        </controls:PosField>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseEditorAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                IsEnabled="{Binding CanSubmitEditor, Mode=OneWay}"
+                                Command="{Binding ApplyAsync}" Content="Xác nhận hủy / hoàn tiền" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

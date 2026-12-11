@@ -176,8 +176,11 @@ public sealed class WaiterOrderingService(
             var old = existing.RestoreCart();
             var replacementLines = cart.Lines.ToArray();
             var replacementAdjustments = cart.Adjustments.ToArray();
-            cart.RestoreOpenBill(new OpenBillCartSnapshot(replacementLines, replacementAdjustments, cart.VatRate,
-                old.CustomerSnapshot, cart.DiningTable, old.Reservation), orderCode);
+            // An edit of an existing bill keeps the VAT policy that bill captured (rate + mode + revision);
+            // changing Settings later never reprices it.
+            cart.RestoreOpenBill(new OpenBillCartSnapshot(replacementLines, replacementAdjustments, old.VatRate,
+                old.CustomerSnapshot, cart.DiningTable, old.Reservation,
+                VatMode: old.VatMode, VatPolicyRevision: old.VatPolicyRevision), orderCode);
         }
         var bill = OpenBill.Capture(existing?.Id ?? "bill-" + Guid.NewGuid().ToString("N"), cart, existing?.Revision ?? 0);
         var workSession = await workSessions.FindOpenForUserAsync(user.Id);
@@ -235,26 +238,18 @@ public sealed class WaiterOrderingService(
 
     private static bool CanUseWaiter(UserAccount user) => user.IsActive && user.RoleIsActive
         && user.Permissions.Contains(PosPermission.WaiterAccess) && user.Permissions.Contains(PosPermission.SalesAccess);
-    private async Task RequireSubscriptionEditAsync(CancellationToken cancellationToken)
+    // Licence enforcement removed (owner decision 2026-10-26): waiter edits/new bills are never licence-blocked.
+    private Task RequireSubscriptionEditAsync(CancellationToken cancellationToken)
     {
-        if (distribution is null) return;
-        var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
-        if (SubscriptionAccess.RequiresModuleGate(licence)
-            && !SubscriptionAccess.Allows(licence, SubscriptionModules.WaiterLan))
-            throw new InvalidOperationException("Gói thuê bao không cho phép sửa đơn từ thiết bị phục vụ.");
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = distribution;
+        return Task.CompletedTask;
     }
 
-    private async Task RequireNewSaleAsync(CancellationToken cancellationToken)
+    private Task RequireNewSaleAsync(CancellationToken cancellationToken)
     {
-        if (distribution is null) return;
-        try
-        {
-            var licence = (await distribution.GetStatusAsync(cancellationToken)).License;
-            if (licence.CanStartSale && SubscriptionAccess.AllowsExistingOrSubscription(licence, SubscriptionModules.WaiterLan)) return;
-        }
-        catch (OperationCanceledException) { throw; }
-        catch { }
-        throw new InvalidOperationException("Bản quyền hoặc thời gian dùng thử đã hết; không thể bắt đầu bill mới.");
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
     }
 
     private static UnauthorizedAccessException Denied() => new("Thông tin đăng nhập hoặc mã ghép nối không hợp lệ.");

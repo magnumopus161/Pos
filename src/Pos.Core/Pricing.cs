@@ -340,10 +340,11 @@ public static class PricingEngine
         }
         var serviceTotal = charges.Sum(x => x.Amount);
         var taxableService = charges.Where(x => x.VatTreatment == ServiceChargeVatTreatment.Taxable).Sum(x => x.Amount);
-        var tax = Vat.On(net + taxableService, cart.VatRate);
+        // One aggregate VAT amount under the cart's captured policy: added (exclusive) or extracted (inclusive).
+        var tax = Vat.Compute(net + taxableService, cart.VatRate, cart.VatMode);
         return new(prices, charges, conflicts,
             cart.Lines.Sum(x => (x.OverrideUnitPrice ?? x.Product.Price) * x.Quantity), pricedSubtotal, discount,
-            serviceTotal, taxableService, tax, net + serviceTotal + tax);
+            serviceTotal, taxableService, tax, net + serviceTotal + Vat.AddedToTotal(tax, cart.VatMode));
     }
 
     private static bool BranchMatches(string ruleBranch, string branch) => ruleBranch == "*" || string.Equals(ruleBranch, branch, StringComparison.OrdinalIgnoreCase);

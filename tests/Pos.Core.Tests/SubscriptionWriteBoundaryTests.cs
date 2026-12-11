@@ -6,8 +6,17 @@ namespace Pos.Core.Tests;
 
 public sealed class SubscriptionWriteBoundaryTests
 {
+    // Licence enforcement removed (owner decision 2026-10-26): the subscription wrappers remain in the
+    // DI chain but must pass every read/write straight through regardless of tier or licence state.
+    // Staff permission checks in the Authorized* stores are unchanged.
+    private static async Task AssertNotLicenceDenied(Func<Task> action)
+    {
+        var error = await Record.ExceptionAsync(action);
+        Assert.False(error is UnauthorizedAccessException, $"Licence/permission denial was not expected: {error}");
+    }
+
     [Fact]
-    public async Task Pricing_promotion_coupon_loyalty_and_inventory_writes_are_checked_before_store_calls()
+    public async Task Pricing_promotion_coupon_loyalty_and_inventory_wrappers_never_block_on_licence_tier_or_expiry()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pos-sub-modules-{Guid.NewGuid():N}.db3");
         try
@@ -34,43 +43,40 @@ public sealed class SubscriptionWriteBoundaryTests
             var loyalty = new SubscriptionLoyaltyStore(rawLoyalty, access);
             var inventory = new AuthorizedInventoryStore(new SqliteInventoryStore(path), auth, access);
             var group = new IngredientGroup("sub-group", "Test");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.SaveIngredientGroupAsync(group));
-            // Both automatic sale deduction and refund/reversal must use the same live
-            // inventory gate as direct stock edits, before invoking the backing store.
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.RecordSaleAsync(null!, null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ReverseSaleAsync("ORD-1", "test", auth.User!.Id));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => pricing.SavePriceBookAsync(null!, auth.User!, "test"));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => promotions.SaveAsync(null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => coupons.SaveAsync(null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => loyalty.AdjustAsync("customer", 1, "test", auth.User!, "shift", "key", now));
-            Assert.DoesNotContain(await new SqliteInventoryStore(path).IngredientGroupsAsync(), x => x.Id == group.Id);
-            Assert.Empty(await promotions.ActiveAsync(now));
-            Assert.Empty(await promotions.AllAsync());
-            Assert.Empty(await coupons.AllAsync());
-            Assert.Null(await coupons.FindActiveByCodeAsync("SEED"));
-            Assert.Equal(0, await loyalty.AvailablePointsAsync("seed-customer"));
-            Assert.Equal(0, await loyalty.TotalAvailablePointsAsync());
-            Assert.Empty(await loyalty.EntriesAsync("seed-customer"));
-            Assert.Equal(0, await loyalty.EarnedPointsAsync("seed-customer", now.AddDays(-1)));
-
-            status = status with { LicensedModules = SubscriptionPlans.ProFnb.Modules };
-            Assert.Single(await promotions.AllAsync());
-            Assert.Single(await coupons.AllAsync());
-            Assert.Equal(10, await loyalty.AvailablePointsAsync("seed-customer"));
-            Assert.Single(await loyalty.EntriesAsync("seed-customer"));
+            // A paid Mini period (which never listed inventory/pricing/promotions/loyalty) no longer
+            // hides reads or blocks writes: every call reaches the backing store.
             await inventory.SaveIngredientGroupAsync(group);
             Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(), x => x.Id == group.Id);
-            status = status with { State = LicenseState.Expired };
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ArchiveIngredientGroupAsync(group.Id));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.RecordSaleAsync(null!, null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inventory.ReverseSaleAsync("ORD-1", "test", auth.User!.Id));
-            Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(), x => x.Id == group.Id && !x.IsArchived);
+            // Null payloads prove only that the wrapper delegated to the backing store (which then
+            // rejects the argument); a licence denial would surface as UnauthorizedAccessException.
+            await AssertNotLicenceDenied(() => inventory.RecordSaleAsync(null!, null!));
+            await AssertNotLicenceDenied(() => pricing.SavePriceBookAsync(null!, auth.User!, "test"));
+            await AssertNotLicenceDenied(() => promotions.SaveAsync(null!));
+            await AssertNotLicenceDenied(() => coupons.SaveAsync(null!));
+            Assert.Single(await promotions.ActiveAsync(now));
+            Assert.Single(await promotions.AllAsync());
+            Assert.Single(await coupons.AllAsync());
+            Assert.NotNull(await coupons.FindActiveByCodeAsync("SEED"));
+            Assert.Equal(10, await loyalty.AvailablePointsAsync("seed-customer"));
+            Assert.Equal(10, await loyalty.TotalAvailablePointsAsync());
+            Assert.Single(await loyalty.EntriesAsync("seed-customer"));
+            await loyalty.AdjustAsync("seed-customer", 1, "test", auth.User!, "shift", "mini-adjust", now);
+            Assert.Equal(11, await loyalty.AvailablePointsAsync("seed-customer"));
+
+            status = status with { State = LicenseState.Expired, ValidUntil = now.AddDays(-1), DaysRemaining = 0 };
+            await inventory.ArchiveIngredientGroupAsync(group.Id);
+            Assert.Contains(await new SqliteInventoryStore(path).IngredientGroupsAsync(true), x => x.Id == group.Id && x.IsArchived);
+            await AssertNotLicenceDenied(() => inventory.RecordSaleAsync(null!, null!));
+            await AssertNotLicenceDenied(() => inventory.ReverseSaleAsync("ORD-1", "test", auth.User!.Id));
+            Assert.Single(await promotions.AllAsync());
+            Assert.Single(await coupons.AllAsync());
+            Assert.Equal(11, await loyalty.AvailablePointsAsync("seed-customer"));
         }
         finally { try { File.Delete(path); } catch { } }
     }
 
     [Fact]
-    public async Task Direct_table_customer_and_kitchen_interface_writes_check_the_current_period_before_sqlite()
+    public async Task Direct_table_customer_and_kitchen_interface_writes_reach_sqlite_for_any_tier_or_expired_period()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pos-sub-writes-{Guid.NewGuid():N}.db3");
         try
@@ -93,34 +99,30 @@ public sealed class SubscriptionWriteBoundaryTests
             var customer = new Customer("customer-sub", "0912345678", "Khách thử", "Thành viên");
             var station = KitchenStation.Create("Bar", ["Trà"], isDefault: true);
 
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => tables.SaveAreaAsync(area));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.SaveAsync(customer));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => kitchen.SaveStationAsync(station));
-            Assert.Empty(await rawTables.AreasAsync());
-            Assert.Empty(await rawCustomers.AllAsync());
-            Assert.DoesNotContain(await rawKitchen.StationsAsync(), value => value.Id == station.Id);
-
-            license = license with { LicensedModules = SubscriptionPlans.Lite.Modules };
+            // Licence enforcement removed (owner decision 2026-10-26): a Mini paid period that never
+            // listed tables/customers/kitchen no longer blocks these writes or reads.
             await tables.SaveAreaAsync(area);
             await customers.SaveAsync(customer);
+            await kitchen.SaveStationAsync(station);
+            Assert.Single(await rawTables.AreasAsync());
+            Assert.Single(await rawCustomers.AllAsync());
+            Assert.Contains(await rawKitchen.StationsAsync(), value => value.Id == station.Id);
             Assert.Equal(customer.Id, (await customers.FindByIdAsync(customer.Id))?.Id);
-            license = license with { LicensedModules = SubscriptionPlans.Mini.Modules };
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.AllAsync());
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.FindByIdAsync(customer.Id));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.SearchAsync("0912"));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.SearchByPhoneAsync("0912"));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => kitchen.SaveStationAsync(station));
-            license = license with { State = LicenseState.Expired };
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => tables.ArchiveAreaAsync(area.Id));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customers.ArchiveAsync(customer.Id));
-            Assert.False(Assert.Single(await rawTables.AreasAsync()).IsArchived);
-            Assert.Equal(CustomerStatus.Active, Assert.Single(await rawCustomers.AllAsync()).Status);
+            Assert.Single(await customers.AllAsync());
+            Assert.Single(await customers.SearchAsync("0912"));
+            Assert.Single(await customers.SearchByPhoneAsync("0912"));
+
+            license = license with { State = LicenseState.Expired, ValidUntil = now.AddDays(-1), DaysRemaining = 0 };
+            await tables.ArchiveAreaAsync(area.Id);
+            await customers.ArchiveAsync(customer.Id);
+            Assert.True(Assert.Single(await rawTables.AreasAsync(includeArchived: true)).IsArchived);
+            Assert.NotEqual(CustomerStatus.Active, Assert.Single(await rawCustomers.AllAsync()).Status);
         }
         finally { try { File.Delete(path); } catch { } }
     }
 
     [Fact]
-    public async Task Expired_entitlements_hide_discount_reads_but_allow_existing_coupon_and_loyalty_recovery()
+    public async Task Expired_entitlements_keep_discount_reads_new_reservations_and_existing_coupon_and_loyalty_recovery()
     {
         var path = Path.Combine(Path.GetTempPath(), $"pos-sub-expiry-recovery-{Guid.NewGuid():N}.db3");
         try
@@ -158,21 +160,22 @@ public sealed class SubscriptionWriteBoundaryTests
             var loyalty = new SubscriptionLoyaltyStore(rawLoyalty, access);
             status = status with { State = LicenseState.Expired, ValidUntil = now.AddDays(-1), DaysRemaining = 0 };
 
-            Assert.Empty(await promotions.ActiveAsync(now));
-            Assert.Empty(await promotions.AllAsync());
-            Assert.Empty(await coupons.AllAsync());
-            Assert.Null(await coupons.FindActiveByCodeAsync("EXPIRY"));
-            Assert.Equal(0, await loyalty.AvailablePointsAsync("expiry-customer"));
-            Assert.Equal(0, await loyalty.TotalAvailablePointsAsync());
-            Assert.Empty(await loyalty.EntriesAsync("expiry-customer"));
-            Assert.Equal(0, await loyalty.EarnedPointsAsync("expiry-customer", now.AddDays(-1)));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => promotions.SaveAsync(null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => coupons.SaveAsync(null!));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => coupons.ReserveAsync(coupon, "ORD-NEW", "session-new", null,
-                actor.Id, "shift", "expiry-new-coupon", now, TimeSpan.FromMinutes(15)));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => loyalty.ReserveRedemptionAsync("expiry-customer", "ORD-NEW", 1,
-                policy, actor, "shift", "expiry-new-loyalty", now));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => loyalty.EarnAsync("expiry-customer", "ORD-NEW", 1_000m,
+            // Licence enforcement removed (owner decision 2026-10-26): an expired paid period no
+            // longer hides discount/loyalty reads nor blocks new reservations or earning.
+            Assert.Single(await promotions.ActiveAsync(now));
+            Assert.Single(await promotions.AllAsync());
+            Assert.Single(await coupons.AllAsync());
+            Assert.NotNull(await coupons.FindActiveByCodeAsync("EXPIRY"));
+            Assert.True(await loyalty.AvailablePointsAsync("expiry-customer") > 0);
+            Assert.True(await loyalty.TotalAvailablePointsAsync() > 0);
+            Assert.NotEmpty(await loyalty.EntriesAsync("expiry-customer"));
+            await AssertNotLicenceDenied(() => promotions.SaveAsync(null!));
+            await AssertNotLicenceDenied(() => coupons.SaveAsync(null!));
+            Assert.Equal("ORD-NEW", (await coupons.ReserveAsync(coupon, "ORD-NEW", "session-new", null,
+                actor.Id, "shift", "expiry-new-coupon", now, TimeSpan.FromMinutes(15))).OrderCode);
+            Assert.Equal(LoyaltyLedgerEntryType.Reserve, (await loyalty.ReserveRedemptionAsync("expiry-customer", "ORD-NEW", 1,
+                policy, actor, "shift", "expiry-new-loyalty", now)).Type);
+            await AssertNotLicenceDenied(() => loyalty.EarnAsync("expiry-customer", "ORD-NEW", 1_000m,
                 policy, actor.Id, "shift", "expiry-new-earn", now));
 
             Assert.Equal("ORD-COUPON-1", (await coupons.ConsumeAsync(couponReservationToConsume.Id,

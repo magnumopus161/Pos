@@ -59,11 +59,11 @@ public sealed record CupLabel(
                         result.Add(new CupLabel(orderCode.Trim(), 0, 0, component.ProductName, 1,
                             component.SelectedOptions.Select(option => $"{option.GroupLabel}: {option.ValueLabel}").ToArray(),
                             string.Join(" · ", new[] { line.Note, component.Note }.Where(note => !string.IsNullOrWhiteSpace(note))),
-                            cart.DiningTable?.TableName ?? "Mang đi", createdAt) { SourceLineIndex = index });
+                            ServiceModes.Label(cart), createdAt) { SourceLineIndex = index });
                 }
                 else
                     result.Add(new CupLabel(orderCode.Trim(), 0, 0, line.Product.Name, 1, LabelOptions(line),
-                        line.Note, cart.DiningTable?.TableName ?? "Mang đi", createdAt) { SourceLineIndex = index });
+                        line.Note, ServiceModes.Label(cart), createdAt) { SourceLineIndex = index });
             }
         }
         return result.Select((label, index) => label with { Sequence = index + 1, TotalLabels = result.Count }).ToArray();

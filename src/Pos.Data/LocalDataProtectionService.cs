@@ -309,7 +309,17 @@ public sealed class LocalDataProtectionService(string dataDirectory, string data
 
     private void RequireManage() { if (auth is null || !auth.HasPermission(PosPermission.DataBackupManage)) throw new UnauthorizedAccessException("Tài khoản không có quyền sao lưu/khôi phục dữ liệu."); }
     private static string PendingPath(string directory) => Path.Combine(directory, "restore.pending.json");
-    private static string SafeError(Exception ex) => ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
+    private static string SafeError(Exception ex) => ex switch
+    {
+        _ when ex.Message.Length > 0 && ex.Message.Length <= 300 && IsOperatorMessage(ex) => ex.Message,
+        _ => "File .bbbackup không hợp lệ hoặc đã hỏng. Hãy chọn lại file sao lưu đúng định dạng."
+    };
+
+    /// <summary>Only our own Vietnamese validation messages may reach the operator verbatim.</summary>
+    private static bool IsOperatorMessage(Exception ex)
+        => ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException
+           && !ex.GetType().Namespace!.StartsWith("System.IO.Compression", StringComparison.Ordinal)
+           && ex.Message.Any(c => c > 0x7F);
     private static string Invariant(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
     private static string Csv(string? value) => $"\"{(value ?? "").Replace("\"", "\"\"")}\"";
     private static void AddCsv(ZipArchive archive, string name, string[] headers, IEnumerable<string[]> rows)

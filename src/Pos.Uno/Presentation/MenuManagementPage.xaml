@@ -1,0 +1,340 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.MenuManagementPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Quản lý món">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                            Click="OnBulkOptionsClicked"
+                            Content="Áp tùy chọn hàng loạt" />
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                            Click="OnAddProductClicked">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                            <TextBlock Text="Thêm món" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <controls:PosAlert Severity="Destructive" Message="{Binding ErrorMessage, Mode=OneWay}" />
+                <controls:PosAlert Severity="Positive" Message="{Binding StatusMessage, Mode=OneWay}" />
+
+                <!-- Section Switcher -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Món ăn" />
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Danh mục" />
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Nhóm tùy chọn" />
+                    <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Combo" />
+                </StackPanel>
+
+                <ProgressRing IsActive="{Binding IsLoading, Mode=OneWay}"
+                              Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                              Width="32" Height="32" HorizontalAlignment="Center" Margin="0,16" />
+
+                <!-- PRODUCTS SECTION -->
+                <StackPanel Spacing="12"
+                            Visibility="{Binding ShowProductsSection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="170" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ProductSearchBox"
+                                     Grid.Column="0"
+                                     Style="{StaticResource PosCompactInputStyle}"
+                                     PlaceholderText="Tìm tên món hoặc danh mục..."
+                                     Text="{Binding SearchQuery, Mode=OneWay}"
+                                     TextChanged="OnProductSearchChanged" />
+                            <ComboBox x:Name="ProductCategoryFilterCombo"
+                                      Grid.Column="1"
+                                      HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding CategoryFilterChoices, Mode=OneWay}"
+                                      DisplayMemberPath="Label"
+                                      SelectionChanged="OnCategoryFilterChanged" />
+                            <ComboBox x:Name="ProductStatusFilterCombo"
+                                      Grid.Column="2"
+                                      HorizontalAlignment="Stretch"
+                                      SelectedIndex="0"
+                                      SelectionChanged="OnStatusFilterChanged">
+                                <ComboBoxItem Content="Tất cả trạng thái" Tag="all" />
+                                <ComboBoxItem Content="Đang bán" Tag="available" />
+                                <ComboBoxItem Content="Ngừng bán" Tag="unavailable" />
+                                <ComboBoxItem Content="Đã lưu trữ" Tag="archived" />
+                            </ComboBox>
+                            <Button Grid.Column="3"
+                                    Style="{StaticResource PosGhostButtonStyle}"
+                                    Command="{Binding ClearFiltersAsync}"
+                                    Content="Xóa lọc" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}"
+                            Padding="24"
+                            Visibility="{Binding HasProducts, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <TextBlock Text="Không có món nào khớp bộ lọc hiện tại."
+                                   Style="{StaticResource PosFieldDescriptionStyle}"
+                                   HorizontalAlignment="Center" />
+                    </Border>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}"
+                            Visibility="{Binding HasProducts, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Spacing="8">
+                            <ItemsControl ItemsSource="{Binding PagedProducts, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0"
+                                                        Width="44"
+                                                        Height="44"
+                                                        Padding="2"
+                                                        CornerRadius="6"
+                                                        Background="{StaticResource SecondaryBrush}"
+                                                        VerticalAlignment="Center">
+                                                    <Image Source="{Binding ImageUri, Converter={StaticResource StringToImageSource}}"
+                                                           Stretch="Uniform"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                        <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                            <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                                        <Run Text="{Binding CategoryName}" /><Run Text=" · " /><Run Text="{Binding OptionGroupsSummary}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding PriceFormatted}"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource PrimaryBrush}"
+                                                           VerticalAlignment="Center" />
+
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                            Tag="{Binding}"
+                                                            Click="OnToggleProductAvailableClicked"
+                                                            Content="Đổi bán/tạm ngừng"
+                                                            Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                            Tag="{Binding}"
+                                                            Click="OnEditProductClicked"
+                                                            Content="Sửa"
+                                                            Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                    <Button Style="{StaticResource PosDestructiveButtonStyle}"
+                                                            Tag="{Binding Id}"
+                                                            Click="OnArchiveProductClicked"
+                                                            Content="Lưu trữ"
+                                                            Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                            Tag="{Binding Id}"
+                                                            Click="OnRestoreProductClicked"
+                                                            Content="Khôi phục"
+                                                            Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                                    <Button Style="{StaticResource PosDestructiveButtonStyle}"
+                                                            Tag="{Binding}"
+                                                            Click="OnDeleteProductClicked"
+                                                            Content="Xóa"
+                                                            Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Grid Padding="0,6,0,0">
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}">
+                                    <Run Text="Tổng " /><Run Text="{Binding FilteredProductCount, Mode=OneWay}" FontWeight="Bold" /><Run Text=" món" />
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                            IsEnabled="{Binding CanGoPrevious, Mode=OneWay}"
+                                            Command="{Binding PreviousPageAsync}"
+                                            Content="Trước" />
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,5">
+                                        <TextBlock FontSize="12" FontWeight="SemiBold">
+                                            <Run Text="{Binding CurrentPage, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding TotalPages, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                            IsEnabled="{Binding CanGoNext, Mode=OneWay}"
+                                            Command="{Binding NextPageAsync}"
+                                            Content="Sau" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- CATEGORIES SECTION -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding ShowCategoriesSection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="Danh mục món" Style="{StaticResource PosCardTitleStyle}" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}" HorizontalAlignment="Right"
+                                    Click="OnAddCategoryClicked" Content="Thêm danh mục" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding Categories, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                    <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock FontSize="11" Foreground="{StaticResource MutedForegroundBrush}">
+                                                    <Run Text="{Binding ProductCount}" /><Run Text=" món" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditCategoryClicked"
+                                                        Content="Sửa" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding Id}" Click="OnArchiveCategoryClicked"
+                                                        Content="Lưu trữ" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnRestoreCategoryClicked"
+                                                        Content="Khôi phục" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding}" Click="OnDeleteCategoryClicked"
+                                                        Content="Xóa" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- OPTION GROUPS SECTION -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding ShowOptionsSection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="Nhóm tùy chọn" Style="{StaticResource PosCardTitleStyle}" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}" HorizontalAlignment="Right"
+                                    Click="OnAddOptionGroupClicked" Content="Thêm nhóm tùy chọn" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding OptionGroups, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="{Binding Label}" FontSize="14" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                <TextBlock Text="{Binding ValuesSummary}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditOptionGroupClicked"
+                                                        Content="Sửa" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding Id}" Click="OnArchiveOptionGroupClicked"
+                                                        Content="Lưu trữ" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnRestoreOptionGroupClicked"
+                                                        Content="Khôi phục" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding}" Click="OnDeleteOptionGroupClicked"
+                                                        Content="Xóa" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- COMBOS SECTION -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding ShowCombosSection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="Combo món" Style="{StaticResource PosCardTitleStyle}" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}" HorizontalAlignment="Right"
+                                    Click="OnAddComboClicked" Content="Thêm combo" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding Combos, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                    <Border Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="6,2">
+                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding SlotsSummary}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding PriceFormatted}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnToggleComboAvailableClicked"
+                                                        Content="Đổi bán/tạm ngừng" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditComboClicked"
+                                                        Content="Sửa" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding Id}" Click="OnArchiveComboClicked"
+                                                        Content="Lưu trữ" Visibility="{Binding IsArchived, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnRestoreComboClicked"
+                                                        Content="Khôi phục" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource PosDestructiveButtonStyle}" Tag="{Binding}" Click="OnDeleteComboClicked"
+                                                        Content="Xóa" Visibility="{Binding IsArchived, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

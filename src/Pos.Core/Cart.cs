@@ -60,6 +60,9 @@ public sealed class Cart
     private readonly List<CartLine> _lines = [];
     private readonly List<PriceAdjustment> _adjustments = [];
     private decimal _vatRate = Vat.DefaultRate;
+    private VatPricingMode _vatMode = VatPricingMode.TaxExclusive;
+    private long _vatRevision;
+    private bool _serviceModeChosen;
     private IReadOnlyList<PriceBook> _priceBooks = [];
     private IReadOnlyList<ServiceChargeRule> _serviceChargeRules = [];
     private IReadOnlyList<AppliedPriceRuleSnapshot> _appliedPrices = [];
@@ -91,7 +94,7 @@ public sealed class Cart
         var restored = bill.RestoreCart();
         RestoreOpenBill(new(restored.Lines, restored.Adjustments, restored.VatRate, restored.CustomerSnapshot,
             restored.DiningTable, restored.Reservation, restored.Source, restored.SalesChannel, restored.BranchId,
-            restored.AppliedPrices, restored.AppliedServiceCharges), bill.OrderCode);
+            restored.AppliedPrices, restored.AppliedServiceCharges, restored.VatMode, restored.VatPolicyRevision), bill.OrderCode);
         TrackBill(bill);
     }
 
@@ -106,14 +109,21 @@ public sealed class Cart
     public bool IsEmpty => _lines.Count == 0;
     public int ItemCount => _lines.Sum(l => l.Quantity);
     public decimal VatRate => _vatRate;
+    public VatPricingMode VatMode => _vatMode;
+    public long VatPolicyRevision => _vatRevision;
+    public VatPolicy VatPolicy => new(_vatRate, _vatMode, _vatRevision);
 
     public decimal Subtotal => _lines.Sum(l => l.LineTotal);
     public decimal DiscountTotal => _adjustments.Sum(adjustment => adjustment.Amount);
     public decimal NetSubtotal => Math.Max(Subtotal - DiscountTotal, 0m);
     public decimal ServiceChargeTotal => _appliedServiceCharges.Sum(x => x.Amount);
     public decimal TaxableServiceChargeTotal => _appliedServiceCharges.Where(x => x.VatTreatment == ServiceChargeVatTreatment.Taxable).Sum(x => x.Amount);
-    public decimal Tax => Vat.On(NetSubtotal + TaxableServiceChargeTotal, _vatRate);
-    public decimal Total => NetSubtotal + ServiceChargeTotal + Tax;
+    /// <summary>One order-level VAT amount: added on top (exclusive) or extracted from the taxable gross (inclusive).</summary>
+    public decimal Tax => Vat.Compute(NetSubtotal + TaxableServiceChargeTotal, _vatRate, _vatMode);
+    /// <summary>Taxable net + VAT + non-taxable charges always equals this charged total.</summary>
+    public decimal Total => NetSubtotal + ServiceChargeTotal + Vat.AddedToTotal(Tax, _vatMode);
+    /// <summary>Taxable amount before VAT (sale lines after discount plus taxable charges, VAT removed when inclusive).</summary>
+    public decimal TaxableNet => NetSubtotal + TaxableServiceChargeTotal - (_vatMode == VatPricingMode.TaxInclusive ? Tax : 0m);
 
     public void ConfigurePricing(IReadOnlyList<PriceBook> priceBooks, IReadOnlyList<ServiceChargeRule> serviceCharges,
         string branchId = "*", TimeProvider? clock = null)
@@ -184,6 +194,11 @@ public sealed class Cart
 
     public string PaymentSnapshotKey()
     {
+        // Mode/revision only enter the key when non-legacy, so payment sessions persisted before the VAT policy
+        // upgrade keep matching their restored (legacy exclusive, revision 0) cart.
+        var vatPolicySuffix = _vatMode == VatPricingMode.TaxExclusive && _vatRevision == 0
+            ? ""
+            : $"|vat-policy:{(int)_vatMode}:{_vatRevision}";
         var snapshot = new
         {
             VatRate,
@@ -227,7 +242,7 @@ public sealed class Cart
                 })
             })
         };
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snapshot))));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snapshot) + vatPolicySuffix)));
     }
 
     internal void RestoreOpenBill(OpenBillCartSnapshot snapshot, string orderCode)
@@ -237,7 +252,8 @@ public sealed class Cart
             || snapshot.Adjustments.Any(adjustment => adjustment is null || adjustment.Amount <= 0)
             || snapshot.Adjustments.Sum(adjustment => adjustment.Amount) > snapshot.Lines.Sum(line => line.LineTotal))
             throw new InvalidOperationException("Snapshot bill có số lượng hoặc giảm giá không hợp lệ.");
-        SetVatRate(snapshot.VatRate);
+        // The bill's captured VAT policy is restored as a whole; legacy snapshots without a mode are exclusive/rev 0.
+        SetVatPolicy(new VatPolicy(snapshot.VatRate, snapshot.VatMode, snapshot.VatPolicyRevision).Validate());
         Clear();
         AssignOrderCode(orderCode);
         _lines.AddRange(snapshot.Lines);
@@ -257,7 +273,7 @@ public sealed class Cart
     public CartRecoverySnapshot CaptureRecoverySnapshot() => new(
         Lines.ToList(), Adjustments.ToList(), VatRate, CustomerSnapshot, DiningTable,
         OrderCode, OpenBillId, OpenBillRevision, IsPaymentLocked, SalesChannel, BranchId,
-        AppliedPrices, AppliedServiceCharges, Reservation, Source);
+        AppliedPrices, AppliedServiceCharges, Reservation, Source, _vatMode, _vatRevision);
 
     public void RestoreRecoverySnapshot(CartRecoverySnapshot snapshot)
     {
@@ -267,7 +283,10 @@ public sealed class Cart
             throw new InvalidOperationException("Draft phục hồi có số lượng hoặc giảm giá không hợp lệ.");
         _lines.Clear();
         _adjustments.Clear();
-        _vatRate = Vat.ValidateRate(snapshot.VatRate);
+        var policy = new VatPolicy(snapshot.VatRate, snapshot.VatMode, snapshot.VatPolicyRevision).Validate();
+        _vatRate = policy.Rate;
+        _vatMode = policy.Mode;
+        _vatRevision = policy.Revision;
         // Recovery snapshots may also be used to build an isolated evaluation cart in-process.
         // Clone mutable lines so repricing that copy cannot clear scheduled prices on the live cart.
         _lines.AddRange(snapshot.Lines.Select(CloneLine));
@@ -303,6 +322,16 @@ public sealed class Cart
     };
 
     public void SetVatRate(decimal rate) { _vatRate = Vat.ValidateRate(rate); NotifyChanged(); }
+
+    /// <summary>Captures the whole VAT policy (rate + mode + revision) atomically.</summary>
+    public void SetVatPolicy(VatPolicy policy)
+    {
+        policy.Validate();
+        _vatRate = policy.Rate;
+        _vatMode = policy.Mode;
+        _vatRevision = policy.Revision;
+        NotifyChanged();
+    }
     public void SetSource(OrderSource source) { Source = source; NotifyChanged(); }
 
     public void AssignOrderCode(string orderCode)
@@ -325,6 +354,56 @@ public sealed class Cart
     {
         DiningTable = null;
         if (SalesChannel == SalesChannel.Takeaway) NotifyChanged(); else SetSalesChannel(SalesChannel.Takeaway);
+    }
+
+    /// <summary>
+    /// The single synchronous service-mode transition. Reservation release/reserve is asynchronous and owned by the
+    /// caller (page/gateway) and must succeed BEFORE this call. This sets the table snapshot and channel together and
+    /// reprices exactly once when the channel changes; a same-channel attach/detach (`Tại chỗ` ↔ table) only notifies,
+    /// keeping discounts and applied prices. Refuses tracked bills, payment-locked carts and Delivery carts.
+    /// </summary>
+    public ServiceModeChange ApplyServiceMode(SalesChannel target, DiningTableSnapshot? table = null)
+    {
+        if (!Enum.IsDefined(target)) throw new InvalidOperationException("Hình thức phục vụ không hợp lệ.");
+        if (OpenBillId is not null)
+            throw new InvalidOperationException("Bill đã lưu giữ hình thức phục vụ đã chọn. Mở Bill đang mở để thao tác.");
+        if (IsPaymentLocked)
+            throw new InvalidOperationException("Đơn đang thanh toán; không thể đổi hình thức phục vụ.");
+        if (SalesChannel == SalesChannel.Delivery || target == SalesChannel.Delivery)
+            throw new InvalidOperationException("Đơn giao hàng thuộc đơn online; không đổi hình thức phục vụ tại quầy.");
+        if (target == SalesChannel.Takeaway && table is not null)
+            throw new InvalidOperationException("Đơn mang đi không gắn bàn.");
+        _serviceModeChosen = true;
+        if (SalesChannel == target)
+        {
+            DiningTable = table;
+            Changed?.Invoke(); // Same channel: no money changes, no repricing, discounts kept.
+            return new(true, ServiceModes.From(target, table is not null), []);
+        }
+        var dropped = _adjustments.ToList();
+        DiningTable = table;
+        SalesChannel = target;
+        _adjustments.Clear(); // The pricing context changed; stale allocations are reported, never silently kept.
+        NotifyChanged();      // Exactly one repricing pass.
+        return new(true, ServiceModes.From(target, table is not null), dropped);
+    }
+
+    /// <summary>
+    /// New-cart default (never runs inside <see cref="Clear"/> or <see cref="RestoreOpenBill"/>). `Tại chỗ` only when the
+    /// table catalog was read successfully and has no non-archived table; tables present or an unknown catalog
+    /// (<c>null</c>, read failed) keep `Mang đi`. A cart with lines, a tracked bill or a locked cart is never touched.
+    /// </summary>
+    public bool DefaultForNewCart(bool? hasTables)
+    {
+        // Applied once per new cart: an explicit choice made on this (still empty) cart is never overridden.
+        if (_serviceModeChosen || !IsEmpty || OpenBillId is not null || IsPaymentLocked || DiningTable is not null ||
+            Reservation is not null || SalesChannel == SalesChannel.Delivery) return false;
+        var target = hasTables == false ? SalesChannel.DineIn : SalesChannel.Takeaway;
+        if (SalesChannel == target) return false;
+        SalesChannel = target;
+        _adjustments.Clear();
+        NotifyChanged();
+        return true;
     }
 
     public void ApplyAdjustment(PriceAdjustment adjustment)
@@ -482,6 +561,7 @@ public sealed class Cart
     {
         _lines.Clear();
         _adjustments.Clear();
+        _serviceModeChosen = false;
         CustomerSnapshot = null;
         Reservation = null;
         DiningTable = null;

@@ -1,0 +1,356 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.CustomerManagementPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Khách hàng &amp; thành viên" Subtitle="Hạng thẻ, lịch sử mua hàng &amp; sổ điểm">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        IsEnabled="{Binding IsBusy, Mode=OneWay, Converter={StaticResource InverseBool}}"
+                        Command="{Binding ReloadAsync}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                        <TextBlock Text="Làm mới" />
+                    </StackPanel>
+                </Button>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1140">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding CustomersEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Khách hàng đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding CustomersEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Add Customer + Tier Manager -->
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Thêm khách hàng thành viên" Style="{StaticResource PosCardTitleStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Họ tên">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}" PlaceholderText="Nguyễn Văn A"
+                                                 Text="{Binding NewNameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Số điện thoại">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}" PlaceholderText="0901234567"
+                                                 Text="{Binding NewPhoneInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="2" Label="Hạng">
+                                        <ComboBox x:Name="NewCustomerTierCombo" HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding TierChoices, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectionChanged="OnNewTierChanged" />
+                                    </controls:PosField>
+                                    <Button Grid.Column="3" VerticalAlignment="Bottom"
+                                            Style="{StaticResource PosPrimaryButtonStyle}"
+                                            Command="{Binding AddCustomerAsync}" Content="Thêm" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Hạng thành viên" Style="{StaticResource PosCardTitleStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="Tên hạng mới..."
+                                             Text="{Binding NewTierNameInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Grid.Column="1" Style="{StaticResource PosSecondaryButtonStyle}"
+                                            Command="{Binding AddTierAsync}" Content="Thêm hạng" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Tiers, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnSpacing="6" Margin="0,4,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Style="{StaticResource PosCompactInputStyle}"
+                                                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                <Button Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}"
+                                                        Tag="{Binding}" Click="OnSaveTierClicked" Content="Lưu" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Filters & Customer List -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource PosCompactInputStyle}"
+                                         PlaceholderText="Tìm tên, số điện thoại, email..."
+                                         TextChanged="OnFiltersChanged" />
+                                <ComboBox x:Name="TierFilterCombo" Grid.Column="1" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding TierFilterChoices, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectionChanged="OnFiltersChanged" />
+                                <ComboBox x:Name="StatusFilterCombo" Grid.Column="2" HorizontalAlignment="Stretch"
+                                          SelectedIndex="0"
+                                          SelectionChanged="OnFiltersChanged">
+                                    <ComboBoxItem Content="Hoạt động" Tag="active" />
+                                    <ComboBoxItem Content="Lưu trữ" Tag="inactive" />
+                                    <ComboBoxItem Content="Tất cả" Tag="all" />
+                                </ComboBox>
+                                <Button Grid.Column="3" Style="{StaticResource PosGhostButtonStyle}"
+                                        Click="OnClearFiltersClicked" Content="Xóa lọc" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding SummaryText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+
+                            <ItemsControl ItemsSource="{Binding Customers, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+                                            <StackPanel Spacing="6">
+                                                <Grid Style="{StaticResource PosFormGridStyle}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <TextBox Grid.Row="0" Grid.Column="0" Style="{StaticResource PosCompactInputStyle}"
+                                                             ToolTipService.ToolTip="Họ tên"
+                                                             AutomationProperties.Name="{Binding DisplayName, Mode=OneWay}"
+                                                             IsEnabled="{Binding IsActive}"
+                                                             Text="{Binding DisplayName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource PosCompactInputStyle}"
+                                                             ToolTipService.ToolTip="Số điện thoại"
+                                                             IsEnabled="{Binding IsActive}"
+                                                             Text="{Binding Phone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBox Grid.Row="0" Grid.Column="2" Style="{StaticResource PosCompactInputStyle}"
+                                                             ToolTipService.ToolTip="Hạng thành viên"
+                                                             IsEnabled="{Binding IsActive}"
+                                                             Text="{Binding TierName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource PosCompactInputStyle}"
+                                                             ToolTipService.ToolTip="Email"
+                                                             IsEnabled="{Binding IsActive}"
+                                                             PlaceholderText="Email"
+                                                             Text="{Binding Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource PosCompactInputStyle}"
+                                                             ToolTipService.ToolTip="Ngày sinh"
+                                                             IsEnabled="{Binding IsActive}"
+                                                             PlaceholderText="yyyy-MM-dd"
+                                                             Text="{Binding Birthday, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnShowHistoryClicked" Content="Lịch sử" />
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                                Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}"
+                                                                Tag="{Binding}" Click="OnSaveCustomerClicked" Content="Lưu" />
+                                                        <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                                Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}"
+                                                                Tag="{Binding}" Click="OnArchiveCustomerClicked" Content="Lưu trữ" />
+                                                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                                                Visibility="{Binding IsActive, Converter={StaticResource InverseBoolToVisibility}}"
+                                                                Tag="{Binding}" Click="OnRestoreCustomerClicked" Content="Khôi phục" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                         IsEnabled="{Binding IsActive}"
+                                                         PlaceholderText="Ghi chú nội bộ"
+                                                         Text="{Binding Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource PosOutlineButtonStyle}" IsEnabled="{Binding CanPrevPage, Mode=OneWay}" Command="{Binding PreviousPageAsync}" Content="Trước" />
+                                <TextBlock Text="{Binding PageText, Mode=OneWay}" VerticalAlignment="Center" FontSize="12" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}" IsEnabled="{Binding CanNextPage, Mode=OneWay}" Command="{Binding NextPageAsync}" Content="Sau" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Purchase History & Loyalty Overlay -->
+        <Grid Grid.RowSpan="2"
+              Background="#66000000"
+              Visibility="{Binding IsHistoryOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}"
+                    MaxWidth="720"
+                    MaxHeight="620"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Lịch sử mua hàng &amp; sổ điểm" Style="{StaticResource PosFieldDescriptionStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding HistoryCustomerName, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                                <TextBlock Text="{Binding HistoryCustomerPhone, Mode=OneWay}" FontSize="13" Foreground="{StaticResource MutedForegroundBrush}" VerticalAlignment="Bottom" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right" Style="{StaticResource PosGhostButtonStyle}" Command="{Binding CloseHistoryAsync}" Content="Đóng" />
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="12">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding HistoryError, Mode=OneWay}" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource PosSecondaryPanelStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Tổng chi tiêu" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        <TextBlock Text="{Binding HistoryTotalSpendFormatted, Mode=OneWay}" FontWeight="Bold" FontSize="15" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Style="{StaticResource PosSecondaryPanelStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Số đơn" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        <TextBlock Text="{Binding HistoryOrderCount, Mode=OneWay}" FontWeight="Bold" FontSize="15" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource PosSecondaryPanelStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Gần nhất" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        <TextBlock Text="{Binding HistoryLastPurchasedText, Mode=OneWay}" FontWeight="Bold" FontSize="15" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Điều chỉnh điểm (+/-)">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                 Text="{Binding LoyaltyAdjustPointsInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Lý do">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                 Text="{Binding LoyaltyAdjustReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <Button Grid.Column="2" VerticalAlignment="Bottom"
+                                            Style="{StaticResource PosOutlineButtonStyle}"
+                                            Command="{Binding AdjustCustomerPointsAsync}" Content="Ghi điều chỉnh" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Đơn hoàn / hủy">
+                                        <ComboBox x:Name="HistoryOrderCombo" HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding HistoryOrderChoices, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectionChanged="OnHistoryOrderChanged" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Lý do đảo điểm">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                 Text="{Binding LoyaltyReverseReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <Button Grid.Column="2" VerticalAlignment="Bottom"
+                                            Style="{StaticResource PosOutlineButtonStyle}"
+                                            Command="{Binding ReverseCustomerOrderPointsAsync}" Content="Đảo điểm" />
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="Sổ điểm thành viên" Style="{StaticResource PosCardTitleStyle}" />
+                            <ItemsControl ItemsSource="{Binding HistoryLoyaltyEntries, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,2">
+                                            <TextBlock Text="{Binding SummaryText}" FontSize="12" TextWrapping="Wrap" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="Đơn đã mua" Style="{StaticResource PosCardTitleStyle}" />
+                            <ItemsControl ItemsSource="{Binding HistoryOrders, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,2">
+                                            <Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Code}" FontWeight="SemiBold" FontSize="13" />
+                                                    <TextBlock FontSize="11" Foreground="{StaticResource MutedForegroundBrush}">
+                                                        <Run Text="{Binding PlacedAtFormatted}" /><Run Text=" · " /><Run Text="{Binding ItemCount}" /><Run Text=" món" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding TotalFormatted}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Button Grid.Row="2" HorizontalAlignment="Right" Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseHistoryAsync}" Content="Đóng" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

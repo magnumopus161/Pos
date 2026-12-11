@@ -1,0 +1,281 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.DataOnboardingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Khởi tạo &amp; nhập dữ liệu" Subtitle="Hướng dẫn thiết lập, import CSV &amp; checklist go-live">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        Command="{Binding ReloadAllAsync}"
+                        Content="Làm mới" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Khởi tạo &amp; nhập dữ liệu đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Section navigation -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="TabWizardBtn" Tag="0" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Hướng dẫn thiết lập" />
+                        <Button x:Name="TabImportBtn" Tag="1" Click="OnSectionClicked" Style="{StaticResource PosPrimaryButtonStyle}" Content="Nhập CSV" />
+                        <Button x:Name="TabChecklistBtn" Tag="2" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Checklist Go-Live" />
+                        <Button x:Name="TabHistoryBtn" Tag="3" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Lịch sử import" />
+                    </StackPanel>
+
+                    <!-- Section 0: Wizard -->
+                    <Border x:Name="SectionWizardPanel" Style="{StaticResource PosCardBorderStyle}" Visibility="Collapsed">
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <TextBlock Text="{Binding WizardStepTitleText, Mode=OneWay}" Style="{StaticResource PosCardTitleStyle}" />
+                                <TextBlock Text="{Binding WizardProgressText, Mode=OneWay}" HorizontalAlignment="Right" Style="{StaticResource PosFieldDescriptionStyle}" />
+                            </Grid>
+                            <TextBlock Text="{Binding WizardStepDescriptionText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding WizardCheckStateLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding WizardCheckDetail, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        IsEnabled="{Binding CanWizardPrev, Mode=OneWay}"
+                                        Command="{Binding MoveStepPrevAsync}"
+                                        Content="Bước trước" />
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Click="OnWizardActionClicked"
+                                        Content="{Binding WizardActionLabelText, Mode=OneWay}" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        IsEnabled="{Binding CanWizardNext, Mode=OneWay}"
+                                        Command="{Binding MoveStepNextAsync}"
+                                        Content="Bước tiếp theo" />
+                                <Button Style="{StaticResource PosGhostButtonStyle}"
+                                        Command="{Binding ExitWizardAsync}"
+                                        Content="Thoát hướng dẫn" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Section 1: CSV Import -->
+                    <StackPanel x:Name="SectionImportPanel" Spacing="12">
+                        <Border Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Nhập dữ liệu từ file CSV" Style="{StaticResource PosCardTitleStyle}" />
+
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Phân hệ dữ liệu">
+                                        <ComboBox x:Name="ModuleCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnModuleChanged">
+                                            <ComboBoxItem Tag="Category" Content="Danh mục món" />
+                                            <ComboBoxItem Tag="Product" Content="Món bán" />
+                                            <ComboBoxItem Tag="Option" Content="Tùy chọn &amp; giá trị" />
+                                            <ComboBoxItem Tag="Customer" Content="Khách hàng" />
+                                            <ComboBoxItem Tag="Ingredient" Content="Nguyên liệu" />
+                                            <ComboBoxItem Tag="OpeningStock" Content="Tồn đầu kỳ" />
+                                            <ComboBoxItem Tag="Supplier" Content="Nhà cung cấp" />
+                                        </ComboBox>
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Xử lý trùng mã">
+                                        <ComboBox x:Name="PolicyCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnPolicyChanged">
+                                            <ComboBoxItem Tag="Reject" Content="Báo lỗi &amp; từ chối" />
+                                            <ComboBoxItem Tag="Skip" Content="Bỏ qua dòng trùng" />
+                                            <ComboBoxItem Tag="Update" Content="Cập nhật bản ghi trùng" />
+                                        </ComboBox>
+                                    </controls:PosField>
+                                    <Button Grid.Column="2" VerticalAlignment="Bottom"
+                                            Style="{StaticResource PosOutlineButtonStyle}"
+                                            Click="OnDownloadTemplateClicked"
+                                            Content="Xuất CSV mẫu" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Đường dẫn file CSV (tối đa 10 MB)">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                                 PlaceholderText="C:\Imports\categories.csv"
+                                                 Text="{Binding CsvFilePathInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <Button Grid.Column="1" VerticalAlignment="Bottom"
+                                            Style="{StaticResource PosOutlineButtonStyle}"
+                                            Command="{Binding LoadCsvFromPathAsync}"
+                                            Content="Nạp từ file" />
+                                </Grid>
+
+                                <TextBlock Text="{Binding CsvFileNameText, Mode=OneWay}"
+                                           Visibility="{Binding CsvFileNameText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                           Style="{StaticResource PosFieldDescriptionStyle}" />
+
+                                <controls:PosField Label="Nội dung CSV (có thể dán trực tiếp)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             AcceptsReturn="True"
+                                             TextWrapping="NoWrap"
+                                             Height="130"
+                                             Text="{Binding CsvContentInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                            Command="{Binding PreviewAsync}"
+                                            Content="Kiểm tra &amp; xem trước" />
+                                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                            IsEnabled="{Binding CanCommit, Mode=OneWay}"
+                                            Command="{Binding CommitAsync}"
+                                            Content="Xác nhận import" />
+                                    <Button Style="{StaticResource PosGhostButtonStyle}"
+                                            Command="{Binding ResetPreviewAsync}"
+                                            Content="Xóa xem trước" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource PosCardBorderStyle}"
+                                Visibility="{Binding HasPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Kết quả kiểm tra dữ liệu" Style="{StaticResource PosCardTitleStyle}" />
+                                <TextBlock Text="{Binding PreviewSummaryText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+
+                                <ItemsControl ItemsSource="{Binding PreviewGlobalErrors, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="{StaticResource DestructiveBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <ItemsControl ItemsSource="{Binding PreviewRows, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="50" />
+                                                        <ColumnDefinition Width="160" />
+                                                        <ColumnDefinition Width="100" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding RowNumber}" FontSize="12" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding StableKey}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding ActionLabel}" FontSize="12" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Section 2: Checklist -->
+                    <StackPanel x:Name="SectionChecklistPanel" Spacing="10" Visibility="Collapsed">
+                        <Border Style="{StaticResource PosCardBorderStyle}">
+                            <Grid>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Trạng thái sẵn sàng Go-Live" Style="{StaticResource PosCardTitleStyle}" />
+                                    <TextBlock Text="{Binding ConfirmationText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                </StackPanel>
+                                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Style="{StaticResource PosPrimaryButtonStyle}"
+                                        IsEnabled="{Binding CanGoLive, Mode=OneWay}"
+                                        Command="{Binding ConfirmGoLiveAsync}"
+                                        Content="Xác nhận Go-Live" />
+                            </Grid>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Checks, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosCardBorderStyle}" Margin="0,0,0,8">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StateLabel}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" VerticalAlignment="Center"
+                                                    Style="{StaticResource PosOutlineButtonStyle}"
+                                                    Tag="{Binding}"
+                                                    Click="OnOpenCheckPathClicked"
+                                                    Content="Mở" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- Section 3: History -->
+                    <StackPanel x:Name="SectionHistoryPanel" Spacing="8" Visibility="Collapsed">
+                        <ItemsControl ItemsSource="{Binding Batches, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosCardBorderStyle}" Margin="0,0,0,8">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding ModuleLabel}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                    <TextBlock Text="{Binding CreatedAtFormatted}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding MetaText}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                                <TextBlock Text="{Binding CountsText}" FontSize="12" />
+                                                <TextBlock Text="{Binding RollbackMessage}"
+                                                           Visibility="{Binding RollbackMessage, Converter={StaticResource StringToVisibility}}"
+                                                           Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" VerticalAlignment="Center"
+                                                    Style="{StaticResource PosOutlineButtonStyle}"
+                                                    Visibility="{Binding CanRollback, Converter={StaticResource BoolToVisibility}}"
+                                                    Tag="{Binding}"
+                                                    Click="OnRollbackBatchClicked"
+                                                    Content="Rollback" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

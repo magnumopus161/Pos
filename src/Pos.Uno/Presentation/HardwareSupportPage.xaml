@@ -1,0 +1,115 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.HardwareSupportPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Kiểm tra phần cứng &amp; mạng" Subtitle="Chẩn đoán máy in, két tiền, kết nối TCP &amp; xuất gói kỹ thuật">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        Click="OnExportBundleClicked"
+                        Content="Xuất gói chẩn đoán (.zip)" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1100">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Kiểm tra thiết bị đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Kiểm tra thiết bị ngoại vi" Style="{StaticResource PosCardTitleStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding TestReceiptPrinterAsync}"
+                                        Content="Test máy in hóa đơn" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding TestLabelPrinterAsync}"
+                                        Content="Test máy in tem" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Visibility="{Binding CashDrawerFeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding TestCashDrawerAsync}"
+                                        Content="Test két tiền" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Kiểm tra kết nối TCP / mạng" Style="{StaticResource PosCardTitleStyle}" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Địa chỉ Host / IP">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="127.0.0.1"
+                                             Text="{Binding HostInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Cổng TCP">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                             PlaceholderText="9100"
+                                             Text="{Binding PortInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="2" VerticalAlignment="Bottom"
+                                        Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Command="{Binding TestNetworkEndpointAsync}"
+                                        Content="Kiểm tra kết nối" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <Grid>
+                                <TextBlock Text="Kết quả kiểm tra gần đây" Style="{StaticResource PosCardTitleStyle}" />
+                                <Button HorizontalAlignment="Right"
+                                        Style="{StaticResource PosGhostButtonStyle}"
+                                        Command="{Binding LoadRecentAsync}"
+                                        Content="Làm mới" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding Results, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                            <StackPanel Spacing="2">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding KindLabel}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StatusLabel}" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Message}" FontSize="12" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding MetaText}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

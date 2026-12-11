@@ -21,7 +21,8 @@
 
 - Quản trị viên tạo/sửa/xóa khu vực và bàn khi có quyền cấu hình.
 - Bàn có trạng thái tối thiểu: `Available`, `Occupied`, `AwaitingPayment`, `NeedsCleaning`, `Disabled`.
-- Từ màn hình bán hàng có thể chọn bàn hoặc bán mang đi như hiện tại.
+- Từ màn hình bán hàng có thể chọn một bàn cụ thể, chọn `Tại chỗ` (dine-in không gán bàn), hoặc bán `Mang đi`.
+- `Tại chỗ` phải dùng được khi quán chưa thiết lập khu vực/bàn nào, không cần module `tables`, không tạo và không đổi trạng thái bàn; chi tiết hợp đồng xem `_bmad-output/specs/spec-service-mode-unassigned-dinein/SPEC.md`.
 - Một unpaid order có thể gắn với một bàn; paid order đóng flow bàn theo cấu hình.
 - Không làm chậm hoặc phá flow bán tại quầy/mang đi.
 - Trạng thái bàn được lưu bền vững và phục hồi đúng sau restart.

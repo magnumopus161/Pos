@@ -1,0 +1,69 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.FunctionsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Tất cả chức năng" Subtitle="Trung tâm điều hướng nhanh theo phân quyền tài khoản">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding GoHomeAsync}" Content="Về Bán hàng" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="14" MaxWidth="1040">
+                <Border Style="{StaticResource PosCardBorderStyle}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding AccountTitle, Mode=OneWay}" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="{Binding AccountDescription, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Groups, Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Spacing="8" Margin="0,0,0,12">
+                                <TextBlock Text="{Binding GroupTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MutedForegroundBrush}" />
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapGrid Orientation="Horizontal" MaximumRowsOrColumns="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                    Width="230"
+                                                    Height="72"
+                                                    Margin="0,0,10,10"
+                                                    HorizontalContentAlignment="Left"
+                                                    Tag="{Binding}"
+                                                    Click="OnDestinationClicked">
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <Border Background="{StaticResource AccentBrush}" CornerRadius="6" Padding="8">
+                                                        <FontIcon Glyph="{Binding SymbolGlyph}" FontSize="16" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14" />
+                                                        <TextBlock Text="{Binding Href}" FontSize="11" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,181 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.SelfOrdersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="QR tự gọi món" Subtitle="Phát hành QR cửa hàng &amp; tiếp nhận yêu cầu gọi món qua LAN">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                            Command="{Binding RefreshAsync}"
+                            Content="Làm mới" />
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                            Command="{Binding IssueShopQrAsync}"
+                            Content="Tạo QR cửa hàng" />
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <controls:PosAlert Severity="Destructive" Message="{Binding LanBannerMessage, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Positive" Message="{Binding LanBannerMessage, Mode=OneWay}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- Issued QR Card -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding HasIssuedUrl, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="QR cửa hàng đã phát hành" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="Đặt URL này tại quầy/bàn để khách mở trang gọi món trên trình duyệt (khách tự chọn khu vực &amp; bàn trước khi gửi)."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                        <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                            <TextBlock Text="{Binding IssuedUrl, Mode=OneWay}"
+                                       IsTextSelectionEnabled="True"
+                                       FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                    Click="OnCopyIssuedUrlClicked"
+                                    Content="Sao chép URL QR" />
+                            <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                    Command="{Binding DismissIssuedQrAsync}"
+                                    Content="Đóng" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Reject reason modal/panel -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding IsRejectDialogOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Từ chối yêu cầu" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="{Binding RejectTargetCode, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DestructiveBrush}" />
+                        </StackPanel>
+                        <controls:PosField Label="Lý do từ chối (ghi vào nhật ký kiểm toán)">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                     PlaceholderText="Ví dụ: Hết nguyên liệu hoặc khách báo hủy"
+                                     Text="{Binding RejectReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:PosField>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                    Command="{Binding ConfirmRejectAsync}"
+                                    Content="Xác nhận từ chối" />
+                            <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                    Command="{Binding CancelRejectAsync}"
+                                    Content="Hủy" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Active QR Sessions -->
+                <Border Style="{StaticResource PosCardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Danh sách QR cửa hàng" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="Một QR dùng chung cho cửa hàng; khách chọn khu vực/bàn trên web sau khi quét."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" />
+                        <ItemsControl ItemsSource="{Binding Sessions, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding RoutingText}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" VerticalAlignment="Center"
+                                                    Style="{StaticResource PosOutlineButtonStyle}"
+                                                    Visibility="{Binding CanRevoke, Converter={StaticResource BoolToVisibility}}"
+                                                    Tag="{Binding}"
+                                                    Click="OnRevokeSessionClicked"
+                                                    Content="Thu hồi" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Guest Self-Order Queue -->
+                <Border Style="{StaticResource PosCardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Yêu cầu gọi món từ khách" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="Yêu cầu mới nhất ở trên; món chỉ vào bill và gửi bar/bếp sau khi nhân viên xác nhận."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" />
+                        <ItemsControl ItemsSource="{Binding Requests, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding HeaderTitle}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding MetaText}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding StatusLabel}" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold" />
+                                            </Grid>
+
+                                            <TextBlock Text="{Binding LinesSummary}" FontSize="12" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding TotalsSummary}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+
+                                            <TextBlock Text="{Binding NextStepText}"
+                                                       Visibility="{Binding NextStepText, Converter={StaticResource StringToVisibility}}"
+                                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding RejectionReason}"
+                                                       Visibility="{Binding RejectionReason, Converter={StaticResource StringToVisibility}}"
+                                                       Foreground="{StaticResource DestructiveBrush}" FontSize="12" TextWrapping="Wrap" />
+
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                                        Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}"
+                                                        Tag="{Binding}"
+                                                        Click="OnAcceptRequestClicked"
+                                                        Content="Xác nhận vào bill" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                        Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}"
+                                                        Tag="{Binding}"
+                                                        Click="OnBeginRejectClicked"
+                                                        Content="Từ chối" />
+                                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                        Visibility="{Binding CanOpenBills, Converter={StaticResource BoolToVisibility}}"
+                                                        Click="OnOpenBillsClicked"
+                                                        Content="Mở bill đang mở" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,121 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.WaiterDevicesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Thiết bị phục vụ LAN" Subtitle="Ghép nối &amp; kiểm soát thiết bị nhân viên phục vụ trong mạng nội bộ">
+            <controls:PosPageHeader.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                            Command="{Binding RefreshAsync}"
+                            Content="Làm mới" />
+                    <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                            Command="{Binding IssuePairingAsync}"
+                            Content="Ghép thiết bị" />
+                </StackPanel>
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1120">
+                <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <controls:PosAlert Severity="Destructive" Message="{Binding LanBannerMessage, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Positive" Message="{Binding LanBannerMessage, Mode=OneWay}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- Issued Pairing Details -->
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding HasIssuedPairing, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Mã ghép thiết bị phục vụ đã sẵn sàng" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="Mở đường dẫn bên dưới trên thiết bị nhân viên cùng mạng LAN và xác nhận ghép nối."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                        <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding IssuedPairCode, Mode=OneWay}" IsTextSelectionEnabled="True" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding IssuedPairUrl, Mode=OneWay}"
+                                           Visibility="{Binding IssuedPairUrl, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                           IsTextSelectionEnabled="True" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                    Click="OnCopyPairUrlClicked"
+                                    Content="Sao chép URL ghép nối" />
+                            <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                    Command="{Binding DismissPairingAsync}"
+                                    Content="Đóng" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Paired Devices -->
+                <Border Style="{StaticResource PosCardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Thiết bị đã ghép nối" Style="{StaticResource PosCardTitleStyle}" />
+                        <TextBlock Text="Thiết bị tiếp tục hoạt động trong mạng nội bộ cho đến khi quản lý thu hồi tại đây."
+                                   Style="{StaticResource PosFieldDescriptionStyle}" />
+                        <ItemsControl ItemsSource="{Binding Devices, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding MetaText}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" VerticalAlignment="Center"
+                                                    Style="{StaticResource PosOutlineButtonStyle}"
+                                                    Visibility="{Binding CanRevoke, Converter={StaticResource BoolToVisibility}}"
+                                                    Tag="{Binding}"
+                                                    Click="OnRevokeDeviceClicked"
+                                                    Content="Thu hồi" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Recent Audit -->
+                <Border Style="{StaticResource PosCardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Nhật ký thiết bị gần đây" Style="{StaticResource PosCardTitleStyle}" />
+                        <ItemsControl ItemsSource="{Binding AuditEntries, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" Margin="0,2" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

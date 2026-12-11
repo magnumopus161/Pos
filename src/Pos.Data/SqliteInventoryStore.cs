@@ -375,7 +375,7 @@ public sealed class SqliteInventoryStore(string databasePath) : IInventoryStore
         var movements = (await _db.Table<InventoryMovementRow>().ToListAsync()).Select(ToMovement);
         var cost = movements.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type is InventoryMovementType.Sale or InventoryMovementType.Reversal).Sum(m => -m.QuantityDelta * m.UnitCost);
         var paid = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
-        var revenue = paid.Sum(o => o.NetSalesSubtotal);
+        var revenue = paid.Sum(o => o.NetSalesExcludingVat); // VAT included in the price is not revenue
         var snapshots = (await _db.Table<InventorySaleSnapshotRow>().ToListAsync()).Where(row => refs.Contains(row.OrderCode)).ToDictionary(row => row.OrderCode);
         var movementList = movements.ToList();
         var saleMovements = movementList.Where(m => refs.Contains(m.ReferenceId ?? "") && m.Type == InventoryMovementType.Sale).ToList();

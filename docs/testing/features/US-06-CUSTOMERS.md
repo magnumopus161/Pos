@@ -1,5 +1,7 @@
 # US-06 — Khách hàng
 
+> **RETEST REQUIRED — 2026-12-11 Uno customer editor layout:** dense customer rows now use three readable columns across three rows rather than five inputs and actions in one clipped row. Retest create/edit, long names/phones/emails/tier values, disabled/archived state, validation, save/history/archive/restore, narrow/desktop and keyboard/screen-reader labels. External focused Uno flow still fails its pre-existing UIA Text assertion after saving one customer; no manual PASS restored. No schema/config/backup impact.
+
 > **2026-10-09 LAN customer-access policy — RETEST REQUIRED:** Remote loyalty balance/history reads and redemption reservation now require CustomersLookup or CustomersManage in addition to sales/checkout access; known customer IDs alone are not authorization. App dispatcher regressions pass within `LanRemoteServiceTests` 9/9, but native protocol/manual role checks remain part of the current RETEST. No customer data/schema/config/backup-format change.
 
 > **2026-09-25 E2E rerun:** nhóm AuthTablesCustomersRegression 10/11 (lỗi URL first-run cũ, đã cập nhật test và rerun 1/1); flow khách hàng không lỗi trong batch. [Chi tiết/TRX](RETEST-E2E-20260925.md). Manual phân trang/permission US06 còn RETEST REQUIRED.
@@ -80,8 +82,8 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; `Customer_create_search_attach_checkout_and_history_snapshot_persist`, `Customer_history_archive_and_duplicate_failure_retry_are_actionable`, và customer case của `Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; chạy với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; `Customer_create_search_attach_checkout_and_history_snapshot_persist`, `Customer_history_archive_and_duplicate_failure_retry_are_actionable`, và customer case của `Cashier_has_no_privileged_navigation_and_direct_route_is_denied`; chạy với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 

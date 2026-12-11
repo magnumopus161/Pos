@@ -1,6 +1,6 @@
 # Android thu ngân offline — kế hoạch thực thi (CHƯA được hỗ trợ)
 
-Owner: Product + Android/MAUI Engineering + Security + QA + Deployment · Ngày: 2026-09-25 · Ứng viên gốc: POS Windows 1.0.0.1/schema 1 · Bằng chứng hiện có: `src/Pos.App/Pos.App.csproj` chỉ target `net10.0-windows10.0.19041.0`, `MauiProgram.cs`, `LocalDistributionService.cs`, `WindowsProtectedCredentialStore.cs`, `docs/product/SMALL-FNB-GO-TO-MARKET.md`. Chưa có APK thương mại, máy Android thử thực tế, đăng ký/cấp licence theo Android hoặc xác nhận PayOS Android. Kế hoạch này KHÔNG mở bán hay cấp quyền cho khách Android.
+Owner: Product + Android/MAUI Engineering + Security + QA + Deployment · Ngày: 2026-09-25 · Ứng viên gốc: POS Windows 1.0.0.1/schema 1 · Bằng chứng hiện có: `src/Pos.Uno/Pos.Uno.csproj` chỉ target `net10.0-windows10.0.19041.0`, `MauiProgram.cs`, `LocalDistributionService.cs`, `WindowsProtectedCredentialStore.cs`, `docs/product/SMALL-FNB-GO-TO-MARKET.md`. Chưa có APK thương mại, máy Android thử thực tế, đăng ký/cấp licence theo Android hoặc xác nhận PayOS Android. Kế hoạch này KHÔNG mở bán hay cấp quyền cho khách Android.
 
 ## Mục tiêu sản phẩm
 

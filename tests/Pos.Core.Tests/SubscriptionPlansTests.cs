@@ -92,65 +92,71 @@ public sealed class SubscriptionPlansTests
         }
         foreach (var path in new[] { "/settings", "/support", "/data-protection", "/access-denied", "/logout" })
             Assert.Null(SubscriptionAccess.RequiredModuleForPath(path));
+        // Licence enforcement removed (owner decision 2026-10-26): the mapping is retained for
+        // information, but every tier — even one whose signed modules omit the route — is allowed.
         var now = DateTimeOffset.UtcNow;
         foreach (var tier in SubscriptionPlans.All)
         {
             var signed = new LicenseStatus(LicenseState.Active, now, now.AddMonths(1), 30, "",
                 LicensedModules: tier.Modules, LastPaidOrderReference: "SUB-TEST");
-            foreach (var (path, module) in paths)
-                Assert.Equal(tier.Includes(module), SubscriptionAccess.AllowsExistingOrSubscription(signed,
-                    SubscriptionAccess.RequiredModuleForPath(path)!));
+            foreach (var (path, _) in paths)
+                Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(signed,
+                    SubscriptionAccess.RequiredModuleForPath(path)!), $"{tier.Code} must not hide {path}");
         }
     }
 
     [Fact]
-    public async Task Write_gate_rechecks_current_signed_period_before_each_mutation()
+    public async Task Write_gate_never_blocks_a_mutation_and_never_reads_licence_state()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): the write gate is a no-op for
+        // every tier/state, including expired and invalid paid periods.
         var now = DateTimeOffset.UtcNow;
         var license = new LicenseStatus(LicenseState.Active, now, now.AddDays(30), 30, "",
             LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-1");
         var reads = 0;
         var gate = new SubscriptionWriteAccess(_ => { reads++; return Task.FromResult(license); });
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.RequireAsync(LicenseModules.Tables));
-        await gate.RequireAsync(LicenseModules.Sales);
-        license = license with { LicensedModules = SubscriptionPlans.Lite.Modules };
         await gate.RequireAsync(LicenseModules.Tables);
+        await gate.RequireAsync(LicenseModules.Sales);
         license = license with { State = LicenseState.Expired };
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.RequireAsync(LicenseModules.Tables));
+        await gate.RequireAsync(LicenseModules.Tables);
         license = license with { LastPaidOrderReference = "", State = LicenseState.Invalid };
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.RequireAsync(LicenseModules.Tables));
-        license = license with { State = LicenseState.Trial };
-        await gate.RequireAsync(LicenseModules.Tables); // Preserve existing non-subscription contract.
-        Assert.Equal(6, reads);
+        await gate.RequireAsync(LicenseModules.Tables);
+        Assert.Equal(0, reads);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.RequireAsync(LicenseModules.Tables, cancelled.Token));
     }
 
     [Fact]
-    public void Paid_period_is_gated_without_changing_existing_trial_and_perpetual_licences()
+    public void Licence_state_and_tier_never_gate_a_module()
     {
         var now = DateTimeOffset.UtcNow;
         var mini = new LicenseStatus(LicenseState.Active, now, now.AddDays(30), 30, "",
             LicensedModules: SubscriptionPlans.Mini.Modules, LastPaidOrderReference: "SUB-1");
-        Assert.True(SubscriptionAccess.RequiresModuleGate(mini));
+        Assert.False(SubscriptionAccess.RequiresModuleGate(mini));
         Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini, LicenseModules.Sales));
-        Assert.False(SubscriptionAccess.AllowsExistingOrSubscription(mini, LicenseModules.Tables));
-        Assert.False(SubscriptionAccess.AllowsExistingOrSubscription(mini, LicenseModules.Kitchen));
-        Assert.False(SubscriptionAccess.AllowsExistingOrSubscription(mini with { State = LicenseState.Expired }, LicenseModules.Sales));
+        Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini, LicenseModules.Tables));
+        Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini, LicenseModules.Kitchen));
+        Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini with { State = LicenseState.Expired }, LicenseModules.Sales));
+        Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini with { State = LicenseState.Invalid }, LicenseModules.Sales));
         Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini with { LastPaidOrderReference = "", State = LicenseState.Trial }, LicenseModules.Tables));
         Assert.True(SubscriptionAccess.AllowsExistingOrSubscription(mini with { Perpetual = true }, LicenseModules.Tables));
+        Assert.False(SubscriptionAccess.AllowsExistingOrSubscription(mini, " "));
     }
 
     [Theory]
-    [InlineData(LicenseState.Active, true)]
-    [InlineData(LicenseState.OfflineGrace, true)]
-    [InlineData(LicenseState.Trial, true)]
-    [InlineData(LicenseState.Expired, false)]
-    [InlineData(LicenseState.Invalid, false)]
-    public void Entitlement_requires_usable_status_and_signed_module(LicenseState state, bool expected)
+    [InlineData(LicenseState.Active)]
+    [InlineData(LicenseState.OfflineGrace)]
+    [InlineData(LicenseState.Trial)]
+    [InlineData(LicenseState.Expired)]
+    [InlineData(LicenseState.Invalid)]
+    public void Every_licence_state_allows_any_named_module(LicenseState state)
     {
         var status = new LicenseStatus(state, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1), 1, "",
             LicensedModules: [LicenseModules.Tables]);
-        Assert.Equal(expected, SubscriptionAccess.Allows(status, "TABLES"));
-        Assert.False(SubscriptionAccess.Allows(status, LicenseModules.Inventory));
+        Assert.True(status.CanStartSale);
+        Assert.True(SubscriptionAccess.Allows(status, "TABLES"));
+        Assert.True(SubscriptionAccess.Allows(status, LicenseModules.Inventory));
         Assert.False(SubscriptionAccess.Allows(status, " "));
     }
 }

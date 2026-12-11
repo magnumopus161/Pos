@@ -571,7 +571,14 @@ public sealed partial class LanPinnedClient : ILanSessionClient, ILanSessionRead
         // Ignore an old actor's late reply. Unknown is not a failed command or permission to create another ID.
         if (CurrentToken != token || result is null) return null;
         if (response.StatusCode == HttpStatusCode.BadRequest) return result.Outcome == LanDraftBillOutcome.Invalid ? result : null;
-        if (response.StatusCode == HttpStatusCode.Conflict) return !receiptOnly && result.Outcome == LanDraftBillOutcome.Conflict ? result : null;
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            if (receiptOnly) return null;
+            if (result.Outcome == LanDraftBillOutcome.Conflict) return result;
+            // A stale VAT policy is a definitive, non-persisted refusal that carries the refreshed authoritative policy.
+            return result is { Outcome: LanDraftBillOutcome.VatPolicyChanged, VatRate: >= 0 and <= 1,
+                VatMode: VatPricingMode.TaxExclusive or VatPricingMode.TaxInclusive, VatPolicyRevision: >= 0 } ? result : null;
+        }
         return result.Outcome == LanDraftBillOutcome.Replayed || (!receiptOnly && result.Outcome == LanDraftBillOutcome.Applied)
             ? result is { BillId.Length: > 0, OrderCode.Length: > 0, Revision: 1, Total: >= 0, VatRate: >= 0 and <= 1 } ? result : null
             : null;

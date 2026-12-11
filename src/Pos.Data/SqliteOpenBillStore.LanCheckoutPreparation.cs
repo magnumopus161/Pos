@@ -39,9 +39,9 @@ public sealed partial class SqliteOpenBillStore : ILanCheckoutPreparationStore
         bool inventoryLicensed, promotionsLicensed;
         try
         {
-            var license = _licenseStatus is null ? null : await _licenseStatus();
-            inventoryLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Inventory);
-            promotionsLicensed = license is null || SubscriptionAccess.AllowsExistingOrSubscription(license, LicenseModules.Promotions);
+            // Licence enforcement removed: modules are never licence-gated and distribution state is never read here.
+            inventoryLicensed = true;
+            promotionsLicensed = true;
         }
         catch { return new(LanCheckoutPreparationOutcome.Invalid); }
         var configuredFeatures = await new SqliteSettingsStore(databasePath).GetFeatureToggleSettingsAsync();

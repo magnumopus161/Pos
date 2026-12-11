@@ -33,7 +33,11 @@ public sealed record CartRecoverySnapshot(
     IReadOnlyList<AppliedPriceRuleSnapshot>? AppliedPrices = null,
     IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null,
     ReservationSnapshot? Reservation = null,
-    OrderSource Source = OrderSource.Counter);
+    OrderSource Source = OrderSource.Counter,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    VatPricingMode VatMode = VatPricingMode.TaxExclusive,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    long VatPolicyRevision = 0);
 
 public enum OrderCommitFaultPoint { BeforeTransaction, WithinTransaction, AfterCommit }
 

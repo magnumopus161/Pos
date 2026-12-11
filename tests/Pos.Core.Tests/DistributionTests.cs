@@ -50,10 +50,11 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
-    public async Task Shell_license_read_does_not_open_payment_database_or_relax_handover_gate()
+    public async Task Shell_license_read_does_not_open_payment_database_and_never_blocks_a_handover_profile()
     {
         // An invalid database makes the full update-status path fail. A shell licence
-        // read must not touch it or manufacture a fresh trial after handover.
+        // read must not touch it. Licence enforcement was removed (owner decision 2026-10-26):
+        // a handed-over profile without an entitlement is informational "Active", never blocked.
         await File.WriteAllTextAsync(_dbPath, "not a SQLite database");
         await File.WriteAllTextAsync(Path.Combine(_root, "handover-import.json"), "receipt");
         await File.WriteAllTextAsync(Path.Combine(_root, ".distribution-state-initialized"), "v1");
@@ -64,13 +65,13 @@ public sealed class DistributionTests : IDisposable
             stateProtector: new TestPlatformStateProtector());
         ILicenseStatusSource source = service;
         var license = await source.GetLicenseStatusAsync();
-        Assert.Equal(LicenseState.Expired, license.State);
-        Assert.False(license.CanStartSale);
+        Assert.Equal(LicenseState.Active, license.State);
+        Assert.True(license.CanStartSale);
         await Assert.ThrowsAsync<SQLiteException>(() => service.GetStatusAsync());
         Assert.Equal(original, await File.ReadAllBytesAsync(_dbPath));
         Assert.False(File.Exists(Path.Combine(_root, ".handover-entitlement-pending")));
         Assert.True(File.Exists(Path.Combine(_root, "distribution-state.json")));
-        Assert.False((await source.GetLicenseStatusAsync()).CanStartSale);
+        Assert.True((await source.GetLicenseStatusAsync()).CanStartSale);
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
-    public async Task Imported_profile_cannot_restart_trial_but_accepts_fresh_signed_entitlement()
+    public async Task Imported_profile_is_never_blocked_and_still_verifies_imported_entitlements()
     {
         var directory = Path.Combine(_root, "imported-shop");
         Directory.CreateDirectory(directory);
@@ -150,23 +151,29 @@ public sealed class DistributionTests : IDisposable
         var protector = new TestPlatformStateProtector();
         LocalDistributionService Create() => new(directory, _dbPath, http, "1.0.0", 1, 1,
             licensePublicKeyPem: signer.ExportSubjectPublicKeyInfoPem(), stateProtector: protector);
+        // Licence enforcement removed (owner decision 2026-10-26): no trial clock, never blocked.
         var initial = await Create().GetStatusAsync();
-        Assert.Equal(LicenseState.Expired, initial.License.State);
-        Assert.False(initial.License.CanStartSale);
+        Assert.Equal(LicenseState.Active, initial.License.State);
+        Assert.True(initial.License.CanStartSale);
         Assert.False(File.Exists(Path.Combine(directory, ".handover-entitlement-pending")));
-        Assert.Equal(LicenseState.Expired, (await Create().GetStatusAsync()).License.State);
+        Assert.Equal(LicenseState.Active, (await Create().GetStatusAsync()).License.State);
         var now = DateTimeOffset.UtcNow;
         using var untrusted = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var foreign = TestSignedEnvelopeSigner.Sign(
             new LicenseEntitlement("untrusted", "Standard", now.AddMinutes(-1), now.AddMonths(1)), untrusted);
         await Assert.ThrowsAsync<InvalidDataException>(() => Create().ImportLicenseAsync(foreign));
-        Assert.Equal(LicenseState.Expired, (await Create().GetStatusAsync()).License.State);
+        Assert.Equal(LicenseState.Active, (await Create().GetStatusAsync()).License.State);
+        // Imported entitlements are still verified and evaluated for display, but never block.
         var expired = TestSignedEnvelopeSigner.Sign(
             new LicenseEntitlement("expired", "Standard", now.AddMonths(-2), now.AddMonths(-1)), signer);
-        Assert.False((await Create().ImportLicenseAsync(expired)).CanStartSale);
+        var expiredStatus = await Create().ImportLicenseAsync(expired);
+        Assert.Equal(LicenseState.Expired, expiredStatus.State);
+        Assert.True(expiredStatus.CanStartSale);
         var envelope = TestSignedEnvelopeSigner.Sign(
             new LicenseEntitlement("replacement", "Standard", now.AddMinutes(-1), now.AddMonths(1)), signer);
-        Assert.True((await Create().ImportLicenseAsync(envelope)).CanStartSale);
+        var replaced = await Create().ImportLicenseAsync(envelope);
+        Assert.Equal(LicenseState.Active, replaced.State);
+        Assert.True(replaced.CanStartSale);
         File.Delete(Path.Combine(directory, "distribution-state.json"));
         await Assert.ThrowsAsync<InvalidDataException>(() => Create().GetStatusAsync());
     }
@@ -425,20 +432,26 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
-    public void Expired_trial_and_clock_rollback_cannot_grant_a_new_sale()
+    public void No_entitlement_has_no_trial_clock_and_clock_rollback_never_blocks_a_sale()
     {
+        // Licence enforcement removed (owner decision 2026-10-26): there is no trial period.
         var now = DateTimeOffset.Parse("2026-09-09T10:00:00Z");
-        var expired = LicensePolicy.Evaluate(null, now.AddDays(-31), null, now, now);
-        Assert.Equal(LicenseState.Expired, expired.State);
-        Assert.False(expired.CanStartSale);
+        var oldInstall = LicensePolicy.Evaluate(null, now.AddDays(-31), null, now, now);
+        Assert.Equal(LicenseState.Active, oldInstall.State);
+        Assert.True(oldInstall.CanStartSale);
+        Assert.Equal("Không yêu cầu bản quyền — tất cả chức năng đang mở.", oldInstall.Message);
+        Assert.Equal("", oldInstall.Edition);
+        Assert.Empty(oldInstall.LicensedModules);
 
+        // A rolled-back wall clock still evaluates from the last observed instant.
         var rollback = LicensePolicy.Evaluate(null, now.AddDays(-31), null, now, now.AddDays(-20));
-        Assert.Equal(LicenseState.Expired, rollback.State);
-        Assert.False(rollback.CanStartSale);
+        Assert.Equal(LicenseState.Active, rollback.State);
+        Assert.True(rollback.CanStartSale);
+        Assert.Equal(now, rollback.CheckedAt);
     }
 
     [Fact]
-    public void Subscription_license_blocks_new_sales_only_after_expiry_and_grace()
+    public void Subscription_license_expiry_and_grace_are_informational_and_never_block_sales()
     {
         var now = DateTimeOffset.Parse("2026-09-11T10:00:00Z");
         var entitlement = new LicenseEntitlement("sub-1", "Standard", now.AddYears(-1), now.AddDays(-3), 14);
@@ -449,7 +462,7 @@ public sealed class DistributionTests : IDisposable
         var pastGrace = new LicenseEntitlement("sub-1", "Standard", now.AddYears(-1), now.AddDays(-20), 14);
         var expired = LicensePolicy.Evaluate(pastGrace, now.AddYears(-2), now.AddDays(-1), now, now);
         Assert.Equal(LicenseState.Expired, expired.State);
-        Assert.False(expired.CanStartSale);
+        Assert.True(expired.CanStartSale);
         Assert.False(expired.Perpetual);
         Assert.Equal("Standard", expired.Edition);
     }

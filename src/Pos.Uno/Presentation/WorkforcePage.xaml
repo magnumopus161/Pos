@@ -1,0 +1,359 @@
+<UserControl
+    x:Class="Pos.Uno.Presentation.WorkforcePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pos.Uno.Controls"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PosPageHeader Grid.Row="0" Title="Chấm công &amp; lịch làm" Subtitle="Nhân sự &amp; tổng hợp giờ làm">
+            <controls:PosPageHeader.HeaderAction>
+                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                        Visibility="{Binding CanExport, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                        Click="OnExportCsvClicked"
+                        Content="Xuất CSV" />
+            </controls:PosPageHeader.HeaderAction>
+        </controls:PosPageHeader>
+
+        <ScrollViewer Grid.Row="1" Padding="16">
+            <StackPanel Spacing="12" MaxWidth="1140">
+                <Border Style="{StaticResource PosCardBorderStyle}"
+                        Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <controls:PosAlert Severity="Warning"
+                                       Message="Tính năng Nhân sự đang tắt trong Cài đặt &gt; Tính năng tùy chọn." />
+                </Border>
+
+                <StackPanel Spacing="12" Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <controls:PosAlert Severity="Destructive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding FeedbackIsError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Personal Clock Card -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <Grid>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Chấm công của tôi" Style="{StaticResource PosCardTitleStyle}" />
+                                <TextBlock Text="{Binding ClockStatus, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                <TextBlock Text="{Binding ActiveVersionWorkedText, Mode=OneWay}"
+                                           Visibility="{Binding ActiveVersionWorkedText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                           FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentForegroundBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Visibility="{Binding CanClockIn, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding ClockInAsync}" Content="Chấm vào" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Visibility="{Binding CanStartBreak, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding StartBreakAsync}" Content="Bắt đầu nghỉ" />
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Visibility="{Binding CanClockOut, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding ClockOutAsync}" Content="Chấm ra" />
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Visibility="{Binding CanEndBreak, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding EndBreakAsync}" Content="Kết thúc nghỉ" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Manager Section -->
+                    <StackPanel Spacing="12" Visibility="{Binding CanView, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                        <Border Style="{StaticResource PosCardBorderStyle}">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Từ ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding FromDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Đến ngày (yyyy-MM-dd)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ToDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <Button Grid.Column="2" VerticalAlignment="Bottom" Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding LoadManagerDataAsync}" Content="Làm mới" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Report Summary Cards -->
+                        <ItemsControl ItemsSource="{Binding ReportCards, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapGrid Orientation="Horizontal" MaximumRowsOrColumns="3" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PosCardBorderStyle}" Width="350" Margin="0,0,10,10">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedForegroundBrush}" />
+                                            <TextBlock Text="{Binding WorkedHoursText}" FontSize="20" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding MetricsText}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Schedule -->
+                            <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="10">
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Lịch làm" Style="{StaticResource PosCardTitleStyle}" />
+                                            <TextBlock Text="Ca qua đêm hiển thị cả ngày kết thúc." Style="{StaticResource PosFieldDescriptionStyle}" />
+                                        </StackPanel>
+                                        <Button HorizontalAlignment="Right" Style="{StaticResource PosPrimaryButtonStyle}"
+                                                Visibility="{Binding CanSchedule, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                Command="{Binding BeginScheduleAsync}" Content="Xếp lịch" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Schedules, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                                    <StackPanel Spacing="2">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border HorizontalAlignment="Right" Background="{StaticResource AccentBrush}" CornerRadius="4" Padding="6,2"
+                                                                    Visibility="{Binding CrossesMidnight, Converter={StaticResource BoolToVisibility}}">
+                                                                <TextBlock Text="Qua đêm" FontSize="11" Foreground="{StaticResource AccentForegroundBrush}" />
+                                                            </Border>
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding WindowVersionText}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                        <TextBlock Text="{Binding Note}" FontSize="12"
+                                                                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Attendance -->
+                            <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="10">
+                                    <StackPanel>
+                                        <TextBlock Text="Chấm công" Style="{StaticResource PosCardTitleStyle}" />
+                                        <TextBlock Text="Sửa công cần đúng phiên bản và lý do." Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Attendance, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource PosSecondaryPanelStyle}" Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" />
+                                                            <TextBlock Text="{Binding WindowWorkedText}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                        </StackPanel>
+                                                        <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                Style="{StaticResource PosOutlineButtonStyle}"
+                                                                Visibility="{Binding CanCorrect, Converter={StaticResource BoolToVisibility}}"
+                                                                Tag="{Binding}" Click="OnBeginCorrectClicked" Content="Sửa" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Swap Shifts -->
+                        <Border Style="{StaticResource PosCardBorderStyle}"
+                                Visibility="{Binding CanShowSwap, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Đổi ca" Style="{StaticResource PosCardTitleStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:PosField Grid.Column="0" Label="Ca thứ nhất">
+                                        <ComboBox x:Name="SwapFirstCombo" HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding ScheduleChoices, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectionChanged="OnSwapFirstChanged" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="1" Label="Ca thứ hai">
+                                        <ComboBox x:Name="SwapSecondCombo" HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding ScheduleChoices, Mode=OneWay}"
+                                                  DisplayMemberPath="Label"
+                                                  SelectionChanged="OnSwapSecondChanged" />
+                                    </controls:PosField>
+                                    <controls:PosField Grid.Column="2" Label="Lý do">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding SwapReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <Button Grid.Column="3" VerticalAlignment="Bottom" Style="{StaticResource PosPrimaryButtonStyle}"
+                                            Command="{Binding SwapAsync}" Content="{Binding SwapButtonText, Mode=OneWay}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Retention & Audits -->
+                        <Grid ColumnSpacing="12" Visibility="{Binding CanManage, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.5*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Retention dữ liệu" Style="{StaticResource PosCardTitleStyle}" />
+                                    <controls:PosField Label="Xóa lượt hoàn tất trước (yyyy-MM-dd)">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding RetentionBeforeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <controls:PosField Label="Lý do">
+                                        <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding RetentionReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </controls:PosField>
+                                    <Button HorizontalAlignment="Left" Style="{StaticResource PosOutlineButtonStyle}"
+                                            Command="{Binding PurgeAsync}" Content="Áp dụng retention" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Audit nhân sự" Style="{StaticResource PosCardTitleStyle}" />
+                                    <ItemsControl ItemsSource="{Binding Audits, Mode=OneWay}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,2">
+                                                    <TextBlock Text="{Binding SummaryLine}" FontSize="12" TextWrapping="Wrap" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Schedule Editor Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsScheduleEditorOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="560" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Xếp lịch làm" FontSize="16" FontWeight="Bold" />
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="8">
+                            <controls:PosAlert Severity="Destructive" Message="{Binding ScheduleFormError, Mode=OneWay}" />
+                            <controls:PosAlert Severity="Warning"
+                                               Visibility="{Binding PendingScheduleConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                               Message="{Binding ScheduleConflictText, Mode=OneWay}" />
+                            <controls:PosField Label="Nhân viên" ErrorText="{Binding ScheduleUserError, Mode=OneWay}">
+                                <ComboBox x:Name="ScheduleUserCombo" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding UserChoices, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectionChanged="OnScheduleUserChanged" />
+                            </controls:PosField>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Ngày bắt đầu (yyyy-MM-dd)" ErrorText="{Binding ScheduleStartDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleStartDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Giờ bắt đầu (HH:mm)" ErrorText="{Binding ScheduleStartTimeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleStartTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:PosField Grid.Column="0" Label="Ngày kết thúc (yyyy-MM-dd)" ErrorText="{Binding ScheduleEndDateError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleEndDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                                <controls:PosField Grid.Column="1" Label="Giờ kết thúc (HH:mm)" ErrorText="{Binding ScheduleEndTimeError, Mode=OneWay}">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleEndTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:PosField>
+                            </Grid>
+                            <controls:PosField Label="Ghi chú">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleNoteInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                            <controls:PosField Label="Lý do xếp lịch *" ErrorText="{Binding ScheduleReasonError, Mode=OneWay}">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ScheduleReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseScheduleAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                Visibility="{Binding PendingScheduleConflict, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}"
+                                Command="{Binding SaveScheduleAsync}" Content="Lưu lịch" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                Visibility="{Binding PendingScheduleConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding SaveScheduleOverwriteAsync}" Content="Ghi đè lịch trùng" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Attendance Correction Overlay -->
+        <Grid Grid.RowSpan="2" Background="#66000000"
+              Visibility="{Binding IsCorrectionOpen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource PosCardBorderStyle}" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Sửa chấm công" FontSize="16" FontWeight="Bold" />
+                    <controls:PosAlert Severity="Destructive" Message="{Binding CorrectFormError, Mode=OneWay}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <controls:PosField Grid.Column="0" Label="Ngày vào (yyyy-MM-dd)" ErrorText="{Binding CorrectInDateError, Mode=OneWay}">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CorrectInDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:PosField>
+                        <controls:PosField Grid.Column="1" Label="Giờ vào (HH:mm)" ErrorText="{Binding CorrectInTimeError, Mode=OneWay}">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CorrectInTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:PosField>
+                    </Grid>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <controls:PosField Grid.Column="0" Label="Ngày ra (yyyy-MM-dd)" ErrorText="{Binding CorrectOutDateError, Mode=OneWay}">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CorrectOutDateInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:PosField>
+                        <controls:PosField Grid.Column="1" Label="Giờ ra (HH:mm)" ErrorText="{Binding CorrectOutTimeError, Mode=OneWay}">
+                            <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CorrectOutTimeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:PosField>
+                    </Grid>
+                    <controls:PosField Label="Lý do sửa *" ErrorText="{Binding CorrectReasonError, Mode=OneWay}">
+                        <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding CorrectReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:PosField>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding CloseCorrectionAsync}" Content="Hủy" />
+                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding CorrectAsync}" Content="Lưu sửa công" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

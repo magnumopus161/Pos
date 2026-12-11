@@ -1,4 +1,4 @@
-@import "../../Pos.App/Styles/app.tailwind.css";
+@import "./pos-base.tailwind.css";
 @source "../Components/**/*.razor";
 
 @layer base {

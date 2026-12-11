@@ -73,6 +73,7 @@ Commercial blockers hoặc còn thiếu:
 
 - **intent:** Thu ngân/phục vụ theo dõi bàn đang trống, đang dùng, chờ thanh toán hoặc cần dọn.
 - **success:** Có cấu hình khu vực/bàn; order có thể gắn với bàn; sơ đồ bàn hiển thị trạng thái realtime trong app local; mở bàn từ order; đóng bàn khi thanh toán/kết thúc; không làm hỏng flow bán mang đi hiện tại.
+- **Bổ sung (2026-10-23):** hình thức phục vụ có ba dạng chọn được — `Mang đi`, `Tại chỗ` (dine-in không gán bàn), và một bàn cụ thể. `Tại chỗ` không phụ thuộc cấu hình bàn hay module `tables`, không ghi trạng thái bàn, và giữ nguyên mọi luồng có bàn. Hợp đồng chi tiết: `_bmad-output/specs/spec-service-mode-unassigned-dinein/SPEC.md`.
 - **depends_on:** Order model, cart/session state.
 
 ### CAP-2 — Chuyển bàn, gộp bàn và tách bill [P0]

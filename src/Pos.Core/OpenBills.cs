@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Pos.Core;
 
@@ -15,7 +16,8 @@ public sealed record OpenBill(string Id, string OrderCode, string CartJson, int 
         if (cart.IsEmpty) throw new InvalidOperationException("Không lưu bill trống.");
         return new(id, cart.OrderCode, JsonSerializer.Serialize(new OpenBillCartSnapshot(
             cart.Lines, cart.Adjustments, cart.VatRate, cart.CustomerSnapshot, cart.DiningTable, cart.Reservation,
-            cart.Source, cart.SalesChannel, cart.BranchId, cart.AppliedPrices, cart.AppliedServiceCharges)), revision);
+            cart.Source, cart.SalesChannel, cart.BranchId, cart.AppliedPrices, cart.AppliedServiceCharges,
+            cart.VatMode, cart.VatPolicyRevision)), revision);
     }
 
     public Cart RestoreCart()
@@ -33,7 +35,10 @@ public sealed record OpenBillCartSnapshot(IReadOnlyList<CartLine> Lines,
     CustomerSnapshot? Customer, DiningTableSnapshot? Table, ReservationSnapshot? Reservation = null,
     OrderSource Source = OrderSource.Counter, SalesChannel? SalesChannel = null, string BranchId = "*",
     IReadOnlyList<AppliedPriceRuleSnapshot>? AppliedPrices = null,
-    IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null);
+    IReadOnlyList<AppliedServiceChargeSnapshot>? AppliedServiceCharges = null,
+    // Omitted at the legacy default so bills captured before the VAT policy upgrade serialize identically.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] VatPricingMode VatMode = VatPricingMode.TaxExclusive,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long VatPolicyRevision = 0);
 
 public sealed record OpenBillAudit(string Id, string BillId, int Revision, OpenBillState State,
     string ActorId, string? WorkSessionId, DateTimeOffset OccurredAt);

@@ -2,7 +2,7 @@
 
 **Capability:** US-17 — Sổ quỹ và thu/chi · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-15 — all six cases PASS (AUTOMATED); manual release UAT pending
 
-> Trạng thái chứng cứ: focused opening cash, closing cash và close-shift reconciliation đạt **14/14** với `POS_RUN_WEBVIEW_E2E=1`. E2E hiện kiểm tra chính xác lỗi field-local, `aria-invalid`, liên kết mô tả và nút kết ca bị khóa cho tiền thực tế không hợp lệ/lý do chênh lệch trống. Các test ledger, toggle, permission, restart và responsive/accessibility trước đó vẫn đạt.
+> Trạng thái chứng cứ: focused opening cash, closing cash và close-shift reconciliation đạt **14/14** với `POS_RUN_UNO_E2E=1`. E2E hiện kiểm tra chính xác lỗi field-local, `aria-invalid`, liên kết mô tả và nút kết ca bị khóa cho tiền thực tế không hợp lệ/lý do chênh lệch trống. Các test ledger, toggle, permission, restart và responsive/accessibility trước đó vẫn đạt.
 
 ## Cách dùng checklist
 
@@ -65,8 +65,8 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewCommercialSafetyTests` với `POS_RUN_WEBVIEW_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.App.Tests`.
+- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewCommercialSafetyTests` với `POS_RUN_UNO_E2E=1`.
+- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
 - Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
 - Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
 
@@ -80,7 +80,7 @@ Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger b�
 
 ## Automated evidence — 2026-09-14 focused rerun
 
-- App under test: `C:/tmp/pos-build-us28-toggle-serial/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.App.exe`; `POS_RUN_WEBVIEW_E2E=1` was set for every WebView execution.
+- App under test: `C:/tmp/pos-build-us28-toggle-serial/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe`; `POS_RUN_UNO_E2E=1` was set for every WebView execution.
 - Commercial cash-ledger flows passed **2/2** in isolated runs: partial refund + cash-ledger paid-in, and full refund + paid-transaction cancellation with exact cash reversals.
 - Closing-cash invalid boundaries passed **4/4**; close-shift thiếu/thừa/khớp reconciliation passed **3/3**; opening-cash `0` and maximum boundary both have current passing restart executions (**2/2 across focused run plus isolated startup-flake retry**).
 - Disabled module passed **1/1** and cashier permission denial for `/cash-ledger` passed **1/1**.

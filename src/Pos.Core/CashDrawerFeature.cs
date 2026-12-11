@@ -1,11 +1,11 @@
 namespace Pos.Core;
 
 /// <summary>
-/// Cash-drawer hardware is not supported in the current product. Keep legacy
-/// settings readable, but never turn them into a physical open command.
-/// A future enablement requires an adapter and physical certification first.
+/// Cash drawer support is on: the drawer fires from the ESC/POS pulse sent through the configured receipt
+/// printer (Windows RAW queue, TCP:9100 or the file-preview artefact). Opening is always an explicit,
+/// audited action guarded by <see cref="PosPermission.CashDrawerOpen"/>.
 /// </summary>
 public static class CashDrawerFeature
 {
-    public static readonly bool Enabled = false;
+    public static readonly bool Enabled = true;
 }

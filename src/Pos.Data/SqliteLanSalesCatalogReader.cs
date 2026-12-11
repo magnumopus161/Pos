@@ -65,15 +65,19 @@ public sealed class SqliteLanSalesCatalogReader(
 
             // Project only these operational settings. Never serialize the settings table or secrets.
             // Missing/malformed JSON follows SqliteSettingsStore's existing display-read fallback policy.
-            var vat = connection.Find<SettingRow>("vat-rate")?.DecimalValue ?? Vat.DefaultRate;
+            // The WHOLE policy (rate + mode + revision) is read in this one transaction; a malformed row fails closed.
+            var vatPolicy = SqliteSettingsStore.ReadVatPolicy(connection).Validate();
+            var vat = vatPolicy.Rate;
+            var vatMode = vatPolicy.Mode;
+            var vatRevision = vatPolicy.Revision;
             var features = ReadFeatures(connection.Find<SettingRow>("feature-toggles")?.StringValue);
             var loyalty = ReadLoyalty(connection.Find<SettingRow>("loyalty-policy")?.StringValue);
             var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-                new { sellable, activeCategories, groups, productAssignments, sellableCombos, vat, features, loyalty },
+                new { sellable, activeCategories, groups, productAssignments, sellableCombos, vat, vatMode, vatRevision, features, loyalty },
                 RevisionJson))));
             cancellationToken.ThrowIfCancellationRequested();
             snapshot = new LanSalesCatalogSnapshot(sellable, activeCategories, groups, productAssignments,
-                sellableCombos, vat, features, loyalty, revision);
+                sellableCombos, vat, features, loyalty, revision, vatMode, vatRevision);
         }).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return snapshot ?? throw new InvalidOperationException("Catalogue transaction did not produce a snapshot.");

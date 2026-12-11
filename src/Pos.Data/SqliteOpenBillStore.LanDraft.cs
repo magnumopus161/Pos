@@ -17,6 +17,9 @@ internal sealed class LanDraftBillCommandRow
     public int Revision { get; set; }
     public decimal Total { get; set; }
     public decimal VatRate { get; set; }
+    public int VatMode { get; set; }
+    public long VatPolicyRevision { get; set; }
+    public string ServiceMode { get; set; } = "";
 }
 
 public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
@@ -103,10 +106,24 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             // payment-time concern; malformed policy settings fail closed, while drafts never consume stock.
             if (HasInvalidInventorySettings(connection)) { result = new(LanDraftBillOutcome.Invalid); return; }
             var cart = new Cart();
-            var vat = connection.Find<SettingRow>("vat-rate")?.DecimalValue ?? Vat.DefaultRate;
-            if (vat is < 0 or > 1) { result = new(LanDraftBillOutcome.Invalid); return; }
-            cart.SetVatRate(vat);
-            cart.SetSalesChannel(table is null ? SalesChannel.Takeaway : SalesChannel.DineIn);
+            VatPolicy vatPolicy;
+            try { vatPolicy = SqliteSettingsStore.ReadVatPolicy(connection).Validate(); }
+            catch (Exception exception) when (exception is InvalidDataException or ArgumentException or InvalidOperationException)
+            { result = new(LanDraftBillOutcome.Invalid); return; } // Malformed policy fails closed; never assume a formula.
+            var vat = vatPolicy.Rate;
+            // A displayed revision that is no longer current is refused, never silently repriced. Nothing is persisted,
+            // so the Client may discard this intent, review the refreshed quote and submit a NEW intent.
+            if (command.VatPolicyRevision is { } displayed && displayed != vatPolicy.Revision)
+            {
+                result = new(LanDraftBillOutcome.VatPolicyChanged, VatRate: vatPolicy.Rate, VatMode: vatPolicy.Mode,
+                    VatPolicyRevision: vatPolicy.Revision);
+                return;
+            }
+            cart.SetVatPolicy(vatPolicy);
+            // Explicit bounded token wins; a missing token is legacy inference (table ⇒ dine-in, no table ⇒ takeaway).
+            // "dinein" without a table is unassigned dine-in ("Tại chỗ"): priced as dine-in, zero table writes.
+            cart.SetSalesChannel(command.ServiceMode == LanServiceModeTokens.DineIn || table is not null
+                ? SalesChannel.DineIn : SalesChannel.Takeaway);
             try
             {
                 var (priceBooks, serviceCharges) = CurrentServerPricingRules(connection);
@@ -282,8 +299,10 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
             SqliteLanWorkspaceStore.Append(connection, "bill", bill.Id, bill.Revision.ToString(CultureInfo.InvariantCulture), "bill.refetch");
             connection.Insert(new LanDraftBillCommandRow { CommandId = command.CommandId.ToString("D"), CommandJson = json,
                 ActorId = actorId, ShiftId = shiftId, BillId = bill.Id, OrderCode = code, Revision = bill.Revision,
-                Total = cart.Total, VatRate = vat });
-            result = new(LanDraftBillOutcome.Applied, bill.Id, code, bill.Revision, cart.Total, vat);
+                Total = cart.Total, VatRate = vat, VatMode = (int)vatPolicy.Mode, VatPolicyRevision = vatPolicy.Revision,
+                ServiceMode = command.ServiceMode ?? "" });
+            result = new(LanDraftBillOutcome.Applied, bill.Id, code, bill.Revision, cart.Total, vat,
+                LegacyMode(vatPolicy.Mode, vatPolicy.Revision), LegacyRevision(vatPolicy.Mode, vatPolicy.Revision), command.ServiceMode);
         });
         return result;
     }
@@ -639,6 +658,17 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
         { return false; }
     }
 
-    private static LanDraftBillResult DraftReceipt(LanDraftBillCommandRow row) =>
-        new(LanDraftBillOutcome.Replayed, row.BillId, row.OrderCode, row.Revision, row.Total, row.VatRate);
+    private static LanDraftBillResult DraftReceipt(LanDraftBillCommandRow row)
+    {
+        var mode = row.VatMode == (int)VatPricingMode.TaxInclusive ? VatPricingMode.TaxInclusive : VatPricingMode.TaxExclusive;
+        return new(LanDraftBillOutcome.Replayed, row.BillId, row.OrderCode, row.Revision, row.Total, row.VatRate,
+            LegacyMode(mode, row.VatPolicyRevision), LegacyRevision(mode, row.VatPolicyRevision),
+            string.IsNullOrEmpty(row.ServiceMode) ? null : row.ServiceMode);
+    }
+
+    // Legacy (exclusive, revision 0) results omit the new fields so pre-upgrade Clients see identical JSON.
+    private static VatPricingMode? LegacyMode(VatPricingMode mode, long revision) =>
+        mode == VatPricingMode.TaxExclusive && revision == 0 ? null : mode;
+    private static long? LegacyRevision(VatPricingMode mode, long revision) =>
+        mode == VatPricingMode.TaxExclusive && revision == 0 ? null : revision;
 }

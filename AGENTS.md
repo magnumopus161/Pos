@@ -8,8 +8,8 @@
 
 ### UI component usage
 
-- **Before starting any work, update the component library to its latest `main`:** `git -C vendor/Unpoly.Blazor.Shadcn fetch origin` then `pull --ff-only origin main` (check `git status` first; never discard local library changes or unpushed commits — report a conflict instead). Rebuild and rerun the affected component/design tests after the pull, because library behaviour (for example `Input`, `Combobox`) can change. Mention the new pointer in the handoff; do not commit the parent submodule pointer unless asked.
-- Use components from `Unpoly.Blazor.Shadcn` whenever an equivalent component exists.
+- The shared component library is **no longer a submodule**: `vendor/Unpoly.Blazor.Shadcn` was removed on 2026-12-12 and the licence portal (`src/Pos.Portal.Web`) is now plain HTML (`Html/*.html` filled by `PortalHtml`) with no Blazor, no Unpoly and no client framework. Do not re-add the submodule, a `ProjectReference` to it, or an `Unpoly.Blazor` package.
+- Use the shared controls in `src/Pos.Uno/Controls` (`PosCombobox`, `PosDatePicker`, `PosPageHeader`, `PosField`, card/alert styles) whenever an equivalent exists.
 - Do not introduce native HTML controls in place of library components. Native elements are allowed only when the library has no equivalent or when required for hidden form state/accessibility.
 - Entity and catalogue selectors (products, ingredients, suppliers, customers, tables, employees, and similar dynamic lists) must use the searchable shared `PosCombobox`/library `Combobox` pattern, not `Select` or a native `<select>`. Reserve `Select` for short static enumerations only.
 - Date entry must use the shared `PosDatePicker`, which composes the library `Calendar`; do not use native `date`/`datetime-local` controls. Date-time fields must pair `PosDatePicker` with the library `Input type="time"`.

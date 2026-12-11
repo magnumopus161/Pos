@@ -90,6 +90,7 @@ internal sealed class ProductOptionAssignmentRow
 public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 {
     private const string VatKey = "vat-rate";
+    private const string VatPolicyKey = "vat-policy";
     private const string PaymentKey = "payment-settings";
     private const string ReceiptInvoiceKey = "receipt-invoice-settings";
     private const string LabelPrinterKey = "label-printer-settings";
@@ -110,8 +111,80 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
 
     public async Task SetVatRateAsync(decimal rate)
     {
+        // A rate-only change keeps the captured mode but is still a new policy revision.
+        VatPricingMode mode;
+        try { mode = (await GetVatPolicyAsync()).Mode; }
+        catch (InvalidDataException) { mode = VatPricingMode.TaxExclusive; } // Repair path: a rate save replaces a malformed row.
+        await SetVatPolicyAsync(rate, mode);
+    }
+
+    private sealed record StoredVatPolicy(int Mode, long Revision);
+
+    public async Task<VatPolicy> GetVatPolicyAsync()
+    {
         await _db.CreateTableAsync<SettingRow>();
-        await _db.InsertOrReplaceAsync(new SettingRow { Key = VatKey, DecimalValue = Vat.ValidateRate(rate) });
+        // Both rows are read in ONE transaction so a quote can never mix an old rate with a new mode/revision.
+        VatPolicy policy = VatPolicy.Legacy(Vat.DefaultRate);
+        await _db.RunInTransactionAsync(connection => policy = ReadVatPolicy(connection));
+        return policy;
+    }
+
+    /// <summary>Reads the whole VAT policy inside an existing SQLite transaction (Server-authoritative pricing).</summary>
+    internal static VatPolicy ReadVatPolicy(SQLiteConnection connection) =>
+        ReadPolicy(connection.Find<SettingRow>(VatKey), connection.Find<SettingRow>(VatPolicyKey));
+
+    private static VatPolicy ReadPolicy(SettingRow? rateRow, SettingRow? policyRow)
+    {
+        var rate = rateRow?.DecimalValue ?? Vat.DefaultRate;
+        if (string.IsNullOrWhiteSpace(policyRow?.TextValue)) return VatPolicy.Legacy(rate);
+        StoredVatPolicy? stored;
+        try { stored = JsonSerializer.Deserialize<StoredVatPolicy>(policyRow.TextValue); }
+        catch (JsonException) { throw new InvalidDataException("Chính sách VAT đã lưu không hợp lệ."); }
+        // Unknown/malformed mode fails closed instead of guessing a formula.
+        if (stored is null || !Enum.IsDefined(typeof(VatPricingMode), stored.Mode) || stored.Revision < 0)
+            throw new InvalidDataException("Chính sách VAT đã lưu không hợp lệ.");
+        return new VatPolicy(Vat.ValidateRate(rate), (VatPricingMode)stored.Mode, stored.Revision);
+    }
+
+    private static long? SalvageRevision(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("Revision", out var value) && value.TryGetInt64(out var revision) && revision >= 0
+                ? revision : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    public async Task<VatPolicy> SetVatPolicyAsync(decimal rate, VatPricingMode mode)
+    {
+        Vat.ValidateRate(rate);
+        if (!Enum.IsDefined(mode)) throw new InvalidOperationException("Chế độ giá VAT không hợp lệ.");
+        await _db.CreateTableAsync<SettingRow>();
+        VatPolicy saved = VatPolicy.Legacy(rate);
+        await _db.RunInTransactionAsync(connection =>
+        {
+            long previousRevision;
+            try { previousRevision = ReadVatPolicy(connection).Revision; }
+            catch (InvalidDataException)
+            {
+                // A malformed stored policy must be repairable by saving a valid one: keep the revision monotonic by
+                // salvaging the stored value when it is readable, otherwise jump past any plausible earlier revision.
+                previousRevision = SalvageRevision(connection.Find<SettingRow>(VatPolicyKey)?.TextValue)
+                    ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+            saved = new VatPolicy(rate, mode, previousRevision + 1);
+            connection.InsertOrReplace(new SettingRow { Key = VatKey, DecimalValue = rate });
+            connection.InsertOrReplace(new SettingRow
+            {
+                Key = VatPolicyKey,
+                TextValue = JsonSerializer.Serialize(new StoredVatPolicy((int)mode, saved.Revision))
+            });
+        });
+        return saved;
     }
 
     public async Task<PaymentSettings> GetPaymentSettingsAsync()

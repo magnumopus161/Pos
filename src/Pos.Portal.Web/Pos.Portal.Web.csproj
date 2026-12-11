@@ -9,12 +9,12 @@
       This project is the standalone Pos licence website: marketing pages, pricing, the purchase flow
       and the payment/licence endpoints. It deliberately has no reference to Pos.Core/Pos.Data/Pos.Cloud
       or to any commercial backend so that it can be built and hosted on its own.
+      Pages are plain HTML (Html/*.html) filled by PortalHtml; there is no component library, no client
+      framework and no asset build step.
       PortalPricingTests in Pos.Core.Tests keeps PortalPlanCatalog in sync with the in-app licence catalogue.
       PortalLicenseCompatibilityTests signs with this project and verifies with Pos.Core, which is how the
       duplicated licence payload stays importable by the app without a runtime project reference.
     -->
-    <ProjectReference Include="..\..\vendor\Unpoly.Blazor.Shadcn\src\Unpoly.Blazor.Shadcn\Unpoly.Blazor.Shadcn.csproj" />
-    <PackageReference Include="Unpoly.Blazor" Version="0.1.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Orders only: package, buyer contact, payment state and the issued licence. Never POS sales data. -->
@@ -23,33 +23,7 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\Pos.App\wwwroot\brand.css" Link="wwwroot\brand.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\compact.css" Link="wwwroot\compact.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\fonts.css" Link="wwwroot\fonts.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Pos.App\wwwroot\fonts\**\*" Link="wwwroot\fonts\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Plain HTML templates are served from disk, so they must travel with the published output. -->
+    <Content Include="Html/**/*.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Tailwind v3 is the Portal default; PortalTailwind3Preview=false builds the v4 rollback host. -->
-  <PropertyGroup>
-    <PortalTailwind3Preview Condition="'$(PortalTailwind3Preview)' == ''">true</PortalTailwind3Preview>
-    <DefineConstants Condition="'$(PortalTailwind3Preview)' == 'true'">$(DefineConstants);PORTAL_TAILWIND3_PREVIEW</DefineConstants>
-  </PropertyGroup>
-  <Target Name="RemovePortalTailwind3Preview" BeforeTargets="PrepareForBuild" Condition="'$(PortalTailwind3Preview)' != 'true'">
-    <Delete Files="wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/portal-site.v3.css;wwwroot/container-fallback.v3.js;$(OutDir)wwwroot/app.v3.css;$(OutDir)wwwroot/brand.v3.css;$(OutDir)wwwroot/portal-site.v3.css;$(OutDir)wwwroot/container-fallback.v3.js" />
-  </Target>
-  <ItemGroup Condition="'$(PortalTailwind3Preview)' != 'true'">
-    <Content Remove="wwwroot/app.v3.css;wwwroot/brand.v3.css;wwwroot/portal-site.v3.css;wwwroot/container-fallback.v3.js;wwwroot/portal-v3-preview.js" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(PortalTailwind3Preview)' == 'true'">
-    <Content Include="wwwroot/app.v3.css" Condition="!Exists('wwwroot/app.v3.css')" />
-    <Content Include="wwwroot/brand.v3.css" Condition="!Exists('wwwroot/brand.v3.css')" />
-    <Content Include="wwwroot/portal-site.v3.css" Condition="!Exists('wwwroot/portal-site.v3.css')" />
-    <Content Include="wwwroot/container-fallback.v3.js" Condition="!Exists('wwwroot/container-fallback.v3.js')" />
-  </ItemGroup>
-  <Target Name="BuildPortalTailwind3Preview" BeforeTargets="PrepareForBuild" Condition="'$(PortalTailwind3Preview)' == 'true'">
-    <Exec Command="npm ci --prefix ../../vendor/Unpoly.Blazor.Shadcn/tools" Condition="!Exists('../../vendor/Unpoly.Blazor.Shadcn/tools/node_modules')" />
-    <Exec Command="node ../../vendor/Unpoly.Blazor.Shadcn/tools/consumer-tailwind3-probe.cjs portal --preview" />
-  </Target>
-  <Target Name="BuildTailwind" BeforeTargets="BeforeBuild">
-    <Exec Command="npx --yes @tailwindcss/cli@4 -i Styles/app.tailwind.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
-  </Target>
 </Project>

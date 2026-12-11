@@ -1,0 +1,45 @@
+<div class="portal-page">
+    <header class="portal-page-heading">
+        <h1>Tra cứu đơn cũ.</h1>
+        <p>Nhập mã đơn và số điện thoại đã dùng khi mua để xem trạng thái thanh toán và tải file <code>.bblicense</code>.</p>
+    </header>
+
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">Thông tin đơn hàng</div>
+            <div class="ui-card-description">License chỉ được phát hành sau khi thanh toán được xác nhận.</div>
+        </div>
+        <div class="ui-card-body">
+            <!--if error-->
+            <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{error}}</div></div>
+            <!--endif-->
+            <form method="post" action="/don-hang" class="portal-stack">
+                {{antiforgery|raw}}
+                <div class="portal-grid portal-grid-2">
+                    <div class="ui-field">
+                        <label class="ui-label" for="order-reference">Mã đơn</label>
+                        <input class="ui-input" id="order-reference" name="reference" autocomplete="off" placeholder="POS-XXXXXX" value="{{reference}}" {{referenceInvalid}} />
+                        <!--if fieldReference-->
+                        <p class="ui-error" role="alert">Nhập mã đơn dạng POS-XXXXXX.</p>
+                        <!--endif-->
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-label" for="order-phone">Số điện thoại</label>
+                        <input class="ui-input" id="order-phone" name="phone" inputmode="tel" autocomplete="tel" value="{{phone}}" {{phoneInvalid}} />
+                        <!--if fieldPhone-->
+                        <p class="ui-error" role="alert">Số điện thoại không khớp với đơn hàng.</p>
+                        <!--endif-->
+                    </div>
+                </div>
+                <div><button class="ui-btn" type="submit">Tải thông tin đơn</button></div>
+            </form>
+        </div>
+    </div>
+
+{{orderBlock|raw}}
+
+    <div class="portal-actions">
+        <a class="ui-btn ui-btn-outline" href="/pricing">Xem gói thuê bao</a>
+        <a class="ui-btn ui-btn-ghost" href="/contact">Liên hệ hỗ trợ</a>
+    </div>
+</div>

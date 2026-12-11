@@ -19,7 +19,12 @@ public sealed record LanSalesCatalogSnapshot(
     decimal VatRate,
     FeatureToggleSettings FeatureToggles,
     LoyaltyPolicy LoyaltyPolicy,
-    string Revision);
+    string Revision,
+    VatPricingMode VatMode = VatPricingMode.TaxExclusive,
+    long VatPolicyRevision = 0)
+{
+    public VatPolicy VatPolicy => new(VatRate, VatMode, VatPolicyRevision);
+}
 
 public interface ILanSalesCatalogReader
 {
@@ -45,13 +50,16 @@ public sealed class LocalLanSalesCatalogReader(
         var groups = (await optionGroups.AllAsync()).ToArray();
         var productAssignments = (await assignments.AllAsync()).ToArray();
         var sellableCombos = (await combos.SellableAsync()).ToArray();
-        var vat = await settings.GetVatRateAsync();
+        var policy = await settings.GetVatPolicyAsync();
+        var vat = policy.Rate;
         var features = await settings.GetFeatureToggleSettingsAsync();
         var loyalty = await settings.GetLoyaltyPolicyAsync();
+        var vatMode = policy.Mode;
+        var vatRevision = policy.Revision;
         var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-            new { sellable, activeCategories, groups, productAssignments, sellableCombos, vat, features, loyalty },
+            new { sellable, activeCategories, groups, productAssignments, sellableCombos, vat, vatMode, vatRevision, features, loyalty },
             RevisionJson))));
         return new LanSalesCatalogSnapshot(sellable, activeCategories, groups, productAssignments, sellableCombos,
-            vat, features, loyalty, revision);
+            vat, features, loyalty, revision, vatMode, vatRevision);
     }
 }
