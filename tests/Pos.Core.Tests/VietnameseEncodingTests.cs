@@ -55,7 +55,7 @@ public class VietnameseEncodingTests
         cart.Add(new Product("Trà Đào Cam Sả", 45_000m, "Cà phê"));
         var order = Order.From(cart, "ORD-1", DateTimeOffset.Now, PaymentMethod.Cash, 100_000m);
 
-        var bytes = EscPos.Build(order, "Beans & Bills", cp);
+        var bytes = EscPos.Build(order, "ORKOI POS", cp);
         var back = cp.GetString(bytes);
 
         Assert.DoesNotContain('?', back);

@@ -1,4 +1,4 @@
-# Beans & Bills POS documentation
+# ORKOI POS documentation
 
 **Applies to:** current development build (`src/Pos.Uno`) · **Schema:** 1 · **Owner:** Product Operations · **Last reviewed:** 2026-12-12
 

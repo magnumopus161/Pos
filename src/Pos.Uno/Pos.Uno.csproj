@@ -13,7 +13,7 @@
     <Nullable>enable</Nullable>
 
     <ApplicationTitle>ORKOI</ApplicationTitle>
-    <ApplicationId>com.beansandbills.pos</ApplicationId>
+    <ApplicationId>com.orkoi.pos</ApplicationId>
     <ApplicationDisplayVersion Condition="'$(ApplicationDisplayVersion)' == ''">1.0.0</ApplicationDisplayVersion>
     <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
     <!-- A default feed keeps two publishes of one commit byte-identical; override only to point elsewhere. -->

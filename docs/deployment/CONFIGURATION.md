@@ -45,7 +45,7 @@ variables: `--lan-listen=<private-ip>`, `--lan-server=<url>` and `--lan-cert-sha
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `POS_PORTAL_DATA_DIR` | Directory that holds the portal's own SQLite files (accounts, orders), data-protection keys, and default `releases/` directory. | `<LocalAppData>/BeansAndBills/Portal` |
+| `POS_PORTAL_DATA_DIR` | Directory that holds the portal's own SQLite files (accounts, orders), data-protection keys, and default `releases/` directory. | `<LocalAppData>/OrkoiPos/Portal` |
 | `POS_PORTAL_RELEASES_DIR` | Optional directory override for hosted Windows/Android installer and update files (`releases.json` + `files/`). | `<POS_PORTAL_DATA_DIR>/releases` |
 | `POS_PORTAL_PUBLIC_BASE_URL` | Absolute base URL used in e-mails, payment return URLs and the licence download link. | request host |
 | `POS_PORTAL_ADMIN_TOKEN` | Operator token for the `/admin` page (compared in constant time). | empty → `/admin` always refuses |
@@ -122,9 +122,9 @@ printer transport, so a `FilePreview` adapter refuses to open a real drawer.
 
 | Path | Contents |
 |---|---|
-| `%LOCALAPPDATA%\BeansAndBills\POS` | POS database (`pos.db3`), receipts written by the `FilePreview` adapter (`<OrderCode>-<reason>-<attempts>.txt`/`.bin`), logs, diagnostic bundles, `branch-reports/` exports |
-| `%LOCALAPPDATA%\BeansAndBills\Portal` (or `POS_PORTAL_DATA_DIR`) | Portal SQLite files and its data-protection keys |
-| `%LOCALAPPDATA%\BeansAndBills\UnoTakeover` | Test harness only: `uno/` role binaries, `e2e/` test binaries, `tmp/`, `results/` |
+| `%LOCALAPPDATA%\OrkoiPos\POS` | POS database (`pos.db3`), receipts written by the `FilePreview` adapter (`<OrderCode>-<reason>-<attempts>.txt`/`.bin`), logs, diagnostic bundles, `branch-reports/` exports |
+| `%LOCALAPPDATA%\OrkoiPos\Portal` (or `POS_PORTAL_DATA_DIR`) | Portal SQLite files and its data-protection keys |
+| `%LOCALAPPDATA%\OrkoiPos\UnoTakeover` | Test harness only: `uno/` role binaries, `e2e/` test binaries, `tmp/`, `results/` |
 
 Backup/restore covers the POS database and its attachments; the portal database is a separate, order-only store that
 never holds shop sales data. Client LAN recovery intents live in MAUI SecureStorage (per Windows user) and are **not**
@@ -162,7 +162,7 @@ These never ship as customer configuration and must not be set on a shop profile
 
 | Secret | Purpose |
 |---|---|
-| `FIREBASE_APP_ID` | Firebase Android app id for `com.beansandbills.pos`; the distribute job refuses to upload without it. |
+| `FIREBASE_APP_ID` | Firebase Android app id for `com.orkoi.pos`; the distribute job refuses to upload without it. |
 | `FIREBASE_SERVICE_ACCOUNT` | Service-account JSON with Firebase App Distribution Admin in the same Google Cloud project as the app. |
 | `POS_ANDROID_KEYSTORE_BASE64` | Base64 of the release keystore, restored to `POS_ANDROID_KEYSTORE_PATH` so successive APKs share one signature. |
 | `POS_ANDROID_KEYSTORE_PASSWORD`, `POS_ANDROID_KEY_ALIAS`, `POS_ANDROID_KEY_PASSWORD` | Keystore password, key alias and key password matching that keystore. |

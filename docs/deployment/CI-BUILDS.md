@@ -23,7 +23,7 @@ dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net11.0-android `
   -o artifacts/android-LanClient
 npm install -g firebase-tools
 $env:GOOGLE_APPLICATION_CREDENTIALS = 'C:\path	o\service-account.json'   # Firebase App Distribution Admin
-firebase appdistribution:distribute "artifacts/android-LanClient/com.beansandbills.pos-Signed.apk" `
+firebase appdistribution:distribute "artifacts/android-LanClient/com.orkoi.pos-Signed.apk" `
   --app "1:<project-number>:android:<hash>" --groups pos-client --release-notes "run <code> (<sha>)"
 ```
 
@@ -51,17 +51,17 @@ New runs for the same ref cancel older in-progress ones. The Local (single-devic
 > workflow builds `src/Pos.Uno/Pos.Uno.csproj` with `-p:EnablePosAndroid=true`, publishes an explicit
 > `-p:AndroidPackageFormat=apk` (Release would otherwise emit an AAB, which Firebase App Distribution cannot serve), and
 > needs no Node/Tailwind step or `wwwroot` asset check because the Uno app carries XAML pages and XAML styles only. The
-> app package ID is unchanged (`com.beansandbills.pos`, `src/Pos.Uno/Pos.Uno.csproj`), so existing Firebase apps, tester
+> app package ID is unchanged (`com.orkoi.pos`, `src/Pos.Uno/Pos.Uno.csproj`), so existing Firebase apps, tester
 > groups and secrets keep working. **Not yet verified:** the repointed `android`/`distribute-android` jobs have not run on
 > GitHub, and the Android workload/SDK could not be exercised on the development machine (about 2 GB of free disk).
 
-On pushes to `main`, once `android` succeeds for both roles, the `distribute-android` job uploads the two APKs to **one** Firebase app (package `com.beansandbills.pos`; Server and Client share that package ID). Tester **groups** decide who gets which role: `pos-server` receives LanServer, `pos-client` receives LanClient. Testers get an email and install through the link or the Firebase App Tester app. Other branches only produce Actions artifacts. The job does nothing (a notice in the log) until both secrets below exist.
+On pushes to `main`, once `android` succeeds for both roles, the `distribute-android` job uploads the two APKs to **one** Firebase app (package `com.orkoi.pos`; Server and Client share that package ID). Tester **groups** decide who gets which role: `pos-server` receives LanServer, `pos-client` receives LanClient. Testers get an email and install through the link or the Firebase App Tester app. Other branches only produce Actions artifacts. The job does nothing (a notice in the log) until both secrets below exist.
 
 The Android `versionCode` is now the run number followed by one digit, `1` for LanServer and `2` for LanClient (run 31 → `311`/`312`), so the two roles are distinct releases and each role's code keeps rising.
 
 One-time setup (needs a Google account; no Firebase SDK is added to the app):
 
-1. [Firebase console](https://console.firebase.google.com) → create/choose a project → **Add app → Android**, package name exactly `com.beansandbills.pos`. Skip `google-services.json`. Copy the **App ID** (`1:…:android:…`, under Project settings → Your apps).
+1. [Firebase console](https://console.firebase.google.com) → create/choose a project → **Add app → Android**, package name exactly `com.orkoi.pos`. Skip `google-services.json`. Copy the **App ID** (`1:…:android:…`, under Project settings → Your apps).
 2. **App Distribution → Get started → Testers & Groups**: create groups whose aliases are exactly `pos-server` and `pos-client`, and add tester emails.
 3. [Google Cloud console](https://console.cloud.google.com) for the same project: enable **Firebase App Distribution API**; **IAM → Service Accounts → Create** with role **Firebase App Distribution Admin**; **Keys → Add key → JSON**.
 4. Repository secrets: `FIREBASE_APP_ID` (the App ID) and `FIREBASE_SERVICE_ACCOUNT` (the whole JSON text). Delete the downloaded JSON afterwards.
@@ -77,7 +77,7 @@ Release notes contain the role, run number, commit and the first 500 characters 
 1. Open the workflow run in the repository's **Actions** tab and download the artifact (browser login required).
 2. Verify the `.sha256` file against the downloaded zip/APK.
 3. **Windows:** extract and run `Pos.Uno.exe`. Server only: start with `--lan-listen=<private-IP>`.
-4. **Android:** install the APK (`adb install --no-incremental <file>`). Server and Client share the stable package ID `com.beansandbills.pos`, so one device holds only one role. Installing the other role needs the same signing key to replace it; otherwise uninstall first. **Uninstalling deletes that app's data**, so never do it on a device holding data you need.
+4. **Android:** install the APK (`adb install --no-incremental <file>`). Server and Client share the stable package ID `com.orkoi.pos`, so one device holds only one role. Installing the other role needs the same signing key to replace it; otherwise uninstall first. **Uninstalling deletes that app's data**, so never do it on a device holding data you need.
 
 ## Stable Android signing key (optional, recommended)
 
@@ -137,7 +137,7 @@ are kept only as history.
 
 ## Local rehearsal evidence (2026-10-04)
 
-The exact commands in the workflow were run on a developer machine (SDK 10.0.400): Windows LanServer Release publish succeeded in 3m03s (650 files, 177.7 MB); Android LanClient Debug publish succeeded in 6m47s and produced exactly one `com.beansandbills.pos-Signed.apk` (106.3 MB) containing arm64-v8a and x86_64 libraries. The optional signing path was rehearsed with a throwaway keystore: LanServer Android Debug publish succeeded and `apksigner verify --print-certs` showed the throwaway certificate (`CN=POS CI throwaway`), while the default build showed `CN=Android Debug`; the throwaway key and outputs were deleted. LanClient Windows and LanServer Android without a key were not separately rehearsed. Run #3 on GitHub then confirmed workload installation, `InstallAndroidDependencies`, the Debug-key Android path (no keystore secrets were set) and artifact upload. The optional keystore path has not run on GitHub.
+The exact commands in the workflow were run on a developer machine (SDK 10.0.400): Windows LanServer Release publish succeeded in 3m03s (650 files, 177.7 MB); Android LanClient Debug publish succeeded in 6m47s and produced exactly one `com.orkoi.pos-Signed.apk` (106.3 MB) containing arm64-v8a and x86_64 libraries. The optional signing path was rehearsed with a throwaway keystore: LanServer Android Debug publish succeeded and `apksigner verify --print-certs` showed the throwaway certificate (`CN=POS CI throwaway`), while the default build showed `CN=Android Debug`; the throwaway key and outputs were deleted. LanClient Windows and LanServer Android without a key were not separately rehearsed. Run #3 on GitHub then confirmed workload installation, `InstallAndroidDependencies`, the Debug-key Android path (no keystore secrets were set) and artifact upload. The optional keystore path has not run on GitHub.
 
 ## Support and rollback
 

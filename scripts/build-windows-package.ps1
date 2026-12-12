@@ -23,7 +23,7 @@ $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($C
 if ($certificate.NotBefore.ToUniversalTime() -gt [DateTime]::UtcNow) { throw 'Signing certificate is not valid yet.' }
 if ($certificate.NotAfter.ToUniversalTime() -le [DateTime]::UtcNow) { throw 'Signing certificate is expired.' }
 if (-not $certificate.HasPrivateKey) { throw 'Signing certificate does not contain a private key.' }
-if ($certificate.Subject -ne 'CN=Beans and Bills') { throw "Signing certificate subject '$($certificate.Subject)' does not match the stable package publisher 'CN=Beans and Bills'." }
+if ($certificate.Subject -ne 'CN=ORKOI POS') { throw "Signing certificate subject '$($certificate.Subject)' does not match the stable package publisher 'CN=ORKOI POS'." }
 $codeSigningOid = '1.3.6.1.5.5.7.3.3'
 $eku = @($certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | ForEach-Object { $_.EnhancedKeyUsages.Value })
 if ($eku.Count -eq 0 -or $codeSigningOid -notin $eku) { throw 'Signing certificate is not valid for code signing.' }
@@ -105,12 +105,12 @@ try {
 } finally { $archive.Dispose() }
 $identity = $manifestXml.Package.Identity
 $expectedPackageVersion = "$Version.$Build"
-if ($identity.Name -ne 'BeansAndBills.POS' -or $identity.Publisher -ne 'CN=Beans and Bills' -or $identity.Version -ne $expectedPackageVersion) {
+if ($identity.Name -ne 'OrkoiPos.POS' -or $identity.Publisher -ne 'CN=ORKOI POS' -or $identity.Version -ne $expectedPackageVersion) {
     throw "Package manifest identity/version mismatch: $($identity.Name), $($identity.Publisher), $($identity.Version)."
 }
 $hash = (Get-FileHash $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $evidence = [ordered]@{
-    product = 'Beans & Bills POS'; identity = 'BeansAndBills.POS'; publisher = 'CN=Beans and Bills'
+    product = 'ORKOI POS'; identity = 'OrkoiPos.POS'; publisher = 'CN=ORKOI POS'
     version = $Version; build = $Build; packageVersion = $expectedPackageVersion; channel = $Channel; commit = (& git rev-parse HEAD).Trim()
     package = $package.FullName; sha256 = $hash; size = $package.Length
     signatureStatus = $signature.Status.ToString(); signerThumbprint = $certificate.Thumbprint

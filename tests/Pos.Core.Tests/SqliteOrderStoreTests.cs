@@ -378,7 +378,7 @@ public sealed class FilePreviewReceiptPrinterTests : IDisposable
         cart.Add(new Product("Trà Đào Cam Sả", 45_000m, "Cà phê"));
         var order = Order.From(cart, "ORD-260829-007", DateTimeOffset.Now, PaymentMethod.Cash, 100_000m);
 
-        var printer = new FilePreviewReceiptPrinter(_dir, "Beans & Bills");
+        var printer = new FilePreviewReceiptPrinter(_dir, "ORKOI POS");
         await printer.PrintAsync(order);
 
         var txt = Path.Combine(_dir, "ORD-260829-007.txt");

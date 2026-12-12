@@ -23,7 +23,7 @@ public sealed class PosAppEnvironment : IPosAppEnvironment
             ? parsedBuild
             : (assemblyVersion?.Revision is > 0 ? assemblyVersion.Revision : 1);
         DeviceName = Environment.MachineName;
-        PackageName = "com.beansandbills.pos";
+        PackageName = "com.orkoi.pos";
         Role = role ?? (metaRole switch
         {
             "LanServer" => PosAppRole.LanServer,
@@ -80,7 +80,7 @@ public sealed class PosAppEnvironment : IPosAppEnvironment
 /// </summary>
 public sealed class PosSecureStorage : IPosSecureStorage
 {
-    private static readonly byte[] Entropy = "BeansAndBills.POS.UnoSecureStorage.v1"u8.ToArray();
+    private static readonly byte[] Entropy = "OrkoiPos.POS.UnoSecureStorage.v1"u8.ToArray();
     private readonly string _directory;
     private readonly SemaphoreSlim _gate = new(1, 1);
 

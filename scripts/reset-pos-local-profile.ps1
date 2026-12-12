@@ -1,6 +1,6 @@
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = "Medium")]
 param(
-    [string]$DataDirectory = (Join-Path $env:LOCALAPPDATA "BeansAndBills\POS")
+    [string]$DataDirectory = (Join-Path $env:LOCALAPPDATA "OrkoiPos\POS")
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $dataDirectory = [System.IO.Path]::GetFullPath($DataDirectory)
 if (-not (Test-Path -LiteralPath $dataDirectory)) {
     Write-Host "POS already has no local profile: $dataDirectory"
-    Write-Host "Launch Beans & Bills POS to open first-run setup."
+    Write-Host "Launch ORKOI POS to open first-run setup."
     exit 0
 }
 
@@ -38,5 +38,5 @@ foreach ($name in @("distribution-state.json", ".distribution-state-initialized"
 Write-Host "POS local profile reset completed."
 Write-Host "Archived profile: $archiveDirectory"
 Write-Host "Fresh profile:    $dataDirectory"
-Write-Host "Launch Beans & Bills POS; it should open first-run setup."
+Write-Host "Launch ORKOI POS; it should open first-run setup."
 Write-Warning "Keep the archive until setup and any required restore checks succeed. Delete it only with shop-owner approval."

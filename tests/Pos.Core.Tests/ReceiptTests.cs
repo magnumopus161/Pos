@@ -21,7 +21,7 @@ public class ReceiptTests
     {
         foreach (var width in new[] { Receipt.Width58, Receipt.Width80 })
         {
-            var text = Receipt.Render(SampleOrder(), "Beans & Bills", width);
+            var text = Receipt.Render(SampleOrder(), "ORKOI POS", width);
             var tooLong = text.Split('\n')
                               .Select(l => l.TrimEnd('\r'))
                               .Where(l => l.Length > width)
@@ -35,7 +35,7 @@ public class ReceiptTests
     [Fact]
     public void Totals_and_change_are_printed()
     {
-        var text = Receipt.Render(SampleOrder(), "Beans & Bills");
+        var text = Receipt.Render(SampleOrder(), "ORKOI POS");
 
         // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; total 135.000; tendered 200.000 -> change 65.000
         Assert.Contains("125.000 ₫", text);
@@ -53,7 +53,7 @@ public class ReceiptTests
         var order = Order.From(cart, "#ORD-VAT", DateTimeOffset.UnixEpoch, PaymentMethod.Cash, 40_000m);
 
         cart.SetVatRate(0.2m);
-        var text = Receipt.Render(order, "Beans & Bills");
+        var text = Receipt.Render(order, "ORKOI POS");
 
         Assert.Equal(0.1m, order.VatRate);
         Assert.Equal(3_000m, order.Tax);
@@ -63,7 +63,7 @@ public class ReceiptTests
     [Fact]
     public void Card_orders_print_the_method_instead_of_change()
     {
-        var text = Receipt.Render(SampleOrder(PaymentMethod.Card, 0m), "Beans & Bills");
+        var text = Receipt.Render(SampleOrder(PaymentMethod.Card, 0m), "ORKOI POS");
 
         Assert.Contains("Thẻ", text);
         Assert.DoesNotContain("Tiền thối", text);
@@ -76,7 +76,7 @@ public class ReceiptTests
         cart.Add(new Product("Cà Phê Sữa Đá Trân Châu Đường Đen Size Lớn", 65_000m, "Cà phê"));
         var order = Order.From(cart, "#ORD-1", DateTimeOffset.UnixEpoch, PaymentMethod.Cash, 100_000m);
 
-        var lines = Receipt.Render(order, "Beans & Bills").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var lines = Receipt.Render(order, "ORKOI POS").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
         // The "qty x unit price ... amount" line must stand alone, never glued to the item name.
         Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000 ₫"));
@@ -122,7 +122,7 @@ public class EscPosTests
     [Fact]
     public void Stream_starts_with_init_and_ends_with_a_cut()
     {
-        var bytes = EscPos.Build(CashOrder(), "Beans & Bills", Encoding.ASCII);
+        var bytes = EscPos.Build(CashOrder(), "ORKOI POS", Encoding.ASCII);
 
         Assert.Equal(EscPos.Init, bytes.Take(2));
         Assert.True(EndsWith(bytes, EscPos.PartialCut), "luồng byte phải kết thúc bằng lệnh cắt giấy");

@@ -133,7 +133,7 @@ public sealed class LocalDistributionService : IDistributionService, ILicenseSta
         Directory.CreateDirectory(directory);
         var extension = Path.GetExtension(new Uri(manifest.PackageUri).AbsolutePath).Equals(".msixbundle", StringComparison.OrdinalIgnoreCase)
             ? ".msixbundle" : ".msix";
-        var target = Path.Combine(directory, $"BeansAndBills-{manifest.Version}-{manifest.Build}{extension}");
+        var target = Path.Combine(directory, $"OrkoiPos-{manifest.Version}-{manifest.Build}{extension}");
         var partial = target + ".partial" + extension;
         try
         {
@@ -159,7 +159,7 @@ public sealed class LocalDistributionService : IDistributionService, ILicenseSta
             if (!signature.IsValid)
                 throw new InvalidDataException($"Chữ ký Authenticode của gói cập nhật không hợp lệ: {signature.Error}");
             if (!string.Equals(signature.SignerSubject, WindowsPackageSignatureVerifier.ExpectedPublisher, StringComparison.Ordinal))
-                throw new InvalidDataException("Nhà phát hành gói cập nhật không khớp Beans & Bills.");
+                throw new InvalidDataException("Nhà phát hành gói cập nhật không khớp ORKOI POS.");
             if (!string.Equals(signature.PackageIdentity, WindowsPackageSignatureVerifier.ExpectedIdentity, StringComparison.Ordinal)
                 || !string.Equals(signature.PackageVersion, $"{manifest.Version}.{manifest.Build}", StringComparison.Ordinal))
                 throw new InvalidDataException("Identity hoặc version trong gói cập nhật không khớp manifest đã ký.");
@@ -411,8 +411,8 @@ public sealed class LocalDistributionService : IDistributionService, ILicenseSta
 
 public static class WindowsPackageSignatureVerifier
 {
-    public const string ExpectedIdentity = "BeansAndBills.POS";
-    public const string ExpectedPublisher = "CN=Beans and Bills";
+    public const string ExpectedIdentity = "OrkoiPos.POS";
+    public const string ExpectedPublisher = "CN=ORKOI POS";
     private const uint WtdUiNone = 2;
     private const uint WtdRevokeNone = 0;
     private const uint WtdChoiceFile = 1;
@@ -561,7 +561,7 @@ public static class StartupSafetyGuard
     }
 
     public static string ResolveStableDataDirectory(string? localAppData = null) =>
-        Path.Combine(localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeansAndBills", "POS");
+        Path.Combine(localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrkoiPos", "POS");
 
     public static void MigrateLegacyData(string legacyDirectory, string stableDirectory)
     {

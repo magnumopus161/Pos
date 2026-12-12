@@ -145,7 +145,7 @@ public sealed class SupportDiagnosticsTests
         Directory.CreateDirectory(root);
         try
         {
-            var printer = new ProfileReceiptPrinter(root, "Beans & Bills");
+            var printer = new ProfileReceiptPrinter(root, "ORKOI POS");
             var profile = new PrinterProfile(PrinterAdapterType.Tcp9100, "POS-80C", "127.0.0.1", port, Receipt.Width80, CodePage: 1258, Copies: 2);
             var cart = new Cart();
             cart.Add(new Product("Cà Phê Sữa Đá", 35_000m, "Cà phê"));

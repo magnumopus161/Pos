@@ -24,7 +24,7 @@ runtime switch that turns one role into the other.
 ## Requirements
 
 - Windows 11 (or Windows 10 2004+) x64, with WebView2 runtime where a web surface is used.
-- A normal user profile with write access to `%LOCALAPPDATA%\BeansAndBills\POS`, and free space of at least twice the
+- A normal user profile with write access to `%LOCALAPPDATA%\OrkoiPos\POS`, and free space of at least twice the
   database size plus 256 MiB for a migration.
 - Interactive installation. Silent/unattended installation is **not supported**.
 - Private-LAN firewall rules only for the endpoints actually enabled (LAN listener, self-order, waiter). The installer
@@ -46,11 +46,11 @@ recovery intent before rolling back.
 
 | Path | Contents |
 |---|---|
-| `%LOCALAPPDATA%\BeansAndBills\POS` | `pos.db3`, receipt preview files, logs, diagnostic bundles, branch-report exports |
-| `%LOCALAPPDATA%\BeansAndBills\POS\receipts` | Files written by the `FilePreview` receipt adapter |
-| `%LOCALAPPDATA%\BeansAndBills\Portal` | Licence portal data (separate process, order-only data) |
+| `%LOCALAPPDATA%\OrkoiPos\POS` | `pos.db3`, receipt preview files, logs, diagnostic bundles, branch-report exports |
+| `%LOCALAPPDATA%\OrkoiPos\POS\receipts` | Files written by the `FilePreview` receipt adapter |
+| `%LOCALAPPDATA%\OrkoiPos\Portal` | Licence portal data (separate process, order-only data) |
 
-Uninstalling or deleting the app folder does **not** remove `%LOCALAPPDATA%\BeansAndBills\POS`; deleting shop data is a
+Uninstalling or deleting the app folder does **not** remove `%LOCALAPPDATA%\OrkoiPos\POS`; deleting shop data is a
 separate destructive action that needs a verified backup, the shop owner's approval and a reviewed path. Rolling back is
 "stop the app, restore the previous folder and data directory" — schema downgrades are not supported, so a backup written
 by a newer build must not be restored into an older one.
@@ -74,8 +74,8 @@ On a test machine only:
 ./scripts/reset-pos-local-profile.ps1
 ```
 
-The script stops the running POS process, archives `%LOCALAPPDATA%\BeansAndBills\POS` under
-`%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and leaves any imported licence
+The script stops the running POS process, archives `%LOCALAPPDATA%\OrkoiPos\POS` under
+`%LOCALAPPDATA%\OrkoiPos\ResetArchives\POS-<timestamp>`, creates a clean profile, and leaves any imported licence
 file in place so a reset cannot be used to restart entitlement. Use `-WhatIf` first. The archive contains the previous
 database and potentially customer data: treat it like a backup and delete it only under the shop's data-retention rules.
 
@@ -92,7 +92,7 @@ routes (see [`CONFIGURATION.md`](CONFIGURATION.md)).
 
 The intended customer channel is a **Microsoft Store MSIX**, which avoids buying a separate CA code-signing certificate.
 Nothing of that plan is built: there is no Partner Center account, product identity, submission or installed Store
-package, and the current manifest identity (`BeansAndBills.POS`, publisher `CN=Beans and Bills`) is a development
+package, and the current manifest identity (`OrkoiPos.POS`, publisher `CN=ORKOI POS`) is a development
 identity.
 
 Before a Store submission:
@@ -104,7 +104,7 @@ Before a Store submission:
    not an in-place update, so plan the data move through a verified backup.
 3. Add and test a Store build/release gate; the current `scripts/build-windows-package.ps1` is a direct-signing path, and
    the built-in signed-manifest HTTPS updater expects an independently trusted MSIX with publisher
-   `CN=Beans and Bills`.
+   `CN=ORKOI POS`.
 4. Install the Store-delivered candidate on independent clean profiles and record identity, first-run licence import,
    sales, backup/restore, update, rollback and uninstall retention evidence under US-20 and US-22.
 

@@ -220,7 +220,7 @@ public sealed class DistributionTests : IDisposable
     {
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var manifest = new UpdateManifest("2.0.0", 2, ReleaseChannel.Stable, 1,
-            "https://updates.example/beans-bills.msix", new string('a', 64), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1), "Safe update");
+            "https://updates.example/orkoi-pos.msix", new string('a', 64), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1), "Safe update");
         var envelope = TestSignedEnvelopeSigner.Sign(manifest, signer);
         var service = Service(new EnvelopeHandler(envelope), updateKey: signer.ExportSubjectPublicKeyInfoPem());
         await service.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
@@ -259,7 +259,7 @@ public sealed class DistributionTests : IDisposable
         var bytes = "signed-msix-payload"u8.ToArray();
         var checksum = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var manifest = new UpdateManifest("2.0.0", 2, ReleaseChannel.Stable, 1,
-            "https://updates.example/beans-bills.msix", checksum, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+            "https://updates.example/orkoi-pos.msix", checksum, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
         var handler = new UpdateHandler(TestSignedEnvelopeSigner.Sign(manifest, signer), bytes);
         var service = Service(handler, "download", signer.ExportSubjectPublicKeyInfoPem());
         await service.SetSettingsAsync(new(ReleaseChannel.Stable, "https://updates.example/manifest.json"));
@@ -503,7 +503,7 @@ public sealed class DistributionTests : IDisposable
         using var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
         var entry = archive.CreateEntry(entryName);
         using var writer = new StreamWriter(entry.Open());
-        writer.Write($"<{root} xmlns=\"{xmlNamespace}\"><Identity Name=\"BeansAndBills.POS\" Publisher=\"CN=Beans and Bills\" Version=\"2.0.0.2\" /></{root}>");
+        writer.Write($"<{root} xmlns=\"{xmlNamespace}\"><Identity Name=\"OrkoiPos.POS\" Publisher=\"CN=ORKOI POS\" Version=\"2.0.0.2\" /></{root}>");
     }
 
     private LocalDistributionService Service(

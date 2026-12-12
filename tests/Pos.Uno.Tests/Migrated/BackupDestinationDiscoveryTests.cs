@@ -11,14 +11,14 @@ public sealed class BackupDestinationDiscoveryTests
         var destinations = new[] { new UnoCloudBackupDestination(UnoBackupDestinationKind.OneDrive, "OneDrive", root) };
 
         Assert.Equal(UnoBackupDestinationKind.OneDrive,
-            DataProtectionModel.MatchKind(Path.Combine(root, "BeansAndBills", "Backups"), destinations));
+            DataProtectionModel.MatchKind(Path.Combine(root, "OrkoiPos", "Backups"), destinations));
         Assert.Equal(UnoBackupDestinationKind.Other,
             DataProtectionModel.MatchKind(root + "-other", destinations));
     }
 
     [Theory]
-    [InlineData(@"C:\Users\UAT\OneDrive\BeansAndBills\Backups", UnoBackupDestinationKind.OneDrive)]
-    [InlineData(@"G:\My Drive\BeansAndBills\Backups", UnoBackupDestinationKind.GoogleDrive)]
+    [InlineData(@"C:\Users\UAT\OneDrive\OrkoiPos\Backups", UnoBackupDestinationKind.OneDrive)]
+    [InlineData(@"G:\My Drive\OrkoiPos\Backups", UnoBackupDestinationKind.GoogleDrive)]
     [InlineData(@"D:\POS-Backup", UnoBackupDestinationKind.Other)]
     public void MatchKind_keeps_manually_entered_provider_paths_selected(string path, UnoBackupDestinationKind expected)
     {

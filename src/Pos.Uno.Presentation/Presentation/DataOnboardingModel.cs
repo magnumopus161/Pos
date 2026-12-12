@@ -316,7 +316,7 @@ public sealed partial class DataOnboardingModel
     public async Task<(string FileName, string Content)> BuildTemplateExportAsync()
     {
         var module = Enum.TryParse<DataImportModule>(await ModuleInput, out var m) ? m : DataImportModule.Category;
-        return ($"beans-bills-{module.ToString().ToLowerInvariant()}-v1.csv", _onboarding.Template(module));
+        return ($"orkoi-{module.ToString().ToLowerInvariant()}-v1.csv", _onboarding.Template(module));
     }
 
     public async ValueTask ResetPreviewAsync(CancellationToken ct = default)

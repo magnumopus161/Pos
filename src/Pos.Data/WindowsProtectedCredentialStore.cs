@@ -12,7 +12,7 @@ namespace Pos.Data;
 public sealed class WindowsProtectedCredentialStore(string dataDirectory) : IPaymentSecretResolver, IProtectedCredentialStore
 {
     private static readonly Regex AllowedReference = new("^[A-Z][A-Z0-9_]{2,127}$", RegexOptions.CultureInvariant);
-    private static readonly byte[] Entropy = "BeansAndBills.POS.ProtectedCredential.v1"u8.ToArray();
+    private static readonly byte[] Entropy = "OrkoiPos.POS.ProtectedCredential.v1"u8.ToArray();
     private readonly string _directory = Path.Combine(dataDirectory, "protected-credentials");
     private readonly SemaphoreSlim _gate = new(1, 1);
 

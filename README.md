@@ -1,4 +1,4 @@
-# Pos — Beans & Bills
+# Pos — ORKOI POS
 
 Phần mềm bán hàng (POS) cho quán cà phê. .NET 11, MAUI Blazor Hybrid.
 

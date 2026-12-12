@@ -1,0 +1,40 @@
+Copyright (c) 2026 ORKOI POS. All rights reserved.
+
+PROPRIETARY SOFTWARE LICENSE
+
+This software, including its source code, executables, installers, assets,
+documentation, and associated files (collectively, the "Software"), is the
+proprietary and confidential property of ORKOI POS ("Licensor").
+
+1. Grant of Rights
+No license or right is granted to copy, modify, merge, publish, distribute,
+sublicense, sell, rent, lease, or create derivative works of the Software or
+its source code, in whole or in part, except as expressly permitted in a
+separate written commercial agreement or valid end-user license entitlement
+issued by the Licensor.
+
+2. End-User License Entitlements
+Authorized end users may install and operate compiled releases of ORKOI POS
+solely in accordance with the terms, store/device limits, and modules
+specified in their issued commercial license or subscription agreement.
+
+3. Restrictions
+Except to the extent expressly permitted by applicable law or written
+agreement with the Licensor, you may not:
+- Redistribute, share, or resell the source code or compiled packages;
+- Reverse engineer, decompile, disassemble, or bypass licensing, signing,
+  or security mechanisms of the Software;
+- Remove or alter any copyright, trademark, or proprietary notices.
+
+4. Third-Party Components
+The Software incorporates or distributes third-party libraries and font
+software (including fonts licensed under the SIL Open Font License 1.1 in
+src/Pos.Portal.Web/wwwroot/fonts/) that remain subject to their respective
+licenses.
+
+5. Disclaimer of Warranty and Limitation of Liability
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF THE SOFTWARE.

@@ -62,7 +62,7 @@ Process pitfalls that produced false red runs: a locked DLL makes `--no-build` r
 ## How to run
 
 ```powershell
-$base = "$env:LOCALAPPDATA\BeansAndBills\UnoTakeover"
+$base = "$env:LOCALAPPDATA\OrkoiPos\UnoTakeover"
 $env:TEMP = "$base\tmp"; $env:TMP = $env:TEMP
 $env:POS_RUN_UNO_E2E = "1"
 $env:POS_UNO_DLL_PATH = "$base\uno\Pos.Uno.dll"

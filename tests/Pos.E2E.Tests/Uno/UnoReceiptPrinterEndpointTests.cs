@@ -142,7 +142,7 @@ public sealed class UnoReceiptPrinterEndpointTests
                 "The receipt must carry the paid order code.");
             var ascii = Encoding.ASCII.GetString(payload);
             Assert.That(ascii, Does.Contain("QUAN HOA SU"), "The receipt must carry the shop header.");
-            Assert.That(ascii, Does.Not.Contain("BEANS"), "Legacy brand name must not appear on the receipt.");
+            Assert.That(ascii, Does.Not.Contain("CUA HANG"), "Default fallback seller name must not replace the configured shop header.");
             Assert.That(ascii, Does.Contain("VAT 8%"), "The receipt must carry the VAT line.");
             Assert.That(payload, Does.Contain((byte)0xFE), "CP1258 receipt stream must carry the ₫ currency symbol (0xFE).");
             Assert.That(payload, Does.Contain((byte)0x1D), "A feed-and-cut receipt must emit the GS command group.");
@@ -389,7 +389,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(snapshot!.VatRate, Is.EqualTo(0m));
             var rendered = Receipt.Render(snapshot);
             Assert.That(rendered, Does.Contain("QUÁN CÀ PHÊ HOA SỨ"));
-            Assert.That(rendered, Does.Not.Contain("Beans"));
+            Assert.That(rendered, Does.Not.Contain(SellerSnapshot.Default.DisplayName));
             Assert.That(rendered, Does.Not.Contain("VAT"));
             Assert.That(rendered, Does.Contain("₫"));
         }

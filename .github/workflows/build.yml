@@ -205,7 +205,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Sends both Android roles to Firebase App Distribution. One Firebase app (package com.beansandbills.pos)
+  # Sends both Android roles to Firebase App Distribution. One Firebase app (package com.orkoi.pos)
   # carries both roles; tester groups decide who receives which one. Runs on main only so testers are not
   # notified for every experimental branch, and does nothing until the Firebase secrets exist.
   distribute-android:

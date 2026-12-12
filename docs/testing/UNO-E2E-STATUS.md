@@ -1,13 +1,13 @@
 # Uno desktop E2E status — 2026-12-12
 
-Owner: Product QA · Scope: `src/Pos.Uno` (Uno Skia desktop) only · Evidence: `%LOCALAPPDATA%\BeansAndBills\UnoTakeover\results\`
+Owner: Product QA · Scope: `src/Pos.Uno` (Uno Skia desktop) only · Evidence: `%LOCALAPPDATA%\OrkoiPos\UnoTakeover\results\`
 
 **Result: 151 passed / 0 failed / 0 skipped** of 151 `[Category("Uno")]` E2E cases, run against the real app with
 `POS_RUN_UNO_E2E=1` and an isolated SQLite profile per test (evidence: `uno-final7.trx` for the full suite and
 `print-retest3.trx` for the receipt-printing group, which reports 7 passed).
 
 The suite is xUnit and lives in `tests/Pos.E2E.Tests/Uno/`. It has to be started from a copied harness directory
-(`%LOCALAPPDATA%\BeansAndBills\UnoTakeover` with `uno/`, `e2e/`, `results/` and `TEMP`/`TMP` pointed at its `tmp/`)
+(`%LOCALAPPDATA%\OrkoiPos\UnoTakeover` with `uno/`, `e2e/`, `results/` and `TEMP`/`TMP` pointed at its `tmp/`)
 because the workspace blocks the test host; the role binaries are supplied through `POS_UNO_DLL_PATH`.
 
 This is automation only. It does not replace manual UAT, hardware verification, LAN two-device runs, provider/live

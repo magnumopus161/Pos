@@ -234,7 +234,6 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
         {
             var settings = JsonSerializer.Deserialize<ReceiptInvoiceSettings>(row.StringValue) ?? ReceiptInvoiceSettings.Default;
             if (string.IsNullOrWhiteSpace(settings.Seller.DisplayName)
-                || string.Equals(settings.Seller.DisplayName, "Beans & Bills", StringComparison.OrdinalIgnoreCase)
                 || (!string.IsNullOrWhiteSpace(identity.StoreName)
                     && string.Equals(settings.Seller.DisplayName, SellerSnapshot.Default.DisplayName, StringComparison.Ordinal)))
             {

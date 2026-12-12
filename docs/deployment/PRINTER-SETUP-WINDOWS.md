@@ -1,6 +1,6 @@
 # POS-80C 80mm receipt printer on Windows
 
-Owner: deployment · Applies to: Beans & Bills POS (Uno desktop), Windows 10/11
+Owner: deployment · Applies to: ORKOI POS (Uno desktop), Windows 10/11
 
 The printer is detected as a **USB print-class device** (`USB\VID_0483&PID_5743`, service `usbprint`,
 class 07/01/02). On this machine the queue is installed as **`POS-80C`** (driver `Generic / Text Only`, port `USB001`)

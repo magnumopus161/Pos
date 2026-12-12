@@ -7,7 +7,7 @@
 
 - `src/Pos.Uno/Pos.Uno.csproj` targets `net11.0-windows10.0.19041.0` by default and adds `net11.0-android` only with
   `-p:EnablePosAndroid=true`; `PosDeploymentRole` accepts only `Local`, `LanServer` or `LanClient`.
-- Builds published so far are LAN roles: a LanServer and a LanClient APK under the package id `com.beansandbills.pos`, uploaded
+- Builds published so far are LAN roles: a LanServer and a LanClient APK under the package id `com.orkoi.pos`, uploaded
   by the GitHub workflow to Firebase App Distribution (tester groups `pos-server`/`pos-client`). The GitHub Actions account
   budget currently blocks those jobs, and no CI Android run has succeeded since the repoint to `src/Pos.Uno`.
 - Because both roles share one package id, switching roles on a device requires a reinstall (which deletes app data) or signing

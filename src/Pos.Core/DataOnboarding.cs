@@ -96,9 +96,9 @@ public static class DataImportCsv
         if (records.Count > 10_002) throw new InvalidOperationException("CSV vượt quá giới hạn 10.000 dòng dữ liệu.");
         if (records.Count < 2) throw new InvalidOperationException("CSV thiếu metadata hoặc dòng tiêu đề.");
         var metadata = records[0];
-        if (metadata.Count != 3 || !string.Equals(metadata[0].Trim(), "#beans-and-bills-import", StringComparison.OrdinalIgnoreCase)
+        if (metadata.Count != 3 || !string.Equals(metadata[0].Trim(), "#orkoi-import", StringComparison.OrdinalIgnoreCase)
             || !int.TryParse(metadata[1].Trim().TrimStart('v', 'V'), NumberStyles.None, CultureInfo.InvariantCulture, out var version))
-            throw new InvalidOperationException("Metadata phải có dạng #beans-and-bills-import,1,module.");
+            throw new InvalidOperationException("Metadata phải có dạng #orkoi-import,1,module.");
         if (version != CurrentVersion) throw new InvalidOperationException($"Template version {version} không được hỗ trợ. Phiên bản hiện tại là {CurrentVersion}.");
         if (!Enum.TryParse<DataImportModule>(metadata[2].Trim(), true, out var module) || module != expectedModule)
             throw new InvalidOperationException($"File không thuộc module {expectedModule}.");
@@ -125,13 +125,13 @@ public static class DataImportCsv
 
     public static string Template(DataImportModule module) => module switch
     {
-        DataImportModule.Category => "#beans-and-bills-import,1,category\r\nkey,name,active\r\ndrink,Đồ uống,true\r\n",
-        DataImportModule.Product => "#beans-and-bills-import,1,product\r\nkey,name,price,category_key,available\r\ncoffee,Cà phê đen,30000,drink,true\r\n",
-        DataImportModule.Option => "#beans-and-bills-import,1,option\r\ngroup_key,group_name,mode,min_selections,max_selections,value_key,value_name,price_adjustment,available\r\nsize,Kích cỡ,Single,1,1,large,Lớn,5000,true\r\n",
-        DataImportModule.Customer => "#beans-and-bills-import,1,customer\r\nkey,phone,name,tier,email,birthday,note,active\r\ncustomer-001,0901234567,Nguyễn An,Thành viên,,1990-05-20,,true\r\n",
-        DataImportModule.Ingredient => "#beans-and-bills-import,1,ingredient\r\nkey,name,unit,group,minimum_stock,active\r\ncoffee-bean,Hạt cà phê,g,Nguyên liệu,1000,true\r\n",
-        DataImportModule.OpeningStock => "#beans-and-bills-import,1,openingstock\r\nkey,ingredient_key,quantity,unit_cost\r\nopening-coffee,coffee-bean,5000,250\r\n",
-        DataImportModule.Supplier => "#beans-and-bills-import,1,supplier\r\nkey,name,phone,email,address,note,active\r\nsupplier-001,Nhà cung cấp A,0901234567,sales@example.com,,,true\r\n",
+        DataImportModule.Category => "#orkoi-import,1,category\r\nkey,name,active\r\ndrink,Đồ uống,true\r\n",
+        DataImportModule.Product => "#orkoi-import,1,product\r\nkey,name,price,category_key,available\r\ncoffee,Cà phê đen,30000,drink,true\r\n",
+        DataImportModule.Option => "#orkoi-import,1,option\r\ngroup_key,group_name,mode,min_selections,max_selections,value_key,value_name,price_adjustment,available\r\nsize,Kích cỡ,Single,1,1,large,Lớn,5000,true\r\n",
+        DataImportModule.Customer => "#orkoi-import,1,customer\r\nkey,phone,name,tier,email,birthday,note,active\r\ncustomer-001,0901234567,Nguyễn An,Thành viên,,1990-05-20,,true\r\n",
+        DataImportModule.Ingredient => "#orkoi-import,1,ingredient\r\nkey,name,unit,group,minimum_stock,active\r\ncoffee-bean,Hạt cà phê,g,Nguyên liệu,1000,true\r\n",
+        DataImportModule.OpeningStock => "#orkoi-import,1,openingstock\r\nkey,ingredient_key,quantity,unit_cost\r\nopening-coffee,coffee-bean,5000,250\r\n",
+        DataImportModule.Supplier => "#orkoi-import,1,supplier\r\nkey,name,phone,email,address,note,active\r\nsupplier-001,Nhà cung cấp A,0901234567,sales@example.com,,,true\r\n",
         _ => throw new ArgumentOutOfRangeException(nameof(module)),
     };
 

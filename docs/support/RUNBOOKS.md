@@ -253,7 +253,7 @@ passwords or private keys.
 Only on an approved test profile. Confirm a verified backup, then run `./scripts/reset-pos-local-profile.ps1` from the release
 checkout; it stops the app and archives the whole local profile instead of deleting it. Relaunch and verify `/setup`. If the
 reset was accidental, stop the app, move the new profile aside and restore the timestamped directory from
-`%LOCALAPPDATA%\BeansAndBills\ResetArchives` unchanged — treat that archive as restricted shop data. Never reset to repair
+`%LOCALAPPDATA%\OrkoiPos\ResetArchives` unchanged — treat that archive as restricted shop data. Never reset to repair
 uncertain production data, bypass a licence or replace a backup/restore rehearsal.
 
 ## Crash, power loss, database/migration/restore or disk failure
@@ -294,7 +294,7 @@ correction with its reason. Escalate an unresolved difference to the manager and
 Update, backup and migration may be blocked; continuing risks recoverability. If the close-shift screen reports that the shift
 closed but the post-close backup failed, do not close it again — check the shift report, fix the destination and run a manual
 backup. Stop new sales if database writes are failing. Check free space and destination permissions without deleting
-`%LOCALAPPDATA%\BeansAndBills\POS`, SQLite sidecars, a pending restore or the newest verified backup. For OneDrive/Google Drive,
+`%LOCALAPPDATA%\OrkoiPos\POS`, SQLite sidecars, a pending restore or the newest verified backup. For OneDrive/Google Drive,
 distinguish "the POS wrote a local file" from "the provider uploaded it": confirm the cloud client is signed in and not paused,
 quota-limited or erroring, wait for sync, then confirm the file on the provider's site. Remove only clearly disposable exports or
 previews under the owner's policy, retry the backup once and verify checksum/integrity. If space still cannot meet the migration

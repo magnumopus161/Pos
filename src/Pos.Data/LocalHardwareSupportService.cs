@@ -164,7 +164,7 @@ public sealed class LocalHardwareSupportService : IHardwareSupportService
                 await using var stream = entry.Open();
                 await stream.WriteAsync(file.Value, cancellationToken);
             }
-        return new DiagnosticBundle($"beans-bills-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip", output.ToArray());
+        return new DiagnosticBundle($"orkoi-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip", output.ToArray());
     }
 
     private async Task<HardwareProbeResult> RunAsync(HardwareProbeKind kind,

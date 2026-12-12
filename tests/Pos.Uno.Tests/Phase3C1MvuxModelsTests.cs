@@ -145,7 +145,7 @@ public sealed class Phase3C1MvuxModelsTests : IAsyncDisposable
         var settings = _services.GetRequiredService<ISettingsStore>();
         await settings.SetLocalStoreIdentityAsync(new LocalStoreIdentity(
             OrganizationId: "org-1",
-            OrganizationName: "Beans & Bills",
+            OrganizationName: "ORKOI POS",
             StoreId: "store-hn01",
             StoreCode: "HN01",
             StoreName: "Chi nhánh Cầu Giấy",

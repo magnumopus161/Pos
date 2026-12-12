@@ -277,7 +277,7 @@ public sealed class Phase3BMvuxModelsTests : IAsyncDisposable
         await model.InitializeAsync();
 
         // Identity
-        await model.LocalOrganizationName.UpdateAsync(_ => "Beans & Bills VN");
+        await model.LocalOrganizationName.UpdateAsync(_ => "ORKOI VN");
         await model.LocalStoreCode.UpdateAsync(_ => "HN01");
         await model.LocalStoreName.UpdateAsync(_ => "Cầu Giấy");
         await model.SaveLocalStoreIdentityAsync();

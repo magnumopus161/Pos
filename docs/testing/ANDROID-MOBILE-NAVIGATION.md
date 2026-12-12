@@ -8,7 +8,7 @@ Owner: Development / Product QA. Historical Android verification 2026-10-04 agai
 
 ## Isolation and environment
 
-- Local role, Debug embedded x64 APK; temporary test-only package identity `com.beansandbills.pos.navuat`. The distributed identity `com.beansandbills.pos` and its existing data were not replaced.
+- Local role, Debug embedded x64 APK; temporary test-only package identity `com.orkoi.pos.navuat`. The distributed identity `com.orkoi.pos` and its existing data were not replaced.
 - OrkoiApi35 emulator, Android API35, 1080×2400 physical pixels at density 420. Actual WebView viewport 412×842 CSS pixels, DPR 2.625.
 - SDK tools and system images were split across two existing SDK roots. The emulator needed the complete system-image directory explicitly via `-sysdir`; no SDK, certificate or ACL changes were made.
 - Playwright 1.62 CDP attachment used `NoDefaults=true`: default context management is unsupported by Android WebView. Scratch runner is `Program.cs`; this is a diagnostic runner, **not** the designated feature E2E suite.

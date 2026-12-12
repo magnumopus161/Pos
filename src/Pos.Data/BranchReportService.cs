@@ -108,7 +108,7 @@ public sealed class BranchReportService(
     {
         if (!string.IsNullOrWhiteSpace(destinationDirectory)) return destinationDirectory.Trim();
         if (!string.IsNullOrWhiteSpace(defaultDirectory)) return defaultDirectory;
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeansAndBills", "POS", "branch-reports");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrkoiPos", "POS", "branch-reports");
     }
 
     private static string OrganizationKey(string id, string name) =>

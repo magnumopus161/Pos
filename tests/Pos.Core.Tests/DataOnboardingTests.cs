@@ -9,7 +9,7 @@ public sealed class DataOnboardingTests
     [Fact]
     public void Csv_parser_supports_quoted_values_and_rejects_wrong_template_version()
     {
-        var csv = "#beans-and-bills-import,1,category\r\nkey,name,active\r\ndrink,\"Đồ uống, cà phê\",true\r\n";
+        var csv = "#orkoi-import,1,category\r\nkey,name,active\r\ndrink,\"Đồ uống, cà phê\",true\r\n";
         var document = DataImportCsv.Parse(csv, DataImportModule.Category);
         Assert.Equal("Đồ uống, cà phê", Assert.Single(document.Rows).Values["name"]);
 
@@ -43,7 +43,7 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync();
         try
         {
-            var csv = "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\nfood,,true\n";
+            var csv = "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\nfood,,true\n";
             var preview = await context.Service.PreviewAsync(DataImportModule.Category, ImportDuplicatePolicy.Reject, csv);
             Assert.False(preview.CanCommit);
             Assert.Equal(1, preview.ErrorCount);
@@ -63,7 +63,7 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync();
         try
         {
-            const string csv = "#beans-and-bills-import,1,category\nkey,name,active\nfirst,Danh mục thứ nhất,true\nsecond,Danh mục thứ hai,true\n";
+            const string csv = "#orkoi-import,1,category\nkey,name,active\nfirst,Danh mục thứ nhất,true\nsecond,Danh mục thứ hai,true\n";
             var service = new SqliteDataOnboardingService(context.Database, context.Root, context.Auth, context.Settings, new ThrowOnRow(4));
             var preview = await service.PreviewAsync(DataImportModule.Category, ImportDuplicatePolicy.Reject, csv);
             Assert.True(preview.CanCommit);
@@ -83,13 +83,13 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync(inventory: true, purchasing: true);
         try
         {
-            await Commit(context, DataImportModule.Category, "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
-            await Commit(context, DataImportModule.Product, "#beans-and-bills-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
-            await Commit(context, DataImportModule.Option, "#beans-and-bills-import,1,option\ngroup_key,group_name,mode,min_selections,max_selections,value_key,value_name,price_adjustment,available\nsize,Kích cỡ,Single,1,1,large,Lớn,5000,true\n");
-            await Commit(context, DataImportModule.Customer, "#beans-and-bills-import,1,customer\nkey,phone,name,tier,email,birthday,note,active\nc1,0901234567,Nguyễn An,Thành viên,a@example.com,1990-01-02,Ghi chú,true\n");
-            await Commit(context, DataImportModule.Ingredient, "#beans-and-bills-import,1,ingredient\nkey,name,unit,group,minimum_stock,active\nbean,Hạt cà phê,g,Nguyên liệu,100,true\n");
-            await Commit(context, DataImportModule.OpeningStock, "#beans-and-bills-import,1,openingstock\nkey,ingredient_key,quantity,unit_cost\nopen-bean,bean,1000,200\n");
-            await Commit(context, DataImportModule.Supplier, "#beans-and-bills-import,1,supplier\nkey,name,phone,email,address,note,active\ns1,NCC A,0900000000,ncc@example.com,,,true\n");
+            await Commit(context, DataImportModule.Category, "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
+            await Commit(context, DataImportModule.Product, "#orkoi-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
+            await Commit(context, DataImportModule.Option, "#orkoi-import,1,option\ngroup_key,group_name,mode,min_selections,max_selections,value_key,value_name,price_adjustment,available\nsize,Kích cỡ,Single,1,1,large,Lớn,5000,true\n");
+            await Commit(context, DataImportModule.Customer, "#orkoi-import,1,customer\nkey,phone,name,tier,email,birthday,note,active\nc1,0901234567,Nguyễn An,Thành viên,a@example.com,1990-01-02,Ghi chú,true\n");
+            await Commit(context, DataImportModule.Ingredient, "#orkoi-import,1,ingredient\nkey,name,unit,group,minimum_stock,active\nbean,Hạt cà phê,g,Nguyên liệu,100,true\n");
+            await Commit(context, DataImportModule.OpeningStock, "#orkoi-import,1,openingstock\nkey,ingredient_key,quantity,unit_cost\nopen-bean,bean,1000,200\n");
+            await Commit(context, DataImportModule.Supplier, "#orkoi-import,1,supplier\nkey,name,phone,email,address,note,active\ns1,NCC A,0900000000,ncc@example.com,,,true\n");
 
             var product = Assert.Single(await new SqliteProductStore(context.Database).AllAsync(), item => item.Name == "Cà phê");
             Assert.Equal("Đồ uống", product.Category);
@@ -110,9 +110,9 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync();
         try
         {
-            const string first = "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n";
+            const string first = "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n";
             await Commit(context, DataImportModule.Category, first);
-            const string changed = "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống mới,true\n";
+            const string changed = "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống mới,true\n";
 
             var rejected = await context.Service.PreviewAsync(DataImportModule.Category, ImportDuplicatePolicy.Reject, changed);
             Assert.False(rejected.CanCommit);
@@ -122,7 +122,7 @@ public sealed class DataOnboardingTests
             await context.Service.CommitAsync(DataImportModule.Category, ImportDuplicatePolicy.Skip, "skip.csv", changed, skipped.Fingerprint);
             Assert.Equal("Đồ uống", Assert.Single(await new SqliteCategoryStore(context.Database).AllAsync()).Name);
             var referencingProduct = await context.Service.PreviewAsync(DataImportModule.Product, ImportDuplicatePolicy.Reject,
-                "#beans-and-bills-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
+                "#orkoi-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
             Assert.True(referencingProduct.CanCommit); // skip still establishes the stable-key mapping for later modules
 
             var updated = await context.Service.PreviewAsync(DataImportModule.Category, ImportDuplicatePolicy.Update, changed);
@@ -139,13 +139,13 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync();
         try
         {
-            var category = await Commit(context, DataImportModule.Category, "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
+            var category = await Commit(context, DataImportModule.Category, "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
             var rollback = await context.Service.RollbackAsync(category.Id);
             Assert.True(rollback.Success);
             Assert.Empty(await new SqliteCategoryStore(context.Database).AllAsync());
 
-            category = await Commit(context, DataImportModule.Category, "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
-            await Commit(context, DataImportModule.Product, "#beans-and-bills-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
+            category = await Commit(context, DataImportModule.Category, "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n");
+            await Commit(context, DataImportModule.Product, "#orkoi-import,1,product\nkey,name,price,category_key,available\ncoffee,Cà phê,30000,drink,true\n");
             rollback = await context.Service.RollbackAsync(category.Id);
             Assert.False(rollback.Success);
             Assert.Contains("món sử dụng", rollback.Message);
@@ -160,13 +160,13 @@ public sealed class DataOnboardingTests
         var context = await ContextAsync();
         try
         {
-            const string csv = "#beans-and-bills-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n";
+            const string csv = "#orkoi-import,1,category\nkey,name,active\ndrink,Đồ uống,true\n";
             var preview = await context.Service.PreviewAsync(DataImportModule.Category, ImportDuplicatePolicy.Reject, csv);
             await Assert.ThrowsAsync<InvalidOperationException>(() => context.Service.CommitAsync(DataImportModule.Category,
                 ImportDuplicatePolicy.Reject, "changed.csv", csv.Replace("Đồ uống", "Món ăn"), preview.Fingerprint));
 
             var inventory = await context.Service.PreviewAsync(DataImportModule.Ingredient, ImportDuplicatePolicy.Reject,
-                "#beans-and-bills-import,1,ingredient\nkey,name,unit,group,minimum_stock,active\nbean,Hạt,g,,0,true\n");
+                "#orkoi-import,1,ingredient\nkey,name,unit,group,minimum_stock,active\nbean,Hạt,g,,0,true\n");
             Assert.False(inventory.CanCommit);
             Assert.Contains("chưa được bật", Assert.Single(inventory.GlobalErrors));
         }

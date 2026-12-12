@@ -28,7 +28,7 @@ accessibility defect turned `aria-pressed=""` on the server-selection button int
 
 Checklist:
 
-- [x] Use only the dedicated test package (`com.beansandbills.pos.lane2e`); never touch the shop package.
+- [x] Use only the dedicated test package (`com.orkoi.pos.lane2e`); never touch the shop package.
 - [x] Baseline and current-source APKs verified with `aapt` and installed with `install -r` into the test package only
       (arm64-v8a).
 - [x] A strict-source physical run verified the Android route over `wlan0`, the Server responder on its LAN address and the
@@ -79,9 +79,9 @@ not been provided.
 
 - [ ] Produce an immutable signed candidate from a full release commit with recorded artifact hashes; never attribute a
       dirty-tree build to a commit.
-- [ ] Old and new packages differ; both signatures are `Valid`, the publisher is `CN=Beans and Bills`, machine-context
+- [ ] Old and new packages differ; both signatures are `Valid`, the publisher is `CN=ORKOI POS`, machine-context
       trust holds, and package identity/version are correct. Never pass certificate passwords on a command line.
-- [ ] Use a dedicated clean machine/profile: no existing BeansAndBills POS install and no POS data; snapshot the VM first.
+- [ ] Use a dedicated clean machine/profile: no existing ORKOI POS install and no POS data; snapshot the VM first.
       Do not use `-AllowDestructiveReset` on a machine with real data.
 - [ ] Run the read-only preflight on the candidate checkout, replacing the placeholders with real paths:
 

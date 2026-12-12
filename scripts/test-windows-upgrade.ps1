@@ -17,7 +17,7 @@ foreach ($path in @($OldPackage, $NewPackage)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Package does not exist: $path" }
     $signature = Get-AuthenticodeSignature -LiteralPath $path
     if ($signature.Status -ne 'Valid') { throw "Package signature is not valid: $path ($($signature.Status))" }
-    if ($signature.SignerCertificate.Subject -ne 'CN=Beans and Bills') { throw "Package publisher is not Beans & Bills: $path" }
+    if ($signature.SignerCertificate.Subject -ne 'CN=ORKOI POS') { throw "Package publisher is not ORKOI POS: $path" }
     # Add-AppxPackage validates trust in machine context, unlike Get-AuthenticodeSignature.
     # CurrentUser-only trust can report Valid above yet fail installation after data reset.
     $machineChain = [Security.Cryptography.X509Certificates.X509Chain]::new($true)
@@ -39,15 +39,15 @@ if (-not $CandidateCommit) { $CandidateCommit = $currentCommit }
 if ($CandidateCommit -notmatch '^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$') { throw 'CandidateCommit must be a full Git commit hash.' }
 if ($CandidateCommit -ne $currentCommit) { throw "CandidateCommit $CandidateCommit does not match checked-out commit $currentCommit." }
 if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $root $OutputDirectory }
-$dataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BeansAndBills\POS'
-$existing = Get-AppxPackage -Name 'BeansAndBills.POS' -ErrorAction SilentlyContinue
+$dataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'OrkoiPos\POS'
+$existing = Get-AppxPackage -Name 'OrkoiPos.POS' -ErrorAction SilentlyContinue
 $cleanProfileAtStart = -not $existing -and -not (Test-Path $dataDirectory)
 if ($PreflightOnly) {
     Write-Host 'Package signatures, machine-context trust, hashes and candidate commit passed preflight. No app or data was changed.'
     return
 }
 if (-not $cleanProfileAtStart -and -not $AllowDestructiveReset) {
-    throw 'Upgrade smoke requires a dedicated clean runner. Re-run with -AllowDestructiveReset only after confirming its BeansAndBills.POS data may be deleted.'
+    throw 'Upgrade smoke requires a dedicated clean runner. Re-run with -AllowDestructiveReset only after confirming its OrkoiPos.POS data may be deleted.'
 }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 if ($existing) { $existing | Remove-AppxPackage }
@@ -101,7 +101,7 @@ $evidence = [ordered]@{
 }
 try {
     Add-AppxPackage -Path $OldPackage
-    $old = Get-AppxPackage -Name 'BeansAndBills.POS' -ErrorAction Stop
+    $old = Get-AppxPackage -Name 'OrkoiPos.POS' -ErrorAction Stop
     Start-And-StopPos $old.PackageFamilyName
     & dotnet run --project tools/Pos.UpgradeProbe/Pos.UpgradeProbe.csproj -c Release -- seed $dataDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Could not seed the database initialized by the installed prior application.' }
@@ -110,7 +110,7 @@ try {
     Remove-Item -LiteralPath $readinessMarker -Force -ErrorAction SilentlyContinue
     Get-ChildItem -LiteralPath $dataDirectory -Filter '.schema-*-prepared' -File -ErrorAction SilentlyContinue | Remove-Item -Force
     Add-AppxPackage -Path $NewPackage -ForceApplicationShutdown
-    $new = Get-AppxPackage -Name 'BeansAndBills.POS' -ErrorAction Stop
+    $new = Get-AppxPackage -Name 'OrkoiPos.POS' -ErrorAction Stop
     if ($new.Version -le $old.Version) { throw "New package version $($new.Version) is not greater than $($old.Version)." }
     if ($new.PublisherId -ne $old.PublisherId -or $new.PackageFamilyName -ne $old.PackageFamilyName) { throw 'Package identity or publisher changed across upgrade.' }
     Start-And-StopPos $new.PackageFamilyName $readinessMarker

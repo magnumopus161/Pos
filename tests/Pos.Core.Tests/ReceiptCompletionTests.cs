@@ -30,7 +30,7 @@ public sealed class ReceiptCompletionTests : IDisposable
             Printer = new PrinterProfile(AutoPrint: true),
             Invoice = new EInvoiceConfiguration(Mode: EInvoiceMode.Mandatory, SandboxHealthy: true)
         });
-        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills"));
+        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "ORKOI POS"));
         var order = SampleOrder("ORD-IDEMPOTENT");
 
         var first = await service.CompleteAfterPaymentAsync(order);
@@ -49,7 +49,7 @@ public sealed class ReceiptCompletionTests : IDisposable
         {
             Invoice = new EInvoiceConfiguration(Mode: EInvoiceMode.Optional, SandboxHealthy: true)
         });
-        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills"));
+        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "ORKOI POS"));
         var order = SampleOrder("ORD-DECLINE");
 
         var result = await service.CompleteAfterPaymentAsync(order, new BuyerInfo(Declined: true));
@@ -71,7 +71,7 @@ public sealed class ReceiptCompletionTests : IDisposable
             Invoice = invoice with { VerifiedConfigurationFingerprint = invoice.ConfigurationFingerprint() }
         });
         var provider = new TrackingProvider();
-        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills"), provider: provider);
+        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "ORKOI POS"), provider: provider);
         var order = SampleOrder("ORD-TRACKING");
 
         var unknown = await service.CompleteAfterPaymentAsync(order);
@@ -102,7 +102,7 @@ public sealed class ReceiptCompletionTests : IDisposable
     public async Task Reprint_uses_saved_snapshot_and_marks_receipt_as_reprint()
     {
         await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with { Seller = new SellerSnapshot("Old Shop") });
-        var printer = new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills");
+        var printer = new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "ORKOI POS");
         var service = NewService(printer, authenticated: true);
         var order = SampleOrder("ORD-REPRINT");
         await service.CompleteAfterPaymentAsync(order);
@@ -127,17 +127,17 @@ public sealed class ReceiptCompletionTests : IDisposable
     }
 
     [Fact]
-    public async Task Receipt_settings_use_configured_store_name_and_never_beans_and_bills()
+    public async Task Receipt_settings_use_configured_store_name_and_never_default_placeholder()
     {
         await _settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Hoa Sứ"));
 
         var initial = await _settingsStore.GetReceiptInvoiceSettingsAsync();
         Assert.Equal("Quán Hoa Sứ", initial.Seller.DisplayName);
-        Assert.DoesNotContain("Beans", initial.Seller.DisplayName, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(SellerSnapshot.Default.DisplayName, initial.Seller.DisplayName);
 
         await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with
         {
-            Seller = new SellerSnapshot("Beans & Bills")
+            Seller = new SellerSnapshot(SellerSnapshot.Default.DisplayName)
         });
         var migrated = await _settingsStore.GetReceiptInvoiceSettingsAsync();
         Assert.Equal("Quán Hoa Sứ", migrated.Seller.DisplayName);

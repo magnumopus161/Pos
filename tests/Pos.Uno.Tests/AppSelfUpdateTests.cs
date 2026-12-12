@@ -172,7 +172,7 @@ public sealed class AppSelfUpdateTests : IDisposable
         public string VersionString => "1.0.0";
         public int BuildNumber => 1;
         public string DeviceName => "test-pc";
-        public string PackageName => "com.beansandbills.pos";
+        public string PackageName => "com.orkoi.pos";
     }
 
     private sealed class FakePaymentGuard : IAppUpdatePaymentGuard

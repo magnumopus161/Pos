@@ -17,7 +17,7 @@ public sealed record UnoCloudBackupDestination(
     string ProviderName,
     string RootDirectory)
 {
-    public string SuggestedBackupDirectory => Path.Combine(RootDirectory, "BeansAndBills", "Backups");
+    public string SuggestedBackupDirectory => Path.Combine(RootDirectory, "OrkoiPos", "Backups");
 }
 
 [ReactiveBindable]

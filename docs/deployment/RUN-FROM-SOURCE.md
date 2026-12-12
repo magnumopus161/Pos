@@ -70,7 +70,7 @@ purpose**, because the role is baked into the binary and cannot change at runtim
   Then start `Pos.Uno.exe` from that directory. A Release publish uses `dotnet publish -c Release`, and
   `scripts/build-windows-package.ps1` covers a signed MSIX.
 - **Android:** `adb install --no-incremental <file.apk>`. LanServer and LanClient **share the package id**
-  `com.beansandbills.pos`, so one device holds one role; switching roles means uninstalling (which deletes app data) or
+  `com.orkoi.pos`, so one device holds one role; switching roles means uninstalling (which deletes app data) or
   signing with the same keystore.
 
 ### Start-up arguments per role
@@ -108,14 +108,14 @@ new `Pos.Uno.exe` event 1000.
 ### Low-integrity workspace warning
 
 If the executable inherits `Mandatory Label\Low Mandatory Level` from the build workspace, Windows may run the POS at low
-integrity. The normal database at `%LOCALAPPDATA%\BeansAndBills\POS` then cannot be written: the recorded symptom is
+integrity. The normal database at `%LOCALAPPDATA%\OrkoiPos\POS` then cannot be written: the recorded symptom is
 `UnauthorizedAccessException` in `LocalDatabaseAuthorityLease.Acquire` while opening `POS.authority.lock`, followed by a
 WinUI exit with `0xc000027b`. A run with `--e2e-data` inside the same workspace can still start, which is **not** evidence
 that the normal data path works.
 
 Check the label with `icacls <path-to-Pos.Uno.exe>`. Do not delete the lock file, reset the profile, lower the data
 directory's label or grant extra rights by guesswork. The verified workaround is to publish the complete app into a **new
-directory outside the workspace** (for example `%LOCALAPPDATA%\BeansAndBills\DevApp-<build-id>`), so the copy inherits
+directory outside the workspace** (for example `%LOCALAPPDATA%\OrkoiPos\DevApp-<build-id>`), so the copy inherits
 normal rights, then run it there. Keep the POS profile untouched and never copy shop data into a build directory. This is
 a developer-machine workaround, not a schema or product change.
 

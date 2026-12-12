@@ -91,7 +91,7 @@ Close any shift the run created with transactions through the UI. With a backup 
 exists; if that backup fails, do not close the shift again — check the shift report and fix the backup folder first.
 
 To return an installed app to first run on a UAT machine, run `./scripts/reset-pos-local-profile.ps1`: it stops the POS
-process, moves `%LOCALAPPDATA%\BeansAndBills\POS` into `ResetArchives\POS-<timestamp>` and creates a clean profile while
+process, moves `%LOCALAPPDATA%\OrkoiPos\POS` into `ResetArchives\POS-<timestamp>` and creates a clean profile while
 keeping any imported licence file.
 
 ## Automated test mapping

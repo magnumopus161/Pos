@@ -2,7 +2,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Beans & Bills POS — Flat Warm Terracotta/Cream Design Tokens (ported from brand.css) -->
+    <!-- ORKOI POS — Flat Warm Terracotta/Cream Design Tokens (ported from brand.css) -->
     <!-- Terracotta accents -->
     <Color x:Key="Terracotta700Color">#974817</Color>
     <Color x:Key="Terracotta600Color">#A8531D</Color>

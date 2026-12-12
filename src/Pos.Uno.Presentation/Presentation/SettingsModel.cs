@@ -327,7 +327,6 @@ public sealed partial class SettingsModel
             {
                 var currentSeller = (await SellerName ?? string.Empty).Trim();
                 if (string.IsNullOrWhiteSpace(currentSeller)
-                    || string.Equals(currentSeller, "Beans & Bills", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(currentSeller, SellerSnapshot.Default.DisplayName, StringComparison.Ordinal))
                 {
                     await SellerName.UpdateAsync(_ => identity.StoreName, ct);

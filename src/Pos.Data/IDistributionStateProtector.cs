@@ -11,7 +11,7 @@ public interface IDistributionStateProtector
 
 internal sealed class WindowsDistributionStateProtector : IDistributionStateProtector
 {
-    private static readonly byte[] Entropy = "BeansAndBills.Distribution.v1"u8.ToArray();
+    private static readonly byte[] Entropy = "OrkoiPos.Distribution.v1"u8.ToArray();
 
     public Task<byte[]> ProtectAsync(byte[] payload, CancellationToken cancellationToken = default)
     {

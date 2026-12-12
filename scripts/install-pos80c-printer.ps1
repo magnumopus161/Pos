@@ -1,4 +1,4 @@
-# Installs the POS-80C (80mm ESC/POS, USB print class) queue on Windows.
+﻿# Installs the POS-80C (80mm ESC/POS, USB print class) queue on Windows.
 # MUST run as Administrator:  powershell -ExecutionPolicy Bypass -File scripts\install-pos80c-printer.ps1
 # Raw ESC/POS needs a text/raw driver; the IPP "Universal Print Class" driver re-renders and breaks the receipt.
 
@@ -59,7 +59,7 @@ if (-not $SkipTestPage) {
     $gs  = [char]29
     $payload = "$esc@" +
                "$esc" + 'a' + [char]1 +
-               "BEANS & BILLS - TEST PRINT`r`n" +
+               "ORKOI POS - TEST PRINT`r`n" +
                "80mm / codepage 1258`r`n" +
                "--------------------------------`r`n" +
                "Neu ban doc duoc dong nay,`r`n" +

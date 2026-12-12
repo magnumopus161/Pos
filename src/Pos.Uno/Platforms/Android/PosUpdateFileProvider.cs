@@ -9,12 +9,12 @@ using Pos.Core;
 namespace Pos.Uno.Platforms.Android;
 
 [ContentProvider(
-    ["com.beansandbills.pos.updateprovider"],
+    ["com.orkoi.pos.updateprovider"],
     Exported = false,
     GrantUriPermissions = true)]
 public sealed class PosUpdateFileProvider : ContentProvider
 {
-    public const string Authority = "com.beansandbills.pos.updateprovider";
+    public const string Authority = "com.orkoi.pos.updateprovider";
 
     public override bool OnCreate() => true;
 
