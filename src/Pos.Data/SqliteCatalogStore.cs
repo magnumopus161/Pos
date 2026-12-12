@@ -106,7 +106,7 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     {
         await _db.CreateTableAsync<SettingRow>();
         var row = await _db.FindAsync<SettingRow>(VatKey);
-        return row?.DecimalValue ?? Vat.DefaultRate;
+        return row is null ? Vat.DefaultRate : Vat.ValidateRate(row.DecimalValue);
     }
 
     public async Task SetVatRateAsync(decimal rate)

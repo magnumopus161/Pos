@@ -462,6 +462,7 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
                 || sessionRow.SessionJson == JsonSerializer.Serialize(session))) return false;
             throw new InvalidOperationException("Phiên thanh toán đã được commit với dữ liệu khác.");
         }
+        orderRow.VatRate = StoredVatRate(orderRow);
         if (sessionRow is null || sessionRow.Id != session.Id
             || sessionRow.Status != (int)PaymentSessionStatus.Paid
             || sessionRow.SessionJson != JsonSerializer.Serialize(session)
@@ -974,7 +975,7 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
     }
 
     private static decimal StoredVatRate(OrderRow row) =>
-        row.VatRate == 0m && row.Tax > 0m && row.Subtotal > 0m
+        Vat.ValidateRate(row.VatRate == 0m && row.Tax > 0m && row.Subtotal > 0m
             ? row.Tax / row.Subtotal
-            : row.VatRate;
+            : row.VatRate);
 }

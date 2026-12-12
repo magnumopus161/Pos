@@ -661,7 +661,7 @@ public sealed partial class SqliteOpenBillStore : ILanDraftBillStore
     private static LanDraftBillResult DraftReceipt(LanDraftBillCommandRow row)
     {
         var mode = row.VatMode == (int)VatPricingMode.TaxInclusive ? VatPricingMode.TaxInclusive : VatPricingMode.TaxExclusive;
-        return new(LanDraftBillOutcome.Replayed, row.BillId, row.OrderCode, row.Revision, row.Total, row.VatRate,
+        return new(LanDraftBillOutcome.Replayed, row.BillId, row.OrderCode, row.Revision, row.Total, Vat.ValidateRate(row.VatRate),
             LegacyMode(mode, row.VatPolicyRevision), LegacyRevision(mode, row.VatPolicyRevision),
             string.IsNullOrEmpty(row.ServiceMode) ? null : row.ServiceMode);
     }

@@ -20,10 +20,10 @@ public sealed record VatPolicy(decimal Rate, VatPricingMode Mode = VatPricingMod
 
     public VatPolicy Validate()
     {
-        Vat.ValidateRate(Rate);
+        var rate = Vat.ValidateRate(Rate);
         if (!Enum.IsDefined(Mode)) throw new InvalidOperationException("Chế độ giá VAT không hợp lệ.");
         if (Revision < 0) throw new InvalidOperationException("Phiên bản chính sách VAT không hợp lệ.");
-        return this;
+        return rate == Rate ? this : this with { Rate = rate };
     }
 
     public bool IsInclusive => Mode == VatPricingMode.TaxInclusive;
@@ -56,7 +56,7 @@ public static class Vat
     /// <summary>VAT contained in a tax-inclusive gross amount: round(G × r ÷ (1 + r)). Never G × r.</summary>
     public static decimal Included(decimal gross, decimal rate)
     {
-        ValidateRate(rate);
+        rate = ValidateRate(rate);
         if (rate == 0m) return 0m;
         return decimal.Round(gross * rate / (1m + rate), 0, MidpointRounding.AwayFromZero);
     }
@@ -90,7 +90,13 @@ public static class Vat
         if (rate is < 0m or > 1m)
             throw new ArgumentOutOfRangeException(nameof(rate), "VAT rate must be between 0 and 1.");
 
-        return rate;
+        // Rates come from a percentage with at most two decimals, so four decimal places is the exact
+        // bound. Rounding also repairs the REAL (float) round-trip SQLite applies to stored decimals:
+        // since .NET 11, (decimal)(double)0.08m is 0.08000000000000000166...m, not 0.08m.
+        // Dividing the scaled integer back strips the trailing-zero scale Round would keep (0.0800),
+        // which matters wherever the rate is compared as JSON text.
+        var scaled = (long)(decimal.Round(rate, 4) * 10000m);
+        return scaled / 10000m;
     }
 
     /// <summary>

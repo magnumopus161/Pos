@@ -215,13 +215,17 @@ public sealed class VatPolicyTests : IDisposable
         Assert.Equal(2, order.VatPolicyRevision);
     }
 
+    // InlineData cannot carry decimal constants, and routing the expectation through double corrupts it
+    // on .NET 11 ((decimal)0.08d is the exact binary expansion, not 0.08m) — pass text and parse exactly.
     [Theory]
-    [InlineData(8, 0.08)]
-    [InlineData(8.25, 0.0825)]
-    [InlineData(0, 0)]
-    [InlineData(100, 1)]
-    public void Percentage_with_at_most_two_decimals_is_accepted(decimal percentage, decimal rate) =>
-        Assert.Equal(rate, Vat.FromPercentage(percentage));
+    [InlineData("8", "0.08")]
+    [InlineData("8.25", "0.0825")]
+    [InlineData("0", "0")]
+    [InlineData("100", "1")]
+    public void Percentage_with_at_most_two_decimals_is_accepted(string percentage, string rate) =>
+        Assert.Equal(
+            decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture),
+            Vat.FromPercentage(decimal.Parse(percentage, System.Globalization.CultureInfo.InvariantCulture)));
 
     [Theory]
     [InlineData(8.125)]
