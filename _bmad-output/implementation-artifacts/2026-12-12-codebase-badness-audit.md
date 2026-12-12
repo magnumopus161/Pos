@@ -85,3 +85,27 @@ Severity: **P0** = cannot ship/sell, **P1** = will hurt within the first month, 
 5. Rate-limit `/admin` and the upload endpoints; add CSP/X-Frame-Options.
 6. Kill the duplication: generate the mirror pages from the same HTML as the portal so copy lives once.
 7. Decide licence enforcement (gate again or drop the subscription language from the site).
+
+## Resolution — 2026-12-12 (uncommitted working tree)
+
+Done in code: #4 (real-app E2E runs by default via `E2eSwitch`; `POS_RUN_UNO_E2E=0` opts out — a missing
+`Pos.Uno` build now fails loudly instead of skipping green), #8/#19 (Pages generator and portal pricing both
+list `SubscriptionPlanModules` entitlements with `SubscriptionFeatureLabels` wording), #10 documented (#13:
+nine `TODO(lan-parity)` markers on the client `NotSupportedException` sites), #12 partially (`SettingsModel`
+and `LanServerHost` split into partials; `LanServerHost.Routes.cs` is still ~800 lines), #14 (CSP +
+`X-Frame-Options` + `nosniff` + Permissions-Policy), #15 (`POS_PORTAL_INSECURE_HTTP` wired into cookie name/
+policy, HTTPS redirection and HSTS), #16 (default `PosUpdateFeedUrl` baked into `Pos.Uno`), #20 (generator
+fills feed SHA-256 checksums). The diff also carries the .NET 10→11 migration, whose `(decimal)(double)`
+exactness change corrupted REAL-stored VAT rates on read-back; `Vat.ValidateRate` now canonicalises rates
+to ≤4 decimal places (see `MEMORY.md` 2026-12-12 entry). Evidence: Core 832/832, Portal 60/60, Uno.Tests
+683 pass + 1 rotating LAN-host flake (passes isolated). Owner-requested retest run the same day: focused
+real-app E2E (VAT 9/9, settings 5/5, sales/checkout 7/7, orders/history 5/5, LAN two-process 2/2), portal
+browser journey 1/1 on real Edge + live CSP/header probe over plain HTTP, feed generator SHA-256 verified
+against synthetic fixtures, Windows net11 publish built locally (build 558 setup.exe + zip, not uploaded).
+Android net11 publish NOT RUN: `NETSDK1147` — workload `android` not installed for SDK 11 and `C:` had
+1.38 GB free (see `MEMORY.md`). Manual UAT cases remain RETEST REQUIRED.
+
+Still open: #1 Coolify deployment, #2 CI budget, #3 code signing, #5 licence-enforcement decision,
+#6 backup encryption, #7 `/admin` rate limiting (headers landed), #9 acceptance debt, #11 per-request
+version check, #17 pairing SAS, #18 single upload path, #21 disk/build fragility, #22 test flakiness,
+#23 custom domain, #24–#26 polish (dead preview CSS still ships).
