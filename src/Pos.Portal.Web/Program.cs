@@ -35,8 +35,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
 });
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(cookie =>
 {
-    cookie.Cookie.Name = "__Host-PosPortal";
-    cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    // `__Host-` requires Secure, so a plain-HTTP host must use another name.
+    cookie.Cookie.Name = options.InsecureHttp ? "PosPortal" : "__Host-PosPortal";
+    cookie.Cookie.SecurePolicy = options.InsecureHttp ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     cookie.Cookie.HttpOnly = true;
     cookie.Cookie.SameSite = SameSiteMode.Lax;
     cookie.ExpireTimeSpan = TimeSpan.FromHours(8);
@@ -66,12 +67,19 @@ builder.Services.AddAntiforgery();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
-if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/error"); app.UseHsts(); }
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/error"); if (!options.InsecureHttp) app.UseHsts(); }
+if (!options.InsecureHttp) app.UseHttpsRedirection();
 // Verification links contain one-time secrets in the URL: never forward them to third-party origins.
 app.Use(async (context, next) =>
 {
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // No page runs script; inline style attributes are the only inline allowance.
+    context.Response.Headers["Content-Security-Policy"] =
+        "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+        + "form-action 'self'; base-uri 'self'; frame-ancestors 'none'";
     if (!context.Request.Path.StartsWithSegments("/releases"))
     {
         context.Response.Headers["Cache-Control"] = "no-store";

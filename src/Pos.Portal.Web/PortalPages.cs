@@ -286,9 +286,12 @@ public static class PortalPages
                      .Append("</div></div><div class=\"portal-price\">")
                      .Append(PortalHtml.Escape(PortalCopy.FormatVnd(amount)))
                      .Append("</div><div class=\"ui-card-body\"><ul class=\"portal-list\">");
-            foreach (var module in plan.IncludedModules)
+            // A subscription is entitled by SubscriptionPlanModules, not by the perpetual plan line: the
+            // card must list what the buyer actually receives.
+            foreach (var module in SubscriptionPlanModules.ForCode(plan.Code))
             {
-                planCards.Append("<li>").Append(PortalHtml.Escape(PortalCopy.ModuleLabel(module))).Append("</li>");
+                planCards.Append("<li>").Append(PortalHtml.Escape(SubscriptionFeatureLabels.All
+                    .FirstOrDefault(feature => feature.Code == module).Label ?? PortalCopy.ModuleLabel(module))).Append("</li>");
             }
 
             planCards.Append("</ul></div><div class=\"ui-card-footer\"><a class=\"ui-btn ui-btn-outline ui-btn-sm\" href=\"/account?plan=")

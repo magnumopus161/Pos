@@ -45,6 +45,12 @@ public sealed record PortalOptions
 
     // Verified account registration is disabled unless a real TLS SMTP sender is configured.
     public bool SubscriptionPilotEnabled { get; init; }
+
+    /// <summary>
+    /// Plain-HTTP hosting (dev box, container behind a TLS terminator that keeps the scheme). The auth cookie
+    /// loses the `__Host-` prefix and stops being `Secure`-only so sign-in works without HTTPS.
+    /// </summary>
+    public bool InsecureHttp { get; init; }
     public string SmtpHost { get; init; } = "";
     public int SmtpPort { get; init; } = 587;
     public string SmtpUser { get; init; } = "";
@@ -75,6 +81,8 @@ public sealed record PortalOptions
         AdminToken = Environment.GetEnvironmentVariable("POS_PORTAL_ADMIN_TOKEN")?.Trim() ?? "",
         BankTransferInfo = Environment.GetEnvironmentVariable("POS_PORTAL_BANK_TRANSFER_INFO") ?? "",
         SubscriptionPilotEnabled = Environment.GetEnvironmentVariable("POS_PORTAL_SUBSCRIPTION_PILOT") == "1",
+        InsecureHttp = Environment.GetEnvironmentVariable("POS_PORTAL_INSECURE_HTTP") is { } insecure
+            && insecure.Trim().ToLowerInvariant() is "1" or "true",
         SmtpHost = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_HOST")?.Trim() ?? "",
         SmtpPort = int.TryParse(Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_PORT"), out var smtpPort) ? smtpPort : 587,
         SmtpUser = Environment.GetEnvironmentVariable("POS_PORTAL_SMTP_USER") ?? "",

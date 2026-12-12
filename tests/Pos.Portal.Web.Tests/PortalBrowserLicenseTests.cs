@@ -15,15 +15,27 @@ public sealed class PortalBrowserLicenseTests
     [Fact]
     public async Task Subscription_pricing_scroll_and_historical_licence_download_remain_available()
     {
-        if (Environment.GetEnvironmentVariable("POS_RUN_PORTAL_E2E") != "1")
+        // Runs by default: a green `dotnet test` must not mean "no website ever started".
+        // `POS_RUN_PORTAL_E2E=0` opts out; a missing build or browser skips with the fix, never fails green.
+        if (Environment.GetEnvironmentVariable("POS_RUN_PORTAL_E2E") is { } optOut
+            && optOut.Trim().ToLowerInvariant() is "0" or "false" or "skip")
         {
-            throw Xunit.Sdk.SkipException.ForSkip("Set POS_RUN_PORTAL_E2E=1 to start the real website and Edge browser.");
+            throw Xunit.Sdk.SkipException.ForSkip("POS_RUN_PORTAL_E2E=0 — skipping the real website and Edge journey.");
         }
 
         var root = FindRoot();
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name; // Debug or Release
-        var portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", configuration, "net10.0", "Pos.Portal.Web.dll");
-        Assert.True(File.Exists(portalDll), $"Build {portalDll} before running the browser E2E test.");
+        var portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", configuration, "net11.0", "Pos.Portal.Web.dll");
+        if (!File.Exists(portalDll))
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"Build the portal first, then rerun: dotnet build src/Pos.Portal.Web ({portalDll} is missing).");
+        }
+
+        if (Environment.GetEnvironmentVariable("POS_E2E_REQUIRE_BROWSER") != "1" && !EdgeInstalled())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Microsoft Edge (Playwright channel 'msedge') is not installed; set POS_E2E_REQUIRE_BROWSER=1 to fail instead.");
+        }
+
         var dataDir = Path.Combine(Path.GetTempPath(), "pos-portal-browser", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dataDir);
         var accounts = new PortalAccountStore(new PortalOptions { DataDirectory = dataDir });
@@ -265,11 +277,23 @@ public sealed class PortalBrowserLicenseTests
             var plan = PortalPlanCatalog.All[planIndex];
             var card = plans.Nth(planIndex);
             Assert.Equal(1, await card.GetByRole(AriaRole.Heading, new() { Name = PortalSubscriptionBrand.PlanName(plan.Code), Level = 3 }).CountAsync());
+            var subscribed = SubscriptionPlanModules.ForCode(plan.Code);
             var rows = card.Locator(".portal-list li");
-            Assert.Equal(plan.IncludedModules.Count, await rows.CountAsync());
-            for (var rowIndex = 0; rowIndex < plan.IncludedModules.Count; rowIndex++)
-                Assert.Contains(PortalCopy.ModuleLabel(plan.IncludedModules[rowIndex]), await rows.Nth(rowIndex).InnerTextAsync());
+            Assert.Equal(subscribed.Count, await rows.CountAsync());
+            for (var rowIndex = 0; rowIndex < subscribed.Count; rowIndex++)
+                Assert.Contains(SubscriptionFeatureLabels.All.First(feature => feature.Code == subscribed[rowIndex]).Label,
+                    await rows.Nth(rowIndex).InnerTextAsync());
         }
+    }
+
+    static bool EdgeInstalled()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe")
+        };
+        return candidates.Any(File.Exists);
     }
 
     static int FreePort()

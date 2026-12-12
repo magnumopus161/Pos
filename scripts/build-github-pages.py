@@ -11,6 +11,7 @@ Usage:
         --download-source artifacts/portal-releases [--base-url https://owner.github.io/Pos]
 """
 import argparse
+import hashlib
 import html
 import json
 import shutil
@@ -28,23 +29,30 @@ NAV = [
     ("download.html", "Tải về"),
 ]
 
+# Subscription entitlements (SubscriptionPlanModules), not the perpetual plan lines.
 PLANS = [
     ("mini", "ORKOI Mini", "sales backup reports"),
-    ("lite", "ORKOI Lite", "sales backup tables reports"),
-    ("standard", "ORKOI Standard", "sales backup tables kitchen promotions reports"),
-    ("pro-fnb", "ORKOI Pro F&B", "sales backup tables kitchen inventory loyalty promotions reports multi-branch-reports"),
+    ("lite", "ORKOI Lite", "sales backup reports tables customer-profiles promotions"),
+    ("standard", "ORKOI Standard", "sales backup reports tables customer-profiles promotions reservations self-order waiter-lan workforce advanced-pricing"),
+    ("pro-fnb", "ORKOI Pro F&B", "sales backup reports tables customer-profiles promotions reservations self-order waiter-lan workforce advanced-pricing inventory loyalty multi-branch-reports"),
 ]
 
 MODULE_LABELS = {
-    "sales": "Bán hàng tại quầy",
-    "backup": "Backup/restore dữ liệu local",
-    "tables": "Bàn/khu vực và chuyển bàn",
+    "sales": "Quản lý món và thực đơn",
+    "backup": "Backup dữ liệu",
+    "tables": "Bàn ăn và khu vực",
+    "reservations": "Đặt bàn",
+    "customer-profiles": "Hồ sơ khách hàng",
+    "self-order": "QR tự gọi món",
+    "waiter-lan": "Thiết bị phục vụ LAN",
+    "workforce": "Nhân sự",
+    "advanced-pricing": "Giá và phụ phí nâng cao",
     "kitchen": "Bếp/bar và phiếu chế biến",
     "inventory": "Kho, công thức và nhà cung cấp",
     "loyalty": "Khách hàng, tích điểm và hạng",
-    "promotions": "Khuyến mãi, coupon, combo",
-    "reports": "Báo cáo doanh thu và vận hành",
-    "multi-branch-reports": "Tổng hợp chi nhánh bằng file",
+    "promotions": "Khuyến mãi",
+    "reports": "Báo cáo cơ bản",
+    "multi-branch-reports": "Báo cáo chi nhánh bằng file",
 }
 
 ROLE_LABELS = {
@@ -52,6 +60,14 @@ ROLE_LABELS = {
     "lan-server": ("Máy chủ quán", "Máy chủ dữ liệu cho các máy phụ trong mạng LAN nội bộ."),
     "lan-client": ("Máy phụ", "Máy tính bảng hoặc điện thoại bán hàng, nối vào máy chủ quán."),
 }
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def vnd(value: int) -> str:
@@ -199,11 +215,11 @@ def release_cards(files: list, tag: str) -> tuple[str, list]:
                 "downloadUrl": asset,
                 "downloadFileName": entry["path"].name,
                 "downloadSizeBytes": entry["path"].stat().st_size,
-                "downloadSha256": "",
+                "downloadSha256": sha256(entry["path"]),
                 "updateUrl": asset,
                 "updateFileName": entry["path"].name,
                 "updateSizeBytes": entry["path"].stat().st_size,
-                "updateSha256": "",
+                "updateSha256": sha256(entry["path"]),
             })
         blocks.append(f"""<section class="portal-page-section" aria-labelledby="{group}-title">
         <p class="portal-section-kicker">{'Máy tính bàn &amp; laptop' if group == 'windows' else 'Điện thoại &amp; tablet'}</p>

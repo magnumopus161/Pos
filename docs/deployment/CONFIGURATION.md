@@ -51,6 +51,7 @@ variables: `--lan-listen=<private-ip>`, `--lan-server=<url>` and `--lan-cert-sha
 | `POS_PORTAL_ADMIN_TOKEN` | Operator token for the `/admin` page (compared in constant time). | empty → `/admin` always refuses |
 | `POS_PORTAL_BANK_TRANSFER_INFO` | Manual bank-transfer text shown on `/account` when the manual provider is active. | empty |
 | `POS_PORTAL_SUBSCRIPTION_PILOT` | Enables the subscription pilot (order creation + PayOS). Off shows only the price catalogue. | off |
+| `POS_PORTAL_INSECURE_HTTP` | `1`/`true` allows plain-HTTP hosting (dev box or container behind a TLS terminator that keeps the scheme): the auth cookie drops the `__Host-` prefix and `Secure`-only policy, and HTTPS redirection/HSTS are disabled. Never enable on a directly reachable host. | off |
 | `POS_PORTAL_SMTP_HOST`, `POS_PORTAL_SMTP_PORT`, `POS_PORTAL_SMTP_USER`, `POS_PORTAL_SMTP_PASSWORD`, `POS_PORTAL_SMTP_FROM` | SMTP delivery of the sign-in/verification link. All of host/port are required for e-mail to be considered configured. | unset → no e-mail; `/account` says e-mail is unavailable |
 | `POS_PAYMENT_PROVIDER` | `manual` or `payos`. | `manual` |
 | `POS_PAYOS_CLIENT_ID`, `POS_PAYOS_API_KEY`, `POS_PAYOS_CHECKSUM_KEY` | PayOS payment links and webhook signature verification. | unset → PayOS unavailable |
@@ -135,13 +136,14 @@ These never ship as customer configuration and must not be set on a shop profile
 
 | Variable / flag | Effect | Default |
 |---|---|---|
-| `POS_RUN_UNO_E2E` | Opt in to the real-app Uno E2E suite (`tests/Pos.E2E.Tests/Uno`) when set to `1`. Unset skips it; a skipped test is not evidence. | unset |
+| `POS_RUN_UNO_E2E` | Real-app Uno E2E suite (`tests/Pos.E2E.Tests/Uno`) runs by default (unset or `1`/`true`); set `0`/`false`/`skip` for a fast unit-only inner loop. A skipped test is not evidence; a missing `Pos.Uno` build fails loudly instead of skipping. | run (unset) |
 | `POS_UNO_DLL_PATH` | Absolute path to the role `Pos.Uno.dll` the harness launches. | resolved from the repository |
 | `POS_E2E_RECEIPT_QUEUE` | Windows print queue the real-printer receipt test spools to. | `POS-80C` |
 | `POS_E2E_LAN_SERVER_APP_PATH`, `POS_E2E_LAN_CLIENT_APP_PATH` | Fresh matching role binaries for the LAN two-process tests. | resolved from the repository |
 | `POS_E2E_SOAK_ROUNDS` | Rounds of logout/login actor switching in the LAN session soak (1–50). | 6 |
 | `POS_E2E_OBSERVE_GUEST` | Runs the guest self-order browser headed for observation. | unset (headless) |
-| `POS_RUN_PORTAL_E2E` | Opt in to the licence-portal browser E2E when set to `1`. | unset |
+| `POS_RUN_PORTAL_E2E` | Licence-portal browser E2E (`PortalBrowserLicenseTests`, real Edge) runs by default; set `0`/`false`/`skip` to opt out. A missing portal build fails loudly. | run (unset) |
+| `POS_E2E_REQUIRE_BROWSER` | When `1`, the portal browser journey fails instead of skipping when Microsoft Edge (Playwright `msedge` channel) is not installed. | unset → skip if Edge absent |
 | `POS_PORTAL_E2E_CSS` | Pins the stylesheet variant a portal browser assertion expects. | unset |
 | `POS_LAN_EXTERNAL_SERVER`, `POS_LAN_EXTERNAL_USER`, `POS_LAN_EXTERNAL_PASSWORD`, `POS_LAN_EXTERNAL_PIN` | Point the migrated external-LAN facts at a real Server. | unset → those facts are skipped |
 | `--e2e-data=<dir>`, `--e2e-bootstrap`, `--e2e-reset-lan-draft-intent`, `--e2e-reset-lan-qr-intent`, `--e2e-reset-lan-checkout-intent`, `--e2e-lan-synthetic-providers` | DEBUG-only fixtures: disposable data directory, bootstrap seams, intent resets at the first launch of a disposable profile, synthetic providers. Absent from Release. | off |
