@@ -109,6 +109,148 @@ public sealed class UnoUiLayoutAndScrollAuditTests
     }
 
     [Test]
+    public async Task WideScreen_TabSwitchesKeepTabBarAndContentAligned()
+    {
+        var root = await UnoUiDriver.PrepareSeededProfileAsync(async dbPath =>
+        {
+            await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
+            var admin = await UnoTestSeeds.SeedAdminAsync(dbPath);
+            await UnoTestSeeds.SeedDiningAreaWithTablesAsync(dbPath);
+            await UnoTestSeeds.SeedOpenShiftAsync(dbPath, admin);
+        });
+
+        try
+        {
+            await using var app = await UnoDesktopApp.StartExistingAsync(root);
+            await app.Ui.WaitForTextAsync("Đăng nhập POS");
+            await app.Ui.LoginAsync("admin", "123456");
+            await app.Ui.WaitForTextAsync("Đơn hàng hiện tại");
+
+            foreach (var (width, height) in new[] { (1920, 1080), (2200, 1400) })
+            {
+                await app.ResizeWindowAsync(width, height);
+                var winRect = app.Root.Current.BoundingRectangle;
+
+                await AssertTabbedPageAlignmentAsync(app, winRect, "Cài đặt", "Định danh cửa hàng local", new[]
+                {
+                    ("Định danh & VAT", "Định danh cửa hàng local"),
+                    ("Thanh toán & Két", "Phương thức thanh toán & PayOS"),
+                    ("Máy in & HĐĐT", "Đơn vị bán hàng & Máy in hóa đơn"),
+                    ("Ca làm & Loyalty", "Cấu hình ca làm việc chuẩn"),
+                    ("Tính năng tùy chọn", "Bật / tắt module & tính năng cửa hàng")
+                }, width, height);
+
+                await AssertTabbedPageAlignmentAsync(app, winRect, "Quản lý món", "Thêm món", new[]
+                {
+                    ("Món ăn", "Xóa lọc"),
+                    ("Danh mục", "Danh mục món"),
+                    ("Nhóm tùy chọn", "Thêm nhóm tùy chọn"),
+                    ("Combo", "Thêm combo")
+                }, width, height);
+
+                await AssertTabbedPageAlignmentAsync(app, winRect, "Kho", "Nguyên liệu & tồn", new[]
+                {
+                    ("Nguyên liệu & tồn", "Nguyên liệu hoạt động"),
+                    ("Phiếu kho", "Ghi phiếu xuất / điều chỉnh / kiểm kê"),
+                    ("Nhập hàng", "Tạo phiếu nhập hàng"),
+                    ("Công thức & bán hàng", "Thiết lập công thức món / biến thể"),
+                    ("Nhà cung cấp", "Thêm / sửa nhà cung cấp"),
+                    ("Nhóm nguyên liệu", "Nhóm nguyên liệu"),
+                    ("Giá vốn & biên", "Giá vốn & biên lợi nhuận gộp")
+                }, width, height);
+
+                await AssertTabbedPageAlignmentAsync(app, winRect, "Nhập dữ liệu", "Nhập dữ liệu từ file CSV", new[]
+                {
+                    ("Hướng dẫn thiết lập", "Bước tiếp theo"),
+                    ("Nhập CSV", "Nhập dữ liệu từ file CSV"),
+                    ("Checklist Go-Live", "Trạng thái sẵn sàng Go-Live"),
+                    ("Lịch sử import", "Lịch sử import")
+                }, width, height);
+
+                await AssertTabbedPageAlignmentAsync(app, winRect, "Tài khoản", "Thêm tài khoản", new[]
+                {
+                    ("Tài khoản", "Danh sách tài khoản"),
+                    ("Vai trò & quyền", "Thêm vai trò")
+                }, width, height);
+
+                await app.Ui.NavigateAndAssertAsync("Bán hàng", "Đơn hàng hiện tại");
+            }
+        }
+        finally
+        {
+            UnoUiDriver.CleanupDirectory(root);
+        }
+    }
+
+    private static async Task AssertTabbedPageAlignmentAsync(
+        UnoDesktopApp app,
+        System.Windows.Rect winRect,
+        string navLabel,
+        string expectedText,
+        (string TabLabel, string Marker)[] tabs,
+        int width,
+        int height)
+    {
+        if (!app.Ui.HasText(navLabel, exactMatch: true))
+        {
+            await app.Ui.ClickByTextAsync("Chức năng", exactMatch: true);
+            await app.Ui.WaitForTextAsync("Tất cả chức năng");
+        }
+
+        await app.Ui.NavigateAndAssertAsync(navLabel, expectedText);
+
+        var anchorTabPositions = new Dictionary<string, (double Left, double Top)>();
+
+        foreach (var (tab, marker) in tabs)
+        {
+            await app.Ui.ClickByTextAsync(tab, exactMatch: true);
+            await app.Ui.WaitForTextAsync(marker);
+
+            var currentPositions = new Dictionary<string, (double Left, double Top)>();
+            foreach (var (label, _) in tabs)
+            {
+                var rect = app.Ui.FindClickableByText(label, exactMatch: true)!.Current.BoundingRectangle;
+                currentPositions[label] = (rect.Left, rect.Top);
+            }
+
+            var firstTabRect = currentPositions[tabs[0].TabLabel];
+            var bars = app.Ui.GetVisibleScrollBars();
+            var containers = app.Ui.GetScrollableContainers();
+            var contentV = containers.FirstOrDefault(c => c.AutomationId is not ("MenuItemsScrollViewer" or "FooterItemsScrollViewer"));
+            var headerTextEl = app.Root.FindFirst(TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text),
+                    new PropertyCondition(AutomationElement.NameProperty, navLabel)));
+            var headerLeft = headerTextEl?.Current.BoundingRectangle.Left ?? 0;
+
+            TestContext.Out.WriteLine(
+                $"[{width}x{height} win={winRect.Width:0}x{winRect.Height:0}] {navLabel}/'{tab}': " +
+                $"Tab0=({firstTabRect.Left:0},{firstTabRect.Top:0}) HeaderLeft={headerLeft:0}; " +
+                $"VScroll={contentV?.VerticallyScrollable}({contentV?.VerticalViewSize:0}%) @{contentV?.Left:0}..{(contentV is null ? 0 : contentV.Left + contentV.Width):0}; " +
+                $"Bars={bars.Count}");
+
+            if (anchorTabPositions.Count == 0)
+            {
+                foreach (var kv in currentPositions)
+                {
+                    anchorTabPositions[kv.Key] = kv.Value;
+                }
+            }
+            else
+            {
+                foreach (var kv in currentPositions)
+                {
+                    var expected = anchorTabPositions[kv.Key];
+                    Assert.That(Math.Abs(kv.Value.Left - expected.Left), Is.LessThanOrEqualTo(1.5),
+                        $"Tab '{kv.Key}' shifted horizontally on [{width}x{height}] {navLabel}/'{tab}': expected Left={expected.Left:0}, actual={kv.Value.Left:0}");
+                    Assert.That(Math.Abs(kv.Value.Top - expected.Top), Is.LessThanOrEqualTo(1.5),
+                        $"Tab '{kv.Key}' shifted vertically on [{width}x{height}] {navLabel}/'{tab}': expected Top={expected.Top:0}, actual={kv.Value.Top:0}");
+                }
+            }
+        }
+    }
+
+    [Test]
     public async Task LanRoles_ConnectServerOnClient_RendersSingleScrollAndNoOverflow()
     {
         await using var client = await UnoDesktopApp.StartAsync(dllPath: UnoDesktopApp.EnsureRoleDll("LanClient"));

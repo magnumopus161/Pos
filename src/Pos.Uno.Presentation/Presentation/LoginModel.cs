@@ -35,13 +35,13 @@ public sealed partial class LoginModel
     {
         if (_role != PosAppRole.LanClient || _lanEnrollment is null)
         {
-            await ShowConnectServer.SetAsync(false, ct);
+            await ShowConnectServer.UpdateAsync(_ => false, ct);
             await ConnectServerHint.UpdateAsync(_ => string.Empty, ct);
             return;
         }
 
         var configured = await _lanEnrollment.IsConfiguredAsync(ct);
-        await ShowConnectServer.SetAsync(!configured, ct);
+        await ShowConnectServer.UpdateAsync(_ => !configured, ct);
         await ConnectServerHint.UpdateAsync(
             _ => configured
                 ? string.Empty

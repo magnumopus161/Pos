@@ -14,7 +14,12 @@
         <controls:PosPageHeader Grid.Row="0" Title="Cài đặt hệ thống" Subtitle="Chi nhánh, VAT, thanh toán, máy in, HĐĐT, ca làm &amp; tính năng" />
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <!-- Section Switcher -->
                 <Grid ColumnSpacing="6" RowSpacing="6">
                     <Grid.ColumnDefinitions>
@@ -26,23 +31,27 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Button x:Name="TabGeneralBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosPrimaryButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
-                    <Button x:Name="TabPaymentBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
-                    <Button x:Name="TabPrintBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
-                    <Button x:Name="TabShiftsBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
-                    <Button x:Name="TabFeaturesBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
+                    <Button x:Name="TabGeneralBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosTabActiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
+                    <Button x:Name="TabPaymentBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
+                    <Button x:Name="TabPrintBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
+                    <Button x:Name="TabShiftsBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
+                    <Button x:Name="TabFeaturesBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
                 </Grid>
 
                 <!-- 0: GENERAL IDENTITY & VAT -->
                 <StackPanel x:Name="SectionGeneralPanel" Spacing="12">
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="10">
-                            <Grid>
-                                <StackPanel Spacing="2">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Định danh cửa hàng local" Style="{StaticResource PosCardTitleStyle}" />
                                     <TextBlock Text="Gắn dữ liệu, backup và license với đúng tổ chức/chi nhánh/thiết bị. Không gửi dữ liệu bán hàng lên cloud." Style="{StaticResource PosFieldDescriptionStyle}" />
                                 </StackPanel>
-                                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="8,4">
+                                <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{StaticResource SecondaryBrush}" CornerRadius="4" Padding="8,4">
                                     <TextBlock Text="{Binding LocalStoreStatusLabel, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
                                 </Border>
                             </Grid>
@@ -453,9 +462,13 @@
                 <StackPanel x:Name="SectionShiftsPanel" Spacing="12" Visibility="Collapsed">
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="10">
-                            <Grid>
-                                <TextBlock Text="Cấu hình ca làm việc chuẩn" Style="{StaticResource PosCardTitleStyle}" />
-                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Cấu hình ca làm việc chuẩn" Style="{StaticResource PosCardTitleStyle}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                                     <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding ResetShiftDefaultsAsync}" Content="Khôi phục mặc định" />
                                     <Button Style="{StaticResource PosPrimaryButtonStyle}" Command="{Binding NewShiftAsync}" Content="Thêm ca" />
                                 </StackPanel>
@@ -603,12 +616,16 @@
 
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <Grid>
-                                <StackPanel Spacing="2">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Bật / tắt module &amp; tính năng cửa hàng" Style="{StaticResource PosCardTitleStyle}" />
                                     <TextBlock Text="Các route bị tắt sẽ ẩn khỏi menu điều hướng ngay khi lưu." Style="{StaticResource PosFieldDescriptionStyle}" />
                                 </StackPanel>
-                                <Button HorizontalAlignment="Right" Style="{StaticResource PosPrimaryButtonStyle}"
+                                <Button Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource PosPrimaryButtonStyle}"
                                         Command="{Binding SaveFeatureTogglesAsync}" Content="Lưu tính năng" />
                             </Grid>
 
@@ -684,6 +701,7 @@
                     </Border>
                 </StackPanel>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- Shift Editor Overlay -->

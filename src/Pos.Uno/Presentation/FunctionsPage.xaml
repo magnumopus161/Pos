@@ -18,7 +18,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="14" MaxWidth="1040">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="14">
                 <Border Style="{StaticResource PosCardBorderStyle}">
                     <StackPanel Spacing="2">
                         <TextBlock Text="{Binding AccountTitle, Mode=OneWay}" Style="{StaticResource PosCardTitleStyle}" />
@@ -64,7 +69,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

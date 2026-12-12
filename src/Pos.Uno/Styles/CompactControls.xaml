@@ -399,6 +399,14 @@
         <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 
+    <!-- Section / Tab Switcher styles share identical metrics so active selection never shifts neighbors -->
+    <Style x:Key="PosTabActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosPrimaryButtonStyle}" />
+
+    <Style x:Key="PosTabInactiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosOutlineButtonStyle}">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="12,5" />
+    </Style>
+
     <Style x:Key="PosDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosPrimaryButtonStyle}">
         <Setter Property="Background" Value="{StaticResource DestructiveBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource DestructiveBrush}" />

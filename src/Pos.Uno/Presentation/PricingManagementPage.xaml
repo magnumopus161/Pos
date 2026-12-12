@@ -21,7 +21,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1140">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding PricingEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <controls:PosAlert Severity="Warning"
@@ -150,7 +155,8 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- PriceBook Editor Overlay -->

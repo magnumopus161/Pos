@@ -46,8 +46,8 @@ public sealed partial class DataOnboardingPage : UserControl
 
     private void ApplyActiveTab(int section)
     {
-        var active = (Style)Application.Current.Resources["PosPrimaryButtonStyle"];
-        var outline = (Style)Application.Current.Resources["PosOutlineButtonStyle"];
+        var active = (Style)Application.Current.Resources["PosTabActiveButtonStyle"];
+        var outline = (Style)Application.Current.Resources["PosTabInactiveButtonStyle"];
 
         TabWizardBtn.Style = section == DataOnboardingModel.SectionWizard ? active : outline;
         TabImportBtn.Style = section == DataOnboardingModel.SectionImport ? active : outline;

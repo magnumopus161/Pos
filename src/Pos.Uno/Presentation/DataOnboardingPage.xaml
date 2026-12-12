@@ -20,7 +20,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <controls:PosAlert Severity="Warning"
@@ -37,10 +42,10 @@
 
                     <!-- Section navigation -->
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="TabWizardBtn" Tag="0" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Hướng dẫn thiết lập" />
-                        <Button x:Name="TabImportBtn" Tag="1" Click="OnSectionClicked" Style="{StaticResource PosPrimaryButtonStyle}" Content="Nhập CSV" />
-                        <Button x:Name="TabChecklistBtn" Tag="2" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Checklist Go-Live" />
-                        <Button x:Name="TabHistoryBtn" Tag="3" Click="OnSectionClicked" Style="{StaticResource PosOutlineButtonStyle}" Content="Lịch sử import" />
+                        <Button x:Name="TabWizardBtn" Tag="0" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Hướng dẫn thiết lập" />
+                        <Button x:Name="TabImportBtn" Tag="1" Click="OnSectionClicked" Style="{StaticResource PosTabActiveButtonStyle}" Content="Nhập CSV" />
+                        <Button x:Name="TabChecklistBtn" Tag="2" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Checklist Go-Live" />
+                        <Button x:Name="TabHistoryBtn" Tag="3" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Lịch sử import" />
                     </StackPanel>
 
                     <!-- Section 0: Wizard -->
@@ -198,12 +203,16 @@
                     <!-- Section 2: Checklist -->
                     <StackPanel x:Name="SectionChecklistPanel" Spacing="10" Visibility="Collapsed">
                         <Border Style="{StaticResource PosCardBorderStyle}">
-                            <Grid>
-                                <StackPanel Spacing="2">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Trạng thái sẵn sàng Go-Live" Style="{StaticResource PosCardTitleStyle}" />
                                     <TextBlock Text="{Binding ConfirmationText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" />
                                 </StackPanel>
-                                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                <Button Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                         Style="{StaticResource PosPrimaryButtonStyle}"
                                         IsEnabled="{Binding CanGoLive, Mode=OneWay}"
                                         Command="{Binding ConfirmGoLiveAsync}"
@@ -276,6 +285,7 @@
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

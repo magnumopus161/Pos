@@ -35,7 +35,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <controls:PosAlert Severity="Info"
                                    Message="{Binding GeneratedLabel, Mode=OneWay}" />
                 <controls:PosAlert Severity="Destructive"
@@ -246,7 +251,8 @@
                         </Border>
                     </Grid>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

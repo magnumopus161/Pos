@@ -25,18 +25,23 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1060">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <controls:PosAlert Severity="Destructive" Message="{Binding ErrorMessage, Mode=OneWay}" />
                 <controls:PosAlert Severity="Positive" Message="{Binding StatusMessage, Mode=OneWay}" />
 
                 <!-- Tabs Switcher -->
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                    <Button Style="{StaticResource PosTabInactiveButtonStyle}"
                             IsEnabled="{Binding CanManageUsers, Mode=OneWay}"
                             Tag="0"
                             Click="OnSelectTabClicked"
                             Content="Tài khoản" />
-                    <Button Style="{StaticResource PosOutlineButtonStyle}"
+                    <Button Style="{StaticResource PosTabInactiveButtonStyle}"
                             IsEnabled="{Binding CanManageRoles, Mode=OneWay}"
                             Tag="1"
                             Click="OnSelectTabClicked"
@@ -141,6 +146,7 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

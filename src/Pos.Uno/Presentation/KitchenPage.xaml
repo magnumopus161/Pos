@@ -31,7 +31,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <controls:PosField Label="Quầy nhận món">
                     <ComboBox x:Name="StationFilterCombo"
                               MinWidth="240"
@@ -135,7 +140,8 @@
                     <TextBlock Text="Hiển thị tối đa 500 phiếu gần nhất. Gửi lại tạo bản sao có nhãn IN LẠI, không tạo lượt chế biến hoặc đơn thanh toán mới."
                                Style="{StaticResource PosFieldDescriptionStyle}" />
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

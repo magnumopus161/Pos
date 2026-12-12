@@ -82,8 +82,8 @@ public sealed partial class SettingsPage : UserControl
 
     private void ApplyActiveTab(int section)
     {
-        var active = (Style)Application.Current.Resources["PosPrimaryButtonStyle"];
-        var outline = (Style)Application.Current.Resources["PosOutlineButtonStyle"];
+        var active = (Style)Application.Current.Resources["PosTabActiveButtonStyle"];
+        var outline = (Style)Application.Current.Resources["PosTabInactiveButtonStyle"];
 
         TabGeneralBtn.Style = section == 0 ? active : outline;
         TabPaymentBtn.Style = section == 1 ? active : outline;

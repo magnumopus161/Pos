@@ -14,7 +14,12 @@
         <controls:PosPageHeader Grid.Row="0" Title="Báo cáo chi nhánh" Subtitle="Chuỗi local-first" />
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding FeatureEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <controls:PosAlert Severity="Warning"
@@ -184,7 +189,8 @@
                         </Border>
                     </StackPanel>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

@@ -81,11 +81,11 @@ public sealed class UiNavigationAndLayoutPropertyTests
     }
 
     [Fact]
-    public void LoginModel_only_shows_connect_server_on_unenrolled_lan_client()
+    public async Task LoginModel_only_shows_connect_server_on_unenrolled_lan_client()
     {
         var roleGen = RoleGen();
 
-        Gen.Select(roleGen, Gen.Bool).Sample((role, enrolled) =>
+        await Gen.Select(roleGen, Gen.Bool).SampleAsync(async (role, enrolled) =>
         {
             var session = new StubSession();
             var settings = new StubSettingsStore();
@@ -94,9 +94,9 @@ public sealed class UiNavigationAndLayoutPropertyTests
             var enrollment = new StubEnrollment(enrolled);
             var model = new LoginModel(session, nav, lanEnrollment: enrollment, runtime: runtime);
 
-            model.RefreshEnrollmentAsync().AsTask().GetAwaiter().GetResult();
+            await model.RefreshEnrollmentAsync();
 
-            var showConnect = model.ShowConnectServer.Value().AsTask().GetAwaiter().GetResult();
+            var showConnect = await model.ShowConnectServer.Value();
             var expected = role == PosAppRole.LanClient && !enrolled;
             Assert.Equal(expected, showConnect);
         }, iter: 120);
@@ -161,6 +161,25 @@ public sealed class UiNavigationAndLayoutPropertyTests
 
             // Reject unimplemented WinUI WrapGrid on Uno Skia (use ItemsRepeater + UniformGridLayout instead).
             Assert.DoesNotContain("<WrapGrid", xaml, StringComparison.Ordinal);
+
+            // Operational PosPageHeader pages must anchor their body inside a left-aligned constrained Grid
+            // column instead of a bare centered StackPanel MaxWidth inside ScrollViewer (prevents wide-screen
+            // layout jumping when vertical scrollbars or tab content widths change). ConnectServerPage is a
+            // dedicated full-bleed pairing card rather than an operational back-office view.
+            if (xaml.Contains("<controls:PosPageHeader", StringComparison.Ordinal)
+                && !string.Equals(fileName, "ConnectServerPage.xaml", StringComparison.OrdinalIgnoreCase))
+            {
+                Assert.False(
+                    Regex.IsMatch(xaml, @"<ScrollViewer\b[^>]*>\s*<StackPanel\b[^>]*\bMaxWidth=""", RegexOptions.Singleline),
+                    $"{fileName} places a bare StackPanel MaxWidth directly inside ScrollViewer; wrap it in the left-anchored MaxWidth Grid.");
+            }
+
+            // Tab switcher buttons must share the PosTab* styles so active state never changes button width.
+            foreach (Match tabBtn in Regex.Matches(xaml, @"<Button\b[^>]*Click=""On(?:Section|SelectTab)Clicked""[^>]*>"))
+            {
+                Assert.DoesNotContain("PosOutlineButtonStyle", tabBtn.Value, StringComparison.Ordinal);
+                Assert.DoesNotContain("PosPrimaryButtonStyle", tabBtn.Value, StringComparison.Ordinal);
+            }
 
             // Detect wide unwrapping horizontal StackPanel rows holding >= 5 ToggleSwitches or >= 5 unconditional buttons
             // that would clip at narrow viewports (< 1024px).

@@ -25,7 +25,12 @@
         </controls:PosPageHeader>
 
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="12" MaxWidth="1120">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1120" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="12">
                 <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                     <controls:PosAlert Severity="Destructive" Message="{Binding LanBannerMessage, Mode=OneWay}" />
                 </StackPanel>
@@ -175,7 +180,8 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>
