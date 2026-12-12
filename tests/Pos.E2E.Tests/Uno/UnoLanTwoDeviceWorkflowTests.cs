@@ -65,16 +65,17 @@ public sealed class UnoLanTwoDeviceWorkflowTests
     [Test]
     public async Task ConnectServerPage_RejectsInvalidEndpointAndSupportsReturnNavigation()
     {
-        await using var app = await UnoDesktopApp.StartAsync();
-        await app.Ui.SetupLoginAndOpenShiftAsync();
+        await using var app = await UnoDesktopApp.StartAsync(dllPath: UnoDesktopApp.EnsureRoleDll("LanClient"));
+        await app.Ui.WaitForTextAsync("Thiết bị chưa ghép máy chủ");
 
-        await app.Ui.NavigateAndAssertAsync("Kết nối máy chủ LAN", "Xin kết nối máy chủ");
+        await app.Ui.ClickByTextAsync("Kết nối máy chủ LAN", exactMatch: true);
+        await app.Ui.WaitForTextAsync("Xin kết nối máy chủ");
         await app.Ui.SetEditValueAsync(0, "http://insecure-host");
         await app.Ui.ClickByTextAsync("Xin kết nối máy chủ", exactMatch: true);
         await app.Ui.WaitForTextAsync("HTTPS");
 
         await app.Ui.ClickByTextAsync("Quay lại đăng nhập", exactMatch: true);
-        await app.Ui.WaitForAnyTextAsync(["Đăng nhập POS", "Đơn hàng hiện tại"]);
+        await app.Ui.WaitForTextAsync("Đăng nhập POS");
     }
 
     [Test]

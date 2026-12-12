@@ -11,29 +11,32 @@ public sealed partial class LoginModel
     private readonly IDataOnboardingService? _onboarding;
     private readonly NavigationCoordinator _navigation;
     private readonly IUnoLanClientEnrollment? _lanEnrollment;
+    private readonly PosAppRole _role;
 
     public LoginModel(
         IPosSession auth,
         NavigationCoordinator navigation,
         IDataOnboardingService? onboarding = null,
-        IUnoLanClientEnrollment? lanEnrollment = null)
+        IUnoLanClientEnrollment? lanEnrollment = null,
+        IPosAppRuntime? runtime = null)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _onboarding = onboarding;
         _lanEnrollment = lanEnrollment;
+        _role = runtime?.Role ?? PosAppRole.Local;
     }
 
-    // A LAN Client that has not been enrolled yet must be able to reach the pairing screen from the
-    // login page; without it the device can never sign in.
+    // Only a LAN Client terminal that has not been enrolled yet needs the pairing entry on the login page.
     public IState<bool> ShowConnectServer => State.Value(this, () => false);
     public IState<string> ConnectServerHint => State.Value(this, () => string.Empty);
 
     public async ValueTask RefreshEnrollmentAsync(CancellationToken ct = default)
     {
-        if (_lanEnrollment is null)
+        if (_role != PosAppRole.LanClient || _lanEnrollment is null)
         {
             await ShowConnectServer.SetAsync(false, ct);
+            await ConnectServerHint.UpdateAsync(_ => string.Empty, ct);
             return;
         }
 
@@ -42,7 +45,7 @@ public sealed partial class LoginModel
         await ConnectServerHint.UpdateAsync(
             _ => configured
                 ? string.Empty
-                : "Thiết bị chưa ghép máy chủ. Ghép nối trước khi đăng nhập.",
+                : "Thiết bị chưa ghép máy chủ LAN. Máy thu ngân phụ cần ghép nối trước khi đăng nhập.",
             ct);
     }
 

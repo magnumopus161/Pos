@@ -16,13 +16,22 @@
         <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1120">
                 <!-- Section Switcher -->
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="TabGeneralBtn" Style="{StaticResource PosPrimaryButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
-                    <Button x:Name="TabPaymentBtn" Style="{StaticResource PosOutlineButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
-                    <Button x:Name="TabPrintBtn" Style="{StaticResource PosOutlineButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
-                    <Button x:Name="TabShiftsBtn" Style="{StaticResource PosOutlineButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
-                    <Button x:Name="TabFeaturesBtn" Style="{StaticResource PosOutlineButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
-                </StackPanel>
+                <Grid ColumnSpacing="6" RowSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Button x:Name="TabGeneralBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosPrimaryButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
+                    <Button x:Name="TabPaymentBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
+                    <Button x:Name="TabPrintBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
+                    <Button x:Name="TabShiftsBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
+                    <Button x:Name="TabFeaturesBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
+                </Grid>
 
                 <!-- 0: GENERAL IDENTITY & VAT -->
                 <StackPanel x:Name="SectionGeneralPanel" Spacing="12">
@@ -144,15 +153,24 @@
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="12">
                             <TextBlock Text="Phương thức thanh toán &amp; PayOS" Style="{StaticResource PosCardTitleStyle}" />
-                            <StackPanel Orientation="Horizontal" Spacing="20">
-                                <ToggleSwitch Header="Tiền mặt" IsOn="{Binding CashEnabled, Mode=TwoWay}" />
-                                <ToggleSwitch Header="QR PayOS" IsOn="{Binding QrEnabled, Mode=TwoWay}" />
-                                <ToggleSwitch Header="Thẻ / EDC" IsOn="{Binding CardEnabled, Mode=TwoWay}" />
-                                <ToggleSwitch Header="Chia tiền mặt + QR" IsOn="{Binding SplitEnabled, Mode=TwoWay}" />
-                                <ToggleSwitch Header="Tự mở két khi thu tiền mặt"
+                            <Grid ColumnSpacing="14" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ToggleSwitch Grid.Row="0" Grid.Column="0" Header="Tiền mặt" IsOn="{Binding CashEnabled, Mode=TwoWay}" />
+                                <ToggleSwitch Grid.Row="0" Grid.Column="1" Header="QR PayOS" IsOn="{Binding QrEnabled, Mode=TwoWay}" />
+                                <ToggleSwitch Grid.Row="0" Grid.Column="2" Header="Thẻ / EDC" IsOn="{Binding CardEnabled, Mode=TwoWay}" />
+                                <ToggleSwitch Grid.Row="1" Grid.Column="0" Header="Chia tiền mặt + QR" IsOn="{Binding SplitEnabled, Mode=TwoWay}" />
+                                <ToggleSwitch Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Header="Tự mở két khi thu tiền mặt"
                                               IsEnabled="{Binding CashDrawerFeatureEnabled, Mode=OneWay}"
                                               IsOn="{Binding AutoOpenCashDrawer, Mode=TwoWay}" />
-                            </StackPanel>
+                            </Grid>
 
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
@@ -405,13 +423,22 @@
                                     <PasswordBox x:Name="InvoiceClientSecretBox" Style="{StaticResource PosCompactPasswordStyle}" PasswordChanged="OnInvoiceClientSecretChanged" />
                                 </controls:PosField>
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Style="{StaticResource PosPrimaryButtonStyle}" Click="OnSaveReceiptSettingsClicked" Content="Lưu máy in &amp; HĐĐT" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}" Click="OnTestPrintClicked" Content="In thử bill" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding SaveEInvoiceCredentialsAsync}" Content="Lưu credential Xinvoice" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding DeleteEInvoiceCredentialsAsync}" Content="Xóa credential" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding TestEInvoiceAsync}" Content="Kiểm tra kết nối HĐĐT" />
-                            </StackPanel>
+                            <Grid ColumnSpacing="8" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource PosPrimaryButtonStyle}" Click="OnSaveReceiptSettingsClicked" Content="Lưu máy in &amp; HĐĐT" />
+                                <Button Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Click="OnTestPrintClicked" Content="In thử bill" />
+                                <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding SaveEInvoiceCredentialsAsync}" Content="Lưu credential Xinvoice" />
+                                <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding DeleteEInvoiceCredentialsAsync}" Content="Xóa credential" />
+                                <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding TestEInvoiceAsync}" Content="Kiểm tra kết nối HĐĐT" />
+                            </Grid>
                             <StackPanel Visibility="{Binding ReceiptError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                 <controls:PosAlert Severity="Destructive" Message="{Binding ReceiptMessage, Mode=OneWay}" />
                             </StackPanel>
@@ -588,44 +615,62 @@
                             <Border Style="{StaticResource PosSecondaryPanelStyle}">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="Kho &amp; Công thức" Style="{StaticResource PosFieldLabelStyle}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="18">
-                                        <ToggleSwitch Header="Kho nguyên liệu" IsOn="{Binding FeatureInventory, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Định mức công thức" IsOn="{Binding FeatureRecipe, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Nhập hàng &amp; NCC" IsOn="{Binding FeaturePurchasing, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Cảnh báo hết hàng" IsOn="{Binding FeatureStockAlerts, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Chặn bán khi hết" IsOn="{Binding FeatureHardBlock, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Cho phép âm kho" IsOn="{Binding FeatureAllowNegative, Mode=TwoWay}" />
-                                    </StackPanel>
+                                    <Grid ColumnSpacing="14" RowSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="0" Header="Kho nguyên liệu" IsOn="{Binding FeatureInventory, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="1" Header="Định mức công thức" IsOn="{Binding FeatureRecipe, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="2" Header="Nhập hàng &amp; NCC" IsOn="{Binding FeaturePurchasing, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="0" Header="Cảnh báo hết hàng" IsOn="{Binding FeatureStockAlerts, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Chặn bán khi hết" IsOn="{Binding FeatureHardBlock, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="2" Header="Cho phép âm kho" IsOn="{Binding FeatureAllowNegative, Mode=TwoWay}" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource PosSecondaryPanelStyle}">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="Vận hành &amp; Thương mại" Style="{StaticResource PosFieldLabelStyle}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="18">
-                                        <ToggleSwitch Header="Khách hàng" IsOn="{Binding FeatureCustomers, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Đặt bàn" IsOn="{Binding FeatureReservations, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Sơ đồ bàn" IsOn="{Binding FeatureDining, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Khuyến mãi" IsOn="{Binding FeaturePromotions, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Bảng giá &amp; phụ thu" IsOn="{Binding FeaturePricing, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Báo cáo doanh thu" IsOn="{Binding FeatureReports, Mode=TwoWay}" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="18">
-                                        <ToggleSwitch Header="Sổ quỹ" IsOn="{Binding FeatureCashLedger, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Kết ca" IsOn="{Binding FeatureShifts, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Self-order LAN" IsOn="{Binding FeatureSelfOrder, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Đơn online" IsOn="{Binding FeatureOnlineOrders, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Nhân sự" IsOn="{Binding FeatureWorkforce, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Điều chỉnh tài chính" IsOn="{Binding FeatureFinancialCorrections, Mode=TwoWay}" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="18">
-                                        <ToggleSwitch Header="Đối soát thanh toán" IsOn="{Binding FeaturePaymentReconciliation, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="HĐĐT" IsOn="{Binding FeatureEInvoices, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Báo cáo chi nhánh" IsOn="{Binding FeatureBranchReports, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Hỗ trợ phần cứng" IsOn="{Binding FeatureHardwareSupport, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Bảo vệ dữ liệu" IsOn="{Binding FeatureDataProtection, Mode=TwoWay}" />
-                                        <ToggleSwitch Header="Nhập dữ liệu" IsOn="{Binding FeatureDataOnboarding, Mode=TwoWay}" />
-                                    </StackPanel>
+                                    <Grid ColumnSpacing="14" RowSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="0" Header="Khách hàng" IsOn="{Binding FeatureCustomers, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="1" Header="Đặt bàn" IsOn="{Binding FeatureReservations, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="0" Grid.Column="2" Header="Sơ đồ bàn" IsOn="{Binding FeatureDining, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="0" Header="Khuyến mãi" IsOn="{Binding FeaturePromotions, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="1" Header="Bảng giá &amp; phụ thu" IsOn="{Binding FeaturePricing, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="1" Grid.Column="2" Header="Báo cáo doanh thu" IsOn="{Binding FeatureReports, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="2" Grid.Column="0" Header="Sổ quỹ" IsOn="{Binding FeatureCashLedger, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="2" Grid.Column="1" Header="Kết ca" IsOn="{Binding FeatureShifts, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="2" Grid.Column="2" Header="Self-order LAN" IsOn="{Binding FeatureSelfOrder, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="3" Grid.Column="0" Header="Đơn online" IsOn="{Binding FeatureOnlineOrders, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="3" Grid.Column="1" Header="Nhân sự" IsOn="{Binding FeatureWorkforce, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="3" Grid.Column="2" Header="Điều chỉnh tài chính" IsOn="{Binding FeatureFinancialCorrections, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="4" Grid.Column="0" Header="Đối soát thanh toán" IsOn="{Binding FeaturePaymentReconciliation, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="4" Grid.Column="1" Header="HĐĐT" IsOn="{Binding FeatureEInvoices, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="4" Grid.Column="2" Header="Báo cáo chi nhánh" IsOn="{Binding FeatureBranchReports, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="5" Grid.Column="0" Header="Hỗ trợ phần cứng" IsOn="{Binding FeatureHardwareSupport, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="5" Grid.Column="1" Header="Bảo vệ dữ liệu" IsOn="{Binding FeatureDataProtection, Mode=TwoWay}" />
+                                        <ToggleSwitch Grid.Row="5" Grid.Column="2" Header="Nhập dữ liệu" IsOn="{Binding FeatureDataOnboarding, Mode=TwoWay}" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 

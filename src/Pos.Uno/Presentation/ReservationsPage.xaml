@@ -114,23 +114,27 @@
                                     </Grid>
 
                                     <!-- Actions Row -->
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditClicked" Content="Sửa"
-                                                Visibility="{Binding CanConfirm, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnConfirmClicked" Content="Xác nhận"
-                                                Visibility="{Binding CanConfirm, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnArrivedClicked" Content="Đã đến"
-                                                Visibility="{Binding CanMarkArrived, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosPrimaryButtonStyle}" Tag="{Binding}" Click="OnCheckInClicked" Content="Xếp bàn"
-                                                Visibility="{Binding CanCheckIn, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnCompleteClicked" Content="Hoàn tất"
-                                                Visibility="{Binding CanComplete, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnCancelClicked" Content="Hủy"
-                                                Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosGhostButtonStyle}" Tag="{Binding}" Click="OnNoShowClicked" Content="No-show"
-                                                Visibility="{Binding CanNoShow, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnDepositClicked" Content="Tiền cọc" />
-                                        <Button Style="{StaticResource PosGhostButtonStyle}" Tag="{Binding}" Click="OnAuditClicked" Content="Lịch sử" />
+                                    <StackPanel Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnEditClicked" Content="Sửa"
+                                                    Visibility="{Binding CanConfirm, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnConfirmClicked" Content="Xác nhận"
+                                                    Visibility="{Binding CanConfirm, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnArrivedClicked" Content="Đã đến"
+                                                    Visibility="{Binding CanMarkArrived, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosPrimaryButtonStyle}" Tag="{Binding}" Click="OnCheckInClicked" Content="Xếp bàn"
+                                                    Visibility="{Binding CanCheckIn, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding Id}" Click="OnCompleteClicked" Content="Hoàn tất"
+                                                    Visibility="{Binding CanComplete, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnCancelClicked" Content="Hủy"
+                                                    Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosGhostButtonStyle}" Tag="{Binding}" Click="OnNoShowClicked" Content="No-show"
+                                                    Visibility="{Binding CanNoShow, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource PosOutlineButtonStyle}" Tag="{Binding}" Click="OnDepositClicked" Content="Tiền cọc" />
+                                            <Button Style="{StaticResource PosGhostButtonStyle}" Tag="{Binding}" Click="OnAuditClicked" Content="Lịch sử" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

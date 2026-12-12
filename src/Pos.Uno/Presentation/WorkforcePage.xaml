@@ -84,15 +84,16 @@
                         </Border>
 
                         <!-- Report Summary Cards -->
-                        <ItemsControl ItemsSource="{Binding ReportCards, Mode=OneWay}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapGrid Orientation="Horizontal" MaximumRowsOrColumns="3" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
+                        <ItemsRepeater ItemsSource="{Binding ReportCards, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout MinItemWidth="280"
+                                                   MinRowSpacing="10"
+                                                   MinColumnSpacing="10"
+                                                   ItemsStretch="Fill" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Style="{StaticResource PosCardBorderStyle}" Width="350" Margin="0,0,10,10">
+                                    <Border Style="{StaticResource PosCardBorderStyle}">
                                         <StackPanel Spacing="4">
                                             <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MutedForegroundBrush}" />
                                             <TextBlock Text="{Binding WorkedHoursText}" FontSize="20" FontWeight="Bold" />
@@ -100,8 +101,8 @@
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
 
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>

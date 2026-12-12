@@ -18,6 +18,7 @@
                         IsBackButtonVisible="Auto"
                         PaneTitle="ORKOI"
                         OpenPaneLength="220"
+                        CompactModeThresholdWidth="500"
                         Background="{StaticResource BackgroundBrush}"
                         Visibility="Collapsed"
                         ItemInvoked="OnNavItemInvoked"

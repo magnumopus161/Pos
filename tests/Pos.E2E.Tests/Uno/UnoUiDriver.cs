@@ -781,6 +781,179 @@ public sealed class UnoUiDriver
         return "Clickable controls: " + string.Join(" | ", names);
     }
 
+    public sealed record UiScrollBarInfo(
+        string AutomationId,
+        string Name,
+        OrientationType Orientation,
+        bool IsOffscreen,
+        double Left,
+        double Top,
+        double Width,
+        double Height);
+
+    public sealed record UiScrollContainerInfo(
+        string AutomationId,
+        string Name,
+        bool HorizontallyScrollable,
+        bool VerticallyScrollable,
+        double HorizontalViewSize,
+        double VerticalViewSize,
+        double Left,
+        double Top,
+        double Width,
+        double Height);
+
+    public IReadOnlyList<UiScrollBarInfo> GetVisibleScrollBars()
+    {
+        var result = new List<UiScrollBarInfo>();
+        try
+        {
+            var nodes = _root.FindAll(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ScrollBar));
+            foreach (AutomationElement node in nodes)
+            {
+                try
+                {
+                    var rect = node.Current.BoundingRectangle;
+                    if (node.Current.IsOffscreen || rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0)
+                    {
+                        continue;
+                    }
+
+                    result.Add(new UiScrollBarInfo(
+                        node.Current.AutomationId ?? string.Empty,
+                        node.Current.Name ?? string.Empty,
+                        node.Current.Orientation,
+                        node.Current.IsOffscreen,
+                        rect.Left,
+                        rect.Top,
+                        rect.Width,
+                        rect.Height));
+                }
+                catch (ElementNotAvailableException ex)
+                {
+                    Trace.WriteLine($"Ignoring transient UIA scrollbar teardown: {ex.Message}");
+                }
+            }
+        }
+        catch (ElementNotAvailableException ex)
+        {
+            Trace.WriteLine($"Ignoring transient UIA tree refresh: {ex.Message}");
+        }
+        return result;
+    }
+
+    public IReadOnlyList<UiScrollContainerInfo> GetScrollableContainers()
+    {
+        var result = new List<UiScrollContainerInfo>();
+        try
+        {
+            var cond = new PropertyCondition(AutomationElement.IsScrollPatternAvailableProperty, true);
+            var nodes = _root.FindAll(TreeScope.Descendants, cond);
+            foreach (AutomationElement node in nodes)
+            {
+                try
+                {
+                    if (!node.TryGetCurrentPattern(ScrollPattern.Pattern, out var patternObj)
+                        || patternObj is not ScrollPattern scroll)
+                    {
+                        continue;
+                    }
+
+                    var current = scroll.Current;
+                    var rect = node.Current.BoundingRectangle;
+                    if (node.Current.IsOffscreen || rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0)
+                    {
+                        continue;
+                    }
+
+                    result.Add(new UiScrollContainerInfo(
+                        node.Current.AutomationId ?? string.Empty,
+                        node.Current.Name ?? string.Empty,
+                        current.HorizontallyScrollable,
+                        current.VerticallyScrollable,
+                        current.HorizontalViewSize,
+                        current.VerticalViewSize,
+                        rect.Left,
+                        rect.Top,
+                        rect.Width,
+                        rect.Height));
+                }
+                catch (ElementNotAvailableException ex)
+                {
+                    Trace.WriteLine($"Ignoring transient UIA scroll container teardown: {ex.Message}");
+                }
+            }
+        }
+        catch (ElementNotAvailableException ex)
+        {
+            Trace.WriteLine($"Ignoring transient UIA scroll container refresh: {ex.Message}");
+        }
+        return result;
+    }
+
+    public IReadOnlyList<string> GetClippedVisibleControls()
+    {
+        var clipped = new List<string>();
+        try
+        {
+            var winRect = _root.Current.BoundingRectangle;
+            if (winRect.IsEmpty || winRect.Width <= 0)
+            {
+                return clipped;
+            }
+
+            var cond = new OrCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            var nodes = _root.FindAll(TreeScope.Descendants, cond);
+            foreach (AutomationElement node in nodes)
+            {
+                try
+                {
+                    var name = node.Current.Name ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        continue;
+                    }
+
+                    var rect = node.Current.BoundingRectangle;
+                    if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0)
+                    {
+                        continue;
+                    }
+
+                    // Window bounds allow small 8px native border tolerance.
+                    if (rect.Left < winRect.Left - 8 || rect.Right > winRect.Right + 8)
+                    {
+                        clipped.Add($"{node.Current.ControlType.ProgrammaticName}:'{name}' rect={rect} vs win={winRect}");
+                    }
+                }
+                catch (ElementNotAvailableException ex)
+                {
+                    Trace.WriteLine($"Ignoring transient UIA control bounds read: {ex.Message}");
+                }
+            }
+        }
+        catch (ElementNotAvailableException ex)
+        {
+            Trace.WriteLine($"Ignoring transient UIA control scan: {ex.Message}");
+        }
+        return clipped;
+    }
+
+    public string DescribeScrollState()
+    {
+        var bars = GetVisibleScrollBars();
+        var containers = GetScrollableContainers();
+        return $"WindowRect={_root.Current.BoundingRectangle}; "
+            + $"ScrollBars({bars.Count})=[{string.Join(" | ", bars.Select(b => $"{b.Orientation}:'{b.AutomationId}'/'{b.Name}'@{b.Left:0},{b.Top:0} {b.Width:0}x{b.Height:0}"))}]; "
+            + $"ScrollContainers({containers.Count})=[{string.Join(" | ", containers.Select(c => $"'{c.AutomationId}'/'{c.Name}' H={c.HorizontallyScrollable}({c.HorizontalViewSize:0}%) V={c.VerticallyScrollable}({c.VerticalViewSize:0}%) @{c.Left:0},{c.Top:0} {c.Width:0}x{c.Height:0}"))}]";
+    }
+
     public bool HasText(string needle, bool exactMatch = false)
         => GetAllTexts().Any(t => Matches(t, needle, exactMatch));
 

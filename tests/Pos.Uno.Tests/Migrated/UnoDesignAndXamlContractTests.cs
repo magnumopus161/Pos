@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Pos.Core;
 using Pos.Uno.Services;
@@ -6,16 +7,25 @@ namespace Pos.Uno.Tests.Migrated;
 
 public sealed class UnoDesignAndXamlContractTests
 {
-    private static string FindRepoRoot()
+    private static string FindRepoRoot([CallerFilePath] string callerPath = "")
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
+        foreach (var start in new[]
+                 {
+                     AppContext.BaseDirectory,
+                     Directory.GetCurrentDirectory(),
+                     string.IsNullOrEmpty(callerPath) ? string.Empty : Path.GetDirectoryName(callerPath) ?? string.Empty
+                 })
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Pos.slnx")))
+            if (string.IsNullOrWhiteSpace(start)) continue;
+            var dir = new DirectoryInfo(start);
+            while (dir is not null)
             {
-                return dir.FullName;
+                if (File.Exists(Path.Combine(dir.FullName, "Pos.slnx")))
+                {
+                    return dir.FullName;
+                }
+                dir = dir.Parent;
             }
-            dir = dir.Parent;
         }
         throw new DirectoryNotFoundException("Could not locate repository root containing Pos.slnx.");
     }
