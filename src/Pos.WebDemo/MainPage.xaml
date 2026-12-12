@@ -1,0 +1,414 @@
+<UserControl
+    x:Class="Pos.WebDemo.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Demo Notice Strip -->
+        <Border Grid.Row="0"
+                Background="{StaticResource AccentBrush}"
+                BorderBrush="{StaticResource SecondaryButtonBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,8">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Background="{StaticResource PrimaryBrush}" CornerRadius="6" Padding="8,2">
+                        <TextBlock Text="WEB DEMO"
+                                   FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource PrimaryForegroundBrush}" />
+                    </Border>
+                    <TextBlock Text="Chạy trực tiếp trên trình duyệt bằng Uno Platform WebAssembly + logic tính tiền Pos.Core · Dữ liệu lưu tạm trong phiên"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource AccentForegroundBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Style="{StaticResource PosOutlineButtonStyle}"
+                        MinHeight="28"
+                        Padding="10,3"
+                        Click="OnResetDemoClicked"
+                        Content="Làm mới demo" />
+            </Grid>
+        </Border>
+
+        <!-- Navigation Shell -->
+        <NavigationView x:Name="DemoNavView"
+                        Grid.Row="1"
+                        IsSettingsVisible="False"
+                        IsBackButtonVisible="Collapsed"
+                        PaneTitle="ORKOI DEMO"
+                        OpenPaneLength="210"
+                        CompactModeThresholdWidth="640"
+                        Background="{StaticResource BackgroundBrush}"
+                        SelectionChanged="OnNavSelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Bán hàng" Tag="sales" IsSelected="True">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7BF;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Thanh toán" Tag="checkout">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8C7;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Bill &amp; Đơn hàng" Tag="orders">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A5;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Báo cáo ca" Tag="reports">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <Grid>
+                <!-- 1. SALES WORKSPACE -->
+                <Grid x:Name="SalesView" ColumnSpacing="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="360" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Catalog Column -->
+                    <Grid Grid.Column="0" Padding="16" RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Style="{StaticResource PosCardBorderStyle}" Padding="12">
+                            <StackPanel Spacing="10">
+                                <TextBox x:Name="SearchBox"
+                                         Style="{StaticResource PosCompactInputStyle}"
+                                         PlaceholderText="Tìm món trà sữa, trà lài, matcha..."
+                                         TextChanged="OnSearchChanged" />
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Phục vụ" Style="{StaticResource PosFieldLabelStyle}" />
+                                        <ComboBox x:Name="ServiceCombo" HorizontalAlignment="Stretch" SelectionChanged="OnServiceChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Danh mục" Style="{StaticResource PosFieldLabelStyle}" />
+                                        <ComboBox x:Name="CategoryCombo" HorizontalAlignment="Stretch" SelectionChanged="OnCategoryChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Chính sách VAT" Style="{StaticResource PosFieldLabelStyle}" />
+                                        <ComboBox x:Name="VatCombo" HorizontalAlignment="Stretch" SelectionChanged="OnVatChanged">
+                                            <ComboBoxItem Content="Đã gồm VAT 8%" Tag="inc8" IsSelected="True" />
+                                            <ComboBoxItem Content="Cộng thêm VAT 10%" Tag="exc10" />
+                                            <ComboBoxItem Content="Không tính VAT (0%)" Tag="zero" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                            <ItemsRepeater x:Name="ProductsRepeater">
+                                <ItemsRepeater.Layout>
+                                    <UniformGridLayout MinItemWidth="172"
+                                                       MinItemHeight="224"
+                                                       MinRowSpacing="10"
+                                                       MinColumnSpacing="10"
+                                                       ItemsStretch="Fill" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Click="OnProductClicked"
+                                                Tag="{Binding}"
+                                                Style="{StaticResource PosOutlineButtonStyle}"
+                                                CornerRadius="10"
+                                                HorizontalAlignment="Stretch"
+                                                VerticalAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                VerticalContentAlignment="Stretch"
+                                                Padding="10">
+                                            <Grid RowSpacing="8">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="124" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Border Grid.Row="0" CornerRadius="8" Padding="8" Background="{StaticResource SecondaryBrush}">
+                                                    <Image Source="{Binding ImageUri}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Row="1" Spacing="2">
+                                                    <TextBlock Text="{Binding Product.Category}" FontSize="11" Foreground="{StaticResource MutedForegroundBrush}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Product.Name}" FontFamily="{StaticResource PosUiSemiBoldFontFamily}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <Grid Grid.Row="2">
+                                                    <TextBlock Text="{Binding PriceFormatted}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Tùy chọn" FontSize="10" Foreground="{StaticResource MutedForegroundBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- Cart Column -->
+                    <Border Grid.Column="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,14">
+                                <Grid>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Đơn hàng hiện tại" Style="{StaticResource PosPageTitleStyle}" />
+                                        <TextBlock x:Name="CartMetaText" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentForegroundBrush}" />
+                                    </StackPanel>
+                                    <Button HorizontalAlignment="Right" Style="{StaticResource PosGhostButtonStyle}" Click="OnClearCartClicked" Padding="8" Content="Xóa hết" />
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Row="1">
+                                <StackPanel x:Name="CartEmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Spacing="8">
+                                    <Border Width="48" Height="48" CornerRadius="24" Background="{StaticResource AccentBrush}" HorizontalAlignment="Center">
+                                        <FontIcon Glyph="&#xE7BF;" FontSize="19" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="Chạm vào món bên trái để chọn size, đá, topping và tạo bill demo." FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" TextAlignment="Center" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <ScrollViewer x:Name="CartScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                                    <StackPanel x:Name="CartLinesPanel" Padding="12" Spacing="8" />
+                                </ScrollViewer>
+                            </Grid>
+
+                            <Border Grid.Row="2" Background="{StaticResource SecondaryBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="SalesStatusText" FontSize="12" Foreground="{StaticResource PositiveTextBrush}" Visibility="Collapsed" TextWrapping="Wrap" />
+                                    <Grid>
+                                        <TextBlock Text="Tạm tính" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                        <TextBlock x:Name="SubtotalText" FontFamily="{StaticResource PosMonoFontFamily}" FontSize="12" Foreground="{StaticResource ForegroundBrush}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid x:Name="VatRowGrid">
+                                        <TextBlock x:Name="VatLabelText" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                        <TextBlock x:Name="VatValueText" FontFamily="{StaticResource PosMonoFontFamily}" FontSize="12" Foreground="{StaticResource ForegroundBrush}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,4" />
+                                    <Grid>
+                                        <TextBlock Text="Tổng cộng" FontFamily="{StaticResource PosUiBoldFontFamily}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource ForegroundBrush}" />
+                                        <TextBlock x:Name="TotalText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid ColumnSpacing="8" Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="SaveBillBtn" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" Height="38" Click="OnSaveBillClicked" Content="Lưu bill" />
+                                        <Button x:Name="GoCheckoutBtn" Grid.Column="1" Style="{StaticResource PosPrimaryButtonStyle}" Height="38" HorizontalAlignment="Stretch" Click="OnGoCheckoutClicked" Content="Thanh toán" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- 2. CHECKOUT VIEW -->
+                <Grid x:Name="CheckoutView" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="420" />
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0" Padding="20" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                        <StackPanel Spacing="12" MaxWidth="680">
+                            <Border Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="10">
+                                    <Grid>
+                                        <TextBlock Text="Chi tiết đơn thanh toán" Style="{StaticResource PosCardTitleStyle}" />
+                                        <Button HorizontalAlignment="Right" Style="{StaticResource PosOutlineButtonStyle}" Click="OnBackToSalesClicked" Content="Quay lại bán hàng" />
+                                    </Grid>
+                                    <StackPanel x:Name="CheckoutSummaryLines" Spacing="6" />
+                                    <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                        <Grid>
+                                            <TextBlock Text="Cần thanh toán" FontSize="14" FontWeight="Bold" Foreground="{StaticResource ForegroundBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CheckoutTotalText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="ReceiptPreviewCard" Style="{StaticResource PosCardBorderStyle}" Visibility="Collapsed">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Bản xem trước hóa đơn nhiệt 80mm (Pos.Core.Receipt)" Style="{StaticResource PosCardTitleStyle}" />
+                                    <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                        <TextBlock x:Name="LastReceiptText" FontFamily="{StaticResource PosMonoFontFamily}" FontSize="12" Foreground="{StaticResource ForegroundBrush}" TextWrapping="NoWrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Column="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0" Padding="18">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Thu tiền &amp; hoàn tất đơn" Style="{StaticResource PosCardTitleStyle}" />
+
+                            <Border Style="{StaticResource PosTabStripBorderStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Button x:Name="PayCashTab" Style="{StaticResource PosTabActiveButtonStyle}" Tag="cash" Click="OnPaymentMethodClicked" Content="Tiền mặt" />
+                                    <Button x:Name="PayQrTab" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="qr" Click="OnPaymentMethodClicked" Content="Chuyển khoản QR" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel x:Name="CashPanel" Spacing="10">
+                                <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                    <StackPanel Spacing="6">
+                                        <Grid>
+                                            <TextBlock Text="Khách đưa" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                            <TextBlock x:Name="TenderedText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Grid>
+                                            <TextBlock Text="Tiền thối lại" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
+                                            <TextBlock x:Name="ChangeDueText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PositiveTextBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Grid ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Style="{StaticResource PosSecondaryButtonStyle}" HorizontalAlignment="Stretch" Click="OnExactCashClicked" Content="Vừa đủ" />
+                                    <Button Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" Tag="50000" Click="OnQuickCashClicked" Content="50k" />
+                                    <Button Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" Tag="100000" Click="OnQuickCashClicked" Content="100k" />
+                                    <Button Grid.Column="3" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" Tag="500000" Click="OnQuickCashClicked" Content="500k" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="6" RowSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="40" />
+                                        <RowDefinition Height="40" />
+                                        <RowDefinition Height="40" />
+                                        <RowDefinition Height="40" />
+                                    </Grid.RowDefinitions>
+                                    <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="1" Click="OnKeypadClicked" Content="1" />
+                                    <Button Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="2" Click="OnKeypadClicked" Content="2" />
+                                    <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="3" Click="OnKeypadClicked" Content="3" />
+                                    <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="4" Click="OnKeypadClicked" Content="4" />
+                                    <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="5" Click="OnKeypadClicked" Content="5" />
+                                    <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="6" Click="OnKeypadClicked" Content="6" />
+                                    <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="7" Click="OnKeypadClicked" Content="7" />
+                                    <Button Grid.Row="2" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="8" Click="OnKeypadClicked" Content="8" />
+                                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="9" Click="OnKeypadClicked" Content="9" />
+                                    <Button Grid.Row="3" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="000" Click="OnKeypadClicked" Content="000" />
+                                    <Button Grid.Row="3" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="0" Click="OnKeypadClicked" Content="0" />
+                                    <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource PosSecondaryButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="OnBackspaceClicked" ToolTipService.ToolTip="Xóa lùi">
+                                        <FontIcon Glyph="&#xE750;" FontSize="14" />
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+
+                            <Border x:Name="QrPanel" Style="{StaticResource PosSecondaryPanelStyle}" Visibility="Collapsed">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Chế độ QR Demo (PayOS / VietQR)" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock Text="Khi bấm Hoàn tất đơn hàng, hệ thống mô phỏng nhận thanh toán QR thành công và xuất bill nhiệt ngay." Style="{StaticResource PosFieldDescriptionStyle}" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="CheckoutErrorText" FontSize="12" Foreground="{StaticResource DestructiveTextBrush}" Visibility="Collapsed" TextWrapping="Wrap" />
+
+                            <Button x:Name="CompletePaymentBtn"
+                                    Style="{StaticResource PosPrimaryButtonStyle}"
+                                    HorizontalAlignment="Stretch"
+                                    Height="40"
+                                    Click="OnCompletePaymentClicked"
+                                    Content="Hoàn tất &amp; in hóa đơn" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 3. OPEN BILLS & ORDERS VIEW -->
+                <ScrollViewer x:Name="OrdersView" Visibility="Collapsed" Padding="20" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                    <Grid MaxWidth="1120" HorizontalAlignment="Left" ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Bill đang mở (chưa thanh toán)" Style="{StaticResource PosCardTitleStyle}" />
+                                <StackPanel x:Name="OpenBillsPanel" Spacing="8" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Đơn đã thanh toán &amp; hóa đơn nhiệt" Style="{StaticResource PosCardTitleStyle}" />
+                                <StackPanel x:Name="CompletedOrdersPanel" Spacing="8" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- 4. REPORTS VIEW -->
+                <ScrollViewer x:Name="ReportsView" Visibility="Collapsed" Padding="20" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                    <StackPanel MaxWidth="920" HorizontalAlignment="Left" Spacing="12">
+                        <TextBlock Text="Tổng kết ca bán trong phiên Demo" Style="{StaticResource PosPageTitleStyle}" />
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Số đơn đã bán" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock x:Name="RepCountText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="20" FontWeight="Bold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Tổng doanh thu" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock x:Name="RepRevenueText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Tiền mặt" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock x:Name="RepCashText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="18" FontWeight="Bold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="3" Style="{StaticResource PosCardBorderStyle}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Chuyển khoản QR" Style="{StaticResource PosFieldDescriptionStyle}" />
+                                    <TextBlock x:Name="RepQrText" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="18" FontWeight="Bold" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </NavigationView>
+    </Grid>
+</UserControl>

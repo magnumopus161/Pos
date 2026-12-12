@@ -586,49 +586,333 @@ public sealed class UnoSelfOrderLanHost(
 <!doctype html>
 <html lang="vi">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>{{encodedShop}} · Tự gọi món</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:0 auto;padding:16px;background:#faf8f5;color:#1f1a17}
-.card{background:#fff;border:1px solid #e6dfd5;border-radius:10px;padding:14px;margin-bottom:12px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-button{background:#5b3a29;color:#fff;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}
-button.sec{background:#eee7de;color:#1f1a17}
-select,input{width:100%;padding:8px;border:1px solid #d9d0c4;border-radius:6px;box-sizing:border-box}
+:root{--bg:#f7f6f3;--card:#fff;--muted:#f3f1ed;--track:#eae7e1;--border:#e5e2dc;--ink:#1c1917;--ink-soft:#68635e;--primary:#9e4716;--primary-hover:#843a10;--accent:#faf0e8;--ok:#15803d;--ok-bg:#ecfdf5;--err:#b91c1c;--err-bg:#fef2f2;--radius:12px}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--bg);color:var(--ink);padding-bottom:96px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:740px;margin:0 auto;padding:12px 14px}
+.topbar{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--border);padding:12px 14px}
+.topbar-inner{max-width:740px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand h1{font-size:17px;margin:0;line-height:1.25;font-weight:700}
+.badge{display:inline-block;background:var(--accent);color:var(--primary);border:1px solid #f4d5bf;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;margin-top:3px}
+.table-select{min-width:140px;max-width:52%;height:38px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
+.controls{display:flex;flex-direction:column;gap:8px;margin:10px 0 12px}
+.search{width:100%;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px}
+.search:focus,.table-select:focus,.note-input:focus{outline:2px solid #df8b57;border-color:var(--primary)}
+.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.cat-btn{flex:0 0 auto;background:var(--track);color:var(--ink-soft);border:1px solid transparent;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer}
+.cat-btn.active{background:var(--card);color:var(--primary);border-color:#d1cdc4}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px}
+.item-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.item-cat{font-size:11px;color:var(--ink-soft)}
+.item-name{font-size:14px;font-weight:600;margin:2px 0}
+.item-price{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums}
+.opt-tag{display:inline-block;background:var(--muted);color:var(--ink-soft);border-radius:5px;padding:1px 6px;font-size:10px;font-weight:600;margin-left:6px}
+.btn{background:var(--primary);color:#fff;border:1px solid var(--primary);border-radius:8px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer;min-height:34px}
+.btn:hover{background:var(--primary-hover)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn-out{background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:32px}
+.btn-out:hover{background:var(--muted)}
+.btn-sm{min-height:28px;padding:3px 9px;font-size:12px}
+.alert{border-radius:8px;padding:10px 12px;font-size:13px;font-weight:500;margin-bottom:10px;display:none}
+.alert.show{display:block}
+.alert.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #bbf7d0}
+.alert.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+.bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--card);border-top:1px solid var(--border);padding:10px 14px}
+.bottom-inner{max-width:740px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cart-meta{font-size:12px;color:var(--ink-soft)}
+.cart-total{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:16px;font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums}
+.backdrop{position:fixed;inset:0;background:rgba(28,25,23,.42);z-index:40;display:none;align-items:flex-end;justify-content:center}
+.backdrop.open{display:flex}
+.sheet{width:100%;max-width:740px;max-height:85vh;overflow-y:auto;background:var(--card);border-top-left-radius:16px;border-top-right-radius:16px;border:1px solid var(--border);padding:16px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px}
+.sheet-title{font-size:16px;font-weight:700;margin:0}
+.opt-group{background:var(--muted);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.opt-head{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px}
+.opt-rule{color:var(--ink-soft);font-weight:500}
+.opt-choice{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px;cursor:pointer}
+.opt-choice label{display:flex;align-items:center;gap:8px;cursor:pointer;flex:1}
+.note-input{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-top:4px}
+.cart-line{border-bottom:1px solid var(--border);padding:10px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.cart-sub{font-size:11px;color:var(--ink-soft);margin-top:2px}
+.stepper{display:flex;align-items:center;gap:6px;margin-top:6px}
+.qty-val{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;min-width:22px;text-align:center;font-weight:700;font-size:13px}
+.empty{text-align:center;padding:28px 14px;color:var(--ink-soft);font-size:13px}
 </style>
 </head>
 <body>
-<h2>{{encodedShop}}</h2>
-<div class="card"><label>Chọn bàn</label><select id="tableSel"></select></div>
-<div id="menu"></div>
-<div class="card"><h3>Giỏ món</h3><div id="cart">Chưa chọn món</div><p id="status"></p><button onclick="submitOrder()">Gửi yêu cầu gọi món</button></div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>{{encodedShop}}</h1>
+      <span class="badge">QR Tự gọi món · Tại quán</span>
+    </div>
+    <select id="tableSel" class="table-select" aria-label="Chọn bàn"></select>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="statusBox" class="alert" role="status"></div>
+  <div class="controls">
+    <input id="searchBox" class="search" placeholder="Tìm nhanh tên món..." oninput="renderMenu()" />
+    <div id="catBar" class="cats"></div>
+  </div>
+  <div id="menu"></div>
+</main>
+
+<div class="bottom-bar" id="bottomBar" style="display:none">
+  <div class="bottom-inner">
+    <div>
+      <div class="cart-meta" id="cartCount">0 món</div>
+      <div class="cart-total" id="cartTotal">0 đ</div>
+    </div>
+    <button class="btn" onclick="openCartDrawer()">Xem giỏ &amp; gửi</button>
+  </div>
+</div>
+
+<!-- Option / Customize Modal -->
+<div class="backdrop" id="optModal" onclick="if(event.target===this)closeOptModal()">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <h3 class="sheet-title" id="optTitle">Chọn món</h3>
+        <div class="cart-meta" id="optBasePrice"></div>
+      </div>
+      <button class="btn-out btn-sm" onclick="closeOptModal()">Đóng</button>
+    </div>
+    <div id="optBody"></div>
+    <div style="margin-bottom:12px">
+      <div style="font-size:12px;font-weight:600;margin-bottom:4px">Ghi chú món (không bắt buộc)</div>
+      <input id="optNote" class="note-input" placeholder="Ví dụ: Ít đá, ít ngọt..." />
+    </div>
+    <div id="optErr" class="alert err"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div class="stepper" style="margin-top:0">
+        <button class="btn-out btn-sm" onclick="stepModalQty(-1)">-</button>
+        <span class="qty-val" id="optQty">1</span>
+        <button class="btn-out btn-sm" onclick="stepModalQty(1)">+</button>
+      </div>
+      <button class="btn" id="optConfirmBtn" onclick="confirmOptItem()">Thêm vào giỏ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Cart Drawer -->
+<div class="backdrop" id="cartModal" onclick="if(event.target===this)closeCartDrawer()">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 class="sheet-title">Giỏ món đã chọn</h3>
+      <button class="btn-out btn-sm" onclick="closeCartDrawer()">Đóng</button>
+    </div>
+    <div id="cart"></div>
+    <div id="drawerErr" class="alert err" style="margin-top:10px"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+      <div>
+        <div class="cart-meta">Tạm tính đơn món</div>
+        <div class="cart-total" id="drawerTotal">0 đ</div>
+      </div>
+      <button class="btn" id="submitBtn" onclick="submitOrder()">Gửi yêu cầu gọi món</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const token={{encodedToken}};
 const menu={{menuJson}};
-const cart={};
+const cart=[];
+let activeCat='__all__';
+let modalItem=null, modalQty=1;
+let pollTimer=null;
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmt(n){return Number(n||0).toLocaleString('vi-VN')+' đ';}
+
 const sel=document.getElementById('tableSel');
 (menu.tables||[]).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.text=t.areaName+' · '+t.name;sel.add(o);});
-const mDiv=document.getElementById('menu');
-menu.items.forEach(it=>{
-  const d=document.createElement('div');d.className='card row';
-  d.innerHTML=`<div><b>${it.name}</b><br><small>${it.category} · ${Number(it.displayPrice).toLocaleString()} đ</small></div><button class='sec' onclick="addItem('${it.id}')">+ Thêm</button>`;
-  mDiv.appendChild(d);
-});
-function addItem(id){cart[id]=(cart[id]||0)+1;renderCart();}
-function renderCart(){
-  const keys=Object.keys(cart);
-  document.getElementById('cart').innerHTML=keys.length?keys.map(k=>{const it=menu.items.find(x=>x.id===k);return `<div>${cart[k]} × ${it.name}</div>`;}).join(''):'Chưa chọn món';
+
+const cats=['__all__',...new Set((menu.items||[]).map(i=>i.category).filter(Boolean))];
+function renderCats(){
+  document.getElementById('catBar').innerHTML=cats.map(c=>{
+    const label=c==='__all__'?'Tất cả':c;
+    const cls=c===activeCat?'cat-btn active':'cat-btn';
+    return `<button class="${cls}" onclick="setCat('${esc(c).replace(/'/g,"\\'")}')">${esc(label)}</button>`;
+  }).join('');
 }
-async function submitOrder(){
-  const lines=Object.keys(cart).map(k=>({productId:k,quantity:cart[k],optionValueIds:[],note:''}));
-  if(!lines.length){document.getElementById('status').innerText='Vui lòng chọn ít nhất 1 món.';return;}
-  const res=await fetch(`/api/self-order/${encodeURIComponent(token)}/submit`,{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({idempotencyKey:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),lines,tableId:sel.value})
+function setCat(c){activeCat=c;renderCats();renderMenu();}
+
+function renderMenu(){
+  const q=(document.getElementById('searchBox').value||'').trim().toLowerCase();
+  const list=(menu.items||[]).filter(it=>{
+    if(activeCat!=='__all__' && it.category!==activeCat) return false;
+    if(q && !it.name.toLowerCase().includes(q) && !(it.category||'').toLowerCase().includes(q)) return false;
+    return true;
   });
-  const data=await res.json();
-  document.getElementById('status').innerText=res.ok?`Đã gửi yêu cầu ${data.orderCode}`:(data.error||'Không gửi được yêu cầu');
+  const mDiv=document.getElementById('menu');
+  if(!list.length){mDiv.innerHTML='<div class="card empty">Không tìm thấy món phù hợp.</div>';return;}
+  mDiv.innerHTML=list.map(it=>{
+    const hasOpts=it.options&&it.options.length>0;
+    const tag=hasOpts?'<span class="opt-tag">Tùy chọn</span>':'';
+    const act=hasOpts?`openOptModal('${esc(it.id)}')`:`quickAdd('${esc(it.id)}')`;
+    return `<div class="card item-row">
+      <div style="min-width:0;flex:1" onclick="openOptModal('${esc(it.id)}')">
+        <div class="item-cat">${esc(it.category||'Thực đơn')}${tag}</div>
+        <div class="item-name">${esc(it.name)}</div>
+        <div class="item-price">${fmt(it.displayPrice)}</div>
+      </div>
+      <button class="${hasOpts?'btn':'btn-out'}" onclick="${act}">${hasOpts?'Chọn':'+ Thêm'}</button>
+    </div>`;
+  }).join('');
 }
+
+function quickAdd(id){
+  const it=menu.items.find(x=>x.id===id); if(!it) return;
+  const ex=cart.find(l=>l.productId===id && !l.optionValueIds.length && !l.note);
+  if(ex) ex.quantity+=1;
+  else cart.push({productId:id,name:it.name,unitPrice:Number(it.displayPrice),quantity:1,optionValueIds:[],optionLabels:[],note:''});
+  syncCartUi();
+}
+
+function openOptModal(id){
+  const it=menu.items.find(x=>x.id===id); if(!it) return;
+  modalItem=it; modalQty=1;
+  document.getElementById('optTitle').textContent=it.name;
+  document.getElementById('optBasePrice').textContent='Giá gốc: '+fmt(it.displayPrice);
+  document.getElementById('optNote').value='';
+  document.getElementById('optQty').textContent='1';
+  hideErr('optErr');
+  const body=document.getElementById('optBody');
+  const opts=it.options||[];
+  body.innerHTML=opts.map((g,gi)=>{
+    const single=(g.mode===0||g.mode==='Single');
+    const rule=single?(g.minimum>=1?'Chọn 1 (bắt buộc)':'Chọn tối đa 1'):(g.maximum>0?`Chọn ${g.minimum||0}–${g.maximum}`:`Chọn nhiều`);
+    const choices=(g.values||[]).map((v,vi)=>{
+      const type=single?'radio':'checkbox';
+      const chk=(single&&g.minimum>=1&&vi===0)?'checked':'';
+      const delta=Number(v.priceAdjustment||0);
+      const adj=delta===0?'':`+${fmt(delta)}`;
+      return `<div class="opt-choice"><label><input type="${type}" name="grp_${gi}" data-gid="${esc(g.groupId)}" data-vid="${esc(v.id)}" data-label="${esc(v.label)}" data-adj="${delta}" ${chk} onchange="updateModalPrice()"> ${esc(v.label)}</label><span class="item-price">${adj}</span></div>`;
+    }).join('');
+    return `<div class="opt-group"><div class="opt-head"><span>${esc(g.groupLabel)}</span><span class="opt-rule">${rule}</span></div>${choices}</div>`;
+  }).join('');
+  updateModalPrice();
+  document.getElementById('optModal').classList.add('open');
+}
+function closeOptModal(){document.getElementById('optModal').classList.remove('open');modalItem=null;}
+function stepModalQty(d){modalQty=Math.max(1,modalQty+d);document.getElementById('optQty').textContent=String(modalQty);updateModalPrice();}
+function readModalSelections(){
+  const inputs=[...document.querySelectorAll('#optBody input:checked')];
+  let adj=0; const ids=[], labels=[];
+  inputs.forEach(el=>{adj+=Number(el.dataset.adj||0);ids.push(el.dataset.vid);labels.push(el.dataset.label);});
+  return {adj,ids,labels};
+}
+function updateModalPrice(){
+  if(!modalItem) return;
+  const s=readModalSelections();
+  const unit=Number(modalItem.displayPrice)+s.adj;
+  document.getElementById('optConfirmBtn').textContent=`Thêm vào giỏ · ${fmt(unit*modalQty)}`;
+}
+function confirmOptItem(){
+  if(!modalItem) return;
+  hideErr('optErr');
+  for(let i=0;i<(modalItem.options||[]).length;i++){
+    const g=modalItem.options[i];
+    const cnt=document.querySelectorAll(`#optBody input[name="grp_${i}"]:checked`).length;
+    if(g.minimum>0&&cnt<g.minimum){showErr('optErr',`Nhóm "${g.groupLabel}" cần chọn ít nhất ${g.minimum}.`);return;}
+    if(g.maximum>0&&cnt>g.maximum){showErr('optErr',`Nhóm "${g.groupLabel}" chỉ chọn tối đa ${g.maximum}.`);return;}
+  }
+  const s=readModalSelections();
+  const note=(document.getElementById('optNote').value||'').trim();
+  cart.push({productId:modalItem.id,name:modalItem.name,unitPrice:Number(modalItem.displayPrice)+s.adj,quantity:modalQty,optionValueIds:s.ids,optionLabels:s.labels,note});
+  closeOptModal();
+  syncCartUi();
+}
+
+function stepCart(idx,d){
+  if(!cart[idx]) return;
+  cart[idx].quantity+=d;
+  if(cart[idx].quantity<=0) cart.splice(idx,1);
+  syncCartUi();
+}
+function syncCartUi(){
+  const qty=cart.reduce((a,b)=>a+b.quantity,0);
+  const total=cart.reduce((a,b)=>a+b.unitPrice*b.quantity,0);
+  document.getElementById('bottomBar').style.display=qty?'block':'none';
+  document.getElementById('cartCount').textContent=`${qty} món đã chọn`;
+  document.getElementById('cartTotal').textContent=fmt(total);
+  document.getElementById('drawerTotal').textContent=fmt(total);
+  document.getElementById('cart').innerHTML=cart.length?cart.map((l,i)=>{
+    const sub=[];
+    if(l.optionLabels.length) sub.push(esc(l.optionLabels.join(', ')));
+    if(l.note) sub.push('Ghi chú: '+esc(l.note));
+    return `<div class="cart-line">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:13px">${esc(l.name)}</div>
+        ${sub.length?`<div class="cart-sub">${sub.join(' · ')}</div>`:''}
+        <div class="stepper">
+          <button class="btn-out btn-sm" onclick="stepCart(${i},-1)">-</button>
+          <span class="qty-val">${l.quantity}</span>
+          <button class="btn-out btn-sm" onclick="stepCart(${i},1)">+</button>
+          <button class="btn-out btn-sm" style="margin-left:6px;color:var(--ink-soft)" onclick="stepCart(${i},-${l.quantity})">Xóa</button>
+        </div>
+      </div>
+      <div class="item-price">${fmt(l.unitPrice*l.quantity)}</div>
+    </div>`;
+  }).join(''):'<div class="empty">Chưa chọn món nào.</div>';
+}
+function openCartDrawer(){hideErr('drawerErr');syncCartUi();document.getElementById('cartModal').classList.add('open');}
+function closeCartDrawer(){document.getElementById('cartModal').classList.remove('open');}
+function showErr(id,msg){const el=document.getElementById(id);el.textContent=msg;el.classList.add('show');}
+function hideErr(id){const el=document.getElementById(id);el.textContent='';el.classList.remove('show');}
+function showStatus(msg,ok){const el=document.getElementById('statusBox');el.className='alert show '+(ok?'ok':'err');el.textContent=msg;}
+
+function statusLabel(st){
+  if(st==='Accepted') return 'Quán đã nhận món vào bill';
+  if(st==='SentToKitchen') return 'Đã chuyển xuống bar / bếp';
+  if(st==='Rejected') return 'Yêu cầu bị từ chối — vui lòng hỏi nhân viên';
+  return 'Đang chờ nhân viên xác nhận...';
+}
+function startPoll(id,code){
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer=setInterval(async()=>{
+    try{
+      const r=await fetch(`/api/self-order/requests/${encodeURIComponent(id)}`);
+      if(!r.ok) return;
+      const d=await r.json();
+      showStatus(`Đơn ${code}: ${statusLabel(d.status)}`, d.status!=='Rejected');
+      if(d.status==='Accepted'||d.status==='SentToKitchen'||d.status==='Rejected'){clearInterval(pollTimer);pollTimer=null;}
+    }catch{}
+  },3000);
+}
+
+async function submitOrder(){
+  hideErr('drawerErr');
+  if(!cart.length){showErr('drawerErr','Vui lòng chọn ít nhất 1 món.');return;}
+  const btn=document.getElementById('submitBtn');
+  btn.disabled=true; btn.textContent='Đang gửi...';
+  try{
+    const lines=cart.map(l=>({productId:l.productId,quantity:l.quantity,optionValueIds:l.optionValueIds,note:l.note}));
+    const res=await fetch(`/api/self-order/${encodeURIComponent(token)}/submit`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({idempotencyKey:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),lines,tableId:sel.value})
+    });
+    const data=await res.json();
+    if(!res.ok){showErr('drawerErr',data.error||'Không gửi được yêu cầu');return;}
+    cart.length=0; syncCartUi(); closeCartDrawer();
+    showStatus(`Đã gửi yêu cầu ${data.orderCode}: ${statusLabel(data.status)}`, true);
+    if(data.id) startPoll(data.id, data.orderCode||'');
+  }catch{
+    showErr('drawerErr','Mất kết nối tới máy chủ quán. Vui lòng thử lại.');
+  }finally{
+    btn.disabled=false; btn.textContent='Gửi yêu cầu gọi món';
+  }
+}
+
+renderCats();
+renderMenu();
+syncCartUi();
 </script>
 </body></html>
 """;
@@ -641,33 +925,39 @@ async function submitOrder(){
 <html lang="vi">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Thiết bị phục vụ LAN</title>
+<title>ORKOI · Thiết bị phục vụ LAN</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:0 auto;padding:16px;background:#faf8f5;color:#1f1a17}
-.card{background:#fff;border:1px solid #e6dfd5;border-radius:10px;padding:14px;margin-bottom:12px}
-input{width:100%;padding:8px;border:1px solid #d9d0c4;border-radius:6px;margin-bottom:8px;box-sizing:border-box}
-button{background:#5b3a29;color:#fff;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}
+:root{--bg:#f7f6f3;--card:#fff;--border:#e5e2dc;--ink:#1c1917;--soft:#68635e;--primary:#9e4716}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:0 auto;padding:16px;background:var(--bg);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+h2{margin:0 0 12px;font-size:19px}
+input{width:100%;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;font-size:13px}
+button{background:var(--primary);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.err{color:#b91c1c;font-size:13px;margin:8px 0 0}
+.muted{color:var(--soft);font-size:12px}
 </style>
 </head>
 <body>
-<h2>Thiết bị phục vụ LAN</h2>
+<h2>ORKOI · Thiết bị phục vụ LAN</h2>
 <div class="card" id="pairCard">
   <input id="code" placeholder="Mã ghép thiết bị" />
   <input id="dev" placeholder="Tên thiết bị" value="Điện thoại phục vụ" />
   <button onclick="pairQr()">Ghép thiết bị này</button>
-  <p id="pairMsg"></p>
+  <p id="pairMsg" class="err"></p>
 </div>
 <div class="card" id="appCard" style="display:none">
-  <p id="staff"></p><div id="tables"></div>
+  <p id="staff" style="font-weight:600;margin-top:0"></p><div id="tables"></div>
 </div>
 <script>
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const p=new URLSearchParams(location.search).get('pair');if(p)document.getElementById('code').value=p;
 let tok=localStorage.getItem('pos_waiter_token')||'';if(tok)loadOverview();
 async function pairQr(){
   const res=await fetch('/api/waiter/pair-qr',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({code:document.getElementById('code').value,deviceName:document.getElementById('dev').value})});
   const d=await res.json();
-  if(!res.ok){document.getElementById('pairMsg').innerText=d.error||'Ghép thất bại';return;}
+  if(!res.ok){document.getElementById('pairMsg').textContent=d.error||'Ghép thất bại';return;}
   tok=d.token;localStorage.setItem('pos_waiter_token',tok);loadOverview();
 }
 async function loadOverview(){
@@ -676,8 +966,8 @@ async function loadOverview(){
   const o=await res.json();
   document.getElementById('pairCard').style.display='none';
   document.getElementById('appCard').style.display='block';
-  document.getElementById('staff').innerText='Nhân viên: '+o.employeeName;
-  document.getElementById('tables').innerHTML=o.tables.map(t=>`<div class='card'><b>${t.areaName} · ${t.name}</b> (${t.itemCount} món)</div>`).join('');
+  document.getElementById('staff').textContent='Nhân viên: '+o.employeeName;
+  document.getElementById('tables').innerHTML=(o.tables||[]).map(t=>`<div class='card' style='margin-bottom:8px'><b>${esc(t.areaName)} · ${esc(t.name)}</b> <span class='muted'>(${Number(t.itemCount||0)} món)</span></div>`).join('');
 }
 </script>
 </body></html>

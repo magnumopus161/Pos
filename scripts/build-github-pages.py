@@ -23,6 +23,7 @@ WEB = ROOT / "src" / "Pos.Portal.Web"
 OUTPUT_LINKS = "./"
 
 NAV = [
+    ("demo/", "Dùng thử web"),
     ("pricing.html", "Bảng giá"),
     ("install.html", "Cài đặt"),
     ("contact.html", "Hỗ trợ"),
@@ -180,52 +181,81 @@ def release_files(download_source: Path, tag: str) -> list:
     return files
 
 
-def release_cards(files: list, tag: str) -> tuple[str, list]:
-    feed = []
+def _render_release_sections(entries: list[dict], tag: str) -> str:
     blocks = []
     for group, heading in (("windows", "Windows 10 / 11 · 64-bit"), ("android", "Android · APK trực tiếp")):
-        group_files = [f for f in files if f["platform"] == group]
-        if not group_files:
+        group_entries = [e for e in entries if e["platform"] == group]
+        if not group_entries:
             continue
         cards = []
-        for entry in group_files:
-            asset = f"https://github.com/magnumopus161/Pos/releases/download/{tag}/{entry['path'].name}"
+        for entry in group_entries:
             role_label, role_desc = ROLE_LABELS[entry["role"]]
-            label = "Cài đặt Windows (.exe)" if entry["kind"] == "installer" and group == "windows" else (
+            label = "Cài đặt Windows (.exe)" if entry["isInstaller"] and group == "windows" else (
                 "Tải về & cài đặt (.apk)" if group == "android" else "Gói cập nhật (.zip)")
             cards.append(f"""<div class="ui-card portal-release-card">
                 <div class="ui-card-header"><div class="portal-row"><span class="portal-platform-chip" aria-hidden="true">{'WIN' if group == 'windows' else 'APK'}</span>
                 <h3 class="ui-card-title">{html.escape(role_label)}</h3><span class="ui-badge portal-mono">{html.escape(tag)}</span></div>
                 <div class="ui-card-description">{html.escape(role_desc)}</div></div>
                 <div class="ui-card-body"><div class="portal-kv-box">
-                <div class="portal-kv-row"><span class="portal-kv-label">Dung lượng</span><span class="portal-kv-value">{entry['path'].stat().st_size / (1024 * 1024):.1f} MB</span></div>
-                <div class="portal-kv-row"><span class="portal-kv-label">Tệp</span><span class="portal-kv-value portal-mono">{html.escape(entry['path'].name)}</span></div></div>
-                <div class="portal-actions"><a class="ui-btn" href="{asset}">{label}</a></div></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Dung lượng</span><span class="portal-kv-value">{entry['sizeBytes'] / (1024 * 1024):.1f} MB</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Tệp</span><span class="portal-kv-value portal-mono">{html.escape(entry['fileName'])}</span></div></div>
+                <div class="portal-actions"><a class="ui-btn" href="{html.escape(entry['url'])}">{label}</a></div></div>
             </div>""")
-            if entry["kind"] != "installer":
-                continue
-            feed.append({
-                "platform": group,
-                "role": entry["role"],
-                "roleLabel": role_label,
-                "version": "1.0.0",
-                "build": int(tag.rsplit("-", 1)[-1]) if tag.rsplit("-", 1)[-1].isdigit() else 0,
-                "releaseNotes": "Bản dựng GitHub Actions thay thế.",
-                "publishedAtUtc": datetime.now(timezone.utc).isoformat(),
-                "downloadUrl": asset,
-                "downloadFileName": entry["path"].name,
-                "downloadSizeBytes": entry["path"].stat().st_size,
-                "downloadSha256": sha256(entry["path"]),
-                "updateUrl": asset,
-                "updateFileName": entry["path"].name,
-                "updateSizeBytes": entry["path"].stat().st_size,
-                "updateSha256": sha256(entry["path"]),
-            })
         blocks.append(f"""<section class="portal-page-section" aria-labelledby="{group}-title">
         <p class="portal-section-kicker">{'Máy tính bàn &amp; laptop' if group == 'windows' else 'Điện thoại &amp; tablet'}</p>
         <h2 id="{group}-title">{heading}</h2>
         <div class="portal-grid portal-grid-2">{''.join(cards)}</div></section>""")
-    return "\n".join(blocks), feed
+    return "\n".join(blocks)
+
+
+def release_cards(files: list, tag: str) -> tuple[str, list]:
+    feed = []
+    entries = []
+    for entry in files:
+        asset = f"https://github.com/magnumopus161/Pos/releases/download/{tag}/{entry['path'].name}"
+        role_label, _ = ROLE_LABELS[entry["role"]]
+        size_bytes = entry["path"].stat().st_size
+        is_installer = entry["kind"] == "installer"
+        entries.append({
+            "platform": entry["platform"],
+            "role": entry["role"],
+            "fileName": entry["path"].name,
+            "sizeBytes": size_bytes,
+            "url": asset,
+            "isInstaller": is_installer,
+        })
+        if not is_installer:
+            continue
+        feed.append({
+            "platform": entry["platform"],
+            "role": entry["role"],
+            "roleLabel": role_label,
+            "version": "1.0.0",
+            "build": int(tag.rsplit("-", 1)[-1]) if tag.rsplit("-", 1)[-1].isdigit() else 0,
+            "releaseNotes": "Bản dựng GitHub Actions thay thế.",
+            "publishedAtUtc": datetime.now(timezone.utc).isoformat(),
+            "downloadUrl": asset,
+            "downloadFileName": entry["path"].name,
+            "downloadSizeBytes": size_bytes,
+            "downloadSha256": sha256(entry["path"]),
+            "updateUrl": asset,
+            "updateFileName": entry["path"].name,
+            "updateSizeBytes": size_bytes,
+            "updateSha256": sha256(entry["path"]),
+        })
+    return _render_release_sections(entries, tag), feed
+
+
+def release_cards_from_feed(existing_feed: list, tag: str) -> str:
+    entries = [{
+        "platform": item["platform"],
+        "role": item["role"],
+        "fileName": item["downloadFileName"],
+        "sizeBytes": item["downloadSizeBytes"],
+        "url": item["downloadUrl"],
+        "isInstaller": item["downloadFileName"].lower().endswith((".exe", ".apk")),
+    } for item in existing_feed]
+    return _render_release_sections(entries, tag)
 
 
 def write(name: str, content: str) -> None:
@@ -237,10 +267,19 @@ def main() -> None:
     parser.add_argument("--tag", required=True)
     parser.add_argument("--output", default="artifacts/pages")
     parser.add_argument("--download-source", default="artifacts/portal-releases")
+    parser.add_argument("--demo-source", default="")
     args = parser.parse_args()
 
     global OUTPUT
     OUTPUT = (ROOT / args.output).resolve()
+    existing_feed_payload = None
+    existing_feed_path = OUTPUT / "releases" / "latest.json"
+    if existing_feed_path.exists():
+        try:
+            existing_feed_payload = json.loads(existing_feed_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing_feed_payload = None
+
     if OUTPUT.exists():
         # Keep the throw-away git repo used to force-push the branch.
         for child in OUTPUT.iterdir():
@@ -256,12 +295,30 @@ def main() -> None:
         shutil.copy2(WEB / "wwwroot" / asset, OUTPUT / asset)
     shutil.copytree(WEB / "wwwroot" / "fonts", OUTPUT / "fonts")
 
+    if args.demo_source:
+        demo_src = (ROOT / args.demo_source).resolve()
+        if demo_src.exists():
+            def ignore_precompressed(_dir: str, names: list[str]) -> set[str]:
+                return {n for n in names if n.endswith((".br", ".gz"))}
+            shutil.copytree(demo_src, OUTPUT / "demo", ignore=ignore_precompressed)
+
     prices = load_prices()
-    files = release_files((ROOT / args.download_source).resolve(), args.tag)
-    cards, feed = release_cards(files, args.tag)
+    download_src = (ROOT / args.download_source).resolve()
+    files = release_files(download_src, args.tag) if download_src.exists() else []
+    if files:
+        cards, feed = release_cards(files, args.tag)
+        generated_at = datetime.now(timezone.utc).isoformat()
+    elif existing_feed_payload and existing_feed_payload.get("releases"):
+        feed = existing_feed_payload["releases"]
+        cards = release_cards_from_feed(feed, args.tag)
+        generated_at = existing_feed_payload.get("generatedAtUtc") or datetime.now(timezone.utc).isoformat()
+    else:
+        cards, feed = "", []
+        generated_at = datetime.now(timezone.utc).isoformat()
+
     (OUTPUT / "releases").mkdir()
     (OUTPUT / "releases" / "latest.json").write_text(
-        json.dumps({"generatedAtUtc": datetime.now(timezone.utc).isoformat(), "releases": feed},
+        json.dumps({"generatedAtUtc": generated_at, "releases": feed},
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     write("index.html", layout("ORKOI — Thu ngân cho Windows", """<div class="portal-page portal-main-home">
@@ -270,7 +327,8 @@ def main() -> None:
                 <p class="portal-section-kicker">Offline-first · Windows &amp; Android</p>
                 <h1 class="portal-hero-title">Bán hàng gọn gàng. <em>Dữ liệu ở lại quán.</em></h1>
                 <p class="portal-hero-lede">Gọi món, tính tiền, in hóa đơn, quản lý ca và nối máy phụ trong mạng LAN nội bộ. Dữ liệu lưu tại máy quán; bạn chủ động sao lưu và khôi phục bất kỳ lúc nào.</p>
-                <div class="portal-actions"><a class="ui-btn" href="download.html">Tải về &amp; cài đặt</a>
+                <div class="portal-actions"><a class="ui-btn" href="demo/">Dùng thử trên web</a>
+                <a class="ui-btn ui-btn-outline" href="download.html">Tải về &amp; cài đặt</a>
                 <a class="ui-btn ui-btn-outline" href="pricing.html">Xem bảng giá</a></div>
                 <div class="portal-hero-stats">
                     <div class="portal-stat-box"><span class="portal-stat-value">100% local</span><span class="portal-stat-label">Mất mạng vẫn bán bình thường</span></div>

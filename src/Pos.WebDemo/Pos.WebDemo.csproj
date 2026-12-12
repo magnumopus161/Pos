@@ -1,0 +1,30 @@
+<Project Sdk="Uno.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-browserwasm</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UnoSingleProject>true</UnoSingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>ORKOI POS Demo</ApplicationTitle>
+    <ApplicationId>com.orkoi.pos.demo</ApplicationId>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>560</ApplicationVersion>
+    <WasmShellWebAppBasePath Condition="'$(WasmShellWebAppBasePath)' == ''">/</WasmShellWebAppBasePath>
+
+    <UnoFeatures>
+      Toolkit;
+    </UnoFeatures>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pos.Core\Pos.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Include="..\Pos.Uno\Styles\BrandTokens.xaml" Link="Styles\BrandTokens.xaml" />
+    <Page Include="..\Pos.Uno\Styles\CompactControls.xaml" Link="Styles\CompactControls.xaml" />
+    <Content Include="..\Pos.Uno\Assets\Fonts\**\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Pos.Uno\Assets\img\products\**\*" Link="Assets\img\products\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

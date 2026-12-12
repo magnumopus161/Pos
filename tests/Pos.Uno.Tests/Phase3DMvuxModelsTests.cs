@@ -178,6 +178,34 @@ public sealed class Phase3DMvuxModelsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task GuestOrderPage_ServesCustomizationCartAndStatusPolling()
+    {
+        await BootstrapAuthenticatedShiftAsync();
+        await SeedMenuAndTableAsync();
+
+        var settings = _services.GetRequiredService<SqliteSettingsStore>();
+        await settings.SetSelfOrderLanSettingsAsync(new SelfOrderLanSettings(Port: 18942, PublicUrl: "http://127.0.0.1:18942"));
+
+        using var model = _services.GetRequiredService<SelfOrdersModel>();
+        await model.InitializeAsync();
+        await model.IssueShopQrAsync();
+        var issuedUrl = await model.IssuedUrl.Value();
+        Assert.False(string.IsNullOrWhiteSpace(issuedUrl));
+
+        using var http = new HttpClient();
+        var html = await http.GetStringAsync(issuedUrl);
+
+        Assert.Contains("id=\"searchBox\"", html);
+        Assert.Contains("id=\"catBar\"", html);
+        Assert.Contains("function openOptModal", html);
+        Assert.Contains("function stepCart", html);
+        Assert.Contains("function esc(", html);
+        Assert.Contains("/api/self-order/requests/", html);
+        // The menu is embedded as JSON (non-ASCII is \u-escaped), so assert on the ASCII product id.
+        Assert.Contains("prod-1", html);
+    }
+
+    [Fact]
     public async Task NavigationCoordinator_ResolvesAllPhase3DLanRoutes()
     {
         var nav = _services.GetRequiredService<NavigationCoordinator>();
