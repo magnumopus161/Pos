@@ -4,8 +4,8 @@ using Pos.Core;
 namespace Pos.Core.Tests;
 
 /// <summary>
-/// Bill in ra "Cà Phê S?a Đá" trên máy thật vì CP1258 không có ô cho ký tự
-/// dựng sẵn hai dấu. Những test này giữ cho lỗi đó không quay lại.
+/// Orders printed "Cà Phê S?a Đá" on a real printer because CP1258 has no cell for a
+/// precomposed two-mark letter. These tests keep that defect from coming back.
 /// </summary>
 public class VietnameseEncodingTests
 {
@@ -15,7 +15,7 @@ public class VietnameseEncodingTests
         return Encoding.GetEncoding(1258);
     }
 
-    // "ữ" (Sữa), "ắ" (tắt), "ể" (để) — chữ hai dấu, chỗ CP1258 gãy.
+    // "ữ" (Sữa), "ắ" (tắt), "ể" (để) - two-mark letters, exactly where CP1258 breaks.
     [Theory]
     [InlineData("Cà Phê Sữa Đá")]
     [InlineData("Tóm tắt đơn")]
@@ -25,16 +25,16 @@ public class VietnameseEncodingTests
     {
         var cp = Cp1258();
 
-        // Dựng sẵn thì mất chữ...
+        // Precomposed loses the letter...
         var naive = cp.GetString(cp.GetBytes(text));
-        // ...tách dấu ra trước thì giữ được (so sánh sau khi gộp lại về NFC).
+        // ...splitting the marks first keeps it (compared after recombining to NFC).
         var normalized = cp.GetString(cp.GetBytes(EscPos.Normalize(text, cp)))
                            .Normalize(NormalizationForm.FormC);
 
         Assert.Equal(text, normalized);
         Assert.DoesNotContain('?', normalized);
 
-        // Chỉ để lộ rõ đây là lỗi thật, không phải test thừa.
+        // Only to prove this is a real defect, not a redundant test.
         if (text.Contains('ữ') || text.Contains('ắ') || text.Contains('ể'))
             Assert.Contains('?', naive);
     }

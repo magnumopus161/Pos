@@ -95,8 +95,8 @@ html[data-density="compact"] [data-slot="combobox-content"] {
     min-width: var(--anchor-width);
 }
 
-/* Input có icon đặt tuyệt đối phải giữ đủ khoảng trống. Selector density có
-   specificity cao hơn utility ps/pl nên utility riêng trên component không thể tự thắng. */
+/* An input with an absolutely placed icon must keep its padding. The density selector has
+   higher specificity than the ps/pl utilities, so a component-level utility cannot win on its own. */
 html[data-density="compact"] [data-slot="input"][data-icon-start] {
     padding-inline-start: 2rem;
 }
@@ -110,9 +110,9 @@ html[data-density="compact"] [data-slot="input"][data-login-input="both"] {
     padding-inline-end: 2.25rem;
 }
 
-/* Input, Textarea và InputGroup dùng cùng một focus contract: đúng một đường
-   viền 1px, không cộng thêm halo/ring bên ngoài. !important chủ ý ghi đè
-   focus-visible:ring-[3px] từ recipe mặc định của component. */
+/* Input, Textarea and InputGroup share one focus contract: exactly one 1px border,
+   with no extra halo/ring outside. !important deliberately overrides the component
+   recipe's default focus-visible:ring-[3px]. */
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):hover,
 html[data-density="compact"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
 html[data-density="compact"] [data-slot="input-group"]:hover,
@@ -176,8 +176,8 @@ html[data-density="compact"] [data-slot="field"] {
     gap: 0.375rem;
 }
 
-/* Field base cho mọi child width:100%; với checkbox ngang điều đó làm checkbox
-   kéo giãn cả hàng. Trả control về kích thước tự nhiên và để label chiếm phần còn lại. */
+/* Field's base sets width:100% on every child; for a horizontal checkbox that makes the
+   checkbox stretch across the row. Restore the control's natural size and let the label take the rest. */
 html[data-density="compact"] [data-slot="field"][data-orientation="horizontal"] > * {
     width: auto;
 }
@@ -201,8 +201,8 @@ html[data-density="compact"] [data-slot="field"][data-purpose="switch-field"] > 
     line-height: 1;
 }
 
-/* Tailwind có thể sắp rule [&>*]:w-full của Field sau rule size-4 của control
-   khi build app. Khóa kích thước intrinsic để Checkbox/Radio không bị kéo thành thanh dài. */
+/* Tailwind can order Field's [&>*]:w-full rule after the control's size-4 rule during the
+   app build. Pin the intrinsic size so Checkbox/Radio are not stretched into a long bar. */
 html[data-density="compact"] [data-slot="checkbox"],
 html[data-density="compact"] [data-slot="radio-group-item"] {
     box-sizing: border-box;

@@ -6,16 +6,16 @@ using SQLite;
 
 namespace Pos.Data;
 
-/// <summary>Một dòng trong bảng orders. Chỉ tồn tại ở tầng này — Pos.Core không biết SQLite.</summary>
+/// <summary>One row of the orders table. Only exists on this layer - Pos.Core knows nothing about SQLite.</summary>
 [Table("orders")]
 internal sealed class OrderRow
 {
     [PrimaryKey] public string Code { get; set; } = "";
 
-    /// <summary>ISO-8601 kèm offset. Chuỗi sắp xếp được, và không mất múi giờ như DateTime.</summary>
+    /// <summary>ISO-8601 with an offset. The string sorts, and it keeps the time zone unlike DateTime.</summary>
     [Indexed] public string PlacedAt { get; set; } = "";
 
-    /// <summary>Khoá lọc theo ngày, tách riêng để không phải so chuỗi ngày trong SQL.</summary>
+    /// <summary>Date filter key, kept separate so SQL never has to compare date strings.</summary>
     [Indexed] public string PlacedDate { get; set; } = "";
 
     public string ItemsJson { get; set; } = "[]";
@@ -176,8 +176,8 @@ public sealed partial class SqliteOrderStore : IOrderStore, ILanCashPaymentStore
     }
 
     /// <summary>
-    /// Mã đơn theo ngày: ORD-260829-001. Đếm lại từ 1 mỗi ngày nên nhân viên
-    /// đọc được số đơn trong ca mà không cần tra bảng.
+    /// Order code per day: ORD-260829-001. The counter restarts at 1 every day so staff
+    /// can read the order number within a shift without looking anything up.
     /// </summary>
     public async Task<string> NextCodeAsync()
     {

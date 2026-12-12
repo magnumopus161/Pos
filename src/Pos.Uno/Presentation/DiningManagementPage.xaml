@@ -33,7 +33,7 @@
                               Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                               Width="28" Height="28" HorizontalAlignment="Center" Margin="0,12" />
 
-                <!-- Khu vực phục vụ -->
+                <!-- Service areas -->
                 <Border Style="{StaticResource PosCardBorderStyle}">
                     <StackPanel Spacing="12">
                         <StackPanel Spacing="2">
@@ -96,7 +96,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Bàn -->
+                <!-- Tables -->
                 <Border Style="{StaticResource PosCardBorderStyle}">
                     <StackPanel Spacing="12">
                         <StackPanel Spacing="2">

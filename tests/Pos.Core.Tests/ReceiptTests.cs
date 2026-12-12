@@ -37,7 +37,7 @@ public class ReceiptTests
     {
         var text = Receipt.Render(SampleOrder(), "Beans & Bills");
 
-        // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; tổng 135.000; đưa 200.000 -> thối 65.000
+        // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; total 135.000; tendered 200.000 -> change 65.000
         Assert.Contains("125.000 ₫", text);
         Assert.Contains("10.000 ₫", text);
         Assert.Contains("135.000 ₫", text);
@@ -78,7 +78,7 @@ public class ReceiptTests
 
         var lines = Receipt.Render(order, "Beans & Bills").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
-        // Dòng "sl x đơn giá ... thành tiền" phải đứng riêng, không dính tên món.
+        // The "qty x unit price ... amount" line must stand alone, never glued to the item name.
         Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000 ₫"));
     }
 

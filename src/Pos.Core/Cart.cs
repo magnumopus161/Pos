@@ -52,8 +52,8 @@ public sealed class CartLine
 }
 
 /// <summary>
-/// Giỏ hàng của đơn đang mở. Một quầy chỉ có một giỏ tại một thời điểm,
-/// nên đây là singleton dùng chung giữa màn bán hàng và màn thanh toán.
+/// The cart of the open order. A till only has one cart at a time, so this is
+/// a singleton shared by the sales screen and the checkout screen.
 /// </summary>
 public sealed class Cart
 {
@@ -536,7 +536,7 @@ public sealed class Cart
         NotifyChanged();
     }
 
-    /// <summary>Đổi số lượng. Về 0 hoặc âm thì bỏ dòng khỏi giỏ.</summary>
+    /// <summary>Changes the quantity. Zero or negative drops the line from the cart.</summary>
     public void Change(CartLine line, int delta)
     {
         if (delta > 0 && line.InventoryOverride is not null)

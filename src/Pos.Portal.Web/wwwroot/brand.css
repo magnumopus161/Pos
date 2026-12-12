@@ -1,6 +1,6 @@
-/* Beans & Bills — token thương hiệu (warm terracotta/cream).
-   Lumeo dẫn xuất toàn bộ 58 token từ các biến shadcn này.
-   ĐÂY LÀ NƠI DUY NHẤT được phép có mã màu trong dự án. */
+/* Beans & Bills - brand tokens (warm terracotta/cream).
+   Lumeo derives all 58 tokens from these shadcn variables.
+   THIS IS THE ONLY PLACE allowed to hold colour literals in the project. */
 
 /* Inactive tabs remain actionable; keep their text readable on the sand surface. */
 [data-slot="tabs-trigger"][data-state="inactive"] {
@@ -13,7 +13,7 @@
     --font-sans: "Manrope", system-ui, sans-serif;
     --font-display: "EB Garamond", Georgia, serif;
 
-    /* Dải terracotta: điểm nhấn ấm của quán — nút chính, giá tiền, trạng thái active. */
+    /* Terracotta ramp: the warm shop accent - primary button, prices, active state. */
     --terracotta-700: #974817;
     --terracotta-600: #A8531D;
     --terracotta-400: #E08850;
@@ -21,7 +21,7 @@
     --terracotta-100: #FAEDE4;
     --terracotta-50:  #FBE8D8;
 
-    /* Dải cát ấm cho nền, viền, chữ phụ — không dùng xám lạnh mặc định. */
+    /* Warm sand ramp for backgrounds, borders and secondary text - never the cold default grey. */
     --sand-400: #D9CBBD;
     --sand-300: #E8DFD5;
     --sand-200: #F3ECE3;
@@ -43,7 +43,7 @@
     --bh-titlebar-close-hover: var(--destructive);
     --bh-titlebar-close-foreground: var(--destructive-foreground);
 
-    /* Card trắng thuần nổi lên khỏi nền kem — chênh lệch này là cả hệ vật liệu. */
+    /* Pure white card lifted off the cream background - that difference is the whole material system. */
     --card: #FFFFFF;
     --card-foreground: var(--ink);
 
@@ -55,14 +55,14 @@
     --primary-hover: #8C3F12;
     --primary-container: var(--terracotta-50);
 
-    /* secondary = mặt dim: nền panel phụ, tối hơn card một bậc. */
+    /* secondary = dimmed surface: secondary panel background, one step darker than the card. */
     --secondary: var(--sand-100);
     --secondary-foreground: var(--ink);
 
     --muted: var(--sand-200);
     --muted-foreground: var(--ink-soft);
 
-    /* accent = lớp phủ đào nhạt: nav active, hover pill, chữ nhấn. */
+    /* accent = pale peach wash: active nav, hover pill, emphasis text. */
     --accent: var(--terracotta-100);
     --accent-foreground: var(--terracotta-700);
 
@@ -86,14 +86,14 @@
     --border: var(--sand-300);
     --input: var(--sand-300);
 
-    /* Thanh cuộn mảnh màu cát; hover đậm hơn một bậc. */
+    /* Thin sand scrollbar; hover one step darker. */
     --scrollbar: var(--sand-300);
     --scrollbar-hover: var(--sand-400);
 
-    /* Vòng focus màu terracotta, trùng màu nút chính. */
+    /* Terracotta focus ring, matching the primary button. */
     --ring: var(--terracotta-600);
 
-    /* Sidebar dùng component shadcn chuẩn nhưng vẫn thuộc cùng bảng màu của quầy POS. */
+    /* The sidebar uses the standard shadcn component but stays in the POS till palette. */
     --sidebar: var(--card);
     --sidebar-foreground: var(--foreground);
     --sidebar-primary: var(--primary);
@@ -105,8 +105,8 @@
 
     --radius: 0.5rem;
 
-    /* Flat theme: phân cấp bằng màu nền và border, không dùng drop shadow.
-       Ghi đè cả token thư viện lẫn token riêng để mọi component đều nhất quán. */
+    /* Flat theme: hierarchy through background colour and borders, never a drop shadow.
+       Overrides both library tokens and own tokens so every component stays consistent. */
     --elevation-1: 0 0 #0000;
     --elevation-2: 0 0 #0000;
     --elevation-3: 0 0 #0000;

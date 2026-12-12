@@ -3,12 +3,12 @@ using System.Text;
 namespace Pos.Core;
 
 /// <summary>
-/// Dựng nội dung hoá đơn cho máy in nhiệt. Chỉ sinh chữ — không biết gì về
-/// cổng USB, Bluetooth hay ESC/POS, nên test được mà không cần máy in.
+/// Renders receipt content for a thermal printer. Text only - it knows nothing about
+/// a USB port, Bluetooth or ESC/POS, so it is testable without a printer.
 /// </summary>
 public static class Receipt
 {
-    /// <summary>Số ký tự một dòng: 32 cho giấy 58mm, 48 cho giấy 80mm.</summary>
+    /// <summary>Characters per line: 32 for 58mm paper, 48 for 80mm paper.</summary>
     public const int Width58 = 32;
     public const int Width80 = 48;
 
@@ -39,8 +39,8 @@ public static class Receipt
 
         foreach (var item in snapshot.Items)
         {
-            // Tên món chiếm cả dòng; dòng dưới mới là "sl x đơn giá" và thành tiền.
-            // Gộp một dòng thì tên tiếng Việt dài sẽ bị cắt cụt.
+            // The item name owns the full line; the next line carries "qty x unit price" and the amount.
+            // Folded into one line, a long Vietnamese name gets cut off.
             sb.AppendLine(Truncate(item.Name, width));
             sb.AppendLine(Pair(
                 $"  {item.Quantity} x {Money.Amount(item.UnitPrice)}",
@@ -133,7 +133,7 @@ public static class Receipt
     private static string SignedAmount(decimal amount) => amount > 0m ? $"+{Money.Format(amount)}" : Money.Format(amount);
 
 
-    /// <summary>Nhãn bên trái, số bên phải, khoảng trắng lấp giữa. Quá dài thì cắt nhãn.</summary>
+    /// <summary>Left label, right amount, padding in between. A label that does not fit is truncated.</summary>
     internal static string Pair(string left, string right, int width)
     {
         if (right.Length >= width) return Truncate(right, width);

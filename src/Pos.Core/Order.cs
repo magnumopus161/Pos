@@ -44,9 +44,9 @@ public sealed record OrderItem(
 }
 
 /// <summary>
-/// Một đơn đã chốt. Tổng tiền được **lưu lại**, không tính lại từ các dòng:
-/// hoá đơn đã in là bằng chứng, đổi thuế suất năm sau không được phép làm
-/// đơn năm nay hiện ra con số khác.
+/// A settled order. Totals are **stored**, not recomputed from the lines: a printed
+/// receipt is evidence, so a tax-rate change next year may not make this year's
+/// order show different numbers.
 /// </summary>
 public sealed record Order(
     string Code,
@@ -205,7 +205,7 @@ public sealed record Order(
 
 public interface IOrderStore
 {
-    /// <summary>Mã đơn kế tiếp. Store tự giữ bộ đếm để hai máy không trùng mã.</summary>
+    /// <summary>The next order code. The store keeps its own counter so two machines cannot collide.</summary>
     Task<string> NextCodeAsync();
 
     Task SaveAsync(Order order);
@@ -215,7 +215,7 @@ public interface IOrderStore
     Task<PaymentSession?> FindOpenPaymentSessionAsync(string cashierId, string workSessionId) => Task.FromResult<PaymentSession?>(null);
     Task SavePaidAsync(Order order, PaymentSession session) => SaveAsync(order);
 
-    /// <summary>Đơn của một ngày, mới nhất trước.</summary>
+    /// <summary>Orders of one day, newest first.</summary>
     Task<IReadOnlyList<Order>> ByDateAsync(DateOnly date);
 
     Task<IReadOnlyList<Order>> ByCustomerAsync(string customerId, int limit = 25) => Task.FromResult<IReadOnlyList<Order>>([]);
