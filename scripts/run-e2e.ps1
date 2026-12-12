@@ -1,6 +1,6 @@
 param(
     [string]$Filter = "TestCategory=Uno",
-    [string]$TargetFramework = "net10.0-desktop",
+    [string]$TargetFramework = "net11.0-desktop",
     [string]$Configuration = "Debug",
     [string]$Logger = "trx;LogFileName=uno-e2e.trx"
 )

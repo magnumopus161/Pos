@@ -1,7 +1,7 @@
 <Project Sdk="Uno.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-desktop;net10.0-windows10.0.19041.0</TargetFrameworks>
-    <TargetFrameworks Condition="'$(EnablePosAndroid)' == 'true'">net10.0-desktop;net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>
+    <TargetFrameworks>net11.0-desktop;net11.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(EnablePosAndroid)' == 'true'">net11.0-desktop;net11.0-windows10.0.19041.0;net11.0-android</TargetFrameworks>
 
     <PosDeploymentRole Condition="'$(PosDeploymentRole)' == ''">Local</PosDeploymentRole>
     <DefineConstants Condition="'$(PosDeploymentRole)' == 'LanClient'">$(DefineConstants);POS_LAN_CLIENT</DefineConstants>
@@ -16,6 +16,8 @@
     <ApplicationId>com.beansandbills.pos</ApplicationId>
     <ApplicationDisplayVersion Condition="'$(ApplicationDisplayVersion)' == ''">1.0.0</ApplicationDisplayVersion>
     <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
+    <!-- A default feed keeps two publishes of one commit byte-identical; override only to point elsewhere. -->
+    <PosUpdateFeedUrl Condition="'$(PosUpdateFeedUrl)' == ''">https://magnumopus161.github.io/Pos/releases/latest.json</PosUpdateFeedUrl>
     <WindowsPackageType Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(WindowsPackageType)' == ''">None</WindowsPackageType>
     <WindowsAppSDKSelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(WindowsPackageType)' == 'None'">true</WindowsAppSDKSelfContained>
     <PlatformTarget Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">x64</PlatformTarget>
@@ -36,7 +38,7 @@
     <AssemblyMetadata Include="PosAppDisplayVersion" Value="$(ApplicationDisplayVersion)" />
     <AssemblyMetadata Include="PosAppBuild" Value="$(ApplicationVersion)" />
     <AssemblyMetadata Include="PosAppDeploymentRole" Value="$(PosDeploymentRole)" />
-    <AssemblyMetadata Include="PosUpdateFeedUrl" Value="$(PosUpdateFeedUrl)" Condition="'$(PosUpdateFeedUrl)' != ''" />
+    <AssemblyMetadata Include="PosUpdateFeedUrl" Value="$(PosUpdateFeedUrl)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -65,7 +67,7 @@
   </Target>
 
   <Target Name="ProtectPosAssembliesMsixPayload" BeforeTargets="_GenerateAppxPackageFile"
-          Condition="'$(PosProtectAssemblies)' == 'true' and '$(TargetFramework)' == 'net10.0-windows10.0.19041.0'">
+          Condition="'$(PosProtectAssemblies)' == 'true' and '$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
     <Error Condition="'$(WindowsPackageType)' != 'MSIX' or '$(PublishReadyToRun)' != 'false'"
            Text="Protected MSIX requires WindowsPackageType=MSIX and PublishReadyToRun=false." />
     <ItemGroup>

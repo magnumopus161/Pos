@@ -17,7 +17,7 @@ The public download mirror is served from GitHub Pages instead of Actions: see
 
 ```powershell
 dotnet workload install android
-dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-android `
+dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net11.0-android `
   -p:EnablePosAndroid=true -p:AndroidPackageFormat=apk `
   -p:PosDeploymentRole=LanClient -p:ApplicationDisplayVersion=1.0.0 -p:ApplicationVersion=<code> `
   -o artifacts/android-LanClient

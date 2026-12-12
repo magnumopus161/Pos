@@ -80,7 +80,7 @@ They are not reachable from any app surface.
 ## Evidence
 
 - Core unit suite on the current tree, after the environment-only integrity repair of
-  `tests/Pos.Core.Tests/bin/Debug/net10.0/testhost.exe`: **718/718 PASS**, 0 skipped, 1 m 8 s,
+  `tests/Pos.Core.Tests/bin/Debug/net11.0/testhost.exe`: **718/718 PASS**, 0 skipped, 1 m 8 s,
   `multidevice-core-full.trx`.
 - Focused App suite (LAN session/QR/status/settlement, shared-bill save composition, workspace edits,
   checkout preparation, route inventory, role/startup state, Android harness contracts): **343/344 PASS**,

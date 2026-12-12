@@ -11,8 +11,8 @@ Fresh Debug immutable role publishes succeeded before mutation. `set-test-exe-in
 
 - `artifacts/qr_settlement_e2e/LanServer/Pos.Uno.exe`
 - `artifacts/qr_settlement_e2e/LanClient/Pos.Uno.exe`
-- `tests/Pos.Uno.Tests/bin/Debug/net10.0-windows10.0.19041.0/testhost.exe`
-- `tests/Pos.E2E.Tests/bin/Debug/net10.0-windows10.0.19041.0/testhost.exe`
+- `tests/Pos.Uno.Tests/bin/Debug/net11.0-windows10.0.19041.0/testhost.exe`
+- `tests/Pos.E2E.Tests/bin/Debug/net11.0-windows10.0.19041.0/testhost.exe`
 
 These four file labels were changed from inherited Low to explicit Medium and reread/verified. Owner/group/DACL were compared before/after and unchanged. Workspace/directory labels remain unchanged. No elevation, registry, token, key-store permissions, certificate data, production profiles, TLS/pin, signing, or machine mitigation change occurred. Original label descriptors + binary SHA256/non-label metadata are saved in the local diagnostic snapshot `exe-integrity-backup-867c25ac013d4f699521dd45e51944fd.json`; do not publish its local identity metadata. Restore refuses changed EXEs, writes only original labels and verifies them exactly. First script invocation was rejected before changes; approved one-process retry succeeded. New rebuilds may inherit Low again and invalidate hashes; do not automatically relabel other files or reuse an old snapshot on a new binary.
 

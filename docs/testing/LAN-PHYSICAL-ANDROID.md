@@ -20,9 +20,9 @@ Implementation: `PhysicalAndroidApp.cs`, `PhysicalAndroidLanFixture.cs`, `WebVie
 Run sequentially from the repository root after checking outstanding build/test jobs. Android requires the Android workload, SDK/build-tools and arm64 device support. Do not delete shared intermediate directories while another stream owns them; this repository has known cross-role intermediate-output contention.
 
 ```powershell
-dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -c Debug -p:PosDeploymentRole=LanServer -o artifacts/physical-android/server
+dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0 -c Debug -p:PosDeploymentRole=LanServer -o artifacts/physical-android/server
 
-dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net10.0-android -c Debug -p:EnablePosAndroid=true -p:PosDeploymentRole=LanClient -p:ApplicationId=com.beansandbills.pos.lane2e -p:ApplicationTitle="POS LAN E2E" -p:RuntimeIdentifier=android-arm64 -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -o artifacts/physical-android/client
+dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net11.0-android -c Debug -p:EnablePosAndroid=true -p:PosDeploymentRole=LanClient -p:ApplicationId=com.beansandbills.pos.lane2e -p:ApplicationTitle="POS LAN E2E" -p:RuntimeIdentifier=android-arm64 -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormats=apk -o artifacts/physical-android/client
 
 dotnet build tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug
 ```

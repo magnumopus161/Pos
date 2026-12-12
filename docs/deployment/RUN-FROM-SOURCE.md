@@ -19,7 +19,7 @@ the produced binary.
    XAML resource dictionaries, and the licence portal is plain HTML with `portal.css`. There is no Tailwind step and no
    `npm ci`, and `git submodule update` is not needed.
 3. **Visual Studio** with the ".NET desktop development" workload (and ".NET Multi-platform App UI development" when you
-   build Android). VS 18.x (2026) is required because the project targets .NET 10. Android additionally needs
+   build Android). VS 18.x (2026) is required because the project targets .NET 11. Android additionally needs
    `dotnet workload install android` and an Android SDK.
 
 ## The four build configurations
@@ -33,17 +33,17 @@ the produced binary.
 
 ```bash
 # 1. Windows – Local (default)
-dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0
+dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0
 
 # 2. Windows – LanServer
-dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -p:PosDeploymentRole=LanServer
+dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0 -p:PosDeploymentRole=LanServer
 
 # 3. Windows – LanClient
-dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -p:PosDeploymentRole=LanClient
+dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0 -p:PosDeploymentRole=LanClient
 
 # 4. Android – example LanServer (Debug, embedded assemblies, runs on a device or emulator)
 rm -rf src/Pos.Uno/obj   # required after a Windows build or test run; see the obj trap below
-dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-android -c Debug -p:EnablePosAndroid=true \
+dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-android -c Debug -p:EnablePosAndroid=true \
   -p:PosDeploymentRole=LanServer -p:RuntimeIdentifier=android-x64 -p:EmbedAssembliesIntoApk=true
 ```
 
@@ -63,7 +63,7 @@ purpose**, because the role is baked into the binary and cannot change at runtim
 - **Windows:** always run a **complete publish directory**, never a copied `bin/Debug` folder. Debug publish:
 
   ```powershell
-  dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -c Debug `
+  dotnet publish src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0 -c Debug `
     -p:PosDeploymentRole=Local -o <new-publish-directory>
   ```
 
@@ -95,7 +95,7 @@ If the app still fails to start, work through this order:
 1. Check **Debug → Properties → Application arguments** for the role (LanServer needs `--lan-listen=<IP>`, LanClient needs
    `--lan-server` plus `--lan-cert-sha256` or UI pairing; Local needs nothing).
 2. Clear build state and rebuild: `Remove-Item src\Pos.Uno\obj -Recurse -Force`, `dotnet restore`, then
-   `dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-windows10.0.19041.0 -c Debug`.
+   `dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-windows10.0.19041.0 -c Debug`.
 3. Run the freshly built executable directly, and the publish directory as well. If both stay alive for 60 seconds, the
    fault is in the Visual Studio launch profile, not the product.
 4. Close VS, delete `.vs/`, reopen the solution and select the Windows debug target.

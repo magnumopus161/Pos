@@ -10,7 +10,7 @@ Owner: Product Operations + Deployment. Last verified: 2026-09-27 on isolated Wi
 
 ## Offline source freeze (operator tool, not shipped in the MSIX/APK)
 
-With .NET 10 SDK and repository checkout, for a deliberately selected **stopped** source profile:
+With .NET 11 SDK and repository checkout, for a deliberately selected **stopped** source profile:
 
 ```text
 dotnet run --project tools/Pos.Handover/Pos.Handover.csproj -c Release -- freeze --data "<source POS data directory>" --backup-out "<external protected directory>" --target "<target server identifier>"

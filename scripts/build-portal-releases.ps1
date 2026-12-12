@@ -47,7 +47,7 @@ foreach ($role in $Roles) {
         $winArgs = @(
             'publish', 'src/Pos.Uno/Pos.Uno.csproj',
             '-c', 'Release',
-            '-f', 'net10.0-windows10.0.19041.0',
+            '-f', 'net11.0-windows10.0.19041.0',
             "-p:PosDeploymentRole=$role",
             "-p:ApplicationDisplayVersion=$Version",
             "-p:ApplicationVersion=$Build",
@@ -121,7 +121,7 @@ foreach ($role in $Roles) {
         $androidArgs = @(
             'publish', 'src/Pos.Uno/Pos.Uno.csproj',
             '-c', 'Debug',
-            '-f', 'net10.0-android',
+            '-f', 'net11.0-android',
             '-p:EnablePosAndroid=true',
             "-p:PosDeploymentRole=$role",
             '-p:EmbedAssembliesIntoApk=true',

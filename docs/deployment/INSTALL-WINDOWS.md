@@ -11,7 +11,7 @@ channel is decided versus implemented. Dated review notes for individual changes
 | Item | Status |
 |---|---|
 | Target | Windows x64, package type **unpackaged** (`WindowsPackageType=None`, self-contained Windows App SDK) |
-| Build | `dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 -p:PosDeploymentRole=<Local\|LanServer\|LanClient>` (or `scripts/build-portal-releases.ps1`) |
+| Build | `dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net11.0-windows10.0.19041.0 -p:PosDeploymentRole=<Local\|LanServer\|LanClient>` (or `scripts/build-portal-releases.ps1`) |
 | 1-click installer | `tools/Pos.WindowsSetup` wraps the published `.zip` into an unsigned per-user `.exe` installing to `%LOCALAPPDATA%\Programs\ORKOI POS*` without UAC; hosted on the portal `/download` page |
 | Output | `Pos.Uno.exe` plus `Pos.Core.dll`, `Pos.Data.dll`, `Pos.Uno.Presentation.dll` and native dependencies |
 | Signed MSIX / Microsoft Store package | **Decision only, not implemented.** No Partner Center identity has been reserved, no Store package has been built, submitted or installed |

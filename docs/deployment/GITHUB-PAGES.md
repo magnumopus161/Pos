@@ -20,7 +20,7 @@ Pages is public even though the repository is private. It contains no orders, ac
 
 1. Build the packages locally (see the manual path in [CI-BUILDS.md](CI-BUILDS.md)), e.g.
    `scripts/build-portal-releases.ps1 -Roles Local -Version 1.0.0 -Build <n>` for the Windows installer plus
-   update zip, and the `dotnet publish ... net10.0-android` command for each Android role you publish
+   update zip, and the `dotnet publish ... net11.0-android` command for each Android role you publish
    (`Local` and/or `LanClient`; the role digit differs in the version code).
 2. Rename the files to the published convention (no `local`/`lan` wording): `orkoi-pos-windows-<v>-<b>-setup.exe`,
    `orkoi-pos-windows-<v>-<b>.zip`, `orkoi-pos-android-<v>-<b>.apk` (Local), `orkoi-pos-android-client-<v>-<b>.apk`

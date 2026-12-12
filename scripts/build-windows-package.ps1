@@ -46,12 +46,12 @@ if (-not $alreadyInstalled) { $store.Add($certificate) }
 $store.Close()
 try {
     # Package version is cached in generated manifests; clean first so consecutive channel builds cannot reuse it.
-    & dotnet clean src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 --nologo --verbosity quiet
+    & dotnet clean src/Pos.Uno/Pos.Uno.csproj -c Release -f net11.0-windows10.0.19041.0 --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) { throw "MSIX clean failed with exit code $LASTEXITCODE." }
     # MSBuild signs by certificate thumbprint, so the PFX password never enters process arguments or logs.
     $protectionProperties = @()
     if ($ProtectAssemblies) { $protectionProperties = @('-p:PosProtectAssemblies=true', '-p:PublishReadyToRun=false') }
-    & dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 `
+    & dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net11.0-windows10.0.19041.0 `
         -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=true `
         -p:PackageCertificateThumbprint=$($certificate.Thumbprint) `
         -p:ApplicationDisplayVersion=$Version -p:ApplicationVersion=$Build -p:AppxPackageVersion="$Version.$Build" `

@@ -1,6 +1,6 @@
 # Pos — Beans & Bills
 
-Phần mềm bán hàng (POS) cho quán cà phê. .NET 10, MAUI Blazor Hybrid.
+Phần mềm bán hàng (POS) cho quán cà phê. .NET 11, MAUI Blazor Hybrid.
 
 ## Cấu trúc
 
@@ -27,7 +27,7 @@ git submodule update --init --recursive
 ```
 
 ```bash
-dotnet build src/Pos.App/Pos.App.csproj -f net10.0-windows10.0.19041.0
+dotnet build src/Pos.App/Pos.App.csproj -f net11.0-windows10.0.19041.0
 dotnet test  tests/Pos.Core.Tests/Pos.Core.Tests.csproj
 ```
 

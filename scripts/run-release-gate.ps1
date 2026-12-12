@@ -195,8 +195,8 @@ if (-not $SkipAutomatedExecution) {
 
     # E2E bootstrap is deliberately compiled out of Release. Validate the Release build above,
     # then drive an isolated Debug Uno Desktop app; native Release-candidate checks remain signed manual evidence.
-    $e2eHarnessBuild = Invoke-LoggedDotnet "e2e-harness-build" @("build", "src/Pos.Uno/Pos.Uno.csproj", "-f", "net10.0-desktop", "-c", "Debug", "-v:minimal")
-    $debugApp = Join-Path $root "src\Pos.Uno\bin\Debug\net10.0-desktop\Pos.Uno.dll"
+    $e2eHarnessBuild = Invoke-LoggedDotnet "e2e-harness-build" @("build", "src/Pos.Uno/Pos.Uno.csproj", "-f", "net11.0-desktop", "-c", "Debug", "-v:minimal")
+    $debugApp = Join-Path $root "src\Pos.Uno\bin\Debug\net11.0-desktop\Pos.Uno.dll"
     $env:POS_RUN_UNO_E2E = "1"
     $env:POS_UNO_DLL_PATH = $debugApp
     try {

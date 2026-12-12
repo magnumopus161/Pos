@@ -96,10 +96,10 @@ public sealed class PortalReleaseTests
     {
         var root = FindRoot();
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        var portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", configuration, "net10.0", "Pos.Portal.Web.dll");
+        var portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", configuration, "net11.0", "Pos.Portal.Web.dll");
         if (!File.Exists(portalDll))
         {
-            portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", "Debug", "net10.0", "Pos.Portal.Web.dll");
+            portalDll = Path.Combine(root, "src", "Pos.Portal.Web", "bin", "Debug", "net11.0", "Pos.Portal.Web.dll");
         }
         Assert.True(File.Exists(portalDll), $"Portal assembly not found at {portalDll}.");
 

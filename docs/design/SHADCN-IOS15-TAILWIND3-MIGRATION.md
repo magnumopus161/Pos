@@ -14,7 +14,7 @@ variant), and an iOS 15 / Safari compatibility track for the web surface.
 | Removed | Replaced by |
 |---|---|
 | `vendor/Unpoly.Blazor.Shadcn` submodule, `Unpoly.Blazor` package, library components (`Input`, `Combobox`, `Field`, `Calendar`, …) | Uno Platform XAML controls plus the shared POS controls in `src/Pos.Uno/Controls` (for example `PosCombobox`, `PosDatePicker`, `PosPageHeader`) and XAML resource dictionaries in `src/Pos.Uno/Styles` |
-| `src/Pos.App` Blazor Hybrid host, `Routes.razor`, `wwwroot/index*.html` | `src/Pos.Uno`, a single Uno app for `net10.0-desktop`, `net10.0-windows10.0.19041.0` and (opt-in) `net10.0-android` |
+| `src/Pos.App` Blazor Hybrid host, `Routes.razor`, `wwwroot/index*.html` | `src/Pos.Uno`, a single Uno app for `net11.0-desktop`, `net11.0-windows10.0.19041.0` and (opt-in) `net11.0-android` |
 | Tailwind build (`npm ci`, `PosTailwind3Preview`, `app.v3.css`, `brand.v3.css`) and the `wwwroot` asset preflight | No Node toolchain at all; the Windows/Android packages carry XAML and its resources |
 | Blazor portal components (`src/Pos.Portal.Web/Components/**`) | Plain HTML templates in `src/Pos.Portal.Web/Html/*.html` rendered by `PortalHtml`, styled by `wwwroot/portal.css` |
 | iOS 15 / Safari web-surface work | Out of scope: the POS is a Windows desktop app; the licence portal is plain HTML that any current browser renders |

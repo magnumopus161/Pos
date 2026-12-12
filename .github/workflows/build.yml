@@ -47,7 +47,7 @@ jobs:
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Install MAUI Windows workload
         run: dotnet workload install maui-windows
@@ -56,7 +56,7 @@ jobs:
         run: >
           dotnet publish src/Pos.Uno/Pos.Uno.csproj
           -c Release
-          -f net10.0-windows10.0.19041.0
+          -f net11.0-windows10.0.19041.0
           -p:PosDeploymentRole=${{ matrix.role }}
           -p:ApplicationDisplayVersion=${{ env.POS_DISPLAY_VERSION }}
           -p:ApplicationVersion=${{ github.run_number }}
@@ -116,7 +116,7 @@ jobs:
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -133,7 +133,7 @@ jobs:
         run: >
           dotnet build src/Pos.Uno/Pos.Uno.csproj
           -t:InstallAndroidDependencies
-          -f net10.0-android
+          -f net11.0-android
           -p:EnablePosAndroid=true
           -p:AndroidSdkDirectory="$env:ANDROID_HOME"
           -p:AcceptAndroidSDKLicenses=true
@@ -156,7 +156,7 @@ jobs:
           $arguments = @(
             'publish', 'src/Pos.Uno/Pos.Uno.csproj',
             '-c', $env:ANDROID_CONFIGURATION,
-            '-f', 'net10.0-android',
+            '-f', 'net11.0-android',
             '-p:EnablePosAndroid=true',
             '-p:PosDeploymentRole=${{ matrix.role }}',
             '-p:EmbedAssembliesIntoApk=true',

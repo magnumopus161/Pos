@@ -46,7 +46,7 @@ Before deploying a portal build that introduces the three order columns and `por
 
 ## Prerequisites
 
-- .NET 10 runtime on the host (Windows or Linux).
+- .NET 11 runtime on the host (Windows or Linux).
 - A public HTTPS address for the site. Put it behind IIS, nginx or Caddy, or terminate TLS in Kestrel with a real certificate. **Never** expose plain HTTP: the payment provider posts payment confirmations to this address and buyers download licences from it.
 - A writable, backed-up folder for `POS_PORTAL_DATA_DIR` (not the OS temp folder).
 - Outbound HTTPS to the payment provider API and inbound HTTPS from it to `/api/payments/payos/webhook`. No other inbound port is needed.
