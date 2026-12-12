@@ -155,7 +155,8 @@ def release_files(download_source: Path, tag: str) -> list:
             continue
         name = path.name.lower()
         platform = "android" if path.suffix.lower() == ".apk" else "windows"
-        role = "lan-server" if "lan-server" in name else ("lan-client" if "lan-client" in name else "local")
+        # Published names drop the LAN wording: `-server` / `-client` mark the LAN roles, otherwise Local.
+        role = "lan-server" if "-server" in name else ("lan-client" if "-client" in name else "local")
         kind = "installer" if path.suffix.lower() in (".exe", ".apk") else "update"
         files.append({"path": path, "platform": platform, "role": role, "kind": kind})
     role_order = {"local": 0, "lan-server": 1, "lan-client": 2}
