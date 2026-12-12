@@ -56,15 +56,17 @@ public sealed class Phase3AMvuxModelsTests : IAsyncDisposable
         var catRes = await model.SaveCategoryAsync(string.Empty, "Cà phê", true);
         Assert.True(catRes.Success);
         var catChoices = await model.ActiveCategoryChoices.Value();
-        Assert.Single(catChoices!);
-        var catId = catChoices![0].Id;
+        // The catalogue seeds demo categories, so the created one is appended rather than being the only entry.
+        Assert.Contains(catChoices!, choice => choice.Label == "Cà phê");
+        var catId = catChoices!.Single(choice => choice.Label == "Cà phê").Id;
 
         var prodRes = await model.SaveProductAsync(string.Empty, "Bạc xỉu", "35000", catId, true, []);
         Assert.True(prodRes.Success);
-        Assert.Equal(1, await model.FilteredProductCount.Value());
+        // The demo catalogue seeds eight drinks, so the count is those plus the new one.
+        Assert.Equal(9, await model.FilteredProductCount.Value());
 
         var products = await model.PagedProducts.Value();
-        var prodId = products![0].Id;
+        var prodId = products!.Single(item => item.Name == "Bạc xỉu").Id;
 
         await model.SetProductAvailableAsync(prodId, false);
         await model.SetStatusFilterAsync("unavailable");
@@ -123,6 +125,8 @@ public sealed class Phase3AMvuxModelsTests : IAsyncDisposable
         Assert.Equal(6, updatedTable.Seats);
         Assert.Equal(DiningTableStatus.Occupied, updatedTable.Status);
 
+        // Archiving refuses a table that still serves a bill, so put it back to Available first.
+        await model.SaveTableAsync(tableId, areaId, "Bàn VIP 01", "6", DiningTableStatus.Available);
         await model.ArchiveTableAsync(tableId);
         await model.SetStatusFilterAsync("archived");
         Assert.Equal(1, await model.FilteredTableCount.Value());
@@ -237,6 +241,7 @@ public sealed class Phase3AMvuxModelsTests : IAsyncDisposable
         var orders = _services.GetRequiredService<IOrderStore>();
 
         var c = new Cart();
+        c.SetVatRate(0m); // net revenue assertion below is the subtotal; shop VAT is covered by the VAT tests
         c.Add(new Product("prod-1", "Latte Nóng", 45_000m, "Cà phê"));
         var order = Order.From(c, await orders.NextCodeAsync(), DateTimeOffset.Now, PaymentMethod.Cash, 50_000m,
             cashier: auth.User, workSession: auth.WorkSession);

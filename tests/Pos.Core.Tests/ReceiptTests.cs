@@ -173,8 +173,9 @@ public class EscPosTests
         var bytes = EscPos.Build(CashOrder(), "Quán Cà Phê Sữa Đá", Encoding.GetEncoding(437));
         var text = Encoding.GetEncoding(437).GetString(bytes);
 
-        Assert.Contains("Quan Ca Phe Sua Da", text);
-        Assert.Contains("Ca Phe Sua Da", text);
+        // The header is uppercased by the renderer; the fallback itself is what matters here.
+        Assert.Contains("QUAN CA PHE SUA DA", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CA PHE SUA DA", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("?", text.Replace("ORD", ""));
     }
 }

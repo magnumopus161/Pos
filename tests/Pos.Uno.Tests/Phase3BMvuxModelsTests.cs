@@ -321,6 +321,8 @@ public sealed class Phase3BMvuxModelsTests : IAsyncDisposable
         await model.NewShiftAsync();
         await model.ShiftEditorCode.UpdateAsync(_ => "CA_DEM");
         await model.ShiftEditorName.UpdateAsync(_ => "Ca Đêm");
+        // The default templates already cover the whole day, so a second active shift would overlap; keep it inactive.
+        await model.ShiftEditorActive.SetAsync(false);
         await model.SaveShiftEditorAsync();
         Assert.Contains((await model.ShiftRows.Value())!, r => r.Code == "CA_DEM");
 

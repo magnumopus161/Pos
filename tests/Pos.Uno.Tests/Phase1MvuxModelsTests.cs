@@ -145,15 +145,15 @@ public sealed class Phase1MvuxModelsTests : IAsyncDisposable
         Assert.Equal(SalesChannel.DineIn, initialCart!.SalesChannel);
         Assert.Equal(ServiceModes.DineInLabel, initialCart.ServiceModeLabel);
 
-        // FilteredProducts starts with all active items
+        // FilteredProducts starts with all active items: the eight demo drinks plus the two created here.
         var allItems = await orderModel.FilteredProducts;
-        Assert.Equal(2, allItems.Count);
+        Assert.Equal(10, allItems.Count);
 
-        // Filter by category
+        // Filter by category keeps only the created coffee
         await orderModel.SelectedCategoryId.SetAsync("cat-coffee");
         var coffeeItems = await orderModel.FilteredProducts;
-        Assert.Single(coffeeItems);
-        Assert.Equal("Bạc xỉu", coffeeItems[0].Name);
+        var coffee = Assert.Single(coffeeItems);
+        Assert.Equal("Bạc xỉu", coffee.Name);
 
         // Filter by search across all categories
         await orderModel.SelectedCategoryId.SetAsync(OrderScreenModel.AllCategoriesId);
