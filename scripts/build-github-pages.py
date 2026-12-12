@@ -290,7 +290,8 @@ def main() -> None:
             else:
                 child.unlink(missing_ok=True)
     OUTPUT.mkdir(parents=True, exist_ok=True)
-
+    # GitHub Pages runs Jekyll by default, which silently drops folders starting with "_" (demo/_framework).
+    (OUTPUT / ".nojekyll").write_text("", encoding="utf-8")
     for asset in ("fonts.css", "portal.css", "favicon.svg"):
         shutil.copy2(WEB / "wwwroot" / asset, OUTPUT / asset)
     shutil.copytree(WEB / "wwwroot" / "fonts", OUTPUT / "fonts")

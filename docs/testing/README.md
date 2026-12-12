@@ -10,6 +10,9 @@ effects, and cleanup. Sample accounts and roles for preparing a UAT database are
 [`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md), and the current automated evidence is summarised in
 [`UNO-E2E-STATUS.md`](UNO-E2E-STATUS.md).
 
+**Not sure where to start?** Run the short, risk-ordered [beta smoke checklist](BETA-SMOKE-CHECKLIST.md) first; it
+links into the detailed guides below.
+
 ## Static analysis and property tests
 
 Two local tools back the UI contracts, so a layout or encoding rule can be checked without a manual pass:
