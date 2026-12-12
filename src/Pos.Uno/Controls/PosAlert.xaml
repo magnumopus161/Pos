@@ -5,10 +5,11 @@
 
     <Border x:Name="AlertBorder"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="{StaticResource ControlCornerRadius}"
             Padding="12,10"
             Visibility="Collapsed">
         <TextBlock x:Name="MessageBlock"
+                   FontFamily="{StaticResource PosUiMediumFontFamily}"
                    FontSize="12"
                    FontWeight="Medium"
                    TextWrapping="Wrap" />

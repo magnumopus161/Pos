@@ -39,12 +39,14 @@
                 <controls:PosAlert Severity="Positive" Message="{Binding StatusMessage, Mode=OneWay}" />
 
                 <!-- Section Switcher -->
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Món ăn" />
-                    <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Danh mục" />
-                    <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Nhóm tùy chọn" />
-                    <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Combo" />
-                </StackPanel>
+                <Border Style="{StaticResource PosTabStripBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Món ăn" />
+                        <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Danh mục" />
+                        <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Nhóm tùy chọn" />
+                        <Button Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Combo" />
+                    </StackPanel>
+                </Border>
 
                 <ProgressRing IsActive="{Binding IsLoading, Mode=OneWay}"
                               Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"

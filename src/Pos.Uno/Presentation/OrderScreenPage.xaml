@@ -60,40 +60,44 @@
                 <controls:PosAlert Severity="Warning"
                                    Message="{Binding StatusMessage, Mode=OneWay}" />
 
-                <controls:PosField Label="Tìm món">
-                    <TextBox x:Name="ProductSearchBox"
-                             Style="{StaticResource PosCompactInputStyle}"
-                             PlaceholderText="Tìm kiếm sản phẩm..."
-                             TextChanged="OnSearchTextChanged" />
-                </controls:PosField>
+                <Border Style="{StaticResource PosCardBorderStyle}" Padding="12">
+                    <StackPanel Spacing="10">
+                        <controls:PosField Label="Tìm món">
+                            <TextBox x:Name="ProductSearchBox"
+                                     Style="{StaticResource PosCompactInputStyle}"
+                                     PlaceholderText="Tìm kiếm sản phẩm..."
+                                     TextChanged="OnSearchTextChanged" />
+                        </controls:PosField>
 
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                    <controls:PosField Grid.Column="0" Label="Hình thức phục vụ">
-                        <ComboBox x:Name="ServiceLocationCombo"
-                                  HorizontalAlignment="Stretch"
-                                  ItemsSource="{Binding ServiceLocations, Mode=OneWay}"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Key"
-                                  SelectedValue="{Binding SelectedServiceLocationKey, Mode=OneWay}"
-                                  IsEnabled="{Binding ServiceModeReady, Mode=OneWay}"
-                                  SelectionChanged="OnServiceLocationSelectionChanged" />
-                    </controls:PosField>
+                            <controls:PosField Grid.Column="0" Label="Hình thức phục vụ">
+                                <ComboBox x:Name="ServiceLocationCombo"
+                                          HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding ServiceLocations, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Key"
+                                          SelectedValue="{Binding SelectedServiceLocationKey, Mode=OneWay}"
+                                          IsEnabled="{Binding ServiceModeReady, Mode=OneWay}"
+                                          SelectionChanged="OnServiceLocationSelectionChanged" />
+                            </controls:PosField>
 
-                    <controls:PosField Grid.Column="1" Label="Danh mục món">
-                        <ComboBox x:Name="CategoryFilterCombo"
-                                  HorizontalAlignment="Stretch"
-                                  ItemsSource="{Binding Categories, Mode=OneWay}"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Id"
-                                  SelectedValue="{Binding SelectedCategoryId, Mode=OneWay}"
-                                  SelectionChanged="OnCategorySelectionChanged" />
-                    </controls:PosField>
-                </Grid>
+                            <controls:PosField Grid.Column="1" Label="Danh mục món">
+                                <ComboBox x:Name="CategoryFilterCombo"
+                                          HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding Categories, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Id"
+                                          SelectedValue="{Binding SelectedCategoryId, Mode=OneWay}"
+                                          SelectionChanged="OnCategorySelectionChanged" />
+                            </controls:PosField>
+                        </Grid>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <Grid Grid.Row="1">
@@ -112,6 +116,7 @@
                                         Tag="{Binding}"
                                         IsEnabled="{Binding IsDisabled, Converter={StaticResource InverseBool}}"
                                         Style="{StaticResource PosOutlineButtonStyle}"
+                                        CornerRadius="10"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch"
                                         HorizontalContentAlignment="Stretch"
@@ -124,9 +129,9 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <Border Grid.Row="0"
-                                                CornerRadius="6"
-                                                Padding="6"
-                                                Background="{StaticResource CardBrush}">
+                                                CornerRadius="8"
+                                                Padding="8"
+                                                Background="{StaticResource SecondaryBrush}">
                                             <Image Source="{Binding ImageUri, Converter={StaticResource StringToImageSource}}"
                                                    Stretch="Uniform"
                                                    HorizontalAlignment="Center"
@@ -138,6 +143,7 @@
                                                        Foreground="{StaticResource MutedForegroundBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Name}"
+                                                       FontFamily="{StaticResource PosUiSemiBoldFontFamily}"
                                                        FontSize="13"
                                                        FontWeight="SemiBold"
                                                        Foreground="{StaticResource ForegroundBrush}"
@@ -147,6 +153,7 @@
                                         </StackPanel>
                                         <Grid Grid.Row="2">
                                             <TextBlock Text="{Binding PriceFormatted}"
+                                                       FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                        FontSize="13"
                                                        FontWeight="Bold"
                                                        Foreground="{StaticResource PrimaryBrush}"
@@ -241,14 +248,14 @@
                                 Padding="24"
                                 Spacing="8"
                                 Visibility="{Binding Cart.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                        <Border Width="44"
-                                Height="44"
-                                CornerRadius="22"
-                                Background="{StaticResource SecondaryBrush}"
+                        <Border Width="48"
+                                Height="48"
+                                CornerRadius="24"
+                                Background="{StaticResource AccentBrush}"
                                 HorizontalAlignment="Center">
                             <FontIcon Glyph="&#xE7BF;"
-                                      FontSize="18"
-                                      Foreground="{StaticResource MutedForegroundBrush}"
+                                      FontSize="19"
+                                      Foreground="{StaticResource PrimaryBrush}"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center" />
                         </Border>
@@ -298,6 +305,7 @@
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding LineTotalFormatted}"
+                                                           FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                            FontSize="13"
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource ForegroundBrush}"
@@ -309,18 +317,21 @@
                                                         Spacing="6">
                                                 <Button Style="{StaticResource PosOutlineButtonStyle}"
                                                         Content="-"
+                                                        CornerRadius="6"
                                                         MinHeight="26"
                                                         Padding="8,2"
                                                         Tag="{Binding Index}"
                                                         Click="OnDecrementLineClicked" />
                                                 <TextBlock Text="{Binding Quantity}"
+                                                           FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                            FontSize="12"
                                                            FontWeight="SemiBold"
                                                            VerticalAlignment="Center"
-                                                           MinWidth="20"
+                                                           MinWidth="22"
                                                            TextAlignment="Center" />
                                                 <Button Style="{StaticResource PosOutlineButtonStyle}"
                                                         Content="+"
+                                                        CornerRadius="6"
                                                         MinHeight="26"
                                                         Padding="8,2"
                                                         IsEnabled="{Binding CanIncrement}"
@@ -353,6 +364,7 @@
                                        FontSize="12"
                                        Foreground="{StaticResource MutedForegroundBrush}" />
                             <TextBlock Text="{Binding Cart.SubtotalFormatted, Mode=OneWay}"
+                                       FontFamily="{StaticResource PosMonoFontFamily}"
                                        FontSize="12"
                                        HorizontalAlignment="Right" />
                         </Grid>
@@ -362,6 +374,7 @@
                                        FontSize="12"
                                        Foreground="{StaticResource MutedForegroundBrush}" />
                             <TextBlock Text="{Binding Cart.DiscountFormatted, Mode=OneWay}"
+                                       FontFamily="{StaticResource PosMonoFontFamily}"
                                        FontSize="12"
                                        HorizontalAlignment="Right" />
                         </Grid>
@@ -371,6 +384,7 @@
                                        FontSize="12"
                                        Foreground="{StaticResource MutedForegroundBrush}" />
                             <TextBlock Text="{Binding Cart.ServiceChargeFormatted, Mode=OneWay}"
+                                       FontFamily="{StaticResource PosMonoFontFamily}"
                                        FontSize="12"
                                        HorizontalAlignment="Right" />
                         </Grid>
@@ -380,6 +394,7 @@
                                        FontSize="12"
                                        Foreground="{StaticResource MutedForegroundBrush}" />
                             <TextBlock Text="{Binding Cart.TaxFormatted, Mode=OneWay}"
+                                       FontFamily="{StaticResource PosMonoFontFamily}"
                                        FontSize="12"
                                        HorizontalAlignment="Right" />
                         </Grid>
@@ -388,10 +403,12 @@
 
                         <Grid>
                             <TextBlock Text="Tổng cộng"
+                                       FontFamily="{StaticResource PosUiBoldFontFamily}"
                                        FontSize="15"
                                        FontWeight="Bold"
                                        Foreground="{StaticResource ForegroundBrush}" />
                             <TextBlock Text="{Binding Cart.TotalFormatted, Mode=OneWay}"
+                                       FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                        FontSize="16"
                                        FontWeight="Bold"
                                        Foreground="{StaticResource PrimaryBrush}"

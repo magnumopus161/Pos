@@ -21,22 +21,24 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Spacing="12">
                 <!-- Section Switcher -->
-                <Grid ColumnSpacing="6" RowSpacing="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Button x:Name="TabGeneralBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosTabActiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
-                    <Button x:Name="TabPaymentBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
-                    <Button x:Name="TabPrintBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
-                    <Button x:Name="TabShiftsBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
-                    <Button x:Name="TabFeaturesBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
-                </Grid>
+                <Border Style="{StaticResource PosTabStripBorderStyle}">
+                    <Grid ColumnSpacing="4" RowSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Button x:Name="TabGeneralBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosTabActiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Định danh &amp; VAT" />
+                        <Button x:Name="TabPaymentBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Thanh toán &amp; Két" />
+                        <Button x:Name="TabPrintBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Máy in &amp; HĐĐT" />
+                        <Button x:Name="TabShiftsBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Ca làm &amp; Loyalty" />
+                        <Button x:Name="TabFeaturesBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Tính năng tùy chọn" />
+                    </Grid>
+                </Border>
 
                 <!-- 0: GENERAL IDENTITY & VAT -->
                 <StackPanel x:Name="SectionGeneralPanel" Spacing="12">

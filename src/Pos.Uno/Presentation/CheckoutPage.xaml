@@ -139,9 +139,10 @@
                                                 <Border Grid.Column="0"
                                                         Width="28"
                                                         Height="28"
-                                                        CornerRadius="6"
+                                                        CornerRadius="8"
                                                         Background="{StaticResource SecondaryBrush}">
                                                     <TextBlock Text="{Binding Quantity}"
+                                                               FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                                FontSize="12"
                                                                FontWeight="Bold"
                                                                HorizontalAlignment="Center"
@@ -150,6 +151,7 @@
 
                                                 <StackPanel Grid.Column="1" Spacing="2">
                                                     <TextBlock Text="{Binding ProductName}"
+                                                               FontFamily="{StaticResource PosUiSemiBoldFontFamily}"
                                                                FontSize="13"
                                                                FontWeight="SemiBold"
                                                                TextWrapping="Wrap" />
@@ -167,6 +169,7 @@
 
                                                 <TextBlock Grid.Column="2"
                                                            Text="{Binding LineTotalFormatted}"
+                                                           FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                            FontSize="13"
                                                            FontWeight="SemiBold"
                                                            VerticalAlignment="Center" />
@@ -182,12 +185,14 @@
                                     <Grid>
                                         <TextBlock Text="Tạm tính" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                         <TextBlock Text="{Binding Cart.SubtotalFormatted, Mode=OneWay}"
+                                                   FontFamily="{StaticResource PosMonoFontFamily}"
                                                    FontSize="12"
                                                    HorizontalAlignment="Right" />
                                     </Grid>
                                     <Grid Visibility="{Binding Cart.ShowDiscountRow, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="Giảm giá" FontSize="12" Foreground="{StaticResource PositiveTextBrush}" />
                                         <TextBlock Text="{Binding Cart.DiscountFormatted, Mode=OneWay}"
+                                                   FontFamily="{StaticResource PosMonoFontFamily}"
                                                    FontSize="12"
                                                    Foreground="{StaticResource PositiveTextBrush}"
                                                    HorizontalAlignment="Right" />
@@ -195,19 +200,22 @@
                                     <Grid Visibility="{Binding Cart.ShowServiceChargeRow, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="Phụ thu" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                         <TextBlock Text="{Binding Cart.ServiceChargeFormatted, Mode=OneWay}"
+                                                   FontFamily="{StaticResource PosMonoFontFamily}"
                                                    FontSize="12"
                                                    HorizontalAlignment="Right" />
                                     </Grid>
                                     <Grid Visibility="{Binding Cart.ShowVatRow, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{Binding Cart.VatLabel, Mode=OneWay}" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                         <TextBlock Text="{Binding Cart.TaxFormatted, Mode=OneWay}"
+                                                   FontFamily="{StaticResource PosMonoFontFamily}"
                                                    FontSize="12"
                                                    HorizontalAlignment="Right" />
                                     </Grid>
                                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,2" />
                                     <Grid>
-                                        <TextBlock Text="Tổng cộng" FontSize="15" FontWeight="Bold" />
+                                        <TextBlock Text="Tổng cộng" FontFamily="{StaticResource PosUiBoldFontFamily}" FontSize="15" FontWeight="Bold" />
                                         <TextBlock Text="{Binding Cart.TotalFormatted, Mode=OneWay}"
+                                                   FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                    FontSize="20"
                                                    FontWeight="Bold"
                                                    Foreground="{StaticResource PrimaryBrush}"
@@ -288,16 +296,19 @@
                                         <Grid>
                                             <TextBlock Text="Cần thanh toán" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                             <TextBlock Text="{Binding View.PaymentRemainingFormatted, Mode=OneWay}"
+                                                       FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                        FontSize="13" FontWeight="Bold" HorizontalAlignment="Right" />
                                         </Grid>
                                         <Grid>
                                             <TextBlock Text="Khách đưa" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                             <TextBlock Text="{Binding View.TenderedFormatted, Mode=OneWay}"
+                                                       FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                        FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Right" />
                                         </Grid>
                                         <Grid>
                                             <TextBlock Text="Tiền thối lại" FontSize="12" Foreground="{StaticResource MutedForegroundBrush}" />
                                             <TextBlock Text="{Binding View.ChangeDueFormatted, Mode=OneWay}"
+                                                       FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                                        FontSize="14" FontWeight="Bold" Foreground="{StaticResource PositiveTextBrush}" HorizontalAlignment="Right" />
                                         </Grid>
                                     </StackPanel>
@@ -314,10 +325,13 @@
                                     <Button Grid.Column="0" Style="{StaticResource PosSecondaryButtonStyle}" HorizontalAlignment="Stretch"
                                             Command="{Binding SetTenderedExactAsync}" Content="Vừa đủ" />
                                     <Button Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch"
+                                            FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                             Tag="50000" Click="OnQuickAmountClicked" Content="50k" />
                                     <Button Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch"
+                                            FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                             Tag="100000" Click="OnQuickAmountClicked" Content="100k" />
                                     <Button Grid.Column="3" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch"
+                                            FontFamily="{StaticResource PosMonoSemiBoldFontFamily}"
                                             Tag="500000" Click="OnQuickAmountClicked" Content="500k" />
                                 </Grid>
 
@@ -329,23 +343,23 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="40" />
-                                        <RowDefinition Height="40" />
-                                        <RowDefinition Height="40" />
-                                        <RowDefinition Height="40" />
+                                        <RowDefinition Height="42" />
+                                        <RowDefinition Height="42" />
+                                        <RowDefinition Height="42" />
+                                        <RowDefinition Height="42" />
                                     </Grid.RowDefinitions>
-                                    <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="1" Click="OnKeypadClicked" Content="1" />
-                                    <Button Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="2" Click="OnKeypadClicked" Content="2" />
-                                    <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="3" Click="OnKeypadClicked" Content="3" />
-                                    <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="4" Click="OnKeypadClicked" Content="4" />
-                                    <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="5" Click="OnKeypadClicked" Content="5" />
-                                    <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="6" Click="OnKeypadClicked" Content="6" />
-                                    <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="7" Click="OnKeypadClicked" Content="7" />
-                                    <Button Grid.Row="2" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="8" Click="OnKeypadClicked" Content="8" />
-                                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="9" Click="OnKeypadClicked" Content="9" />
-                                    <Button Grid.Row="3" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="000" Click="OnKeypadClicked" Content="000" />
-                                    <Button Grid.Row="3" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="0" Click="OnKeypadClicked" Content="0" />
-                                    <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource PosSecondaryButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding BackspaceKeypadAsync}" Content="⌫" />
+                                    <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="1" Click="OnKeypadClicked" Content="1" />
+                                    <Button Grid.Row="0" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="2" Click="OnKeypadClicked" Content="2" />
+                                    <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="3" Click="OnKeypadClicked" Content="3" />
+                                    <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="4" Click="OnKeypadClicked" Content="4" />
+                                    <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="5" Click="OnKeypadClicked" Content="5" />
+                                    <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="6" Click="OnKeypadClicked" Content="6" />
+                                    <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="7" Click="OnKeypadClicked" Content="7" />
+                                    <Button Grid.Row="2" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="8" Click="OnKeypadClicked" Content="8" />
+                                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="9" Click="OnKeypadClicked" Content="9" />
+                                    <Button Grid.Row="3" Grid.Column="0" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="000" Click="OnKeypadClicked" Content="000" />
+                                    <Button Grid.Row="3" Grid.Column="1" Style="{StaticResource PosOutlineButtonStyle}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Tag="0" Click="OnKeypadClicked" Content="0" />
+                                    <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource PosSecondaryButtonStyle}" FontSize="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding BackspaceKeypadAsync}" Content="⌫" />
                                 </Grid>
                                 <Button Style="{StaticResource PosGhostButtonStyle}" HorizontalAlignment="Stretch" Command="{Binding ClearKeypadAsync}" Content="Xóa số tiền" />
                             </StackPanel>

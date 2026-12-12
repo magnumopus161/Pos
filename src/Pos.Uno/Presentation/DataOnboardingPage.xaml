@@ -41,12 +41,14 @@
                     </StackPanel>
 
                     <!-- Section navigation -->
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="TabWizardBtn" Tag="0" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Hướng dẫn thiết lập" />
-                        <Button x:Name="TabImportBtn" Tag="1" Click="OnSectionClicked" Style="{StaticResource PosTabActiveButtonStyle}" Content="Nhập CSV" />
-                        <Button x:Name="TabChecklistBtn" Tag="2" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Checklist Go-Live" />
-                        <Button x:Name="TabHistoryBtn" Tag="3" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Lịch sử import" />
-                    </StackPanel>
+                    <Border Style="{StaticResource PosTabStripBorderStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button x:Name="TabWizardBtn" Tag="0" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Hướng dẫn thiết lập" />
+                            <Button x:Name="TabImportBtn" Tag="1" Click="OnSectionClicked" Style="{StaticResource PosTabActiveButtonStyle}" Content="Nhập CSV" />
+                            <Button x:Name="TabChecklistBtn" Tag="2" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Checklist Go-Live" />
+                            <Button x:Name="TabHistoryBtn" Tag="3" Click="OnSectionClicked" Style="{StaticResource PosTabInactiveButtonStyle}" Content="Lịch sử import" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- Section 0: Wizard -->
                     <Border x:Name="SectionWizardPanel" Style="{StaticResource PosCardBorderStyle}" Visibility="Collapsed">

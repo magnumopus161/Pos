@@ -54,51 +54,53 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Style="{StaticResource PosCardBorderStyle}">
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
                                 <TextBlock Text="Nguyên liệu hoạt động" Style="{StaticResource PosFieldDescriptionStyle}" />
-                                <TextBlock Text="{Binding ActiveIngredientCount, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                                <TextBlock Text="{Binding ActiveIngredientCount, Mode=OneWay}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="19" FontWeight="Bold" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="1" Style="{StaticResource PosCardBorderStyle}">
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
                                 <TextBlock Text="Sắp hết / dưới định mức" Style="{StaticResource PosFieldDescriptionStyle}" />
-                                <TextBlock Text="{Binding LowStockCount, Mode=OneWay}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource WarningTextBrush}" />
+                                <TextBlock Text="{Binding LowStockCount, Mode=OneWay}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource WarningTextBrush}" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource PosCardBorderStyle}">
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
                                 <TextBlock Text="Nhà cung cấp hoạt động" Style="{StaticResource PosFieldDescriptionStyle}" />
-                                <TextBlock Text="{Binding ActiveSupplierCount, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                                <TextBlock Text="{Binding ActiveSupplierCount, Mode=OneWay}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="19" FontWeight="Bold" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="3" Style="{StaticResource PosCardBorderStyle}">
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
                                 <TextBlock Text="Công thức đã gắn" Style="{StaticResource PosFieldDescriptionStyle}" />
-                                <TextBlock Text="{Binding RecipeGroupCount, Mode=OneWay}" FontSize="18" FontWeight="Bold" />
+                                <TextBlock Text="{Binding RecipeGroupCount, Mode=OneWay}" FontFamily="{StaticResource PosMonoSemiBoldFontFamily}" FontSize="19" FontWeight="Bold" />
                             </StackPanel>
                         </Border>
                     </Grid>
 
                     <!-- Section Tabs -->
-                    <Grid ColumnSpacing="6" RowSpacing="6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Button x:Name="TabIngredientsBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosTabActiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Nguyên liệu &amp; tồn" />
-                        <Button x:Name="TabMovementsBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Phiếu kho" />
-                        <Button x:Name="TabPurchasingBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Nhập hàng" />
-                        <Button x:Name="TabRecipesBtn" Grid.Row="0" Grid.Column="3" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Công thức &amp; bán hàng" />
-                        <Button x:Name="TabSuppliersBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Nhà cung cấp" />
-                        <Button x:Name="TabGroupsBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="5" Click="OnSectionClicked" Content="Nhóm nguyên liệu" />
-                        <Button x:Name="TabMarginBtn" Grid.Row="1" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="6" Click="OnSectionClicked" Content="Giá vốn &amp; biên" />
-                    </Grid>
+                    <Border Style="{StaticResource PosTabStripBorderStyle}">
+                        <Grid ColumnSpacing="4" RowSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button x:Name="TabIngredientsBtn" Grid.Row="0" Grid.Column="0" Style="{StaticResource PosTabActiveButtonStyle}" Tag="0" Click="OnSectionClicked" Content="Nguyên liệu &amp; tồn" />
+                            <Button x:Name="TabMovementsBtn" Grid.Row="0" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="1" Click="OnSectionClicked" Content="Phiếu kho" />
+                            <Button x:Name="TabPurchasingBtn" Grid.Row="0" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="2" Click="OnSectionClicked" Content="Nhập hàng" />
+                            <Button x:Name="TabRecipesBtn" Grid.Row="0" Grid.Column="3" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="3" Click="OnSectionClicked" Content="Công thức &amp; bán hàng" />
+                            <Button x:Name="TabSuppliersBtn" Grid.Row="1" Grid.Column="0" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="4" Click="OnSectionClicked" Content="Nhà cung cấp" />
+                            <Button x:Name="TabGroupsBtn" Grid.Row="1" Grid.Column="1" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="5" Click="OnSectionClicked" Content="Nhóm nguyên liệu" />
+                            <Button x:Name="TabMarginBtn" Grid.Row="1" Grid.Column="2" Style="{StaticResource PosTabInactiveButtonStyle}" Tag="6" Click="OnSectionClicked" Content="Giá vốn &amp; biên" />
+                        </Grid>
+                    </Border>
 
                     <ProgressRing IsActive="{Binding IsBusy, Mode=OneWay}"
                                   Visibility="{Binding IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"

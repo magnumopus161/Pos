@@ -47,18 +47,23 @@
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate>
                                             <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                    CornerRadius="10"
                                                     Width="230"
-                                                    Height="72"
+                                                    Height="74"
                                                     HorizontalContentAlignment="Left"
                                                     Tag="{Binding}"
                                                     Click="OnDestinationClicked">
-                                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <Border Background="{StaticResource AccentBrush}" CornerRadius="6" Padding="8">
+                                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                                    <Border Background="{StaticResource AccentBrush}"
+                                                            BorderBrush="{StaticResource SecondaryButtonBorderBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Padding="9">
                                                         <FontIcon Glyph="{Binding SymbolGlyph}" FontSize="16" Foreground="{StaticResource AccentForegroundBrush}" />
                                                     </Border>
                                                     <StackPanel VerticalAlignment="Center" Spacing="2">
-                                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="14" />
-                                                        <TextBlock Text="{Binding Href}" FontSize="11" Foreground="{StaticResource MutedForegroundBrush}" />
+                                                        <TextBlock Text="{Binding Label}" FontFamily="{StaticResource PosUiSemiBoldFontFamily}" FontWeight="SemiBold" FontSize="14" />
+                                                        <TextBlock Text="{Binding Href}" FontFamily="{StaticResource PosMonoFontFamily}" FontSize="11" Foreground="{StaticResource MutedForegroundBrush}" />
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Button>

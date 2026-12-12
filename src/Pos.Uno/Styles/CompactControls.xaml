@@ -4,6 +4,7 @@
 
     <!-- Typography styles -->
     <Style x:Key="PosPageTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiBoldFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource PageTitleTextSize}" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
@@ -11,27 +12,44 @@
     </Style>
 
     <Style x:Key="PosCardTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiSemiBoldFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource CardTitleTextSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource CardForegroundBrush}" />
     </Style>
 
     <Style x:Key="PosFieldLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiSemiBoldFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource LabelTextSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
     </Style>
 
     <Style x:Key="PosFieldDescriptionStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource LabelTextSize}" />
         <Setter Property="Foreground" Value="{StaticResource MutedForegroundBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="PosFieldErrorStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiMediumFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource LabelTextSize}" />
         <Setter Property="Foreground" Value="{StaticResource DestructiveTextBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PosMonoValueStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosMonoFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
+        <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+    </Style>
+
+    <Style x:Key="PosMonoStrongStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PosMonoSemiBoldFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
     </Style>
 
     <!-- Flat surface containers -->
@@ -47,8 +65,18 @@
         <Setter Property="Background" Value="{StaticResource SecondaryBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <!-- Recessed segmented control track wrapping PosTab* buttons -->
+    <Style x:Key="PosTabStripBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource MutedBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
     <!-- Shared form grid: controls keep a readable minimum width, then wrap instead of clipping. -->
@@ -59,6 +87,7 @@
 
     <!-- Compact TextBox / PasswordBox -->
     <Style x:Key="PosCompactInputStyle" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
         <Setter Property="Background" Value="{StaticResource CardBrush}" />
@@ -76,6 +105,7 @@
 
     <!-- WinUI defaults size dropdowns to their selected text and reserve extra chrome around it. -->
     <Style TargetType="ComboBox">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
         <Setter Property="Background" Value="{StaticResource CardBrush}" />
@@ -90,6 +120,7 @@
     </Style>
 
     <Style TargetType="CalendarDatePicker">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="MinWidth" Value="0" />
@@ -149,6 +180,7 @@
     </Style>
 
     <Style x:Key="PosCompactPasswordStyle" TargetType="PasswordBox">
+        <Setter Property="FontFamily" Value="{StaticResource PosUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
         <Setter Property="Background" Value="{StaticResource CardBrush}" />
@@ -283,10 +315,11 @@
         <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{StaticResource PosUiSemiBoldFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="MinHeight" Value="32" />
-        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="Padding" Value="14,5" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -345,10 +378,11 @@
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="FontFamily" Value="{StaticResource PosUiMediumFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="MinHeight" Value="32" />
-        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Padding" Value="12,5" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
@@ -365,13 +399,14 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="RootBorder.Background" Value="{StaticResource AccentBrush}" />
-                                        <Setter Target="RootBorder.BorderBrush" Value="{StaticResource SecondaryButtonBorderBrush}" />
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource SecondaryBrush}" />
+                                        <Setter Target="RootBorder.BorderBrush" Value="{StaticResource BorderStrongBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="RootBorder.Background" Value="{StaticResource PrimaryContainerBrush}" />
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource MutedBrush}" />
+                                        <Setter Target="RootBorder.BorderBrush" Value="{StaticResource BorderStrongBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -399,12 +434,118 @@
         <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 
-    <!-- Section / Tab Switcher styles share identical metrics so active selection never shifts neighbors -->
-    <Style x:Key="PosTabActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosPrimaryButtonStyle}" />
-
-    <Style x:Key="PosTabInactiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosOutlineButtonStyle}">
+    <!-- Segmented Tab Switcher styles share identical metrics so active selection never shifts neighbors -->
+    <Style x:Key="PosTabActiveButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource CardBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource TabCornerRadius}" />
+        <Setter Property="FontFamily" Value="{StaticResource PosUiSemiBoldFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="RootBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource CardBrush}" />
+                                        <Setter Target="RootBorder.BorderBrush" Value="{StaticResource SecondaryButtonBorderBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootBorder.Opacity" Value="0.92" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource MutedBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource MutedForegroundBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PosTabInactiveButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource MutedForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource TabCornerRadius}" />
+        <Setter Property="FontFamily" Value="{StaticResource PosUiSemiBoldFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource ControlTextSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="RootBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource BackgroundBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource ForegroundBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="RootBorder.Background" Value="{StaticResource SecondaryBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource ForegroundBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Foreground" Value="{StaticResource MutedForegroundBrush}" />
+                                        <Setter Target="RootBorder.Opacity" Value="0.55" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="PosDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PosPrimaryButtonStyle}">
@@ -527,11 +668,12 @@
                                             BorderBrush="{StaticResource BorderBrush}"
                                             BorderThickness="0,0,0,1"
                                             CornerRadius="12,12,0,0"
-                                            Padding="20,16,20,12">
+                                            Padding="20,16,20,14">
                                         <ContentControl x:Name="Title"
                                                         Content="{TemplateBinding Title}"
                                                         ContentTemplate="{TemplateBinding TitleTemplate}"
-                                                        FontSize="20"
+                                                        FontFamily="{StaticResource PosUiBoldFontFamily}"
+                                                        FontSize="18"
                                                         FontWeight="Bold"
                                                         Foreground="{StaticResource ForegroundBrush}"
                                                         HorizontalAlignment="Left"
@@ -556,11 +698,11 @@
 
                                     <Border x:Name="CommandSpace"
                                             Grid.Row="2"
-                                            Background="{StaticResource CardBrush}"
+                                            Background="{StaticResource SecondaryBrush}"
                                             BorderBrush="{StaticResource BorderBrush}"
                                             BorderThickness="0,1,0,0"
                                             CornerRadius="0,0,12,12"
-                                            Padding="20,12,20,16">
+                                            Padding="20,12,20,14">
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Right"
                                                     Spacing="8">

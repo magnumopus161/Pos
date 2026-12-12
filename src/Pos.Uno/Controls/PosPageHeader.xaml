@@ -6,13 +6,13 @@
     <Border Background="{StaticResource CardBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,0,0,1"
-            Padding="16,14">
+            Padding="20,14">
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
                 <TextBlock x:Name="TitleTextBlock"
                            Style="{StaticResource PosPageTitleStyle}" />
                 <TextBlock x:Name="SubtitleTextBlock"
