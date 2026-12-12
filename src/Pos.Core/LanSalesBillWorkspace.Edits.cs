@@ -25,6 +25,7 @@ public sealed partial class LanSalesBillWorkspace
         }
         RequireSupported(cart);
         if (cart.IsEmpty || cart.Adjustments.Count != 0 || cart.Reservation is not null || editIntents is null)
+            // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
             throw new NotSupportedException("Chưa hỗ trợ lưu sửa bill rỗng/giảm giá/đặt bàn này. Không bỏ dữ liệu.");
         LanBillEditIntent intent;
         LanBillEditResult? receipt;
@@ -105,6 +106,7 @@ public sealed partial class LanSalesBillWorkspace
         var baseline = bill.RestoreCart();
         RequireSupported(baseline);
         if (!SameContext(cart, baseline) || baseline.Adjustments.Count != 0)
+            // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
             throw new NotSupportedException("Chưa hỗ trợ sửa ngữ cảnh/giảm giá của bill. Không bỏ dữ liệu." + ContextDiff(cart, baseline));
         var before = Lines(baseline);
         var after = Lines(cart);
@@ -140,6 +142,7 @@ public sealed partial class LanSalesBillWorkspace
                 if (Json(before.Where((_, index) => index != i).ToArray()) == Json(after))
                     return LanBillEditIntent.ForLineRemoval(new(id, bill.Id, bill.Revision, i, LanBillLine.Fingerprint(baseline.Lines[i])));
         }
+        // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
         throw new NotSupportedException("Chỉ hỗ trợ một thay đổi dòng mỗi lần lưu. Tải lại bill trước khi sửa; không ghi đè toàn giỏ.");
     }
 
@@ -150,6 +153,7 @@ public sealed partial class LanSalesBillWorkspace
         LanBillEditIntentKind.LineOptions when intent.LineOptions is { } c => lookup ? client.FindCommittedBillLineOptionsAsync(c) : client.ChangeBillLineOptionsAsync(c),
         LanBillEditIntentKind.LineAddition when intent.LineAddition is { } c => lookup ? client.FindCommittedBillLineAdditionAsync(c) : client.AddBillLineAsync(c),
         LanBillEditIntentKind.LineRemoval when intent.LineRemoval is { } c => lookup ? client.FindCommittedBillLineRemovalAsync(c) : client.RemoveBillLineAsync(c),
+        // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
         _ => throw new NotSupportedException("Yêu cầu sửa này cần quy trình đối soát riêng. Không bỏ yêu cầu.")
     };
 }

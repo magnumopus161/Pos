@@ -117,11 +117,13 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
             if (adjustment.Source is PriceAdjustmentSource.Promotion or PriceAdjustmentSource.Coupon or PriceAdjustmentSource.Loyalty)
                 continue; // These sources have dedicated IDs/points and are independently recomputed/validated.
             if (adjustment.Source != PriceAdjustmentSource.Manual)
+                // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
                 throw new NotSupportedException("Nguồn giảm giá chưa được hỗ trợ. Không lưu sai dữ liệu.");
             intents.Add(new(adjustment.Kind switch
             {
                 PriceAdjustmentKind.Percentage => LanDraftDiscountKind.ManualPercentage,
                 PriceAdjustmentKind.FixedAmount => LanDraftDiscountKind.ManualFixed,
+                // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
                 _ => throw new NotSupportedException("Loại giảm giá này chưa được gửi lên máy chủ.")
             }, adjustment.RequestedValue, adjustment.Reason));
         }
@@ -133,6 +135,7 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
         var coupons = draft.Adjustments.Where(adjustment => adjustment.Source == PriceAdjustmentSource.Coupon).ToArray();
         if (coupons.Length == 0) return null;
         if (coupons.Length != 1 || string.IsNullOrWhiteSpace(coupons[0].RuleId) || coupons[0].RuleVersion < 1)
+            // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
             throw new NotSupportedException("Coupon thiếu mã rule hợp lệ. Không lưu sai dữ liệu.");
         return coupons[0].RuleId;
     }
@@ -144,6 +147,7 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
         if (redemptions.Length != 1 || redemptions[0].Kind != PriceAdjustmentKind.Points ||
             redemptions[0].RequestedValue is < 1m or > 1_000_000m || decimal.Truncate(redemptions[0].RequestedValue) != redemptions[0].RequestedValue ||
             draft.CustomerSnapshot?.Id != redemptions[0].Reason)
+            // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
             throw new NotSupportedException("Đổi điểm thiếu khách hàng hoặc số điểm hợp lệ. Không lưu sai dữ liệu.");
         return (int)redemptions[0].RequestedValue;
     }
@@ -183,6 +187,7 @@ public sealed partial class LanSalesBillWorkspace(Cart cart, ILanBusinessClient 
                 !Guid.TryParse(draft.Reservation.Id, out var bookingId) || bookingId == Guid.Empty)) ||
             draft.Lines.Any(line => line.IsCombo || line.OverrideUnitPrice is not null ||
                 line.PriceOverride is not null || line.InventoryOverride is not null || line.PreparationStatus != PreparationLineStatus.New))
+            // TODO(lan-parity): Client-side gap, tracked in docs/testing/LAN-SHARED-UI-PARITY.md
             throw new NotSupportedException("Luồng combo, override và bếp chưa hỗ trợ trên LAN. Không lưu sai dữ liệu.");
         _ = DiscountIntents(draft);
         _ = CouponIntent(draft);

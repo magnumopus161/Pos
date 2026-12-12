@@ -23,19 +23,22 @@ public sealed class E2eLanDraftBillFaultTests
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, ".git"))) directory = directory.Parent;
         var root = directory?.FullName ?? throw new InvalidOperationException("Repository root missing");
+        // The host is split across partials: fault configuration/classes stay in LanServerHost.cs,
+        // the draft-bill route (save -> hold -> reply) lives in LanServerHost.Routes.cs.
         var host = File.ReadAllText(Path.Combine(root, "src", "Pos.Uno.Presentation", "Services", "Lan", "LanServerHost.cs")).Replace("\r\n", "\n");
+        var routes = File.ReadAllText(Path.Combine(root, "src", "Pos.Uno.Presentation", "Services", "Lan", "LanServerHost.Routes.cs")).Replace("\r\n", "\n");
 
         Assert.Contains("#if DEBUG\n        E2eLanCashFault.Configure(args);\n        E2eLanSplitFault.Configure(args);\n        E2eLanCheckoutFault.Configure(args);\n        E2eLanDraftBillFault.Configure(args);", host);
-        Assert.Contains("#if DEBUG\n                // Hold only the first Applied reply after the durable Server commit; receipt lookups stay available.\n                if (result.Outcome == LanDraftBillOutcome.Applied && E2eLanDraftBillFault.TryConsumeAfterCommit())", host);
+        Assert.Contains("#if DEBUG\n                // Hold only the first Applied reply after the durable Server commit; receipt lookups stay available.\n                if (result.Outcome == LanDraftBillOutcome.Applied && E2eLanDraftBillFault.TryConsumeAfterCommit())", routes);
 
         var debugStart = host.LastIndexOf("#if DEBUG", StringComparison.Ordinal);
         var debugEnd = host.IndexOf("#endif", debugStart, StringComparison.Ordinal);
         Assert.True(debugStart >= 0 && debugEnd > debugStart);
         Assert.Contains("internal static class E2eLanDraftBillFault", host[debugStart..debugEnd]);
 
-        var save = host.IndexOf("var result = await _draftBills.SaveDraftBillAsync", StringComparison.Ordinal);
-        var hold = host.IndexOf("E2eLanDraftBillFault.TryConsumeAfterCommit()", save, StringComparison.Ordinal);
-        var reply = host.IndexOf("await JsonAsync(context, result.Outcome switch", save, StringComparison.Ordinal);
+        var save = routes.IndexOf("var result = await _draftBills.SaveDraftBillAsync", StringComparison.Ordinal);
+        var hold = routes.IndexOf("E2eLanDraftBillFault.TryConsumeAfterCommit()", save, StringComparison.Ordinal);
+        var reply = routes.IndexOf("await JsonAsync(context, result.Outcome switch", save, StringComparison.Ordinal);
         Assert.True(save >= 0 && hold > save && reply > hold, "The fault may hold only the response after the durable save.");
     }
 }

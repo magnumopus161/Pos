@@ -40,10 +40,7 @@ public sealed class UnoDesktopApp : IAsyncDisposable
         string? dllPath = null,
         CancellationToken ct = default)
     {
-        if (Environment.GetEnvironmentVariable("POS_RUN_UNO_E2E") != "1")
-        {
-            Assert.Ignore("Set POS_RUN_UNO_E2E=1 to launch the real Pos.Uno desktop app.");
-        }
+        E2eSwitch.RequireRealApp("launch the real Pos.Uno desktop app");
 
         var rootDir = Path.Combine(Path.GetTempPath(), "pos-uno-e2e", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(rootDir);
@@ -68,10 +65,7 @@ public sealed class UnoDesktopApp : IAsyncDisposable
         string? dllPath = null,
         CancellationToken ct = default)
     {
-        if (Environment.GetEnvironmentVariable("POS_RUN_UNO_E2E") != "1")
-        {
-            Assert.Ignore("Set POS_RUN_UNO_E2E=1 to launch an existing Pos.Uno profile.");
-        }
+        E2eSwitch.RequireRealApp("launch an existing Pos.Uno profile");
 
         var full = Path.GetFullPath(existingRootDirectory);
         if (!Directory.Exists(Path.Combine(full, "data")))
@@ -297,7 +291,7 @@ public sealed class UnoDesktopApp : IAsyncDisposable
         var path = TryResolveRoleDll(role);
         if (path is null)
         {
-            Assert.Ignore($"Build the {role} role first: dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-desktop -p:PosDeploymentRole={role} -o <dir>");
+            Assert.Ignore($"Build the {role} role first: dotnet build src/Pos.Uno/Pos.Uno.csproj -f net11.0-desktop -p:PosDeploymentRole={role} -o <dir>");
         }
 
         return path!;
@@ -333,7 +327,7 @@ public sealed class UnoDesktopApp : IAsyncDisposable
         Assert.That(dir, Is.Not.Null, "Could not locate the repository root to build a role binary.");
         var project = Path.Combine(dir!.FullName, "src", "Pos.Uno", "Pos.Uno.csproj");
         var start = new System.Diagnostics.ProcessStartInfo("dotnet",
-            $"build \"{project}\" -f net10.0-desktop -c Debug -p:PosDeploymentRole={role} -o \"{target}\" --verbosity quiet")
+            $"build \"{project}\" -f net11.0-desktop -c Debug -p:PosDeploymentRole={role} -o \"{target}\" --verbosity quiet")
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -378,15 +372,15 @@ public sealed class UnoDesktopApp : IAsyncDisposable
         {
             if (File.Exists(Path.Combine(dir.FullName, "Pos.slnx")))
             {
-                var debugCandidate = Path.Combine(dir.FullName, "src", "Pos.Uno", "bin", "Debug", "net10.0-desktop", "Pos.Uno.dll");
+                var debugCandidate = Path.Combine(dir.FullName, "src", "Pos.Uno", "bin", "Debug", "net11.0-desktop", "Pos.Uno.dll");
                 if (File.Exists(debugCandidate)) return debugCandidate;
 
-                var releaseCandidate = Path.Combine(dir.FullName, "src", "Pos.Uno", "bin", "Release", "net10.0-desktop", "Pos.Uno.dll");
+                var releaseCandidate = Path.Combine(dir.FullName, "src", "Pos.Uno", "bin", "Release", "net11.0-desktop", "Pos.Uno.dll");
                 if (File.Exists(releaseCandidate)) return releaseCandidate;
             }
             dir = dir.Parent;
         }
 
-        throw new FileNotFoundException("Could not locate Pos.Uno.dll under src/Pos.Uno/bin/(Debug|Release)/net10.0-desktop. Build Pos.Uno for net10.0-desktop first.");
+        throw new FileNotFoundException("Could not locate Pos.Uno.dll under src/Pos.Uno/bin/(Debug|Release)/net11.0-desktop. Build Pos.Uno for net11.0-desktop first.");
     }
 }
