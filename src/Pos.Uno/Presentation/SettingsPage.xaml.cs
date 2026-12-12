@@ -132,6 +132,7 @@ public sealed partial class SettingsPage : UserControl
     /// </summary>
     private async Task SyncAllComboSelectionsAsync()
     {
+        SyncComboSelection(PaperWidthCombo, await _model.PaperWidth);
         SyncComboSelection(ReceiptAdapterCombo, await _model.ReceiptAdapter);
         SyncComboSelection(LabelTransportCombo, await _model.LabelTransport);
         SyncComboSelection(InvoiceModeCombo, await _model.InvoiceMode);
@@ -160,6 +161,8 @@ public sealed partial class SettingsPage : UserControl
 
     private async Task SyncPrintCombosToModelAsync()
     {
+        if (PaperWidthCombo.SelectedItem is ComboBoxItem { Tag: string paper })
+            await _model.PaperWidth.UpdateAsync(_ => paper);
         if (ReceiptAdapterCombo.SelectedItem is ComboBoxItem { Tag: string adapter })
             await _model.ReceiptAdapter.UpdateAsync(_ => adapter);
         if (LabelTransportCombo.SelectedItem is ComboBoxItem { Tag: string transport })
@@ -184,6 +187,19 @@ public sealed partial class SettingsPage : UserControl
     {
         await SyncPrintCombosToModelAsync();
         await _model.TestPrintAsync();
+    }
+
+    private async void OnApplySuggestedPrinterClicked(object sender, RoutedEventArgs e)
+    {
+        await _model.ApplySuggestedPrinterAsync();
+        await SyncAllComboSelectionsAsync();
+    }
+
+    private async void OnPaperWidthChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppress) return;
+        if (PaperWidthCombo.SelectedItem is ComboBoxItem { Tag: string width })
+            await _model.PaperWidth.UpdateAsync(_ => width);
     }
 
     private async void OnReceiptAdapterChanged(object sender, SelectionChangedEventArgs e)

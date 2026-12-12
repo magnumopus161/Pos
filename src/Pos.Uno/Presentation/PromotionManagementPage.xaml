@@ -20,7 +20,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1120">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding PromotionsEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
@@ -139,7 +139,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding PromotionEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
-                    <ScrollViewer Grid.Row="1">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="10">
                             <controls:PosAlert Severity="Destructive" Message="{Binding PromoFormError, Mode=OneWay}" />
                             <controls:PosField Label="Tên khuyến mãi" ErrorText="{Binding PromoLabelError, Mode=OneWay}">
@@ -234,7 +234,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding CouponEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
-                    <ScrollViewer Grid.Row="1">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="10">
                             <controls:PosAlert Severity="Destructive" Message="{Binding CouponFormError, Mode=OneWay}" />
                             <Grid ColumnSpacing="8">

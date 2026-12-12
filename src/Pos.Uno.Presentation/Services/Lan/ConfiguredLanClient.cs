@@ -20,6 +20,7 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
     private static readonly JsonSerializerOptions CashIntentJson = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions ReleaseIntentJson = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _disposed;
     private readonly IPosSecureStorage _billEditStorage;
     private IPosSecureStorage BillEditStorage => _billEditStorage;
     private readonly string? _argumentEndpoint;
@@ -561,12 +562,19 @@ internal sealed partial class ConfiguredLanClient : ILanSessionClient, ILanSessi
 
     public void Dispose()
     {
+        // The container can dispose the same instance twice (sync Dispose then DisposeAsync), and a second
+        // _gate.Wait() on a disposed semaphore throws ObjectDisposedException.
+        if (_disposed) return;
         _gate.Wait();
-        try { DisposeInner(); }
+        try
+        {
+            DisposeInner();
+            _disposed = true;
+        }
         finally
         {
             _gate.Release();
-            _gate.Dispose();
+            if (_disposed) _gate.Dispose();
         }
     }
 

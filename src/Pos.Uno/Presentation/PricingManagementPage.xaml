@@ -20,7 +20,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1140">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding PricingEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
@@ -167,7 +167,7 @@
                         <TextBlock Text="{Binding BookEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
                         <TextBlock Text="Phải preview xung đột đúng phiên bản trước khi phát hành." Style="{StaticResource PosFieldDescriptionStyle}" />
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="10">
                             <controls:PosAlert Severity="Destructive" Message="{Binding BookFormError, Mode=OneWay}" />
                             <Grid ColumnSpacing="8">
@@ -311,7 +311,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding ChargeEditorTitle, Mode=OneWay}" FontSize="16" FontWeight="Bold" />
-                    <ScrollViewer Grid.Row="1">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="10">
                             <controls:PosAlert Severity="Destructive" Message="{Binding ChargeFormError, Mode=OneWay}" />
                             <Grid ColumnSpacing="8">

@@ -312,8 +312,8 @@ public static class PortalPages
             ["pilotOff"] = !options.SubscriptionPilotEnabled,
             ["plans"] = planCards.ToString(),
             ["packages"] = packageCards.ToString(),
-            ["monthlyBtnClass"] = period == "yearly" ? "ui-btn-outline" : string.Empty,
-            ["yearlyBtnClass"] = period == "yearly" ? string.Empty : "ui-btn-outline",
+            ["monthlyBtnClass"] = period == "yearly" ? "ui-btn-ghost" : string.Empty,
+            ["yearlyBtnClass"] = period == "yearly" ? string.Empty : "ui-btn-ghost",
             ["monthlyCurrent"] = period == "yearly" ? string.Empty : "aria-current=\"page\"",
             ["yearlyCurrent"] = period == "yearly" ? "aria-current=\"page\"" : string.Empty
         });
@@ -369,12 +369,14 @@ public static class PortalPages
                 : "Tải về & cài đặt (.apk)";
             var isPrimaryRole = (entry.Platform == "windows" && entry.Role == "local")
                 || (entry.Platform == "android" && entry.Role == "lan-client");
+            var platformChip = entry.Platform == "windows" ? "WIN" : "APK";
 
             builder.Append("<div class=\"ui-card portal-release-card\">")
                    .Append("<div class=\"ui-card-header\">")
                    .Append("<div class=\"portal-row\">")
+                   .Append("<span class=\"portal-platform-chip\" aria-hidden=\"true\">").Append(platformChip).Append("</span>")
                    .Append("<h3 class=\"ui-card-title\">").Append(PortalHtml.Escape(PortalReleaseStore.RoleDisplayName(entry.Role))).Append("</h3>")
-                   .Append("<span class=\"ui-badge").Append(isPrimaryRole ? " ui-badge-default" : string.Empty).Append("\">v")
+                   .Append("<span class=\"ui-badge").Append(isPrimaryRole ? " ui-badge-default" : string.Empty).Append(" portal-mono\">v")
                    .Append(PortalHtml.Escape(entry.Version)).Append(" · build ").Append(entry.Build).Append("</span>")
                    .Append("</div>")
                    .Append("<div class=\"ui-card-description\">")
@@ -382,17 +384,18 @@ public static class PortalPages
                    .Append("</div></div>")
                    .Append("<div class=\"ui-card-body\">");
 
+            builder.Append("<div class=\"portal-kv-box\">")
+                   .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Dung lượng</span><span class=\"portal-kv-value\">")
+                   .Append(FormatSize(primarySize)).Append("</span></div>")
+                   .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Phát hành</span><span class=\"portal-kv-value\">")
+                   .Append(PortalHtml.Escape(Local(entry.PublishedAtUtc))).Append("</span></div>");
             if (!string.IsNullOrWhiteSpace(entry.ReleaseNotes))
             {
-                builder.Append("<div class=\"ui-alert\"><div class=\"ui-alert-title\">Có gì mới</div><div class=\"ui-alert-description\">")
-                       .Append(PortalHtml.Escape(entry.ReleaseNotes))
-                       .Append("</div></div>");
+                builder.Append("<div class=\"portal-kv-divider\"></div>")
+                       .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Có gì mới</span><span class=\"portal-kv-value\">")
+                       .Append(PortalHtml.Escape(entry.ReleaseNotes)).Append("</span></div>");
             }
-
-            builder.Append("<div class=\"portal-release-meta portal-muted\">")
-                   .Append("<span>Dung lượng: <strong>").Append(FormatSize(primarySize)).Append("</strong></span>")
-                   .Append("<span>Phát hành: ").Append(PortalHtml.Escape(Local(entry.PublishedAtUtc))).Append("</span>")
-                   .Append("</div>");
+            builder.Append("</div>");
 
             if (includeQr)
             {
@@ -470,31 +473,36 @@ public static class PortalPages
 
     private static string OrderBlock(PortalOrder order)
     {
-        var badgeClass = order.State switch
+        var alertClass = order.State switch
         {
-            PortalOrderState.Paid => "ui-badge ui-badge-default",
-            PortalOrderState.AmountMismatch => "ui-badge ui-badge-destructive",
-            _ => "ui-badge"
+            PortalOrderState.Paid => "ui-alert ui-alert-positive",
+            PortalOrderState.AmountMismatch => "ui-alert ui-alert-destructive",
+            _ => "ui-alert"
         };
 
         var builder = new StringBuilder();
-        builder.Append("<div class=\"ui-card portal-order\"><div class=\"ui-card-header\"><div class=\"ui-card-title\">Đơn ")
+        builder.Append("<div class=\"ui-card portal-order\"><div class=\"ui-card-header\">")
+               .Append("<p class=\"portal-section-kicker\">Chi tiết đơn hàng</p>")
+               .Append("<div class=\"ui-card-title\">Đơn <span class=\"portal-order-reference\">")
                .Append(PortalHtml.Escape(order.Reference))
-               .Append("</div><div class=\"ui-card-description\">")
-               .Append(PortalHtml.Escape(order.PlanName)).Append(" · ")
-               .Append(PortalHtml.Escape(PortalCopy.FormatVnd(order.AmountVnd))).Append(" · tạo lúc ")
-               .Append(PortalHtml.Escape(Local(order.CreatedAtUtc)))
-               .Append("</div></div><div class=\"ui-card-body\"><div class=\"portal-row\"><span class=\"")
-               .Append(badgeClass).Append("\">").Append(PortalHtml.Escape(OrderStatusLabel(order)))
-               .Append("</span><span class=\"portal-muted\">Tổ chức: ")
-               .Append(PortalHtml.Escape(order.OrganizationName)).Append("</span>");
+               .Append("</span></div></div><div class=\"ui-card-body\">")
+               .Append("<div class=\"").Append(alertClass).Append("\"><div class=\"ui-alert-title\">Trạng thái: ")
+               .Append(PortalHtml.Escape(OrderStatusLabel(order))).Append("</div></div>")
+               .Append("<div class=\"portal-kv-box\">")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Gói</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(order.PlanName)).Append("</span></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Tổ chức</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(order.OrganizationName)).Append("</span></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Tạo lúc</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(Local(order.CreatedAtUtc))).Append("</span></div>");
         if (order.PaidAtUtc is { } paidAt)
         {
-            builder.Append("<span class=\"portal-muted\">Thanh toán: ")
-                   .Append(PortalHtml.Escape(Local(paidAt))).Append("</span>");
+            builder.Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Thanh toán</span><span class=\"portal-kv-value\">")
+                   .Append(PortalHtml.Escape(Local(paidAt))).Append("</span></div>");
         }
-
-        builder.Append("</div>");
+        builder.Append("<div class=\"portal-kv-divider\"></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-total-label\">Tổng thanh toán</span><span class=\"portal-kv-total-value\">")
+               .Append(PortalHtml.Escape(PortalCopy.FormatVnd(order.AmountVnd))).Append("</span></div></div>");
 
         if (order.State == PortalOrderState.AmountMismatch)
         {
@@ -612,11 +620,11 @@ public static class PortalPages
         }
         else
         {
-            rows.Append("<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;font-size:.82rem\">")
-                .Append("<thead><tr style=\"text-align:left\">")
+            rows.Append("<div class=\"portal-table-wrap\"><table class=\"portal-table\">")
+                .Append("<thead><tr>")
                 .Append("<th scope=\"col\">Mã đơn</th><th scope=\"col\">Gói</th><th scope=\"col\">Người mua</th>")
                 .Append("<th scope=\"col\">Trạng thái</th><th scope=\"col\">Tạo lúc</th><th scope=\"col\">Thanh toán</th>")
-                .Append("<th scope=\"col\" style=\"text-align:right\">Thao tác</th></tr></thead><tbody>");
+                .Append("<th scope=\"col\">Thao tác</th></tr></thead><tbody>");
 
             foreach (var order in orders)
             {

@@ -1,4 +1,4 @@
-<div class="portal-page">
+<div class="portal-page portal-page-form">
     <header class="portal-page-heading">
         <h1>Tra cứu đơn cũ.</h1>
         <p>Nhập mã đơn và số điện thoại đã dùng khi mua để xem trạng thái thanh toán và tải file <code>.bblicense</code>.</p>
@@ -6,7 +6,8 @@
 
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">Thông tin đơn hàng</div>
+            <p class="portal-section-kicker">Thông tin xác minh</p>
+            <div class="ui-card-title">Tìm đơn hàng của quán</div>
             <div class="ui-card-description">License chỉ được phát hành sau khi thanh toán được xác nhận.</div>
         </div>
         <div class="ui-card-body">
@@ -18,7 +19,7 @@
                 <div class="portal-grid portal-grid-2">
                     <div class="ui-field">
                         <label class="ui-label" for="order-reference">Mã đơn</label>
-                        <input class="ui-input" id="order-reference" name="reference" autocomplete="off" placeholder="POS-XXXXXX" value="{{reference}}" {{referenceInvalid}} />
+                        <input class="ui-input portal-mono" id="order-reference" name="reference" autocomplete="off" placeholder="POS-XXXXXX" value="{{reference}}" {{referenceInvalid}} />
                         <!--if fieldReference-->
                         <p class="ui-error" role="alert">Nhập mã đơn dạng POS-XXXXXX.</p>
                         <!--endif-->

@@ -10,6 +10,22 @@ effects, and cleanup. Sample accounts and roles for preparing a UAT database are
 [`TEST-ACCOUNTS.md`](TEST-ACCOUNTS.md), and the current automated evidence is summarised in
 [`UNO-E2E-STATUS.md`](UNO-E2E-STATUS.md).
 
+## Static analysis and property tests
+
+Two local tools back the UI contracts, so a layout or encoding rule can be checked without a manual pass:
+
+- `slopwatch analyze` (local tool, `.config/dotnet-tools.json`, baseline `.slopwatch/baseline.json`) fails on newly
+  introduced LLM-style slop: empty catch blocks, disabled tests, suppressed warnings, suspicious test delays and
+  project-file churn. Run `slopwatch init --force` only when the current state is deliberately accepted.
+- Property tests with CsCheck (`tests/Pos.Core.Tests/ReceiptLayoutPropertyTests.cs`) generate inputs instead of one
+  example: receipt lines must fit the paper, CP1258 output must stay re-encodable, and an incapable code page must
+  fall back to ASCII.
+
+Page scrolling is contractual: `UnoLayoutScrollContractTests` scans every `*Page.xaml` and fails a page scroller that
+allows horizontal scrolling or an unbounded nested scroller, `UnoLayoutScrollTests` checks the real shell at
+terminal widths, and `UnoLanNavigationRoleTests` keeps the two LAN entries on their own role (a Client joins a server,
+a Server pairs waiter devices).
+
 ## Guide order for a full manual regression
 
 The order below follows the app from first start to release gate. Use it on a clean profile and database: install and

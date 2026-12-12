@@ -97,7 +97,7 @@
             </StackPanel>
 
             <Grid Grid.Row="1">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                     <ItemsRepeater ItemsSource="{Binding VisibleProducts, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout MinItemWidth="172"
@@ -259,7 +259,7 @@
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
                                   Visibility="{Binding Cart.IsEmpty, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                         <ItemsControl ItemsSource="{Binding Cart.Lines, Mode=OneWay}"
                                       Padding="12">

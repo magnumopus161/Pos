@@ -116,12 +116,13 @@ public sealed class CloudSyncCoordinator(
     ICloudSyncOutbox outbox,
     ICloudDashboardSnapshotSource snapshots,
     ICloudSyncTransport transport,
-    Func<DateTimeOffset>? now = null) : IAsyncDisposable
+    Func<DateTimeOffset>? now = null) : IAsyncDisposable, IDisposable
 {
     private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.Now);
     private readonly CancellationTokenSource _stop = new();
     private Task? _loop;
     private readonly SemaphoreSlim _runGate = new(1, 1);
+    private bool _disposed;
 
     public void Start() => _loop ??= Task.Run(() => RunLoopAsync(_stop.Token));
 
@@ -203,8 +204,23 @@ public sealed class CloudSyncCoordinator(
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         _stop.Cancel();
         if (_loop is not null) try { await _loop; } catch (OperationCanceledException) { }
+        _stop.Dispose();
+        _runGate.Dispose();
+    }
+
+    /// <summary>
+    /// A container resolved synchronously can only call <see cref="Dispose"/>. Stop the loop without blocking the
+    /// UI thread on it: cancellation is observed by the loop itself.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _stop.Cancel();
         _stop.Dispose();
         _runGate.Dispose();
     }

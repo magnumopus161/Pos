@@ -53,6 +53,83 @@ public sealed class UnoUiDriver
         return results;
     }
 
+    /// <summary>
+    /// Visible scrollbar summary. <c>MaxStacked</c> is the largest number of vertical bars sharing one screen column:
+    /// a second bar in the same column means two nested scrollers, while the navigation pane legitimately owns a bar
+    /// of its own in a different column.
+    /// </summary>
+    public (int Vertical, int Horizontal, int MaxStacked, string Detail) GetVisibleScrollbars()
+    {
+        var vertical = 0;
+        var horizontal = 0;
+        var columns = new List<double>();
+        var detail = new List<string>();
+        try
+        {
+            var bars = _root.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ScrollBar));
+            foreach (AutomationElement bar in bars)
+            {
+                try
+                {
+                    var bounds = bar.Current.BoundingRectangle;
+                    if (bar.Current.IsOffscreen || bounds.Width <= 0 || bounds.Height <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (bounds.Height >= bounds.Width)
+                    {
+                        vertical++;
+                        columns.Add(bounds.X);
+                    }
+                    else
+                    {
+                        horizontal++;
+                    }
+
+                    detail.Add($"{bar.Current.Name} {bounds.Width:0}x{bounds.Height:0} @{bounds.X:0},{bounds.Y:0}");
+                }
+                catch
+                {
+                    // Transient teardown while a page swaps.
+                }
+            }
+        }
+        catch
+        {
+            // Ignore UIA teardown.
+        }
+
+        var maxStacked = columns.Count == 0
+            ? 0
+            : columns.GroupBy(x => Math.Round(x / 8d)).Max(g => g.Count());
+        return (vertical, horizontal, maxStacked, string.Join(" | ", detail));
+    }
+
+    /// <summary>
+    /// Scrollbars appear a beat after the page measures itself, and the shell animates its pane in. Polls until two
+    /// consecutive samples agree so the assertion is not racing the layout pass.
+    /// </summary>
+    public async Task<(int Vertical, int Horizontal, int MaxStacked, string Detail)> WaitForStableScrollbarsAsync(int timeoutMs = 5_000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        var previous = GetVisibleScrollbars();
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200).ConfigureAwait(false);
+            var current = GetVisibleScrollbars();
+            if (current == previous)
+            {
+                return current;
+            }
+
+            previous = current;
+        }
+
+        return previous;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetCursorPos(int x, int y);
 

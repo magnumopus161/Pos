@@ -4,24 +4,47 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{title}}</title>
-    <meta name="description" content="ORKOI — phần mềm thu ngân cho quán, chạy trên Windows. Dữ liệu lưu tại máy quán." />
+    <meta name="description" content="ORKOI — phần mềm thu ngân cho quán, chạy trên Windows và Android. Dữ liệu lưu tại máy quán." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/fonts.css" />
     <link rel="stylesheet" href="/portal.css" />
 </head>
 <body>
+    <header class="portal-topbar">
+        <div class="portal-topbar-inner">
+            <a class="portal-brand" href="/">
+                <span class="portal-brand-mark" aria-hidden="true">O.</span>
+                <span>ORKOI</span>
+                <span class="portal-brand-tag">POS</span>
+            </a>
+            <nav class="portal-nav" aria-label="Điều hướng chính">
+                <a href="/pricing">Bảng giá</a>
+                <a href="/guides/install">Cài đặt</a>
+                <a href="/don-hang">Tra cứu đơn</a>
+                <a href="/account">Tài khoản</a>
+                <a href="/contact">Hỗ trợ</a>
+                <a class="portal-nav-cta" href="/download">Tải về</a>
+            </nav>
+        </div>
+    </header>
+
     <div class="portal-shell">
-        <nav class="portal-nav" aria-label="Điều hướng chính">
-            <a class="portal-brand" href="/">O. ORKOI</a>
-            <a href="/pricing">Bảng giá</a>
-            <a href="/download">Tải về</a>
-            <a href="/guides/install">Cài đặt</a>
-            <a href="/don-hang">Tra cứu đơn</a>
-            <a href="/account">Tài khoản</a>
-            <a href="/contact">Hỗ trợ</a>
-        </nav>
         <main id="main-content">
 {{content|raw}}
         </main>
     </div>
+
+    <footer class="portal-footer">
+        <div class="portal-footer-inner">
+            <span>ORKOI POS · Dữ liệu bán hàng lưu tại máy quán · Windows &amp; Android</span>
+            <div class="portal-footer-links">
+                <a href="/download">Tải về</a>
+                <a href="/pricing">Bảng giá</a>
+                <a href="/guides/install">Hướng dẫn cài đặt</a>
+                <a href="/don-hang">Tra cứu đơn</a>
+                <a href="/contact">Hỗ trợ</a>
+            </div>
+        </div>
+    </footer>
 </body>
 </html>

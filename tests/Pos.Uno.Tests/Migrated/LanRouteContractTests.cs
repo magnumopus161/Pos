@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Pos.Core;
+using Pos.Uno.Services;
 
 namespace Pos.Uno.Tests.Migrated;
 
@@ -28,7 +29,7 @@ public sealed class LanRouteContractTests
         Assert.All(contracts.Values.Where(item => item.Classification == LanRouteClassification.UnsupportedFailClosed), item =>
         {
             Assert.Equal("hidden-from-lan-nav", item.Capability);
-            Assert.Equal("AppRouteView redirects before page instantiation", item.SnapshotContract);
+            Assert.Equal("NavigationCoordinator denies the role before any page is built", item.SnapshotContract);
         });
     }
 
@@ -36,21 +37,24 @@ public sealed class LanRouteContractTests
     public void Lan_client_shell_declares_unsupported_routes_fail_closed_before_local_authority_use()
     {
         var root = FindRepositoryRoot();
-        var appRouteView = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "Components", "AppRouteView.razor"));
-        var nav = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "Components", "Layout", "NavMenu.razor"));
-        Assert.Contains("PosAppRole.LanClient", appRouteView);
-        Assert.Contains("/access-denied", appRouteView);
+        // The Uno shell replaced AppRouteView/NavMenu.razor: the role guard now lives in NavigationCoordinator,
+        // which denies a role-mismatched route with an explanation before any page is built, and the catalog no
+        // longer lists it.
+        var nav = File.ReadAllText(Path.Combine(root, "src", "Pos.Uno.Presentation", "Services", "NavigationCoordinator.cs"));
+        Assert.Contains("PosAppRole.LanClient", nav);
+        Assert.Contains("/access-denied", nav);
+        Assert.Contains("IsHrefAllowedOnRole", nav);
         foreach (var route in Contracts().Where(item => item.Value.Classification == LanRouteClassification.UnsupportedFailClosed).Select(item => item.Key))
         {
-            Assert.DoesNotContain($"Href=\"{route}\"", nav, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain($"\"{route}\", true", nav, StringComparison.OrdinalIgnoreCase);
+            // A guard may still know the href (it redirects) but the catalog must not advertise it.
+            Assert.False(NavigationCoordinator.Catalog.Any(item => item.Href == route), $"{route} must stay out of the LAN navigation");
         }
     }
 
     [Fact]
     public void Every_host_endpoint_is_classified_and_business_mutations_have_receipt_recovery()
     {
-        var source = string.Join("\n", Directory.GetFiles(Path.Combine(FindRepositoryRoot(), "src", "Pos.App"), "LanServerHost*.cs").Select(File.ReadAllText));
+        var source = string.Join("\n", Directory.GetFiles(Path.Combine(FindRepositoryRoot(), "src", "Pos.Uno.Presentation", "Services", "Lan"), "LanServerHost*.cs").Select(File.ReadAllText));
         var endpoints = Regex.Matches(source,
             "Static\\.Add\\(WatsonHttpMethod\\.(GET|POST), \\\"([^\\\"]+)\\\"")
             .Select(m => (Method: m.Groups[1].Value, Path: m.Groups[2].Value)).ToArray();
@@ -130,13 +134,19 @@ public sealed class LanRouteContractTests
     private static LanRouteContract Shell(string capability) => new(LanRouteClassification.ClientLocalShell, capability, null, "none", "no SQLite authority", "LanDeploymentRoleTests");
     private static LanRouteContract Shared() => new(LanRouteClassification.SharedRemote, "shared-page", null, "same route policy as Server",
         "POST /api/v1/services (LanRemoteServiceCatalog) + Server-authoritative sales/payment routes", "LanRemoteServiceTests; Server+Client parity E2E");
-    private static LanRouteContract Unsupported() => new(LanRouteClassification.UnsupportedFailClosed, "hidden-from-lan-nav", null, "unsupported", "AppRouteView redirects before page instantiation", "LanDeploymentRoleTests");
+    private static LanRouteContract Unsupported() => new(LanRouteClassification.UnsupportedFailClosed, "hidden-from-lan-nav", null, "unsupported", "NavigationCoordinator denies the role before any page is built", "LanDeploymentRoleTests");
+    /// <summary>
+    /// Routes of the Uno shell: the navigation catalog plus the guard-only hrefs. Uno has no Razor page files, so the
+    /// list comes from the single route source instead of scanning markup.
+    /// </summary>
     private static (string Route, string File)[] PageRoutes()
     {
-        var pages = Path.Combine(FindRepositoryRoot(), "src", "Pos.App", "Components", "Pages");
-        return Directory.GetFiles(pages, "*.razor", SearchOption.AllDirectories)
-            .SelectMany(file => Regex.Matches(File.ReadAllText(file), "(?m)^@page\\s+\"([^\"]+)\"")
-                .Select(match => (match.Groups[1].Value, file))).ToArray();
+        var guardHrefs = new[] { "/login", "/logout", "/access-denied", "/not-found", "/setup", "/open-shift", "/checkout", "/functions" };
+        return NavigationCoordinator.Catalog.Select(item => item.Href)
+            .Concat(guardHrefs)
+            .Distinct(StringComparer.Ordinal)
+            .Select(route => (route, "NavigationCoordinator.Catalog"))
+            .ToArray();
     }
 
     private static string FindRepositoryRoot()

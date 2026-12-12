@@ -577,6 +577,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(saved.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw),
                 $"Combo shows '{app.Ui.GetComboBoxSelectionName("ReceiptAdapterCombo")}' but the saved adapter is {saved.Printer.AdapterType}.");
             Assert.That(saved.Printer.DeviceName, Is.EqualTo(queue));
+            Assert.That(saved.Printer.PaperWidth, Is.EqualTo(Receipt.Width80));
 
             await app.Ui.ClickByTextAsync("In thử bill", exactMatch: true);
             var printResult = await app.Ui.WaitForAnyTextAsync(
@@ -591,6 +592,52 @@ public sealed class UnoReceiptPrinterEndpointTests
             await app.Ui.ClickByTextAsync("Máy in & HĐĐT", exactMatch: true);
             var reloaded = await new SqliteSettingsStore(app.DatabasePath).GetReceiptInvoiceSettingsAsync();
             Assert.That(reloaded.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw));
+        }
+        finally
+        {
+            UnoUiDriver.CleanupDirectory(root);
+        }
+    }
+
+    [Test]
+    public async Task Settings_QuickSelectSuggestedWindowsPrinter_SavesAndPrints80mmTestBill()
+    {
+        var queue = Environment.GetEnvironmentVariable("POS_E2E_RECEIPT_QUEUE") ?? "POS-80C";
+        if (!OperatingSystem.IsWindows() || !WindowsQueueExists(queue))
+        {
+            Assert.Ignore($"Windows print queue '{queue}' is not installed; run scripts/install-pos80c-printer.ps1 first.");
+        }
+
+        var root = await UnoUiDriver.PrepareSeededProfileAsync(async dbPath =>
+        {
+            await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
+            await UnoTestSeeds.SeedAdminAsync(dbPath);
+        });
+
+        try
+        {
+            await using var app = await UnoDesktopApp.StartExistingAsync(root);
+            await app.Ui.LoginAsync("admin", "123456");
+            await app.Ui.OpenShiftIfPromptedAsync();
+            await app.Ui.NavigateAndAssertAsync("Cài đặt", "Chính sách thuế VAT toàn cửa hàng");
+            await app.Ui.ClickByTextAsync("Máy in & HĐĐT", exactMatch: true);
+            await app.Ui.WaitForTextAsync("Hướng dẫn cài đặt nhanh (3 bước)");
+
+            await app.Ui.ClickByTextAsync($"Chọn nhanh: {queue}");
+            await app.Ui.WaitForTextAsync($"Đã điền sẵn '{queue}'");
+
+            await app.Ui.ClickByTextAsync("Lưu cấu hình máy in", exactMatch: true);
+            var savedMsg = await app.Ui.WaitForAnyTextAsync(["Đã lưu cấu hình máy in"], 15_000);
+            Assert.That(savedMsg.Any(t => t.Contains("Đã lưu cấu hình máy in", StringComparison.Ordinal)), Is.True);
+
+            var saved = await new SqliteSettingsStore(app.DatabasePath).GetReceiptInvoiceSettingsAsync();
+            Assert.That(saved.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw));
+            Assert.That(saved.Printer.DeviceName, Is.EqualTo(queue));
+            Assert.That(saved.Printer.PaperWidth, Is.EqualTo(Receipt.Width80));
+
+            await app.Ui.ClickByTextAsync("In thử ngay", exactMatch: true);
+            var printResult = await app.Ui.WaitForAnyTextAsync(["Đã gửi bản in thử đến máy in.", "Không in thử được"], 20_000);
+            Assert.That(printResult.Any(t => t.StartsWith("Đã gửi bản in thử", StringComparison.Ordinal)), Is.True);
         }
         finally
         {

@@ -216,6 +216,62 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
         }
     }
 
+    /// <summary>Lists installed local/connected Windows print queue names, prioritizing physical receipt queues.</summary>
+    public static IReadOnlyList<string> ListInstalledQueues()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return [];
+        }
+
+        const uint flags = 0x00000002 | 0x00000004; // PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS
+        NativeMethods.EnumPrinters(flags, null, 4, IntPtr.Zero, 0, out var needed, out _);
+        if (needed == 0)
+        {
+            return [];
+        }
+
+        var buffer = Marshal.AllocHGlobal((int)needed);
+        try
+        {
+            if (!NativeMethods.EnumPrinters(flags, null, 4, buffer, needed, out _, out var returned))
+            {
+                return [];
+            }
+
+            var structSize = Marshal.SizeOf<NativeMethods.PRINTER_INFO_4>();
+            var names = new List<string>((int)returned);
+            for (var i = 0; i < returned; i++)
+            {
+                var info = Marshal.PtrToStructure<NativeMethods.PRINTER_INFO_4>(IntPtr.Add(buffer, i * structSize));
+                if (!string.IsNullOrWhiteSpace(info.pPrinterName))
+                {
+                    names.Add(info.pPrinterName.Trim());
+                }
+            }
+
+            return names
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(IsVirtualPrinter)
+                .ThenByDescending(name => name.Contains("POS", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    public static string? FindSuggestedReceiptQueue() =>
+        ListInstalledQueues().FirstOrDefault(name => !IsVirtualPrinter(name));
+
+    private static bool IsVirtualPrinter(string name) =>
+        name.Contains("Microsoft Print to PDF", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("Microsoft XPS", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Fax", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("OneNote", StringComparison.OrdinalIgnoreCase);
+
     private static string DescribeFailure(string queue, int negativeError)
     {
         var code = -negativeError;
@@ -239,6 +295,25 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
             [MarshalAs(UnmanagedType.LPWStr)] public string? pOutputFile;
             [MarshalAs(UnmanagedType.LPWStr)] public string? pDataType;
         }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct PRINTER_INFO_4
+        {
+            public string? pPrinterName;
+            public string? pServerName;
+            public uint Attributes;
+        }
+
+        [DllImport("winspool.drv", EntryPoint = "EnumPrintersW", SetLastError = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool EnumPrinters(
+            uint flags,
+            string? name,
+            uint level,
+            IntPtr pPrinterEnum,
+            uint cbBuf,
+            out uint pcbNeeded,
+            out uint pcReturned);
 
         [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]

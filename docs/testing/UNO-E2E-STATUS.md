@@ -48,6 +48,15 @@ polled every two seconds while the page is open; nothing is approved automatical
   directory stay operable, then the window is restored.
 - `Settings_ChangeVatRateAndMode_ShowsConfirmationAndPersistsAcrossRestart` — rate + pricing-mode change, mandatory
   confirmation, and restart persistence.
+- `UnoLayoutScrollTests` — six routes at 1280x800 and 1024x640: exactly one vertical scroll column, no horizontal
+  scrollbar, and only the LAN entry that belongs to the current role.
+- `UnoLanAndSelfOrderTests.Local_machine_does_not_offer_the_client_join` and
+  `ConnectServer_RendersLanDiscoveryAndConnectionForm` — the Client-only join is absent on a Local build and still
+  renders on a LanClient build reached from the login screen.
+- Static contracts: `UnoLayoutScrollContractTests` (page scrollers must disable horizontal scrolling, no unbounded
+  nested scroller, both LAN pages keep one scroller) and `UnoLanNavigationRoleTests` (role rule + explanation page).
+- Property tests with CsCheck (`ReceiptLayoutPropertyTests`): arbitrary item names/prices never exceed the paper
+  width, CP1258 output stays re-encodable, accent stripping stays ASCII, and an incapable code page falls back.
 
 ## Manual actions required from the operator (software, no device)
 

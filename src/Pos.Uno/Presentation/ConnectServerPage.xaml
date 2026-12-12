@@ -11,7 +11,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <controls:PosPageHeader Grid.Row="0" Title="Kết nối máy chủ LAN" Subtitle="Tìm máy chủ cửa hàng trong mạng nội bộ &amp; ghép nối an toàn">
+        <controls:PosPageHeader Grid.Row="0" Title="Kết nối máy chủ LAN" Subtitle="Dùng trên máy khách: tìm máy chủ cửa hàng trong mạng nội bộ &amp; xin ghép nối an toàn">
             <controls:PosPageHeader.HeaderAction>
                 <Button Style="{StaticResource PosOutlineButtonStyle}"
                         Command="{Binding GoToLoginAsync}"
@@ -19,7 +19,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="680">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding IsEnrolled, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">

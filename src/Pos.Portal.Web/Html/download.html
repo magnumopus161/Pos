@@ -1,9 +1,11 @@
 <div class="portal-page">
     <header class="portal-page-heading">
         <h1>Tải và cài đặt ORKOI.</h1>
-        <p>Chọn đúng thiết bị và vai trò tại quán. Bấm tải để cài trực tiếp và tự kiểm tra cập nhật mới ngay trong ứng dụng.</p>
+        <p>Chọn đúng thiết bị và vai trò tại quán. Bấm tải để cài đặt trực tiếp và tự kiểm tra cập nhật mới ngay trong ứng dụng.</p>
         <!--if latestSummary-->
-        <span class="ui-badge">{{latestSummary}}</span>
+        <div class="ui-alert ui-alert-positive" role="status">
+            <div class="ui-alert-title">{{latestSummary}}</div>
+        </div>
         <!--endif-->
     </header>
 
@@ -16,8 +18,9 @@
 
     <!--if hasWindows-->
     <section class="portal-page-section" aria-labelledby="win-downloads-title">
+        <p class="portal-section-kicker">Máy tính bàn &amp; Laptop</p>
         <h2 id="win-downloads-title">Windows (Windows 10 / 11 64-bit)</h2>
-        <p class="portal-muted">Mở file <code>.exe</code> vừa tải để cài đặt ngay. Nếu Windows SmartScreen hiển thị cảnh báo cho bản chưa ký số, chọn <strong>More info</strong> → <strong>Run anyway</strong>.</p>
+        <p class="portal-muted">Mở file <code>.exe</code> vừa tải để cài đặt 1 chạm. Nếu Windows SmartScreen hiện cảnh báo cho bản chưa ký số, chọn <strong>More info</strong> → <strong>Run anyway</strong>.</p>
         <div class="portal-grid portal-grid-2">
 {{windowsCards|raw}}
         </div>
@@ -26,31 +29,35 @@
 
     <!--if hasAndroid-->
     <section class="portal-page-section" aria-labelledby="android-downloads-title">
-        <h2 id="android-downloads-title">Android (Điện thoại &amp; Tablet)</h2>
-        <p class="portal-muted">Tải trực tiếp file <code>.apk</code> hoặc quét mã QR trên điện thoại. Lần đầu cài từ trình duyệt, bật cho phép <em>Cài đặt ứng dụng không xác định</em> khi máy hỏi. Các bản sau có thể cập nhật trực tiếp ngay trong phần mềm mà không mất dữ liệu.</p>
+        <p class="portal-section-kicker">Điện thoại &amp; Tablet</p>
+        <h2 id="android-downloads-title">Android (APK trực tiếp)</h2>
+        <p class="portal-muted">Tải trực tiếp file <code>.apk</code> hoặc quét mã QR trên điện thoại. Lần đầu cài từ trình duyệt, bật cho phép <em>Cài đặt ứng dụng không xác định</em> khi máy hỏi.</p>
         <div class="portal-grid portal-grid-2">
 {{androidCards|raw}}
         </div>
     </section>
     <!--endif-->
 
-    <div class="portal-grid portal-grid-2">
-        <div class="ui-card">
-            <div class="ui-card-header"><div class="ui-card-title">Cập nhật nhanh trong ứng dụng</div></div>
-            <div class="ui-card-body portal-muted">
-                <div>Sau khi cài đặt, vào mục <strong>Hỗ trợ &amp; chẩn đoán</strong> → <strong>Kiểm tra cập nhật</strong> → <strong>Cập nhật ngay</strong>. Ứng dụng tự tải bản mới nhất từ máy chủ này, kiểm tra SHA-256 và cài đè mà không xóa dữ liệu bán hàng.</div>
+    <section class="portal-page-section" aria-labelledby="update-notes-title">
+        <p id="update-notes-title" class="portal-section-kicker">Cập nhật &amp; Vận hành</p>
+        <div class="portal-grid portal-grid-2">
+            <div class="ui-card">
+                <div class="ui-card-header"><div class="ui-card-title">Cập nhật nhanh trong ứng dụng</div></div>
+                <div class="ui-card-body portal-muted">
+                    <div>Sau khi cài đặt, vào mục <strong>Hỗ trợ &amp; chẩn đoán</strong> → <strong>Kiểm tra bản mới</strong> → <strong>Cập nhật ngay</strong>. Ứng dụng tự tải bản mới nhất, kiểm tra SHA-256 và cài đè mà không mất dữ liệu.</div>
+                </div>
+            </div>
+            <div class="ui-card">
+                <div class="ui-card-header"><div class="ui-card-title">An toàn dữ liệu khi nâng cấp</div></div>
+                <div class="ui-card-body portal-muted">
+                    <div>Nếu quán chạy mô hình <strong>LAN Server + LAN Client</strong>, hãy cập nhật cả máy chủ và các máy phụ lên cùng phiên bản, đồng thời đối soát xong các giao dịch đang chờ trước khi nâng cấp.</div>
+                </div>
             </div>
         </div>
-        <div class="ui-card">
-            <div class="ui-card-header"><div class="ui-card-title">An toàn dữ liệu khi nâng cấp</div></div>
-            <div class="ui-card-body portal-muted">
-                <div>Nếu quán chạy mô hình <strong>LAN Server + LAN Client</strong>, hãy cập nhật cả máy chủ và các máy phụ lên cùng phiên bản, đồng thời đối soát xong các giao dịch đang chờ trước khi nâng cấp.</div>
-            </div>
-        </div>
-    </div>
+    </section>
 
     <div class="portal-actions">
         <a class="ui-btn ui-btn-outline" href="/guides/install">Xem hướng dẫn thiết lập ban đầu</a>
-        <a class="ui-btn ui-btn-outline" href="/contact">Cần hỗ trợ</a>
+        <a class="ui-btn ui-btn-ghost" href="/contact">Cần hỗ trợ</a>
     </div>
 </div>

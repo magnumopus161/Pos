@@ -6,7 +6,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase3BMvuxModelsTests : IDisposable
+public sealed class Phase3BMvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -23,9 +23,9 @@ public sealed class Phase3BMvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))

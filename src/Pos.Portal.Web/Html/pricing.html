@@ -11,10 +11,11 @@
     </header>
 
     <section class="portal-page-section" aria-labelledby="software-pricing-title">
+        <p class="portal-section-kicker">Gói phần mềm</p>
         <h2 id="software-pricing-title">Thuê bao phần mềm</h2>
-        <div class="portal-actions" role="group" aria-label="Kỳ giá hiển thị">
-            <a class="ui-btn {{monthlyBtnClass}}" href="/pricing?period=monthly" {{monthlyCurrent}}>Theo tháng</a>
-            <a class="ui-btn {{yearlyBtnClass}}" href="/pricing?period=yearly" {{yearlyCurrent}}>Theo năm</a>
+        <div class="portal-segmented" role="group" aria-label="Kỳ giá hiển thị">
+            <a class="ui-btn ui-btn-sm {{monthlyBtnClass}}" href="/pricing?period=monthly" {{monthlyCurrent}}>Theo tháng</a>
+            <a class="ui-btn ui-btn-sm {{yearlyBtnClass}}" href="/pricing?period=yearly" {{yearlyCurrent}}>Theo năm</a>
         </div>
         <div class="portal-plan-grid">
 {{plans|raw}}
@@ -22,6 +23,7 @@
     </section>
 
     <section class="portal-page-section" aria-labelledby="setup-pricing-title">
+        <p class="portal-section-kicker">Dịch vụ triển khai</p>
         <h2 id="setup-pricing-title">Cần người cài đặt?</h2>
         <p class="portal-muted">Báo giá triển khai năm đầu, ngoài phí phần mềm.</p>
         <div class="portal-plan-grid">

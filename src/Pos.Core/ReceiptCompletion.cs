@@ -26,7 +26,7 @@ public sealed record PrinterProfile(
     string DeviceName = "File preview",
     string Host = "",
     int Port = 9100,
-    int PaperWidth = Receipt.Width58,
+    int PaperWidth = Receipt.Width80,
     int CodePage = 1258,
     int Copies = 1,
     bool FeedAndCut = true,

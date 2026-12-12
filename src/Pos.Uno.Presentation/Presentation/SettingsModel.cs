@@ -132,13 +132,17 @@ public sealed partial class SettingsModel
     public IState<string> SellerName => State<string>.Value(this, () => SellerSnapshot.Default.DisplayName);
     public IState<string> SellerTaxCode => State<string>.Value(this, () => string.Empty);
     public IState<string> SellerAddress => State<string>.Value(this, () => string.Empty);
-    public IState<string> PaperWidth => State<string>.Value(this, () => "58");
+    public IState<string> PaperWidth => State<string>.Value(this, () => "80");
     public IState<string> ReceiptAdapter => State<string>.Value(this, () => nameof(PrinterAdapterType.FilePreview));
     public IState<string> ReceiptDeviceName => State<string>.Value(this, () => "File preview");
     public IState<string> ReceiptHost => State<string>.Value(this, () => string.Empty);
     public IState<string> ReceiptPort => State<string>.Value(this, () => "9100");
     public IState<string> ReceiptTimeout => State<string>.Value(this, () => "5");
     public IState<bool> AutoPrint => State<bool>.Value(this, () => true);
+    public IState<string> DetectedPrintersSummary => State<string>.Value(this, () => string.Empty);
+    public IState<bool> HasSuggestedPrinter => State<bool>.Value(this, () => false);
+    public IState<string> SuggestedPrinterButtonText => State<string>.Value(this, () => string.Empty);
+    private string? _suggestedPrinterQueue;
 
     public IState<bool> LabelEnabled => State<bool>.Value(this, () => false);
     public IState<string> LabelCopies => State<string>.Value(this, () => "1");
@@ -262,6 +266,7 @@ public sealed partial class SettingsModel
             await ReceiptPort.UpdateAsync(_ => ri.Printer.Port.ToString(CultureInfo.InvariantCulture), ct);
             await ReceiptTimeout.UpdateAsync(_ => ri.Printer.TimeoutSeconds.ToString(CultureInfo.InvariantCulture), ct);
             await AutoPrint.SetAsync(ri.Printer.AutoPrint, ct);
+            await RefreshDetectedPrintersAsync(ct);
 
             var legacyInvoice = ri.Invoice.Provider == "SePay";
             await InvoiceProvider.UpdateAsync(_ => legacyInvoice ? "Xinvoice" : ri.Invoice.Provider, ct);
@@ -671,6 +676,50 @@ public sealed partial class SettingsModel
         }
     }
 
+    public async ValueTask RefreshDetectedPrintersAsync(CancellationToken ct = default)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            _suggestedPrinterQueue = null;
+            await HasSuggestedPrinter.SetAsync(false, ct);
+            await DetectedPrintersSummary.UpdateAsync(_ => "Trên Android hãy dùng máy in mạng LAN / Wi-Fi (Tcp9100) hoặc xem trước file.", ct);
+            return;
+        }
+
+        var queues = await Task.Run(Pos.Data.WindowsRawReceiptPrinter.ListInstalledQueues, ct).ConfigureAwait(false);
+        var suggested = Pos.Data.WindowsRawReceiptPrinter.FindSuggestedReceiptQueue();
+        _suggestedPrinterQueue = suggested;
+        await HasSuggestedPrinter.SetAsync(!string.IsNullOrWhiteSpace(suggested), ct);
+        await SuggestedPrinterButtonText.UpdateAsync(_ => string.IsNullOrWhiteSpace(suggested)
+            ? string.Empty
+            : $"Chọn nhanh: {suggested} (USB · 80 mm)", ct);
+        await DetectedPrintersSummary.UpdateAsync(_ => queues.Count > 0
+            ? $"Hàng đợi tìm thấy trên Windows: {string.Join(", ", queues)}"
+            : "Chưa thấy máy in nào trên Windows. Hãy cắm cáp USB, bật nguồn máy in rồi bấm Tìm lại.", ct);
+    }
+
+    public async ValueTask ApplySuggestedPrinterAsync(CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(_suggestedPrinterQueue))
+        {
+            await RefreshDetectedPrintersAsync(ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(_suggestedPrinterQueue))
+        {
+            await ReceiptError.SetAsync(true, ct);
+            await ReceiptMessage.UpdateAsync(_ => "Chưa tìm thấy máy in USB nào ngoài máy in PDF/XPS. Hãy kiểm tra cáp USB và driver máy in.", ct);
+            return;
+        }
+
+        await ReceiptAdapter.UpdateAsync(_ => nameof(PrinterAdapterType.WindowsRaw), ct);
+        await ReceiptDeviceName.UpdateAsync(_ => _suggestedPrinterQueue, ct);
+        await PaperWidth.UpdateAsync(_ => "80", ct);
+        await AutoPrint.SetAsync(true, ct);
+        await ReceiptError.SetAsync(false, ct);
+        await ReceiptMessage.UpdateAsync(_ => $"Đã điền sẵn '{_suggestedPrinterQueue}' (khổ 80 mm). Bấm 'Lưu máy in' rồi 'In thử bill' để kiểm tra giấy.", ct);
+    }
+
     // Receipt, Label & E-Invoice
     public async ValueTask SaveReceiptInvoiceSettingsAsync(CancellationToken ct = default)
     {
@@ -832,7 +881,7 @@ public sealed partial class SettingsModel
 
     private async Task<ReceiptInvoiceSettings> BuildReceiptInvoiceSettingsAsync()
     {
-        var paperWidth = (await PaperWidth) == "80" ? Receipt.Width80 : Receipt.Width58;
+        var paperWidth = (await PaperWidth ?? string.Empty).Trim() == "58" ? Receipt.Width58 : Receipt.Width80;
         var mode = Enum.TryParse<EInvoiceMode>(await InvoiceMode, out var parsedMode) ? parsedMode : EInvoiceMode.Disabled;
         if (!Enum.TryParse<PrinterAdapterType>(await ReceiptAdapter, out var adapter)
             || adapter is not (PrinterAdapterType.FilePreview or PrinterAdapterType.Tcp9100 or PrinterAdapterType.WindowsRaw)

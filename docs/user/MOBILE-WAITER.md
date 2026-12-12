@@ -16,6 +16,10 @@ product/option choices, permissions and operator steps are unchanged, and there 
 The staff device surface is enabled automatically; there is no separate LAN switch in **Cài đặt**:
 
 1. Open **Thiết bị phục vụ** (`/waiter-devices`); the guest self-order module does not need to be on.
+
+> The two LAN entries are split by role: **Thiết bị phục vụ** exists on the machine that hosts the shop data
+> (Local or LanServer) and pairs waiter phones; **Kết nối máy chủ LAN** exists only on a Client build, which is what a
+> device uses to join the shop. Opening the wrong one shows a message saying which machine it belongs to.
 2. On a phone joined to the same private network, open the HTTP address shown on that page.
 3. If you need a different port or address, an administrator sets it per
    [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) (`POS_WAITER_ENABLED`, `POS_SELF_ORDER_PORT`,
