@@ -40,47 +40,6 @@
                         <controls:PosAlert Severity="Positive" Message="{Binding FeedbackMessage, Mode=OneWay}" />
                     </StackPanel>
 
-                    <!-- Quick hardware & endpoint test -->
-                    <Border Style="{StaticResource PosCardBorderStyle}">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Kiểm tra nhanh thiết bị &amp; kết nối" Style="{StaticResource PosCardTitleStyle}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
-                                        Command="{Binding TestReceiptPrinterAsync}"
-                                        Content="Test máy in hóa đơn" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}"
-                                        Command="{Binding TestLabelPrinterAsync}"
-                                        Content="Test máy in tem" />
-                            </StackPanel>
-
-                            <TextBlock Text="{Binding ReceiptResultText, Mode=OneWay}"
-                                       Visibility="{Binding ReceiptResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding LabelResultText, Mode=OneWay}"
-                                       Visibility="{Binding LabelResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       FontSize="12" TextWrapping="Wrap" />
-
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <controls:PosField Grid.Column="0" Label="Điểm mạng kiểm tra (host:port)">
-                                    <TextBox Style="{StaticResource PosCompactInputStyle}"
-                                             Text="{Binding EndpointInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                </controls:PosField>
-                                <Button Grid.Column="1" VerticalAlignment="Bottom"
-                                        Style="{StaticResource PosOutlineButtonStyle}"
-                                        Command="{Binding TestNetworkEndpointAsync}"
-                                        Content="Kiểm tra mạng" />
-                            </Grid>
-
-                            <TextBlock Text="{Binding NetworkResultText, Mode=OneWay}"
-                                       Visibility="{Binding NetworkResultText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       FontSize="12" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-
                     <!-- Store Identity & Distribution -->
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="8">
@@ -210,48 +169,19 @@
                                         Command="{Binding DownloadAndInstallPortalUpdateAsync}"
                                         Content="Cập nhật ngay" />
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
 
-                    <!-- Updates & Support Bundle -->
-                    <Border Style="{StaticResource PosCardBorderStyle}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Cập nhật ứng dụng &amp; gói hỗ trợ" Style="{StaticResource PosCardTitleStyle}" />
-                            <TextBlock Text="{Binding UpdateMessageText, Mode=OneWay}"
-                                       Visibility="{Binding UpdateMessageText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding ReleaseNotesText, Mode=OneWay}"
-                                       Visibility="{Binding ReleaseNotesText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding BackupBeforeMigrationText, Mode=OneWay}"
                                        Visibility="{Binding BackupBeforeMigrationText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
                                        Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Style="{StaticResource PosOutlineButtonStyle}"
-                                        Command="{Binding CheckUpdatesAsync}"
-                                        Content="Kiểm tra cập nhật" />
-                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
-                                        Visibility="{Binding CanDownloadUpdate, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                        Command="{Binding DownloadUpdateAsync}"
-                                        Content="Tải &amp; xác minh cập nhật" />
-                                <Button Style="{StaticResource PosGhostButtonStyle}"
-                                        Visibility="{Binding HasAvailableUpdate, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                        Command="{Binding DeferUpdateAsync}"
-                                        Content="Hoãn 24 giờ" />
-                            </StackPanel>
-
-                            <TextBlock Text="{Binding VerifiedUpdateText, Mode=OneWay}"
-                                       Visibility="{Binding VerifiedUpdateText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
-                                       FontSize="12" Foreground="{StaticResource AccentForegroundBrush}" TextWrapping="Wrap" />
-
-                            <Border Style="{StaticResource PosSecondaryPanelStyle}"
-                                    Visibility="{Binding BundleFileNameText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding BundleFileNameText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding BundleDetailsText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
+                    <!-- Exported Support Bundle Summary -->
+                    <Border Style="{StaticResource PosSecondaryPanelStyle}"
+                            Visibility="{Binding BundleFileNameText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding BundleFileNameText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding BundleDetailsText, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

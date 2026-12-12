@@ -189,9 +189,6 @@ public sealed class Phase3C2MvuxModelsTests : IAsyncDisposable
         await model.ImportLicenseFromPathAsync();
         Assert.False(string.IsNullOrWhiteSpace(await model.LicenseFileError.Value()));
 
-        await model.TestReceiptPrinterAsync();
-        Assert.False(string.IsNullOrWhiteSpace(await model.ReceiptResultText.Value()));
-
         await model.ExportSupportBundleAsync();
         Assert.False(await model.FeedbackIsError.Value());
         Assert.StartsWith("Đã tạo ", await model.BundleFileNameText.Value());

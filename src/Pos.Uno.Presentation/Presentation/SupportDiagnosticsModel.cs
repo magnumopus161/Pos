@@ -31,12 +31,6 @@ public sealed partial class SupportDiagnosticsModel
     public IState<string> FeedbackMessage => State<string>.Value(this, () => string.Empty);
     public IState<bool> FeedbackIsError => State<bool>.Value(this, () => false);
 
-    // Hardware tests
-    public IState<string> EndpointInput => State<string>.Value(this, () => "127.0.0.1:9100");
-    public IState<string> ReceiptResultText => State<string>.Value(this, () => string.Empty);
-    public IState<string> LabelResultText => State<string>.Value(this, () => string.Empty);
-    public IState<string> NetworkResultText => State<string>.Value(this, () => string.Empty);
-
     // Local store identity
     public IState<string> OrganizationText => State<string>.Value(this, () => "Chưa đặt");
     public IState<string> StoreText => State<string>.Value(this, () => "Chưa đặt");
@@ -53,17 +47,11 @@ public sealed partial class SupportDiagnosticsModel
     public IState<string> ModulesText => State<string>.Value(this, () => string.Empty);
     public IState<string> StartupSafetyText => State<string>.Value(this, () => string.Empty);
     public IState<string> LicenseMessageText => State<string>.Value(this, () => string.Empty);
-    public IState<string> UpdateMessageText => State<string>.Value(this, () => string.Empty);
-    public IState<string> ReleaseNotesText => State<string>.Value(this, () => string.Empty);
-    public IState<bool> HasAvailableUpdate => State<bool>.Value(this, () => false);
-    public IState<bool> CanDownloadUpdate => State<bool>.Value(this, () => false);
-    public IState<bool> HasUnresolvedPayments => State<bool>.Value(this, () => false);
     public IState<string> BackupBeforeMigrationText => State<string>.Value(this, () => string.Empty);
 
     public IState<string> LicenseFilePathInput => State<string>.Value(this, () => string.Empty);
     public IState<string> LicenseFileError => State<string>.Value(this, () => string.Empty);
     public IState<string> DistributionError => State<string>.Value(this, () => string.Empty);
-    public IState<string> VerifiedUpdateText => State<string>.Value(this, () => string.Empty);
 
     // Fast portal self-update (Windows unpackaged & Android APK)
     public IState<string> PortalFeedUrlInput => State<string>.Value(this, () => string.Empty);
@@ -125,47 +113,7 @@ public sealed partial class SupportDiagnosticsModel
         await ModulesText.UpdateAsync(_ => s.License.LicensedModules.Count == 0 ? "Tất cả chức năng" : $"{s.License.LicensedModules.Count} module đã cấp", ct);
         await StartupSafetyText.UpdateAsync(_ => s.StartupSafety.State == StartupSafetyState.Ready ? "Sẵn sàng" : "Đã chặn", ct);
         await LicenseMessageText.UpdateAsync(_ => s.License.Message, ct);
-        await UpdateMessageText.UpdateAsync(_ => s.Update.Message, ct);
-        await ReleaseNotesText.UpdateAsync(_ => s.Update.AvailableUpdate?.ReleaseNotes ?? string.Empty, ct);
-        await HasAvailableUpdate.SetAsync(s.Update.AvailableUpdate is not null, ct);
-        await CanDownloadUpdate.SetAsync(s.Update.CanInstall, ct);
-        await HasUnresolvedPayments.SetAsync(s.Update.HasUnresolvedPayments, ct);
         await BackupBeforeMigrationText.UpdateAsync(_ => s.StartupSafety.BackupPath ?? string.Empty, ct);
-    }
-
-    public async ValueTask TestReceiptPrinterAsync(CancellationToken ct = default)
-        => await RunHardwareTestAsync(HardwareTestKind.ReceiptPrinter, ct);
-
-    public async ValueTask TestLabelPrinterAsync(CancellationToken ct = default)
-        => await RunHardwareTestAsync(HardwareTestKind.LabelPrinter, ct);
-
-    public async ValueTask TestNetworkEndpointAsync(CancellationToken ct = default)
-        => await RunHardwareTestAsync(HardwareTestKind.NetworkEndpoint, ct);
-
-    private async ValueTask RunHardwareTestAsync(HardwareTestKind kind, CancellationToken ct)
-    {
-        if (await IsBusy) return;
-        await IsBusy.SetAsync(true, ct);
-        await FeedbackMessage.UpdateAsync(_ => string.Empty, ct);
-        try
-        {
-            var result = kind switch
-            {
-                HardwareTestKind.ReceiptPrinter => await _diagnostics.TestReceiptPrinterAsync(ct).ConfigureAwait(false),
-                HardwareTestKind.LabelPrinter => await _diagnostics.TestLabelPrinterAsync(ct).ConfigureAwait(false),
-                _ => await _diagnostics.TestNetworkEndpointAsync(await EndpointInput ?? string.Empty, ct).ConfigureAwait(false)
-            };
-            var suffix = result.CorrelationId.Length >= 8 ? result.CorrelationId[^8..] : result.CorrelationId;
-            var summary = $"{StateLabel(result.State)} — {result.Message} · {result.Attempts} lần · ID {suffix}";
-            switch (kind)
-            {
-                case HardwareTestKind.ReceiptPrinter: await ReceiptResultText.UpdateAsync(_ => summary, ct); break;
-                case HardwareTestKind.LabelPrinter: await LabelResultText.UpdateAsync(_ => summary, ct); break;
-                default: await NetworkResultText.UpdateAsync(_ => summary, ct); break;
-            }
-        }
-        catch (Exception ex) { await SetFeedbackAsync(ex.Message, isError: true, ct); }
-        finally { await IsBusy.SetAsync(false, ct); }
     }
 
     public async ValueTask ImportLicenseFromPathAsync(CancellationToken ct = default)
@@ -197,40 +145,6 @@ public sealed partial class SupportDiagnosticsModel
         }
         catch (InvalidDataException ex) { await LicenseFileError.UpdateAsync(_ => ex.Message, ct); }
         catch (IOException) { await LicenseFileError.UpdateAsync(_ => "Không thể đọc file bản quyền (tối đa 64 KB).", ct); }
-        catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
-    }
-
-    public async ValueTask CheckUpdatesAsync(CancellationToken ct = default)
-    {
-        await DistributionError.UpdateAsync(_ => string.Empty, ct);
-        try
-        {
-            await _distribution.CheckForUpdatesAsync(ct).ConfigureAwait(false);
-            await ApplyDistributionStatusAsync(await _distribution.GetStatusAsync(ct).ConfigureAwait(false), ct);
-        }
-        catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
-    }
-
-    public async ValueTask DownloadUpdateAsync(CancellationToken ct = default)
-    {
-        await DistributionError.UpdateAsync(_ => string.Empty, ct);
-        try
-        {
-            var pkg = await _distribution.DownloadVerifiedUpdateAsync(ct).ConfigureAwait(false);
-            await VerifiedUpdateText.UpdateAsync(_ => $"Đã xác minh checksum và chữ ký Windows · {pkg.SignerSubject} · {pkg.Size} byte · {pkg.Path}", ct);
-            await ApplyDistributionStatusAsync(await _distribution.GetStatusAsync(ct).ConfigureAwait(false), ct);
-        }
-        catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
-    }
-
-    public async ValueTask DeferUpdateAsync(CancellationToken ct = default)
-    {
-        await DistributionError.UpdateAsync(_ => string.Empty, ct);
-        try
-        {
-            await _distribution.DeferUpdateAsync(DateTimeOffset.UtcNow.AddHours(24), ct).ConfigureAwait(false);
-            await ApplyDistributionStatusAsync(await _distribution.GetStatusAsync(ct).ConfigureAwait(false), ct);
-        }
         catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
     }
 
@@ -314,14 +228,6 @@ public sealed partial class SupportDiagnosticsModel
         catch (Exception ex) { await SetFeedbackAsync(ex.Message, isError: true, ct); }
         finally { await IsBusy.SetAsync(false, ct); }
     }
-
-    private static string StateLabel(HardwareTestState state) => state switch
-    {
-        HardwareTestState.Passed => "Đạt",
-        HardwareTestState.Unknown => "Chưa rõ trạng thái",
-        HardwareTestState.Failed => "Không đạt",
-        _ => "Đang chạy"
-    };
 
     private static string DisplayValue(string primary, string fallback)
         => !string.IsNullOrWhiteSpace(primary) ? primary : (!string.IsNullOrWhiteSpace(fallback) ? fallback : "Chưa đặt");

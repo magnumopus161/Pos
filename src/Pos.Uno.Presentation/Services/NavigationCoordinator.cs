@@ -39,8 +39,7 @@ public enum PosRoute
     SelfOrders,
     WaiterDevices,
     ConnectServer,
-    AccessDenied,
-    Phase2Placeholder
+    AccessDenied
 }
 
 public sealed record PosNavDestination(

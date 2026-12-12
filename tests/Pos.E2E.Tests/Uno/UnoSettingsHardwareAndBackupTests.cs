@@ -73,8 +73,7 @@ public sealed class UnoSettingsHardwareAndBackupTests
         await using var app = await UnoDesktopApp.StartAsync();
         await app.Ui.SetupLoginAndOpenShiftAsync();
 
-        await app.Ui.NavigateAndAssertAsync("Hỗ trợ", "Kiểm tra nhanh thiết bị & kết nối");
-        await app.Ui.WaitForTextAsync("Định danh cửa hàng & bản quyền");
-        await app.Ui.WaitForTextAsync("Cập nhật ứng dụng & gói hỗ trợ");
+        await app.Ui.NavigateAndAssertAsync("Hỗ trợ", "Định danh cửa hàng & bản quyền");
+        await app.Ui.WaitForTextAsync("Cập nhật nhanh qua trang tải về");
     }
 }
