@@ -1,8 +1,10 @@
-using System.Text;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Pos.Portal.Web;
 
@@ -21,6 +23,10 @@ public static class PortalEndpoints
         app.MapPost("/account/logout", LogoutAsync);
         app.MapPost("/account/subscribe", SubscribeAsync).RequireRateLimiting("account-write");
         app.MapGet("/account/license/{reference}", DownloadSubscriptionAsync);
+        app.MapPost("/api/releases/upload", UploadReleaseAsync).DisableAntiforgery();
+        app.MapGet("/releases/latest.json", GetLatestReleasesAsync);
+        app.MapGet("/releases/download/{platform}/{role}", DownloadReleaseAsync);
+        app.MapGet("/releases/qr/{platform}/{role}.svg", GetReleaseQrSvgAsync);
     }
 
     static async Task<bool> ValidFormAsync(HttpContext context, IAntiforgery antiforgery) =>
@@ -183,5 +189,195 @@ public static class PortalEndpoints
 
         var bytes = Encoding.UTF8.GetBytes(license.Content);
         return Results.File(bytes, "application/json", license.FileName);
+    }
+
+    static async Task<IResult> UploadReleaseAsync(
+        HttpContext context,
+        PortalOptions options,
+        PortalReleaseStore releases,
+        ILogger<PortalReleaseStore> logger)
+    {
+        if (!IsValidAdminRequest(context, options))
+        {
+            return Results.Json(new { success = false, error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+        {
+            bodyLimit.MaxRequestBodySize = PortalReleaseStore.MaxPackageBytes;
+        }
+
+        if (!context.Request.HasFormContentType)
+        {
+            return Results.BadRequest(new { success = false, error = "Expected multipart/form-data." });
+        }
+
+        var form = await context.Request.ReadFormAsync(context.RequestAborted);
+        var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+        if (file is null || file.Length == 0)
+        {
+            return Results.BadRequest(new { success = false, error = "Thiếu file cài đặt." });
+        }
+
+        if (!int.TryParse(form["build"].ToString(), out var build))
+        {
+            return Results.BadRequest(new { success = false, error = "Số build không hợp lệ." });
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var entry = await releases.SaveUploadAsync(
+                form["platform"].ToString(),
+                form["role"].ToString(),
+                form["version"].ToString(),
+                build,
+                form["releaseNotes"].ToString(),
+                file.FileName,
+                stream,
+                form["kind"].ToString(),
+                context.RequestAborted);
+
+            logger.LogInformation("Published {Platform}/{Role} release {Version}.{Build} ({FileName})",
+                entry.Platform, entry.Role, entry.Version, entry.Build, file.FileName);
+
+            return Results.Ok(new
+            {
+                success = true,
+                release = ToPublicReleaseDto(entry, context, options)
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new { success = false, error = ex.Message });
+        }
+    }
+
+    static async Task<IResult> GetLatestReleasesAsync(
+        HttpContext context,
+        PortalOptions options,
+        PortalReleaseStore releases)
+    {
+        var items = await releases.ListAsync(context.RequestAborted);
+        return Results.Ok(new
+        {
+            generatedAtUtc = DateTimeOffset.UtcNow,
+            releases = items.Select(item => ToPublicReleaseDto(item, context, options)).ToArray()
+        });
+    }
+
+    static async Task<IResult> DownloadReleaseAsync(
+        string platform,
+        string role,
+        string? kind,
+        PortalReleaseStore releases,
+        HttpContext context)
+    {
+        var artifact = await releases.ResolveDownloadAsync(platform, role, kind, context.RequestAborted);
+        if (artifact is null)
+        {
+            return Results.NotFound(new { success = false, error = "Chưa có bản cài đặt cho nền tảng và vai trò này." });
+        }
+
+        context.Response.Headers["X-Release-Version"] = artifact.Entry.Version;
+        context.Response.Headers["X-Release-Build"] = artifact.Entry.Build.ToString();
+        context.Response.Headers["X-Release-Sha256"] = artifact.Sha256;
+        context.Response.Headers["Cache-Control"] = "public, max-age=60";
+
+        return Results.File(
+            artifact.FilePath,
+            artifact.ContentType,
+            artifact.FileName,
+            lastModified: artifact.Entry.PublishedAtUtc,
+            enableRangeProcessing: true);
+    }
+
+    static async Task<IResult> GetReleaseQrSvgAsync(
+        string platform,
+        string role,
+        HttpContext context,
+        PortalOptions options,
+        PortalReleaseStore releases)
+    {
+        var artifact = await releases.ResolveDownloadAsync(platform, role, "installer", context.RequestAborted);
+        if (artifact is null)
+        {
+            return Results.NotFound();
+        }
+
+        var url = ResolvePublicUrl(context, options, $"/releases/download/{artifact.Entry.Platform}/{artifact.Entry.Role}");
+        var svg = PortalQrCode.RenderSvg(url, $"Mã QR tải ORKOI {artifact.Entry.Platform} {PortalReleaseStore.RoleDisplayName(artifact.Entry.Role)}");
+        context.Response.Headers["Cache-Control"] = "public, max-age=300";
+        return Results.Content(svg, "image/svg+xml; charset=utf-8");
+    }
+
+    internal static string ResolvePublicUrl(HttpContext context, PortalOptions options, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl))
+        {
+            return options.AbsoluteUrl(path);
+        }
+
+        var host = context.Request.Host.HasValue ? context.Request.Host.Value : "localhost";
+        var scheme = string.IsNullOrWhiteSpace(context.Request.Scheme) ? "https" : context.Request.Scheme;
+        return $"{scheme}://{host}/{path.TrimStart('/')}";
+    }
+
+    private static object ToPublicReleaseDto(PortalReleaseEntry entry, HttpContext context, PortalOptions options)
+    {
+        var hasInstaller = !string.IsNullOrWhiteSpace(entry.InstallerFileName);
+        var hasUpdate = !string.IsNullOrWhiteSpace(entry.UpdateFileName);
+        var downloadPath = $"/releases/download/{entry.Platform}/{entry.Role}";
+        var updatePath = hasUpdate
+            ? $"/releases/download/{entry.Platform}/{entry.Role}?kind=update"
+            : downloadPath;
+
+        return new
+        {
+            platform = entry.Platform,
+            role = entry.Role,
+            roleLabel = PortalReleaseStore.RoleDisplayName(entry.Role),
+            version = entry.Version,
+            build = entry.Build,
+            releaseNotes = entry.ReleaseNotes,
+            publishedAtUtc = entry.PublishedAtUtc,
+            downloadUrl = ResolvePublicUrl(context, options, downloadPath),
+            downloadFileName = hasInstaller ? entry.InstallerFileName : entry.UpdateFileName,
+            downloadSizeBytes = hasInstaller ? entry.InstallerSizeBytes : entry.UpdateSizeBytes,
+            downloadSha256 = hasInstaller ? entry.InstallerSha256 : entry.UpdateSha256,
+            updateUrl = ResolvePublicUrl(context, options, updatePath),
+            updateFileName = hasUpdate ? entry.UpdateFileName : entry.InstallerFileName,
+            updateSizeBytes = hasUpdate ? entry.UpdateSizeBytes : entry.InstallerSizeBytes,
+            updateSha256 = hasUpdate ? entry.UpdateSha256 : entry.InstallerSha256,
+            qrUrl = ResolvePublicUrl(context, options, $"/releases/qr/{entry.Platform}/{entry.Role}.svg")
+        };
+    }
+
+    private static bool IsValidAdminRequest(HttpContext context, PortalOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.AdminToken))
+        {
+            return false;
+        }
+
+        var provided = context.Request.Headers["X-Admin-Token"].ToString();
+        if (string.IsNullOrWhiteSpace(provided))
+        {
+            var auth = context.Request.Headers.Authorization.ToString();
+            const string prefix = "Bearer ";
+            if (auth.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                provided = auth[prefix.Length..].Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(provided))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(options.AdminToken),
+            Encoding.UTF8.GetBytes(provided.Trim()));
     }
 }

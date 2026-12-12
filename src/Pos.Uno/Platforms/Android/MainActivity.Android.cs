@@ -8,6 +8,6 @@ namespace Pos.Uno;
     MainLauncher = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density,
     WindowSoftInputMode = Android.Views.SoftInput.AdjustResize)]
-public class MainActivity : Microsoft.UI.Xaml.ApplicationActivity
+public class MainActivity : global::Uno.UI.Runtime.Android.ApplicationActivity
 {
 }

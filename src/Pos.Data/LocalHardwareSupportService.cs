@@ -55,7 +55,7 @@ public sealed class LocalHardwareSupportService : IHardwareSupportService
             if (settings.Printer.AdapterType != PrinterAdapterType.FilePreview && _receiptPrinter is FilePreviewReceiptPrinter)
                 return (HardwareProbeStatus.Unsupported, "Adapter máy in hóa đơn đã chọn chưa có transport runtime tương ứng.");
             var now = DateTimeOffset.Now;
-            var snapshot = new ReceiptSnapshot("TEST-THIET-BI", now, new SellerSnapshot("Beans & Bills"), "Hỗ trợ", "", [],
+            var snapshot = new ReceiptSnapshot("TEST-THIET-BI", now, settings.Seller, "Hỗ trợ", "", [],
                 0m, 0m, 0m, 0m, [], 0m, [new ReceiptPaymentLine("In thử", 0m)], settings.Footer,
                 settings.Printer.PaperWidth, Note: "Bản in kiểm tra thiết bị; không phải hóa đơn bán hàng.");
             var job = new PrintJob("probe-" + Guid.NewGuid().ToString("N"), snapshot.OrderCode,

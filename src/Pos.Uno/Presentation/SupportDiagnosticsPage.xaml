@@ -172,6 +172,42 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Fast Portal Self-Update (Windows & Android) -->
+                    <Border Style="{StaticResource PosCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Cập nhật nhanh qua trang tải về" Style="{StaticResource PosCardTitleStyle}" />
+                            <TextBlock Text="Kiểm tra và cài đặt bản mới nhất trực tiếp từ máy chủ tải về (Windows &amp; Android)."
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+
+                            <controls:PosField Label="Địa chỉ danh sách bản phát hành (HTTPS)">
+                                <TextBox Style="{StaticResource PosCompactInputStyle}"
+                                         PlaceholderText="https://ten-mien-cua-ban/releases/latest.json"
+                                         Text="{Binding PortalFeedUrlInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </controls:PosField>
+
+                            <StackPanel Visibility="{Binding PortalUpdateError, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                                <controls:PosAlert Severity="Destructive" Message="{Binding PortalUpdateError, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding PortalUpdateStatusText, Mode=OneWay}"
+                                       Visibility="{Binding PortalUpdateStatusText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding PortalReleaseNotesText, Mode=OneWay}"
+                                       Visibility="{Binding PortalReleaseNotesText, Mode=OneWay, Converter={StaticResource StringToVisibility}}"
+                                       Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                        Command="{Binding CheckPortalUpdateAsync}"
+                                        Content="Kiểm tra bản mới" />
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                        Visibility="{Binding CanInstallPortalUpdate, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DownloadAndInstallPortalUpdateAsync}"
+                                        Content="Cập nhật ngay" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Updates & Support Bundle -->
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="8">

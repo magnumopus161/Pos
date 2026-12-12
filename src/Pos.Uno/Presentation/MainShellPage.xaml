@@ -16,7 +16,7 @@
         <NavigationView x:Name="ShellNavView"
                         IsSettingsVisible="False"
                         IsBackButtonVisible="Auto"
-                        PaneTitle="Beans &amp; Bills"
+                        PaneTitle="ORKOI"
                         OpenPaneLength="220"
                         Background="{StaticResource BackgroundBrush}"
                         Visibility="Collapsed"

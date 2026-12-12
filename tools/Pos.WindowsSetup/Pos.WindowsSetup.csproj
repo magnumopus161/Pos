@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+
+    <AppRole Condition="'$(AppRole)' == ''">Local</AppRole>
+    <AppDisplayVersion Condition="'$(AppDisplayVersion)' == ''">1.0.0</AppDisplayVersion>
+    <AppBuildNumber Condition="'$(AppBuildNumber)' == ''">1</AppBuildNumber>
+    <AppUpdateFeedUrl Condition="'$(AppUpdateFeedUrl)' == ''"></AppUpdateFeedUrl>
+
+    <AssemblyTitle>ORKOI POS Installer</AssemblyTitle>
+    <Product>ORKOI POS</Product>
+    <Version>$(AppDisplayVersion)</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="PosSetupRole" Value="$(AppRole)" />
+    <AssemblyMetadata Include="PosSetupVersion" Value="$(AppDisplayVersion)" />
+    <AssemblyMetadata Include="PosSetupBuild" Value="$(AppBuildNumber)" />
+    <AssemblyMetadata Include="PosSetupUpdateFeedUrl" Value="$(AppUpdateFeedUrl)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PayloadZipPath)' != '' and Exists('$(PayloadZipPath)')">
+    <EmbeddedResource Include="$(PayloadZipPath)" LogicalName="Pos.WindowsSetup.payload.zip" />
+  </ItemGroup>
+</Project>

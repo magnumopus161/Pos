@@ -25,6 +25,38 @@ public static class EscPos
     public static readonly byte[] OpenDrawer = [ESC, (byte)'p', 0, 25, 250];
 
     /// <summary>
+    /// Số hiệu bảng mã ký tự của lệnh <c>ESC t n</c>. Không gửi lệnh này thì máy in in bằng bảng mặc
+    /// định của firmware (thường PC437/PC850), nên byte CP1258 của tiếng Việt ra ký tự rác dù
+    /// nội dung vẫn chạy. Số hiệu theo bảng ESC/POS của Epson; firmware nhái có thể lệch, phải thử máy thật.
+    /// </summary>
+    private static readonly Dictionary<int, byte> CodeTableIndex = new()
+    {
+        [437] = 0,
+        [850] = 2,
+        [860] = 3,
+        [863] = 4,
+        [865] = 5,
+        [737] = 14,
+        [1252] = 16,
+        [866] = 17,
+        [852] = 18,
+        [858] = 19,
+        [874] = 21,
+        [1250] = 45,
+        [1251] = 46,
+        [1253] = 47,
+        [1254] = 48,
+        [1255] = 49,
+        [1256] = 50,
+        [1257] = 51,
+        [1258] = 54
+    };
+
+    /// <summary>Lệnh chọn bảng mã cho encoding đã cấu hình; rỗng khi bảng mã chưa biết số hiệu.</summary>
+    public static byte[] SelectCodeTable(Encoding encoding) =>
+        CodeTableIndex.TryGetValue(encoding.CodePage, out var index) ? [ESC, (byte)'t', index] : [];
+
+    /// <summary>
     /// Máy in nhiệt không nói UTF-8. Máy bán ở Việt Nam thường nhận CP1258;
     /// một số đời chỉ có bảng mã riêng, phải thử với đúng máy của quán.
     /// Truyền encoding vào để tầng này không phải đoán.
@@ -37,10 +69,13 @@ public static class EscPos
 
     public static byte[] Build(ReceiptSnapshot snapshot, Encoding encoding, bool openDrawer = false, bool isReprint = false, int reprintCount = 0)
     {
-        var body = Normalize(Receipt.Render(snapshot, isReprint, reprintCount), encoding);
+        var text = Receipt.Render(snapshot, isReprint, reprintCount);
+        var normalized = Normalize(text, encoding);
+        var body = CanEncode(normalized, encoding) ? normalized : ToAscii(text);
 
         var bytes = new List<byte>();
         bytes.AddRange(Init);
+        bytes.AddRange(SelectCodeTable(encoding));
         bytes.AddRange(AlignLeft);
         bytes.AddRange(encoding.GetBytes(body));
         bytes.AddRange(Feed3);
@@ -57,6 +92,36 @@ public static class EscPos
     private static readonly char[] LetterModifiers = ['̂', '̆', '̛'];
 
     /// <summary>
+    /// Bảng mã của máy in có encode được toàn bộ nội dung không. Bảng mã thiếu dấu tiếng Việt
+    /// (PC437/PC850...) mà gửi nguyên chữ có dấu thì máy in ra dấu hỏi, nên phải bỏ dấu trước.
+    /// </summary>
+    public static bool CanEncode(string text, Encoding encoding)
+    {
+        try
+        {
+            return encoding.GetString(encoding.GetBytes(text)) == text;
+        }
+        catch (Exception ex) when (ex is ArgumentException or EncoderFallbackException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Bỏ dấu tiếng Việt về ASCII (đ→d, ữ→u) cho máy in chỉ có bảng mã Latin cơ bản.</summary>
+    public static string ToAscii(string text)
+    {
+        var folded = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(folded.Length);
+        foreach (var c in folded)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                sb.Append(c);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
     /// CP1258 không có ô cho ký tự dựng sẵn hai dấu — "ữ", "ắ", "ể" ra hết thành '?'.
     ///
     /// Nhưng NFD toàn phần cũng hỏng: bảng mã này chỉ có **dấu thanh** rời
@@ -66,6 +131,7 @@ public static class EscPos
     /// </summary>
     public static string Normalize(string text, Encoding encoding)
     {
+        // Bảng mã khác CP1258: giữ nguyên chữ dựng sẵn (CP1252/UTF-8 encode được phần lớn).
         if (encoding.CodePage != 1258) return text;
 
         var decomposed = text.Normalize(NormalizationForm.FormD);

@@ -129,7 +129,7 @@ public sealed partial class SettingsModel
     public IState<bool> PaymentError => State<bool>.Value(this, () => false);
 
     // Receipt, Label & E-Invoice
-    public IState<string> SellerName => State<string>.Value(this, () => "Beans & Bills");
+    public IState<string> SellerName => State<string>.Value(this, () => SellerSnapshot.Default.DisplayName);
     public IState<string> SellerTaxCode => State<string>.Value(this, () => string.Empty);
     public IState<string> SellerAddress => State<string>.Value(this, () => string.Empty);
     public IState<string> PaperWidth => State<string>.Value(this, () => "58");
@@ -318,6 +318,16 @@ public sealed partial class SettingsModel
 
             await _settings.SetLocalStoreIdentityAsync(identity).ConfigureAwait(false);
             await ApplyIdentityToStateAsync(identity, ct);
+            if (!string.IsNullOrWhiteSpace(identity.StoreName))
+            {
+                var currentSeller = (await SellerName ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(currentSeller)
+                    || string.Equals(currentSeller, "Beans & Bills", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(currentSeller, SellerSnapshot.Default.DisplayName, StringComparison.Ordinal))
+                {
+                    await SellerName.UpdateAsync(_ => identity.StoreName, ct);
+                }
+            }
             await LocalStoreError.SetAsync(false, ct);
             await LocalStoreMessage.UpdateAsync(_ => "Đã lưu định danh local. Backup mới sẽ kèm thông tin chi nhánh/thiết bị này.", ct);
         }
@@ -710,7 +720,9 @@ public sealed partial class SettingsModel
                 [new ReceiptPaymentLine("In thử", 0m)],
                 settings.Footer,
                 settings.Printer.PaperWidth,
-                Note: "Bản in thử cấu hình máy in file-preview.");
+                Note: settings.Printer.AdapterType == PrinterAdapterType.FilePreview
+                    ? "Bản in thử cấu hình máy in file-preview."
+                    : $"Bản in thử máy in ({settings.Printer.DeviceName}).");
             var job = new PrintJob("print-test-" + Guid.NewGuid().ToString("N"), snapshot.OrderCode, "test:" + Guid.NewGuid().ToString("N"), PrintJobReason.Test, PrintJobState.Queued, 1, DateTimeOffset.Now, DateTimeOffset.Now);
             var result = await _printer.SendAsync(job, snapshot, settings.Printer, ct).ConfigureAwait(false);
             await ReceiptError.SetAsync(result.State != PrintJobState.Printed, ct);

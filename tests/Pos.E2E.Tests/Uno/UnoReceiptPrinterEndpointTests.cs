@@ -93,7 +93,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,
@@ -141,7 +141,8 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(Encoding.ASCII.GetString(payload), Does.Contain(orderCode),
                 "The receipt must carry the paid order code.");
             var ascii = Encoding.ASCII.GetString(payload);
-            Assert.That(ascii, Does.Contain("BEANS"), "The receipt must carry the shop header.");
+            Assert.That(ascii, Does.Contain("QUAN HOA SU"), "The receipt must carry the shop header.");
+            Assert.That(ascii, Does.Not.Contain("BEANS"), "Legacy brand name must not appear on the receipt.");
             Assert.That(ascii, Does.Contain("VAT 8%"), "The receipt must carry the VAT line.");
             Assert.That(payload, Does.Contain((byte)0x1D), "A feed-and-cut receipt must emit the GS command group.");
         }
@@ -165,7 +166,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,
@@ -204,7 +205,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.WindowsRaw,
@@ -268,6 +269,8 @@ public sealed class UnoReceiptPrinterEndpointTests
         {
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
+            var settingsStore = new SqliteSettingsStore(dbPath);
+            await settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Cà Phê Hoa Sứ"));
             var settings = new ReceiptInvoiceSettings(
                 SellerSnapshot.Default,
                 new ReceiptFooterSettings(),
@@ -281,7 +284,7 @@ public sealed class UnoReceiptPrinterEndpointTests
                     AutoPrint: true,
                     TimeoutSeconds: 10),
                 new EInvoiceConfiguration());
-            await new SqliteSettingsStore(dbPath).SetReceiptInvoiceSettingsAsync(settings);
+            await settingsStore.SetReceiptInvoiceSettingsAsync(settings);
         });
 
         try
@@ -329,7 +332,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settingsStore = new SqliteSettingsStore(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,

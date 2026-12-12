@@ -432,11 +432,11 @@ public sealed class UnoSelfOrderLanHost(
         try
         {
             var id = await settingsStore.GetLocalStoreIdentityAsync().ConfigureAwait(false);
-            return !string.IsNullOrWhiteSpace(id.StoreName) ? id.StoreName : "Beans & Bills";
+            return !string.IsNullOrWhiteSpace(id.StoreName) ? id.StoreName : SellerSnapshot.Default.DisplayName;
         }
         catch
         {
-            return "Beans & Bills";
+            return SellerSnapshot.Default.DisplayName;
         }
     }
 

@@ -204,3 +204,22 @@ a { color: inherit; }
     .portal-shell { padding: 1rem .9rem 2.5rem; }
     .portal-page-heading h1 { font-size: 1.7rem; }
 }
+
+/* Downloads & release management */
+.portal-release-card { display: flex; flex-direction: column; gap: .65rem; }
+.portal-release-meta { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; font-size: .82rem; }
+.portal-qr-row { display: flex; flex-wrap: wrap; gap: .9rem; align-items: center; }
+.portal-qr-box {
+    width: 7.25rem;
+    height: 7.25rem;
+    padding: .35rem;
+    background: #ffffff;
+    border: 1px solid var(--portal-border);
+    border-radius: var(--portal-radius-sm);
+    flex-shrink: 0;
+}
+.portal-qr { display: block; width: 100%; height: 100%; }
+.portal-sha { font-size: .74rem; word-break: break-all; }
+.portal-table-wrap { overflow-x: auto; }
+.portal-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.portal-table th, .portal-table td { padding: .45rem .5rem; border-bottom: 1px solid var(--portal-border); text-align: left; }

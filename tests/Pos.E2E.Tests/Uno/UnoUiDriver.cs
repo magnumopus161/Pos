@@ -107,13 +107,23 @@ public sealed class UnoUiDriver
         await Task.Delay(400, ct);
     }
 
-    /// <summary>Picks a dropdown item with a real mouse click, then verifies the combo reports it.</summary>
+    /// <summary>
+    /// Picks a dropdown item with a real mouse click when pointer input is available, falling back to UIA
+    /// ExpandCollapse + SelectionItem/Invoke when the Windows session has no interactive pointer (e.g. locked screen).
+    /// </summary>
     public async Task ChooseComboBoxItemAsync(string automationId, string itemNeedle, int attempts = 3, CancellationToken ct = default)
     {
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             ct.ThrowIfCancellationRequested();
-            await OpenComboBoxByAutomationIdAsync(automationId, ct);
+            var combo = FindByAutomationId(automationId) ?? throw new AssertionException($"ComboBox '{automationId}' not found.");
+            if (!ClickElementCenter(combo))
+            {
+                await SelectComboBoxByAutomationIdAsync(automationId, itemNeedle, ct: ct);
+                return;
+            }
+
+            await Task.Delay(400, ct);
 
             var items = _root.FindAll(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
@@ -134,7 +144,13 @@ public sealed class UnoUiDriver
                 }
             }
 
-            if (target is not null && ClickElementCenter(target))
+            if (target is not null && !ClickElementCenter(target))
+            {
+                await SelectComboBoxByAutomationIdAsync(automationId, itemNeedle, ct: ct);
+                return;
+            }
+
+            if (target is not null)
             {
                 await Task.Delay(450, ct);
                 if (GetComboBoxSelectionName(automationId).Contains(itemNeedle, StringComparison.OrdinalIgnoreCase))
@@ -200,6 +216,10 @@ public sealed class UnoUiDriver
                         {
                             selection.Select();
                         }
+                        else if (item.TryGetCurrentPattern(InvokePattern.Pattern, out var invObj) && invObj is InvokePattern invoke)
+                        {
+                            invoke.Invoke();
+                        }
                         else
                         {
                             item.SetFocus();
@@ -213,6 +233,17 @@ public sealed class UnoUiDriver
                     await Task.Delay(400, ct);
                     if (ComboBoxShowsSelection(combo, itemNeedle))
                     {
+                        try
+                        {
+                            if (combo.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var colObj) && colObj is ExpandCollapsePattern collapse)
+                            {
+                                collapse.Collapse();
+                            }
+                        }
+                        catch
+                        {
+                            // Already collapsed.
+                        }
                         return;
                     }
                 }

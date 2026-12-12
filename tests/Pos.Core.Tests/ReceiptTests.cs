@@ -119,8 +119,8 @@ public class EscPosTests
         var cash = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII, openDrawer: true);
         var card = EscPos.Build(CashOrder(PaymentMethod.Card), "Shop", Encoding.ASCII, openDrawer: true);
 
-        Assert.False(CashDrawerFeature.Enabled);
-        Assert.False(EndsWith(cash, EscPos.OpenDrawer), "tính năng két đã tắt: cấu hình cũ không được phát xung mở két");
+        Assert.True(CashDrawerFeature.Enabled);
+        Assert.True(EndsWith(cash, EscPos.OpenDrawer), "đơn tiền mặt khi bật mở két phải phát xung mở két");
         Assert.False(EndsWith(card, EscPos.OpenDrawer), "đơn thẻ không được mở ngăn kéo");
         Assert.True(EndsWith(card, EscPos.PartialCut));
     }
@@ -131,5 +131,35 @@ public class EscPosTests
         var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII, openDrawer: false);
         Assert.True(EndsWith(bytes, EscPos.PartialCut));
         Assert.False(EndsWith(bytes, EscPos.OpenDrawer));
+    }
+
+    [Fact]
+    public void Stream_selects_the_printer_code_table_for_the_configured_encoding()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.GetEncoding(1258));
+
+        // Init first, then ESC t n: without the select the firmware prints cp1258 bytes with its
+        // default table and every Vietnamese diacritic comes out as a random glyph.
+        Assert.Equal(new byte[] { 0x1B, (byte)'t', 54 }, bytes.Skip(2).Take(3));
+    }
+
+    [Fact]
+    public void Unknown_code_page_without_a_table_number_sends_no_select()
+    {
+        var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII);
+        Assert.Equal(EscPos.AlignLeft, bytes.Skip(2).Take(3).ToArray());
+    }
+
+    [Fact]
+    public void Code_page_without_vietnamese_glyphs_falls_back_to_accents_stripped()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var bytes = EscPos.Build(CashOrder(), "Quán Cà Phê Sữa Đá", Encoding.GetEncoding(437));
+        var text = Encoding.GetEncoding(437).GetString(bytes);
+
+        Assert.Contains("Quan Ca Phe Sua Da", text);
+        Assert.Contains("Ca Phe Sua Da", text);
+        Assert.DoesNotContain("?", text.Replace("ORD", ""));
     }
 }

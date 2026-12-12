@@ -11,15 +11,19 @@ public sealed partial class SupportDiagnosticsModel
     private readonly ISupportDiagnosticsService _diagnostics;
     private readonly ISettingsStore _settings;
     private readonly IDistributionService _distribution;
+    private readonly IAppSelfUpdateService? _selfUpdate;
+    private PortalReleaseItem? _availablePortalRelease;
 
     public SupportDiagnosticsModel(
         ISupportDiagnosticsService diagnostics,
         ISettingsStore settings,
-        IDistributionService distribution)
+        IDistributionService distribution,
+        IAppSelfUpdateService? selfUpdate = null)
     {
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _distribution = distribution ?? throw new ArgumentNullException(nameof(distribution));
+        _selfUpdate = selfUpdate;
     }
 
     public IState<bool> IsBusy => State<bool>.Value(this, () => false);
@@ -61,6 +65,14 @@ public sealed partial class SupportDiagnosticsModel
     public IState<string> DistributionError => State<string>.Value(this, () => string.Empty);
     public IState<string> VerifiedUpdateText => State<string>.Value(this, () => string.Empty);
 
+    // Fast portal self-update (Windows unpackaged & Android APK)
+    public IState<string> PortalFeedUrlInput => State<string>.Value(this, () => string.Empty);
+    public IState<string> PortalUpdateStatusText => State<string>.Value(this, () => string.Empty);
+    public IState<string> PortalReleaseNotesText => State<string>.Value(this, () => string.Empty);
+    public IState<string> PortalUpdateError => State<string>.Value(this, () => string.Empty);
+    public IState<bool> CanInstallPortalUpdate => State<bool>.Value(this, () => false);
+    public IState<bool> IsPortalUpdateBusy => State<bool>.Value(this, () => false);
+
     // Exported bundle
     public IState<string> BundleFileNameText => State<string>.Value(this, () => string.Empty);
     public IState<string> BundleDetailsText => State<string>.Value(this, () => string.Empty);
@@ -90,6 +102,16 @@ public sealed partial class SupportDiagnosticsModel
             await ApplyDistributionStatusAsync(status, ct);
         }
         catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
+
+        if (_selfUpdate is not null)
+        {
+            try
+            {
+                var feedUrl = await _selfUpdate.GetFeedUrlAsync(ct).ConfigureAwait(false);
+                await PortalFeedUrlInput.UpdateAsync(_ => feedUrl, ct);
+            }
+            catch { }
+        }
     }
 
     private async Task ApplyDistributionStatusAsync(DistributionStatus s, CancellationToken ct)
@@ -210,6 +232,71 @@ public sealed partial class SupportDiagnosticsModel
             await ApplyDistributionStatusAsync(await _distribution.GetStatusAsync(ct).ConfigureAwait(false), ct);
         }
         catch (Exception ex) { await DistributionError.UpdateAsync(_ => ex.Message, ct); }
+    }
+
+    public async ValueTask CheckPortalUpdateAsync(CancellationToken ct = default)
+    {
+        if (_selfUpdate is null || await IsPortalUpdateBusy) return;
+        await IsPortalUpdateBusy.SetAsync(true, ct);
+        await PortalUpdateError.UpdateAsync(_ => string.Empty, ct);
+        try
+        {
+            var urlInput = (await PortalFeedUrlInput ?? string.Empty).Trim();
+            await _selfUpdate.SetFeedUrlAsync(urlInput, ct).ConfigureAwait(false);
+            var normalizedFeed = await _selfUpdate.GetFeedUrlAsync(ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(normalizedFeed))
+            {
+                await PortalFeedUrlInput.UpdateAsync(_ => normalizedFeed, ct);
+            }
+
+            var result = await _selfUpdate.CheckForUpdateAsync(ct).ConfigureAwait(false);
+            _availablePortalRelease = result.LatestRelease;
+            await PortalUpdateStatusText.UpdateAsync(_ => result.Message, ct);
+            await PortalReleaseNotesText.UpdateAsync(_ => result.LatestRelease?.ReleaseNotes ?? string.Empty, ct);
+            await CanInstallPortalUpdate.SetAsync(result.CanInstallNow, ct);
+        }
+        catch (Exception ex)
+        {
+            _availablePortalRelease = null;
+            await CanInstallPortalUpdate.SetAsync(false, ct);
+            await PortalUpdateError.UpdateAsync(_ => ex.Message, ct);
+        }
+        finally
+        {
+            await IsPortalUpdateBusy.SetAsync(false, ct);
+        }
+    }
+
+    public async ValueTask DownloadAndInstallPortalUpdateAsync(CancellationToken ct = default)
+    {
+        if (_selfUpdate is null || _availablePortalRelease is null || await IsPortalUpdateBusy) return;
+        await IsPortalUpdateBusy.SetAsync(true, ct);
+        await PortalUpdateError.UpdateAsync(_ => string.Empty, ct);
+        try
+        {
+            await PortalUpdateStatusText.UpdateAsync(
+                _ => $"Đang tải bản {_availablePortalRelease.Version} (build {_availablePortalRelease.Build})...", ct);
+            var progress = new Progress<double>(ratio =>
+            {
+                var pct = (int)Math.Round(ratio * 100);
+                _ = PortalUpdateStatusText.UpdateAsync(
+                    _ => $"Đang tải bản {_availablePortalRelease.Version} (build {_availablePortalRelease.Build})... {pct}%",
+                    CancellationToken.None);
+            });
+
+            var downloaded = await _selfUpdate.DownloadUpdateAsync(_availablePortalRelease, progress, ct).ConfigureAwait(false);
+            await PortalUpdateStatusText.UpdateAsync(_ => "Đã xác minh SHA-256. Đang khởi chạy cài đặt...", ct);
+            var resultMessage = await _selfUpdate.LaunchInstallAsync(downloaded, ct).ConfigureAwait(false);
+            await PortalUpdateStatusText.UpdateAsync(_ => resultMessage, ct);
+        }
+        catch (Exception ex)
+        {
+            await PortalUpdateError.UpdateAsync(_ => ex.Message, ct);
+        }
+        finally
+        {
+            await IsPortalUpdateBusy.SetAsync(false, ct);
+        }
     }
 
     public async ValueTask ExportSupportBundleAsync(CancellationToken ct = default)

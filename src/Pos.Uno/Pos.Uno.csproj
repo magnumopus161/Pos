@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <ApplicationTitle>Beans &amp; Bills POS</ApplicationTitle>
+    <ApplicationTitle>ORKOI</ApplicationTitle>
     <ApplicationId>com.beansandbills.pos</ApplicationId>
     <ApplicationDisplayVersion Condition="'$(ApplicationDisplayVersion)' == ''">1.0.0</ApplicationDisplayVersion>
     <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
@@ -31,6 +31,13 @@
       Serialization;
     </UnoFeatures>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="PosAppDisplayVersion" Value="$(ApplicationDisplayVersion)" />
+    <AssemblyMetadata Include="PosAppBuild" Value="$(ApplicationVersion)" />
+    <AssemblyMetadata Include="PosAppDeploymentRole" Value="$(PosDeploymentRole)" />
+    <AssemblyMetadata Include="PosUpdateFeedUrl" Value="$(PosUpdateFeedUrl)" Condition="'$(PosUpdateFeedUrl)' != ''" />
+  </ItemGroup>
 
   <ItemGroup>
     <Content Update="Assets\img\products\**\*" CopyToOutputDirectory="PreserveNewest" />

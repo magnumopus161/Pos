@@ -25,6 +25,60 @@
     </div>
 
     <!--if authorized-->
+    <div class="ui-card">
+        <div class="ui-card-header">
+            <div class="ui-card-title">Phát hành bộ cài (/download)</div>
+            <div class="ui-card-description">Tải lên bộ cài Windows (.exe / .zip) hoặc Android (.apk) để khách vào trang /download cài đặt và nhận bản cập nhật mới nhất.</div>
+        </div>
+        <div class="ui-card-body">
+            <!--if releaseMessage-->
+            <div class="ui-alert"><div class="ui-alert-description">{{releaseMessage}}</div></div>
+            <!--endif-->
+            <!--if releaseError-->
+            <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{releaseError}}</div></div>
+            <!--endif-->
+{{releaseRows|raw}}
+            <form method="post" action="/admin/upload-release" enctype="multipart/form-data" class="portal-stack">
+                {{antiforgery|raw}}
+                <input type="hidden" name="token" value="{{token}}" />
+                <div class="portal-grid portal-grid-2">
+                    <div class="ui-field">
+                        <label class="ui-label" for="rel-platform">Nền tảng</label>
+                        <select class="ui-select" id="rel-platform" name="platform">
+                            <option value="windows">Windows (x64)</option>
+                            <option value="android">Android (APK)</option>
+                        </select>
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-label" for="rel-role">Vai trò</label>
+                        <select class="ui-select" id="rel-role" name="role">
+                            <option value="local">Máy đơn (Local)</option>
+                            <option value="lan-server">Máy chủ quán (LAN Server)</option>
+                            <option value="lan-client">Máy phụ (LAN Client)</option>
+                        </select>
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-label" for="rel-version">Phiên bản (X.Y.Z)</label>
+                        <input class="ui-input" id="rel-version" name="version" value="1.0.0" required />
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-label" for="rel-build">Số build</label>
+                        <input class="ui-input" id="rel-build" name="build" type="number" min="1" value="1" required />
+                    </div>
+                </div>
+                <div class="ui-field">
+                    <label class="ui-label" for="rel-notes">Ghi chú thay đổi</label>
+                    <input class="ui-input" id="rel-notes" name="releaseNotes" placeholder="Sửa lỗi in bill, tối ưu tốc độ..." />
+                </div>
+                <div class="ui-field">
+                    <label class="ui-label" for="rel-file">File phát hành (.exe, .zip hoặc .apk)</label>
+                    <input class="ui-input" id="rel-file" name="file" type="file" accept=".exe,.zip,.apk,.msix,.msixbundle" required />
+                </div>
+                <div><button class="ui-btn" type="submit">Đăng bản phát hành</button></div>
+            </form>
+        </div>
+    </div>
+
     <div class="portal-grid portal-grid-2">
         <div class="ui-card">
             <div class="ui-card-header">

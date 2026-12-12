@@ -16,7 +16,7 @@ public sealed record SellerSnapshot(
     string Phone = "",
     string Branch = "")
 {
-    public static SellerSnapshot Default => new("Beans & Bills");
+    public static SellerSnapshot Default => new("Cửa hàng");
 }
 
 public sealed record ReceiptFooterSettings(string ThankYouText = "Cảm ơn quý khách!", string ContactLabel = "", string ContactQrPayload = "");

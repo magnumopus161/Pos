@@ -16,12 +16,15 @@ public static class PosUnoServiceRegistration
     public static IServiceCollection AddPosUnoServices(this IServiceCollection services, PosUnoRuntimeOptions? options = null)
     {
         options ??= new PosUnoRuntimeOptions(CommandLineArgs: Environment.GetCommandLineArgs());
-        var environment = new PosAppEnvironment(options.DataDirectoryOverride, options.CommandLineArgs);
+        var environment = new PosAppEnvironment(options.DataDirectoryOverride, options.CommandLineArgs, options.Role);
         var commandArgs = options.CommandLineArgs ?? [];
 
         services.AddSingleton<IPosAppEnvironment>(environment);
         services.AddSingleton<IPosSecureStorage, PosSecureStorage>();
         services.AddSingleton(new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        services.AddSingleton<IAppUpdatePaymentGuard, AppUpdatePaymentGuard>();
+        services.AddSingleton<IAppUpdatePackageLauncher, DefaultAppUpdatePackageLauncher>();
+        services.AddSingleton<IAppSelfUpdateService, AppSelfUpdateService>();
 
         if (options.Role == PosAppRole.LanClient)
         {
@@ -164,7 +167,7 @@ public static class PosUnoServiceRegistration
 
         services.AddSingleton(_ => new SqliteReceiptInvoiceStore(databasePath));
         services.AddSingleton<IReceiptCompletionStore>(sp => sp.GetRequiredService<SqliteReceiptInvoiceStore>());
-        services.AddSingleton<IReceiptPrinter>(_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), "Beans & Bills"));
+        services.AddSingleton<IReceiptPrinter>(_ => new ProfileReceiptPrinter(Path.Combine(dataDir, "receipts"), SellerSnapshot.Default.DisplayName));
 
         if (OperatingSystem.IsWindows())
         {

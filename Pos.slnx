@@ -16,5 +16,6 @@
     <Project Path="tools/Pos.DocumentationGate/Pos.DocumentationGate.csproj" />
     <Project Path="tools/Pos.ReleaseGate/Pos.ReleaseGate.csproj" />
     <Project Path="tools/Pos.UpgradeProbe/Pos.UpgradeProbe.csproj" />
+    <Project Path="tools/Pos.WindowsSetup/Pos.WindowsSetup.csproj" />
   </Folder>
 </Solution>

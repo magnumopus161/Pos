@@ -31,7 +31,7 @@ internal sealed partial class LanServerHost
     private void StartDiscovery()
     {
         var result = LanDiscoveryResponder.TryStart(LanDiscoveryRole.Server, _address, Origin,
-            "Beans & Bills POS", _discoveryId, LanNetworkPolicy.IsPrivateOrLoopback);
+            "ORKOI", _discoveryId, LanNetworkPolicy.IsPrivateOrLoopback);
         _discovery = result.Responder;
     }
 

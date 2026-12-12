@@ -35,33 +35,88 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
             return PrinterSendResult.Failed("Chưa nhập tên hàng đợi in Windows (ví dụ POS-80C).");
         }
 
-        byte[] payload;
-        try
+        if (!TryBuildWindowsRasterPayload(job, snapshot, profile, out var payload, out var error))
         {
-            var encoding = Encoding.GetEncoding(profile.CodePage);
-            var copies = Math.Clamp(profile.Copies, 1, 3);
-            var single = EscPos.Build(snapshot, encoding, profile.OpenCashDrawer, false, 0);
-            if (copies == 1)
-            {
-                payload = single;
-            }
-            else
-            {
-                var combined = new List<byte>(single.Length * copies);
-                for (var i = 0; i < copies; i++)
-                {
-                    combined.AddRange(single);
-                }
-
-                payload = [.. combined];
-            }
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
-        {
-            return PrinterSendResult.Failed("Bảng mã máy in không hợp lệ.");
+            return PrinterSendResult.Failed(error);
         }
 
         return await SendRawAsync(payload, profile, job.OrderCode, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static bool TryBuildWindowsRasterPayload(
+        PrintJob job,
+        ReceiptSnapshot snapshot,
+        PrinterProfile profile,
+        out byte[] payload,
+        out string error)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            payload = [];
+            error = "Máy in qua hàng đợi Windows chỉ dùng được trên Windows.";
+            return false;
+        }
+
+        try
+        {
+            var isReprint = job.Reason == PrintJobReason.Reprint;
+            var single = WindowsReceiptRasterizer.Build(
+                snapshot,
+                isReprint,
+                job.ReprintCount,
+                profile.FeedAndCut,
+                profile.OpenCashDrawer);
+            payload = RepeatCopies(single, profile.Copies);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // Fall back to CP1258 text stream only if GDI font/DIB creation fails unexpectedly.
+            return TryBuildEscPosPayload(job, snapshot, profile, out payload, out error);
+        }
+    }
+
+    internal static bool TryBuildEscPosPayload(
+        PrintJob job,
+        ReceiptSnapshot snapshot,
+        PrinterProfile profile,
+        out byte[] payload,
+        out string error)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try
+        {
+            var encoding = Encoding.GetEncoding(profile.CodePage);
+            var isReprint = job.Reason == PrintJobReason.Reprint;
+            var single = EscPos.Build(snapshot, encoding, profile.OpenCashDrawer, isReprint, job.ReprintCount);
+            payload = RepeatCopies(single, profile.Copies);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            payload = [];
+            error = "Bảng mã máy in không hợp lệ.";
+            return false;
+        }
+    }
+
+    private static byte[] RepeatCopies(byte[] single, int requestedCopies)
+    {
+        var copies = Math.Clamp(requestedCopies, 1, 3);
+        if (copies == 1)
+        {
+            return single;
+        }
+
+        var combined = new List<byte>(single.Length * copies);
+        for (var i = 0; i < copies; i++)
+        {
+            combined.AddRange(single);
+        }
+
+        return [.. combined];
     }
 
     /// <summary>Spools an arbitrary ESC/POS payload (drawer pulse, buzzer) with the RAW datatype.</summary>

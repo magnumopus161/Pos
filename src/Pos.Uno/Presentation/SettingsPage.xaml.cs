@@ -26,7 +26,7 @@ public sealed partial class SettingsPage : UserControl
         finally { _suppress = false; }
         // Keep whatever tab the operator already chose while settings were still loading.
         ApplyActiveTab(_activeSection);
-        await SyncReceiptAdapterSelectionAsync();
+        await SyncAllComboSelectionsAsync();
         await _model.RefreshClientPairingAsync();
         StartPairingPoll();
     }
@@ -127,41 +127,63 @@ public sealed partial class SettingsPage : UserControl
         => await _model.PaymentAdminPasswordInput.UpdateAsync(_ => PaymentAdminPassBox.Password);
 
     /// <summary>
-    /// Shows the saved adapter. Without this the combo always displayed FilePreview, so the next save silently
-    /// reverted a WindowsRaw/TCP printer to the preview adapter.
+    /// Shows the saved ComboBox selections. Without this the combos always display index 0, so the next save
+    /// could silently revert a configured adapter/provider/mode.
     /// </summary>
-    private async Task SyncReceiptAdapterSelectionAsync()
+    private async Task SyncAllComboSelectionsAsync()
     {
-        var saved = await _model.ReceiptAdapter;
+        SyncComboSelection(ReceiptAdapterCombo, await _model.ReceiptAdapter);
+        SyncComboSelection(LabelTransportCombo, await _model.LabelTransport);
+        SyncComboSelection(InvoiceModeCombo, await _model.InvoiceMode);
+        SyncComboSelection(InvoiceProviderCombo, await _model.InvoiceProvider);
+        SyncComboSelection(EdcModeCombo, await _model.EdcModeInput);
+    }
+
+    private void SyncComboSelection(ComboBox combo, string? saved)
+    {
         if (string.IsNullOrWhiteSpace(saved))
         {
             return;
         }
 
-        foreach (var item in ReceiptAdapterCombo.Items)
+        foreach (var item in combo.Items)
         {
             if (item is ComboBoxItem { Tag: string tag } && string.Equals(tag, saved, StringComparison.Ordinal))
             {
                 _suppress = true;
-                try { ReceiptAdapterCombo.SelectedItem = item; }
+                try { combo.SelectedItem = item; }
                 finally { _suppress = false; }
                 return;
             }
         }
     }
 
+    private async Task SyncPrintCombosToModelAsync()
+    {
+        if (ReceiptAdapterCombo.SelectedItem is ComboBoxItem { Tag: string adapter })
+            await _model.ReceiptAdapter.UpdateAsync(_ => adapter);
+        if (LabelTransportCombo.SelectedItem is ComboBoxItem { Tag: string transport })
+            await _model.LabelTransport.UpdateAsync(_ => transport);
+        if (InvoiceModeCombo.SelectedItem is ComboBoxItem { Tag: string mode })
+            await _model.InvoiceMode.UpdateAsync(_ => mode);
+        if (InvoiceProviderCombo.SelectedItem is ComboBoxItem { Tag: string provider })
+            await _model.InvoiceProvider.UpdateAsync(_ => provider);
+    }
+
     /// <summary>
-    /// The ComboBox selection is the operator's actual choice; push it into the model before saving so a
-    /// selection that did not raise SelectionChanged can never persist as the previous adapter.
+    /// The ComboBox selection is the operator's actual choice; push it into the model before saving or
+    /// test-printing so a UIA selection that did not raise SelectionChanged can never persist the stale adapter.
     /// </summary>
     private async void OnSaveReceiptSettingsClicked(object sender, RoutedEventArgs e)
     {
-        if (ReceiptAdapterCombo.SelectedItem is ComboBoxItem { Tag: string adapter })
-        {
-            await _model.ReceiptAdapter.UpdateAsync(_ => adapter);
-        }
-
+        await SyncPrintCombosToModelAsync();
         await _model.SaveReceiptInvoiceSettingsAsync();
+    }
+
+    private async void OnTestPrintClicked(object sender, RoutedEventArgs e)
+    {
+        await SyncPrintCombosToModelAsync();
+        await _model.TestPrintAsync();
     }
 
     private async void OnReceiptAdapterChanged(object sender, SelectionChangedEventArgs e)

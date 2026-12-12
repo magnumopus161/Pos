@@ -119,10 +119,18 @@ Back up `POS_PORTAL_DATA_DIR` (the orders database) **separately** from customer
 
 ## Deploy, update, roll back
 
-1. Build `src/Pos.Portal.Web` and publish the output to the host (IIS site, systemd service, or container).
-2. Keep the environment values and `POS_PORTAL_DATA_DIR` across deployments. The database is forward-compatible within schema 1; a new build adds tables with `CREATE TABLE IF NOT EXISTS` semantics only.
-3. To roll back, deploy the previous build with the same settings and data folder. Do not roll back the signing key: licences already issued stay valid because the customer's installation verifies with the public key it already has.
-4. Before General Availability, a person other than the author must rehearse this deployment, a live test payment and a licence import on a clean machine/profile, and record the result in [LICENSE-PORTAL-WEBSITE.md](../testing/features/LICENSE-PORTAL-WEBSITE.md).
+1. Build `src/Pos.Portal.Web` and publish the output to the host (Coolify Docker via `src/Pos.Portal.Web/Dockerfile`, IIS site, systemd service, or container).
+2. **Coolify deployment:**
+   - Base Directory: `/src/Pos.Portal.Web` (Dockerfile path `/Dockerfile`), exposed port `8080`, healthcheck `/health/live`.
+   - Mount one persistent volume at `/data` and keep `POS_PORTAL_DATA_DIR=/data` (stores `portal-orders.db3`, `data-protection-keys/`, and `releases/`).
+   - Set `POS_PORTAL_PUBLIC_BASE_URL=https://<your-domain>` and `POS_PORTAL_ADMIN_TOKEN=<strong-secret>`.
+   - `Program.cs` calls `UseForwardedHeaders()` (`X-Forwarded-For` / `X-Forwarded-Proto`) before `UseHttpsRedirection()` so TLS termination at Coolify's reverse proxy works without redirect loops.
+3. **Publishing Windows & Android installers to `/download`:**
+   - Upload directly via `/admin` (*Phát hành bộ cài*) or run `scripts/build-portal-releases.ps1 -PortalUrl https://<your-domain> -Publish` (or `scripts/publish-portal-release.ps1`).
+   - Direct links: `/download`, `/releases/latest.json`, `/releases/download/{platform}/{role}`, and `/releases/qr/{platform}/{role}.svg`.
+4. Keep the environment values and `POS_PORTAL_DATA_DIR` across deployments. The database is forward-compatible within schema 1; a new build adds tables with `CREATE TABLE IF NOT EXISTS` semantics only.
+5. To roll back, deploy the previous build with the same settings and data folder. Do not roll back the signing key: licences already issued stay valid because the customer's installation verifies with the public key it already has.
+6. Before General Availability, a person other than the author must rehearse this deployment, a live test payment and a licence import on a clean machine/profile, and record the result in [LICENSE-PORTAL-WEBSITE.md](../testing/features/LICENSE-PORTAL-WEBSITE.md).
 
 ## Troubleshooting
 

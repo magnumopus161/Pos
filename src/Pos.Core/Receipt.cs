@@ -20,7 +20,8 @@ public static class Receipt
         var width = snapshot.PaperWidth <= Width58 ? Width58 : Width80;
         var sb = new StringBuilder();
 
-        sb.AppendLine(Center(snapshot.Seller.DisplayName.ToUpperInvariant(), width));
+        if (!string.IsNullOrWhiteSpace(snapshot.Seller.DisplayName))
+            sb.AppendLine(Center(snapshot.Seller.DisplayName.ToUpperInvariant(), width));
         if (!string.IsNullOrWhiteSpace(snapshot.Seller.Address)) sb.AppendLine(Center(snapshot.Seller.Address, width));
         if (!string.IsNullOrWhiteSpace(snapshot.Seller.TaxCode)) sb.AppendLine(Center($"MST: {snapshot.Seller.TaxCode}", width));
         if (!string.IsNullOrWhiteSpace(snapshot.Seller.Phone)) sb.AppendLine(Center($"ĐT: {snapshot.Seller.Phone}", width));

@@ -121,9 +121,33 @@ public sealed class ReceiptCompletionTests : IDisposable
     [Fact]
     public async Task Manual_reprint_requires_permission()
     {
-        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Beans & Bills"), authenticated: false);
+        var service = NewService(new FilePreviewReceiptPrinter(Path.Combine(_dir, "out"), "Cửa hàng"), authenticated: false);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ReprintAsync(SampleOrder("ORD-NO-PERM"), "actor", "session"));
+    }
+
+    [Fact]
+    public async Task Receipt_settings_use_configured_store_name_and_never_beans_and_bills()
+    {
+        await _settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Hoa Sứ"));
+
+        var initial = await _settingsStore.GetReceiptInvoiceSettingsAsync();
+        Assert.Equal("Quán Hoa Sứ", initial.Seller.DisplayName);
+        Assert.DoesNotContain("Beans", initial.Seller.DisplayName, StringComparison.OrdinalIgnoreCase);
+
+        await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with
+        {
+            Seller = new SellerSnapshot("Beans & Bills")
+        });
+        var migrated = await _settingsStore.GetReceiptInvoiceSettingsAsync();
+        Assert.Equal("Quán Hoa Sứ", migrated.Seller.DisplayName);
+
+        await _settingsStore.SetReceiptInvoiceSettingsAsync(ReceiptInvoiceSettings.Default with
+        {
+            Seller = new SellerSnapshot("Tiệm Trà ORKOI")
+        });
+        var explicitSeller = await _settingsStore.GetReceiptInvoiceSettingsAsync();
+        Assert.Equal("Tiệm Trà ORKOI", explicitSeller.Seller.DisplayName);
     }
 
     private ReceiptCompletionService NewService(IReceiptPrinter printer, bool authenticated = false, IEInvoiceProvider? provider = null)

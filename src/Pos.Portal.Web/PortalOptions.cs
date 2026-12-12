@@ -18,6 +18,9 @@ public sealed record PortalOptions
     /// <summary>Folder holding the orders database. Defaults to %LOCALAPPDATA%\Pos.Portal.</summary>
     public string DataDirectory { get; init; } = "";
 
+    /// <summary>Optional folder holding downloadable installer/update packages. Defaults to &lt;DataDirectory&gt;/releases.</summary>
+    public string ReleasesDirectory { get; init; } = "";
+
     /// <summary><c>manual</c> (bank transfer confirmed by the operator) or <c>payos</c>.</summary>
     public string Provider { get; init; } = ManualProvider;
 
@@ -59,6 +62,7 @@ public sealed record PortalOptions
     {
         PublicBaseUrl = (Environment.GetEnvironmentVariable("POS_PORTAL_PUBLIC_BASE_URL") ?? "").Trim(),
         DataDirectory = Environment.GetEnvironmentVariable("POS_PORTAL_DATA_DIR")?.Trim() ?? "",
+        ReleasesDirectory = Environment.GetEnvironmentVariable("POS_PORTAL_RELEASES_DIR")?.Trim() ?? "",
         Provider = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POS_PAYMENT_PROVIDER"))
             ? ManualProvider
             : Environment.GetEnvironmentVariable("POS_PAYMENT_PROVIDER")!.Trim(),
@@ -84,6 +88,11 @@ public sealed record PortalOptions
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(string.IsNullOrWhiteSpace(local) ? AppContext.BaseDirectory : local, "Pos.Portal");
     }
+
+    public string ResolveReleasesDirectory() =>
+        string.IsNullOrWhiteSpace(ReleasesDirectory)
+            ? Path.Combine(ResolveDataDirectory(), "releases")
+            : ReleasesDirectory;
 
     /// <summary>Why a buyer cannot complete a purchase yet, in operator-facing Vietnamese.</summary>
     public IReadOnlyList<string> PurchaseBlockers()

@@ -122,13 +122,15 @@ public sealed class ProfileReceiptPrinter(string previewFolder, string shopName)
         if (Uri.CheckHostName(profile.Host.Trim()) == UriHostNameType.Unknown || profile.Port is < 1 or > 65535)
             return PrinterSendResult.Failed("Địa chỉ hoặc cổng máy in hóa đơn không hợp lệ.");
 
+        if (!WindowsRawReceiptPrinter.TryBuildEscPosPayload(job, snapshot, profile, out var payload, out var error))
+            return PrinterSendResult.Failed(error);
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(profile.TimeoutSeconds, 1, 15)));
         try
         {
             using var client = new TcpClient();
             await client.ConnectAsync(profile.Host.Trim(), profile.Port, timeout.Token);
-            var payload = EscPos.Build(snapshot, System.Text.Encoding.GetEncoding(profile.CodePage), profile.OpenCashDrawer, false, 0);
             await client.GetStream().WriteAsync(payload, timeout.Token);
             return PrinterSendResult.Printed();
         }

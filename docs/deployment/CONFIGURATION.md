@@ -28,8 +28,9 @@ old gates, so an expired trial there would block sales again.
 | `POS_PAYMENT_PROVIDER` (portal) / PayOS settings in **Cài đặt → Thanh toán** | Selects and configures the QR provider. Secrets are references, never values in settings. | QR disabled, provider `PayOS` | Yes |
 | `POS_PAYOS_API_ENDPOINT` | PayOS API base origin, used only when the pinned HTTPS origin is expected. | `https://api-merchant.payos.vn` | Yes |
 | `POS_PAYOS_CLIENT_ID`, `POS_PAYOS_API_KEY`, `POS_PAYOS_CHECKSUM_KEY` | PayOS credentials for live QR creation and webhook signature checks. Never log or back these up in plain text. | unset → QR cannot start | Yes |
-| `POS_UPDATE_MANIFEST_URI` | Update manifest location read by the update check. | unset → manual update only | Yes |
+| `POS_UPDATE_MANIFEST_URI` | Update manifest location read by the signed-MSIX update check. | unset → manual update only | Yes |
 | `POS_UPDATE_PUBLIC_KEY_PEM` | Public key that verifies a signed update manifest. | unset → manifest signature not accepted | Yes |
+| `POS_UPDATE_FEED_URI` | HTTPS URL of the portal release feed (`/releases/latest.json`) used by fast unpackaged Windows & Android in-app updates. Can also be set via `pos-update-feed.json`, build-time `PosUpdateFeedUrl`, or **Hỗ trợ & chẩn đoán**. | unset → configured in UI or installer | No |
 | `POS_RELEASE_CHANNEL` | Channel label shown/validated by the update path (`Stable`, `Beta`, …). | `Stable` | Yes |
 | `POS_SELF_ORDER_ENABLED`, `POS_SELF_ORDER_PORT`, `POS_SELF_ORDER_PUBLIC_URL` | Guest self-order host: enable, listening port and the public URL printed on table QR codes. | disabled; port `5080`; URL empty | Yes |
 | `POS_WAITER_ENABLED` | Enables the LAN waiter surface for staff devices. | disabled | Yes |
@@ -44,7 +45,8 @@ variables: `--lan-listen=<private-ip>`, `--lan-server=<url>` and `--lan-cert-sha
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `POS_PORTAL_DATA_DIR` | Directory that holds the portal's own SQLite files (accounts, orders) and data-protection keys. | `<LocalAppData>/BeansAndBills/Portal` |
+| `POS_PORTAL_DATA_DIR` | Directory that holds the portal's own SQLite files (accounts, orders), data-protection keys, and default `releases/` directory. | `<LocalAppData>/BeansAndBills/Portal` |
+| `POS_PORTAL_RELEASES_DIR` | Optional directory override for hosted Windows/Android installer and update files (`releases.json` + `files/`). | `<POS_PORTAL_DATA_DIR>/releases` |
 | `POS_PORTAL_PUBLIC_BASE_URL` | Absolute base URL used in e-mails, payment return URLs and the licence download link. | request host |
 | `POS_PORTAL_ADMIN_TOKEN` | Operator token for the `/admin` page (compared in constant time). | empty → `/admin` always refuses |
 | `POS_PORTAL_BANK_TRANSFER_INFO` | Manual bank-transfer text shown on `/account` when the manual provider is active. | empty |
@@ -91,7 +93,7 @@ effect after leaving the page (some need an app restart).
 | `DeviceName` | `File preview`; for `WindowsRaw` this is the **Windows print queue name** (for example `POS-80C`) |
 | `Host` / `Port` | empty / `9100` (Tcp9100 only) |
 | `PaperWidth` | 58 mm (`Receipt.Width58`; 80 mm = `Receipt.Width80`) |
-| `CodePage` | `1258` |
+| `CodePage` | `1258` — used by the text/ESC-POS paths (Tcp9100, file preview, raster fallback); `WindowsRaw` prints a GDI raster of the receipt so firmware code pages no longer decide whether Vietnamese renders |
 | `Copies` | `1` (clamped to 1–3) |
 | `FeedAndCut` | `true` |
 | `AutoPrint` | `true` |
@@ -154,6 +156,19 @@ These never ship as customer configuration and must not be set on a shop profile
 | `POS_UPDATE_PACKAGE_URI` | Package URL written into the update manifest that the gate verifies. |
 | `POS_OLD_MSIX_PATH` | Previous MSIX used for the in-place upgrade and data-retention rehearsal. |
 
+### CI repository secrets (GitHub Actions only)
+
+| Secret | Purpose |
+|---|---|
+| `FIREBASE_APP_ID` | Firebase Android app id for `com.beansandbills.pos`; the distribute job refuses to upload without it. |
+| `FIREBASE_SERVICE_ACCOUNT` | Service-account JSON with Firebase App Distribution Admin in the same Google Cloud project as the app. |
+| `POS_ANDROID_KEYSTORE_BASE64` | Base64 of the release keystore, restored to `POS_ANDROID_KEYSTORE_PATH` so successive APKs share one signature. |
+| `POS_ANDROID_KEYSTORE_PASSWORD`, `POS_ANDROID_KEY_ALIAS`, `POS_ANDROID_KEY_PASSWORD` | Keystore password, key alias and key password matching that keystore. |
+
+`POS_ANDROID_KEYSTORE_PATH` itself is produced by the workflow, not stored as a secret. Without the keystore secrets an
+APK is signed with the CI default debug key, so installing over an existing build fails. See
+[CI-BUILDS](CI-BUILDS.md).
+
 These are consumed by `scripts/run-release-gate.ps1` on the dedicated Windows runner. They are never set on a shop
 machine, and no customer setting depends on them.
 
@@ -177,8 +192,10 @@ machine, and no customer setting depends on them.
 
 | Date | Change | Config impact |
 |---|---|---|
+| 2026-12-12 | Direct portal release hosting (`/download`, `/releases/latest.json`, `/releases/download/{platform}/{role}`, `/releases/qr/{platform}/{role}.svg`, `/api/releases/upload`), Coolify Dockerfile, 1-click Windows `.exe` setup (`tools/Pos.WindowsSetup`), and fast in-app Windows/Android updater | Added `POS_PORTAL_RELEASES_DIR` (portal) and `POS_UPDATE_FEED_URI` / `pos-update-feed.json` / `PosUpdateFeedUrl` (app) |
 | 2026-12-12 | Component-library submodule removed; licence portal rewritten as plain HTML (`Html/*.html` + `PortalHtml`, `wwwroot/portal.css`, no Blazor/Unpoly/npm); CI builds `src/Pos.Uno` for Windows and Android | No new key; `POS_PORTAL_*` names unchanged |
 | 2026-12-12 | CI → Firebase App Distribution for Android (`FIREBASE_APP_ID`, `FIREBASE_SERVICE_ACCOUNT`, optional `POS_ANDROID_KEYSTORE_*`, groups `pos-server`/`pos-client`); every Actions job currently blocked by the account Actions budget | Repository secrets only, no app setting |
+| 2026-12-12 | `WindowsRaw` receipts are rendered as a `GS v 0` raster through GDI, so Vietnamese diacritics print on firmware with no CP1258 table; `EscPos` also emits `ESC t n` for the text paths and falls back to accent-stripped ASCII when a code page cannot encode the text | `CodePage` stays a text-path setting; no new key |
 | 2026-12-11 | `WindowsRawReceiptPrinter` spools ESC/POS as RAW to a Windows queue; `PrinterCashDrawer` sends the drawer pulse; `CashDrawerFeature` enabled | Uses the existing printer profile (`DeviceName` = queue name) and *Auto-open drawer*; no new key |
 | 2026-10-27 | Licence/trial enforcement removed; VAT policy row + revision; service mode `Tại chỗ` | New `vat-policy` row and order columns (additive); no new key |
 | 2026-10-22 | Windows Debug DevTools opt-in (`--open-devtools`) | Debug-only flag |
