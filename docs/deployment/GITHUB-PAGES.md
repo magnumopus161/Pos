@@ -20,7 +20,8 @@ Pages is public even though the repository is private. It contains no orders, ac
 
 1. Build the packages locally (see the manual path in [CI-BUILDS.md](CI-BUILDS.md)), e.g.
    `scripts/build-portal-releases.ps1 -Roles Local -Version 1.0.0 -Build <n>` for the Windows installer plus
-   update zip, and the `dotnet publish ... net10.0-android` command for the LanClient APK.
+   update zip, and the `dotnet publish ... net10.0-android` command for each Android role you publish
+   (`Local` and/or `LanClient`; the role digit differs in the version code).
 2. Copy the `.exe`, `.zip` and `.apk` into one directory and create a GitHub Release with them, tag
    `v<version>-<build>`.
 3. Regenerate the mirror from that directory and force-push it to `gh-pages`:
