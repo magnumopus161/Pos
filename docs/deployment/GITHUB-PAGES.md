@@ -22,7 +22,10 @@ Pages is public even though the repository is private. It contains no orders, ac
    `scripts/build-portal-releases.ps1 -Roles Local -Version 1.0.0 -Build <n>` for the Windows installer plus
    update zip, and the `dotnet publish ... net10.0-android` command for each Android role you publish
    (`Local` and/or `LanClient`; the role digit differs in the version code).
-2. Copy the `.exe`, `.zip` and `.apk` into one directory and create a GitHub Release with them, tag
+2. Rename the files to the published convention (no `local`/`lan` wording): `orkoi-pos-windows-<v>-<b>-setup.exe`,
+   `orkoi-pos-windows-<v>-<b>.zip`, `orkoi-pos-android-<v>-<b>.apk` (Local), `orkoi-pos-android-client-<v>-<b>.apk`
+   (Client), `orkoi-pos-android-server-<v>-<b>.apk` (Server). Put them in one directory and create a GitHub
+   Release, tag
    `v<version>-<build>`.
 3. Regenerate the mirror from that directory and force-push it to `gh-pages`:
 
@@ -46,6 +49,8 @@ Pages is public even though the repository is private. It contains no orders, ac
   candidate".
 - The feed URLs baked into a build point at `https://magnumopus161.github.io/Pos/releases/latest.json`.
   Changing the host means rebuilding, not re-uploading.
+- The generator reads the role from the file name: `-server` / `-client` mean the LAN roles, any other name is
+  Local. Keep the published names when re-publishing an asset.
 - Keep the tag, the release notes and `/releases/latest.json` in step: the updater trusts that file for
   version, size and (when present) SHA-256.
 
