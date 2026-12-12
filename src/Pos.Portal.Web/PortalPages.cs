@@ -687,8 +687,18 @@ public static class PortalPages
             ["orderCount"] = orders.Count,
             ["message"] = message ?? string.Empty,
             ["orders"] = rows.ToString(),
-            ["releaseMessage"] = releaseMessage ?? string.Empty,
-            ["releaseError"] = releaseError ?? string.Empty,
+            ["messageBlock"] = string.IsNullOrWhiteSpace(message)
+                ? string.Empty
+                : $"<div class=\"ui-alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(message)}</div></div>",
+            ["releaseAlerts"] = (string.IsNullOrWhiteSpace(releaseMessage), string.IsNullOrWhiteSpace(releaseError)) switch
+            {
+                (false, _) => $"<div class=\"ui-alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(releaseMessage)}</div></div>",
+                (_, false) => $"<div class=\"ui-alert ui-alert-destructive\" role=\"alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(releaseError)}</div></div>",
+                _ => string.Empty
+            },
+            ["publicKeyBlock"] = string.IsNullOrWhiteSpace(keyError)
+                ? $"<pre class=\"portal-code\">{PortalHtml.Escape(publicKey ?? string.Empty)}</pre>"
+                : $"<div class=\"ui-alert ui-alert-destructive\" role=\"alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(keyError)}</div></div>",
             ["releaseRows"] = BuildAdminReleaseRows(releases)
         };
     }

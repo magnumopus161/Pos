@@ -1,9 +1,10 @@
 <div class="portal-page portal-page-form">
     <header class="portal-page-heading">
+        <p class="portal-section-kicker">Tài khoản &amp; licence</p>
         <h1>Tài khoản ORKOI.</h1>
         <p>Đăng nhập bằng link email dùng một lần để xem licence và gia hạn. Khi mở bán, chọn gói rồi thanh toán qua PayOS.</p>
         <!--if hasPlan-->
-        <p class="portal-muted" role="status">Gói đã chọn: <strong>{{planName}}</strong> · {{planPrice}}/tháng. Lựa chọn được giữ sau khi đăng nhập hoặc xác minh email.</p>
+        <p class="portal-muted portal-small-note" role="status">Gói đã chọn: <strong>{{planName}}</strong> · {{planPrice}}/tháng. Lựa chọn được giữ sau khi đăng nhập hoặc xác minh email.</p>
         <!--endif-->
     </header>
 
@@ -14,12 +15,12 @@
     <!--if signedOut-->
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">Tiếp tục bằng email</div>
-            <div class="ui-card-description">Link đăng nhập dùng một lần, có hiệu lực 15 phút. Nếu đã có tài khoản, bạn sẽ vào lại đơn và licence của mình.</div>
+            <h3 class="ui-card-title">Tiếp tục bằng email</h3>
+            <div class="ui-card-description">Link đăng nhập dùng một lần, hiệu lực 15 phút. Nếu đã có tài khoản, bạn vào lại đúng đơn và licence của mình.</div>
         </div>
         <div class="ui-card-body">
             <!--if pilotOff-->
-            <div class="ui-alert" role="status"><div class="ui-alert-description">Chưa thể thu tiền: đăng ký thuê bao đang tạm đóng. Chủ tài khoản đã có licence có thể dùng email để đăng nhập và tải lại; chưa tạo đơn hoặc yêu cầu chuyển khoản mới.</div></div>
+            <div class="ui-alert" role="status"><div class="ui-alert-description">Chưa thể thu tiền: đăng ký thuê bao đang tạm đóng. Chủ tài khoản đã có licence vẫn dùng email để đăng nhập và tải lại; chưa tạo đơn hoặc yêu cầu chuyển khoản mới.</div></div>
             <!--endif-->
             <!--if noEmail-->
             <div class="ui-alert" role="status"><div class="ui-alert-description">Chưa cấu hình gửi email bảo mật. Không thể gửi link; vui lòng liên hệ hỗ trợ.</div></div>
@@ -42,7 +43,8 @@
     <!--if signedIn-->
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">{{accountEmail}}</div>
+            <p class="portal-section-kicker">Đang đăng nhập</p>
+            <h3 class="ui-card-title">{{accountEmail}}</h3>
             <div class="ui-card-description">Đơn và licence chỉ hiển thị trong tài khoản này.</div>
         </div>
         <div class="ui-card-body">
@@ -56,28 +58,38 @@
                     <label class="ui-label" for="organization">Tên quán</label>
                     <input class="ui-input" id="organization" name="organization" required minlength="2" maxlength="120" />
                 </div>
-                <div class="ui-field">
-                    <label class="ui-label" for="plan">Gói</label>
-                    <select class="ui-select" id="plan" name="plan">{{planOptions|raw}}</select>
+                <div class="portal-grid portal-grid-2">
+                    <div class="ui-field">
+                        <label class="ui-label" for="plan">Gói</label>
+                        <select class="ui-select" id="plan" name="plan">{{planOptions|raw}}</select>
+                    </div>
+                    <div class="ui-field">
+                        <label class="ui-label" for="period">Kỳ thanh toán</label>
+                        <select class="ui-select" id="period" name="period">
+                            <option value="monthly">Hàng tháng</option>
+                            <option value="yearly">Hàng năm</option>
+                        </select>
+                    </div>
                 </div>
-                <div class="ui-field">
-                    <label class="ui-label" for="period">Kỳ thanh toán</label>
-                    <select class="ui-select" id="period" name="period">
-                        <option value="monthly">Hàng tháng</option>
-                        <option value="yearly">Hàng năm</option>
-                    </select>
-                </div>
-                <p class="portal-muted">Kỳ năm được tính theo giá năm trong <a href="/pricing">bảng giá</a>. Số tiền cuối cùng của đơn được lưu trước khi chuyển sang PayOS.</p>
+                <p class="portal-muted portal-small-note">Kỳ năm tính theo giá năm trong <a href="/pricing">bảng giá</a>. Số tiền cuối cùng được lưu trước khi chuyển sang PayOS.</p>
                 <div><button class="ui-btn" type="submit">Tạo link thanh toán PayOS</button></div>
             </form>
             <!--endunless-->
-            <!--if noOrders-->
-            <p class="portal-muted">Chưa có đơn trong tài khoản này. Khi thanh toán được xác nhận, licence sẽ xuất hiện tại đây.</p>
-            <!--endif-->
-            <form method="post" action="/account/logout">{{antiforgery|raw}}<button class="ui-btn ui-btn-outline" type="submit">Đăng xuất</button></form>
+        </div>
+        <div class="ui-card-footer">
+            <form method="post" action="/account/logout">{{antiforgery|raw}}<button class="ui-btn ui-btn-outline ui-btn-sm" type="submit">Đăng xuất</button></form>
         </div>
     </div>
 
+    <section class="portal-page-section" aria-labelledby="account-orders-title">
+        <p class="portal-section-kicker">Lịch sử</p>
+        <h2 id="account-orders-title">Đơn trong tài khoản</h2>
+        <!--if noOrders-->
+        <p class="portal-muted">Chưa có đơn trong tài khoản này. Khi thanh toán được xác nhận, licence sẽ xuất hiện tại đây.</p>
+        <!--endif-->
+        <div class="portal-stack">
 {{orders|raw}}
+        </div>
+    </section>
     <!--endif-->
 </div>

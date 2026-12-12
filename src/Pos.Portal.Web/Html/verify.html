@@ -1,17 +1,18 @@
 <div class="portal-page portal-page-narrow">
     <header class="portal-page-heading">
+        <p class="portal-section-kicker">Một lần dùng</p>
         <h1>Xác nhận email</h1>
         <p>Chỉ xác nhận nếu bạn vừa yêu cầu link đăng nhập. Link dùng một lần và hết hạn sau 15 phút.</p>
     </header>
     <!--if missing-->
-    <div class="ui-alert" role="alert"><div class="ui-alert-description">Link thiếu thông tin. Hãy yêu cầu một link mới từ trang tài khoản.</div></div>
+    <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">Link thiếu thông tin. Hãy yêu cầu một link mới từ trang tài khoản.</div></div>
     <div class="portal-actions"><a class="ui-btn ui-btn-outline" href="/account">Về trang tài khoản</a></div>
     <!--endif-->
     <!--unless missing-->
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">Tiếp tục với ORKOI</div>
-            <div class="ui-card-description">Không cần mật khẩu. Bạn sẽ được chuyển về gói đã chọn sau khi xác nhận.</div>
+            <h3 class="ui-card-title">Tiếp tục với ORKOI</h3>
+            <div class="ui-card-description">Không cần mật khẩu. Bạn được chuyển về gói đã chọn sau khi xác nhận.</div>
         </div>
         <div class="ui-card-body">
             <form method="post" action="/account/confirm-link" class="portal-stack">

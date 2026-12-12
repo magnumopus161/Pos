@@ -1,5 +1,6 @@
 <div class="portal-page">
     <header class="portal-page-heading">
+        <p class="portal-section-kicker">Giá niêm yết</p>
         <h1>Bảng giá rõ ràng.</h1>
         <p>Chọn gói theo việc quán cần làm. Giá phần mềm không gồm máy in, phần cứng hoặc dịch vụ cài đặt.</p>
         <!--if pilotOff-->
@@ -14,8 +15,8 @@
         <p class="portal-section-kicker">Gói phần mềm</p>
         <h2 id="software-pricing-title">Thuê bao phần mềm</h2>
         <div class="portal-segmented" role="group" aria-label="Kỳ giá hiển thị">
-            <a class="ui-btn ui-btn-sm {{monthlyBtnClass}}" href="/pricing?period=monthly" {{monthlyCurrent}}>Theo tháng</a>
-            <a class="ui-btn ui-btn-sm {{yearlyBtnClass}}" href="/pricing?period=yearly" {{yearlyCurrent}}>Theo năm</a>
+            <a class="ui-btn ui-btn-sm {{monthlyBtnClass}}" href="/pricing?period=monthly" {{monthlyCurrent|raw}}>Theo tháng</a>
+            <a class="ui-btn ui-btn-sm {{yearlyBtnClass}}" href="/pricing?period=yearly" {{yearlyCurrent|raw}}>Theo năm</a>
         </div>
         <div class="portal-plan-grid">
 {{plans|raw}}
@@ -25,9 +26,13 @@
     <section class="portal-page-section" aria-labelledby="setup-pricing-title">
         <p class="portal-section-kicker">Dịch vụ triển khai</p>
         <h2 id="setup-pricing-title">Cần người cài đặt?</h2>
-        <p class="portal-muted">Báo giá triển khai năm đầu, ngoài phí phần mềm.</p>
+        <p>Báo giá triển khai năm đầu, ngoài phí phần mềm.</p>
         <div class="portal-plan-grid">
 {{packages|raw}}
         </div>
     </section>
+
+    <div class="portal-page-note">
+        <p>Chưa chắc nên chọn gói nào? Xem <a href="/guides/install">hướng dẫn thiết lập</a> hoặc <a href="/contact">liên hệ hỗ trợ</a> để được tư vấn theo mô hình quán.</p>
+    </div>
 </div>

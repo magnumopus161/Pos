@@ -1,12 +1,13 @@
 <div class="portal-page">
     <header class="portal-page-heading">
+        <p class="portal-section-kicker">Nội bộ vận hành</p>
         <h1>Quản trị đơn.</h1>
         <p>Đối soát đơn cũ đang chờ, tra cứu licence đã cấp và kiểm tra khóa ký. Trang này không hiển thị dữ liệu bán hàng của quán.</p>
     </header>
 
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">Mở khóa quản trị</div>
+            <h3 class="ui-card-title">Mở khóa quản trị</h3>
             <div class="ui-card-description">Nhập mã quản trị đã cấu hình trên máy chủ (POS_PORTAL_ADMIN_TOKEN).</div>
         </div>
         <div class="ui-card-body">
@@ -25,104 +26,92 @@
     </div>
 
     <!--if authorized-->
-    <div class="ui-card">
-        <div class="ui-card-header">
-            <div class="ui-card-title">Phát hành bộ cài (/download)</div>
-            <div class="ui-card-description">Tải lên bộ cài Windows (.exe / .zip) hoặc Android (.apk) để khách vào trang /download cài đặt và nhận bản cập nhật mới nhất.</div>
-        </div>
-        <div class="ui-card-body">
-            <!--if releaseMessage-->
-            <div class="ui-alert"><div class="ui-alert-description">{{releaseMessage}}</div></div>
-            <!--endif-->
-            <!--if releaseError-->
-            <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{releaseError}}</div></div>
-            <!--endif-->
+    <section class="portal-page-section" aria-labelledby="release-title">
+        <p class="portal-section-kicker">Phát hành bộ cài</p>
+        <h2 id="release-title">Tải bản mới lên /download</h2>
+        <p>Tải lên bộ cài Windows (.exe / .zip) hoặc Android (.apk) để khách vào trang <a href="/download">Tải về</a> cài đặt và nhận bản cập nhật mới nhất.</p>
+        <div class="ui-card">
+            <div class="ui-card-body">
+{{releaseAlerts|raw}}
 {{releaseRows|raw}}
-            <form method="post" action="/admin/upload-release" enctype="multipart/form-data" class="portal-stack">
-                {{antiforgery|raw}}
-                <input type="hidden" name="token" value="{{token}}" />
-                <div class="portal-grid portal-grid-2">
-                    <div class="ui-field">
-                        <label class="ui-label" for="rel-platform">Nền tảng</label>
-                        <select class="ui-select" id="rel-platform" name="platform">
-                            <option value="windows">Windows (x64)</option>
-                            <option value="android">Android (APK)</option>
-                        </select>
+                <form method="post" action="/admin/upload-release" enctype="multipart/form-data" class="portal-stack">
+                    {{antiforgery|raw}}
+                    <input type="hidden" name="token" value="{{token}}" />
+                    <div class="portal-grid portal-grid-2">
+                        <div class="ui-field">
+                            <label class="ui-label" for="rel-platform">Nền tảng</label>
+                            <select class="ui-select" id="rel-platform" name="platform">
+                                <option value="windows">Windows (x64)</option>
+                                <option value="android">Android (APK)</option>
+                            </select>
+                        </div>
+                        <div class="ui-field">
+                            <label class="ui-label" for="rel-role">Vai trò</label>
+                            <select class="ui-select" id="rel-role" name="role">
+                                <option value="local">Máy đơn (Local)</option>
+                                <option value="lan-server">Máy chủ quán (LAN Server)</option>
+                                <option value="lan-client">Máy phụ (LAN Client)</option>
+                            </select>
+                        </div>
+                        <div class="ui-field">
+                            <label class="ui-label" for="rel-version">Phiên bản (X.Y.Z)</label>
+                            <input class="ui-input" id="rel-version" name="version" value="1.0.0" required />
+                        </div>
+                        <div class="ui-field">
+                            <label class="ui-label" for="rel-build">Số build</label>
+                            <input class="ui-input" id="rel-build" name="build" type="number" min="1" value="1" required />
+                        </div>
                     </div>
                     <div class="ui-field">
-                        <label class="ui-label" for="rel-role">Vai trò</label>
-                        <select class="ui-select" id="rel-role" name="role">
-                            <option value="local">Máy đơn (Local)</option>
-                            <option value="lan-server">Máy chủ quán (LAN Server)</option>
-                            <option value="lan-client">Máy phụ (LAN Client)</option>
-                        </select>
+                        <label class="ui-label" for="rel-notes">Ghi chú thay đổi</label>
+                        <input class="ui-input" id="rel-notes" name="releaseNotes" placeholder="Sửa lỗi in bill, tối ưu tốc độ..." />
                     </div>
                     <div class="ui-field">
-                        <label class="ui-label" for="rel-version">Phiên bản (X.Y.Z)</label>
-                        <input class="ui-input" id="rel-version" name="version" value="1.0.0" required />
+                        <label class="ui-label" for="rel-file">File phát hành (.exe, .zip hoặc .apk)</label>
+                        <input class="ui-input" id="rel-file" name="file" type="file" accept=".exe,.zip,.apk,.msix,.msixbundle" required />
                     </div>
-                    <div class="ui-field">
-                        <label class="ui-label" for="rel-build">Số build</label>
-                        <input class="ui-input" id="rel-build" name="build" type="number" min="1" value="1" required />
-                    </div>
-                </div>
-                <div class="ui-field">
-                    <label class="ui-label" for="rel-notes">Ghi chú thay đổi</label>
-                    <input class="ui-input" id="rel-notes" name="releaseNotes" placeholder="Sửa lỗi in bill, tối ưu tốc độ..." />
-                </div>
-                <div class="ui-field">
-                    <label class="ui-label" for="rel-file">File phát hành (.exe, .zip hoặc .apk)</label>
-                    <input class="ui-input" id="rel-file" name="file" type="file" accept=".exe,.zip,.apk,.msix,.msixbundle" required />
-                </div>
-                <div><button class="ui-btn" type="submit">Đăng bản phát hành</button></div>
-            </form>
+                    <div><button class="ui-btn" type="submit">Đăng bản phát hành</button></div>
+                </form>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <div class="portal-grid portal-grid-2">
+    <div class="portal-page-section portal-grid portal-grid-2">
         <div class="ui-card">
             <div class="ui-card-header">
-                <div class="ui-card-title">Khóa ký license</div>
+                <h3 class="ui-card-title">Khóa ký license</h3>
                 <div class="ui-card-description">Dán giá trị này vào POS_LICENSE_PUBLIC_KEY_PEM trên máy POS của khách.</div>
             </div>
             <div class="ui-card-body">
-                <!--if keyError-->
-                <div class="ui-alert ui-alert-destructive" role="alert"><div class="ui-alert-description">{{keyError}}</div></div>
-                <!--endif-->
-                <!--unless keyError-->
-                <pre class="portal-code">{{publicKey}}</pre>
-                <!--endunless-->
+{{publicKeyBlock|raw}}
             </div>
         </div>
         <div class="ui-card">
             <div class="ui-card-header">
-                <div class="ui-card-title">Cấu hình cổng thanh toán</div>
-                <div class="ui-card-description">Địa chỉ nhận thông báo thanh toán để khai báo trên trang quản trị của cổng thanh toán.</div>
+                <h3 class="ui-card-title">Cổng thanh toán</h3>
+                <div class="ui-card-description">Địa chỉ nhận thông báo thanh toán để khai báo bên cổng thanh toán.</div>
             </div>
             <div class="ui-card-body portal-muted">
-                <div>Cổng đang dùng: <strong>{{provider}}</strong></div>
+                <p>Cổng đang dùng: <strong>{{provider}}</strong></p>
                 <pre class="portal-code">{{webhookUrl}}</pre>
-                <div>Cổng thanh toán phải gọi được địa chỉ này qua HTTPS, nếu không license sẽ không tự phát hành.</div>
+                <p>Cổng phải gọi được địa chỉ này qua HTTPS, nếu không license sẽ không tự phát hành.</p>
             </div>
         </div>
     </div>
     <!--endif-->
 
-    <div class="ui-card">
-        <div class="ui-card-header">
-            <div class="ui-card-title">Đơn gần đây</div>
-            <div class="ui-card-description">{{orderCount}} đơn gần nhất. Đơn thuê bao chỉ cấp licence qua xác nhận PayOS, không qua nút đối soát đơn cũ.</div>
-        </div>
-        <div class="ui-card-body">
-            <!--if message-->
-            <div class="ui-alert"><div class="ui-alert-description">{{message}}</div></div>
-            <!--endif-->
+    <section class="portal-page-section" aria-labelledby="admin-orders-title">
+        <p class="portal-section-kicker">Đối soát</p>
+        <h2 id="admin-orders-title">Đơn gần đây</h2>
+        <p>{{orderCount}} đơn gần nhất. Đơn thuê bao chỉ cấp licence qua xác nhận PayOS, không qua nút đối soát đơn cũ.</p>
+{{messageBlock|raw}}
 {{orders|raw}}
-            <form method="post" action="/admin" class="portal-actions">
+        <div class="portal-actions">
+            <form method="post" action="/admin">
                 {{antiforgery|raw}}
                 <input type="hidden" name="token" value="{{token}}" />
                 <button class="ui-btn ui-btn-outline" type="submit" name="action" value="refresh">Tải lại danh sách</button>
             </form>
         </div>
-    </div>
+    </section>
 </div>

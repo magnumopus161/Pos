@@ -10,6 +10,20 @@ The portal is now **plain HTML**: `src/Pos.Portal.Web/Html/*.html` filled by `Po
 file that mentions Shadcn, `ui.js`, Tailwind v3/v4 previews, Unpoly fragments, Hanken/ZANA/ORKOI branding or
 `?portal-css=` query switches describes the retired stack and is not a test step.
 
+## 2026-12-12 — full visual rewrite ("sổ quán") — RETEST REQUIRED
+
+`wwwroot/portal.css` was rewritten and every template under `Html/` redesigned: new palette (paper/ink/spruce/brass),
+three self-hosted type roles (EB Garamond display, Be Vietnam Pro UI, JetBrains Mono numerals), new header with skip link,
+six-link nav and a four-column footer. `PortalHtml` block rendering is now a nesting-aware parser, so `<!--if-->` blocks
+pair with their own `<!--endif-->`; previously nested blocks leaked between the signed-out and signed-in account states.
+`aria-current` and `aria-invalid` template values became raw substitutions because escaping had emitted quoted attributes.
+
+Business behavior, routes, prices, licence issuance and the webhook contract are unchanged. Impacted manual cases must be
+re-run: **LICWEB-01, LICWEB-02, LICWEB-05, LICWEB-06, LICWEB-08, LICWEB-16, LICWEB-25** (all currently
+`RETEST REQUIRED`). Automated evidence so far: `tests/Pos.Portal.Web.Tests` 59/59 fast, and the opt-in
+`PortalBrowserLicenseTests` journey (real Edge, 320/390/1440 px, no horizontal scroll, passwordless sign-in, admin
+reconciliation, licence download) passes; that is not a substitute for the manual rows.
+
 ## How to use this checklist
 
 1. Record build/commit, environment, host and time in the table below.
