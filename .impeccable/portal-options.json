@@ -1,0 +1,58 @@
+{
+  "title": "Chọn hướng giao diện ZANA Portal",
+  "question": "Ba bản phác thảo trang chủ, cùng thương hiệu xanh ZANA. Chọn A, B, C hoặc yêu cầu một hướng khác; chưa thay website thật.",
+  "options": [
+    {
+      "id": "assigned", "label": "B · Bàn điều hành", "kicker": "BẢN PHÁC THẢO B", "lineage": "sơ đồ công việc tại quầy",
+      "thesis": "Bốn công việc của một ca bán hàng trở thành bản đồ trang chủ.",
+      "palette": ["#154f90", "#edf5fe", "#ffffff", "#132a43"],
+      "materials": ["bảng hướng dẫn quầy", "lưới thao tác"],
+      "viewport": "Tiêu đề lớn bên trái; bên phải là chuỗi menu → nhận đơn → thanh toán → cuối ca, có minh họa rõ ràng.",
+      "risk": "Nếu làm dày như dashboard, trang giới thiệu sẽ trở nên nặng nề.",
+      "raised": [
+        {"from":"Bản in tạp chí", "raise":"Giữ một mảng màu có chủ đích đủ mạnh cho toàn viewport, không chỉ tô điểm nút."},
+        {"from":"Bảng công cụ ban đêm", "raise":"Mỗi trạng thái chỉ dùng một dấu hiệu rõ; tránh nhiều cấp nhấn cùng lúc."}
+      ],
+      "comp": ".impeccable/mocks/decision/portal-direction-b.png"
+    },
+    {
+      "id": "model-pick", "label": "A · Phiếu bán hàng", "kicker": "PHƯƠNG ÁN GẦN QUÁN NHẤT", "lineage": "phiếu đơn tại quầy",
+      "thesis": "Minh họa một đơn bán để khách hiểu sản phẩm trong vài giây.",
+      "palette": ["#f7f9fc", "#1559a6", "#132a43", "#ffffff"],
+      "materials": ["phiếu order", "mực xanh"],
+      "viewport": "Tuyên bố ngắn bên trái, một phiếu bàn 04 có món và tổng tiền bên phải, nhãn minh họa hiện rõ.",
+      "risk": "Dễ hiểu nhưng cũng gần với giao diện hiện tại nhất.",
+      "comp": ".impeccable/mocks/decision/portal-direction-a.png"
+    },
+    {
+      "id": "challenger-editorial", "label": "C · Trang giới thiệu", "verdict": "competitive", "lineage": "bố cục tạp chí hai trang",
+      "thesis": "Một thông điệp lớn và mảng xanh đặc tạo bản sắc mạnh cho ZANA.",
+      "palette": ["#ffffff", "#174e88", "#1b5faf", "#132a43"],
+      "materials": ["trang đôi", "khoảng trắng"],
+      "viewport": "Thông điệp ngắn bên trái, tấm xanh về Bán và Giữ bên phải; không giả làm ảnh chụp ứng dụng.",
+      "case": "Bản sắc mạnh hơn B, nhưng chứng minh tính năng chậm hơn; hợp nếu ưu tiên thương hiệu.",
+      "risk": "Không cho thấy màn hình hoặc phiếu đơn thật; cần nội dung tốt ở phần tiếp theo.",
+      "comp": ".impeccable/mocks/decision/portal-direction-c.png"
+    },
+    {
+      "id": "challenger-cracktro", "label": "Chữ bitmap ban đêm", "verdict": "declined", "lineage": "màn hình chữ điện tử", "thesis": "Tất cả thông tin trên nền tối dạng chữ sáng.", "palette": ["#101b32", "#ffffff", "#174e88"], "materials": ["pixel", "màn hình"], "viewport": "Một hàng chữ phát sáng trên nền tối.", "case": "Gợi tên ZANA nhưng khách quán khó nhận ra việc bán hàng và đọc giá.", "kept": "Một trạng thái được nhấn duy nhất.", "risk": "Khả năng đọc và nhận diện chức năng kém."
+    },
+    {
+      "id": "challenger-gauges", "label": "Đồng hồ công cụ", "verdict": "declined", "lineage": "bảng đồng hồ", "thesis": "Chỉ số nhấn vào độ tin cậy.", "palette": ["#111725", "#f2f6fa", "#174e88"], "materials": ["thang đo", "mặt đồng hồ"], "viewport": "Nhiều công cụ hiển thị song song.", "case": "Không có dữ liệu khách hàng thật để trưng; dễ tạo lời hứa sai.", "kept": "Thông tin trạng thái rõ và nhất quán.", "risk": "Biến marketing thành bảng điều khiển giả."
+    },
+    {
+      "id": "challenger-glaze", "label": "Men xanh gốm", "verdict": "declined", "lineage": "đồ gốm tráng men", "thesis": "Màu xanh chảy trên nền sáng.", "palette": ["#f8fafc", "#1753a1", "#132a43"], "materials": ["gốm", "men"], "viewport": "Một dải xanh hữu cơ trên nền trắng.", "case": "Đẹp nhưng không giúp giải thích phần mềm hay giới hạn Windows.", "kept": "Dùng màu xanh ở mảng lớn, có trật tự.", "risk": "Trang trí thắng nội dung."
+    },
+    {
+      "id": "challenger-city", "label": "Quán về đêm", "verdict": "declined", "lineage": "thành phố giờ xanh", "thesis": "Ánh đèn xanh đêm làm nền.", "palette": ["#102d56", "#598ac6", "#ffffff"], "materials": ["đêm", "đèn"], "viewport": "Khung tối như phố lên đèn.", "case": "Không đại diện cho chủ quán nhỏ sử dụng website ban ngày.", "kept": "Mảng sáng/tối có nhịp, không tô màu rải rác.", "risk": "Lạc khỏi ngữ cảnh quầy bán."
+    },
+    {
+      "id": "challenger-toyism", "label": "Biểu tượng nhiều màu", "verdict": "declined", "lineage": "tranh phẳng tập thể", "thesis": "Bảng biểu tượng màu rực.", "palette": ["#1559a6", "#eabf55", "#ea5c88"], "materials": ["hình phẳng", "ký hiệu"], "viewport": "Hình vẽ nổi trước thông tin.", "case": "Trái định hướng xanh/trắng gọn đã được chủ sản phẩm chốt.", "kept": "Cùng một bộ hình thức qua mọi trang.", "risk": "Đổi thương hiệu khi chưa được yêu cầu."
+    }
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code", "toggle": false},
+  "canon": true,
+  "canonCard": {"label":"Giữ bố cục hiện tại", "thesis":"Trang chủ sạch và bảng giá riêng, chỉ sửa chi tiết.", "palette":["#ffffff", "#1055a2", "#132a43"], "materials":["nền phẳng", "thẻ so sánh"], "viewport":"Giữ cấu trúc bản Portal đang ở working tree.", "risk":"Ít khác biệt so với bản vừa xem."},
+  "steer": true
+}

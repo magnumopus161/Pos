@@ -168,6 +168,7 @@ public sealed partial class CheckoutModel : IDisposable
     private CheckoutCapabilities _capabilities = new(new PaymentSettings(), false, false, false);
     private CheckoutPaid? _paid;
     private CancellationTokenSource? _pollingCts;
+    private readonly ISettingsStore? _settingsStore;
 
     public CheckoutModel(
         CartMvuxBridge cartBridge,
@@ -177,7 +178,8 @@ public sealed partial class CheckoutModel : IDisposable
         IProductOptionAssignmentStore optionAssignments,
         IComboStore combos,
         ISalesBillWorkspace? workspace = null,
-        NavigationCoordinator? navigation = null)
+        NavigationCoordinator? navigation = null,
+        ISettingsStore? settingsStore = null)
     {
         _cartBridge = cartBridge ?? throw new ArgumentNullException(nameof(cartBridge));
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
@@ -187,6 +189,7 @@ public sealed partial class CheckoutModel : IDisposable
         _combos = combos ?? throw new ArgumentNullException(nameof(combos));
         _workspace = workspace;
         _navigation = navigation;
+        _settingsStore = settingsStore;
 
         _cartBridge.SnapshotChanged += OnCartSnapshotChanged;
     }
@@ -213,6 +216,23 @@ public sealed partial class CheckoutModel : IDisposable
             if (_navigation is not null)
                 await _navigation.ResolveAndNavigateAsync("/");
             return;
+        }
+
+        // A cart assembled before any VAT read (deep link, restored draft, direct add) has no captured shop policy
+        // and would silently fall back to the built-in default rate. Capture the shop policy once, exactly like the
+        // sales screen does; a cart that already carries a revision keeps it.
+        if (_settingsStore is not null && _cartBridge.Cart.VatPolicyRevision == 0)
+        {
+            try
+            {
+                _cartBridge.SetVatPolicy(await _settingsStore.GetVatPolicyAsync());
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A damaged VAT row must not block checkout: the cart keeps the built-in default rate and the
+                // operator sees why the total may differ.
+                _recoveryMessage = "Không đọc được chính sách VAT của cửa hàng: " + ex.Message;
+            }
         }
 
         _initializing = true;

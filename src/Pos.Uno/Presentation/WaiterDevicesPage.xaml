@@ -11,7 +11,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <controls:PosPageHeader Grid.Row="0" Title="Thiết bị phục vụ LAN" Subtitle="Ghép nối &amp; kiểm soát thiết bị nhân viên phục vụ trong mạng nội bộ">
+        <controls:PosPageHeader Grid.Row="0" Title="Thiết bị phục vụ LAN" Subtitle="Dùng trên máy chủ: ghép nối &amp; thu hồi thiết bị nhân viên phục vụ trong mạng nội bộ">
             <controls:PosPageHeader.HeaderAction>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Style="{StaticResource PosOutlineButtonStyle}"
@@ -24,7 +24,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1120">
                 <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                     <controls:PosAlert Severity="Destructive" Message="{Binding LanBannerMessage, Mode=OneWay}" />

@@ -12,9 +12,9 @@ if (-not (Test-Path -LiteralPath $dataDirectory)) {
     exit 0
 }
 
-$processes = Get-Process Pos.App -ErrorAction SilentlyContinue
+$processes = Get-Process Pos.Uno, Pos.App -ErrorAction SilentlyContinue   # Pos.App is the retired Blazor host
 if ($processes) {
-    if (-not $PSCmdlet.ShouldProcess("Pos.App", "Stop the running app before resetting its local profile")) { exit 0 }
+    if (-not $PSCmdlet.ShouldProcess("Pos.Uno", "Stop the running app before resetting its local profile")) { exit 0 }
     $processes | Stop-Process -Force
     $processes | Wait-Process -ErrorAction SilentlyContinue
 }

@@ -1,32 +1,58 @@
-# Mobile waiter over trusted LAN (US-28)
+# Mobile waiter over the trusted LAN (US-28)
+
+**Applies to:** app 1.0.0, schema 1 · **Owner:** Product Operations · **Last reviewed:** 2026-12-12
 
 ## Purpose
 
-Authorized floor staff can use a phone or tablet on the shop LAN to view tables and the current sellable menu and update an unpaid table bill. Counter sales continue locally when the waiter network is unavailable.
+Authorised floor staff can use a phone or tablet on the shop LAN to see tables and the current sellable menu and to update an
+unpaid table bill. Counter sales keep working locally when the waiter network is down; the waiter surface is an add-on, never
+a replacement for the till.
 
-**Impact review 2026-10-10:** Strict draft JSON rejects unsupported fields only; the cashier/waiter screens, supported product/option choices, permissions and operator steps are unchanged. No configuration, database schema, migration or backup impact.
+The 2026-10-10 change only made the strict draft JSON reject unsupported fields; cashier/waiter screens, supported
+product/option choices, permissions and operator steps are unchanged, and there is no new configuration key.
 
-## Kết nối trong mạng nội bộ
+## Connect on the internal network
 
-Thiết bị phục vụ sẵn sàng tự động, không có công tắc LAN riêng trong **Cài đặt**:
+The staff device surface is enabled automatically; there is no separate LAN switch in **Cài đặt**:
 
-1. Mở **Thiết bị phục vụ LAN** (`/waiter-devices`); không cần bật module QR tự gọi món.
-2. Mở địa chỉ HTTP hiển thị trên trang từ điện thoại cùng mạng nội bộ.
-3. Nếu cần port hoặc địa chỉ riêng, quản trị hệ thống cấu hình theo `CONFIGURATION.md` rồi khởi động lại app.
+1. Open **Thiết bị phục vụ** (`/waiter-devices`); the guest self-order module does not need to be on.
 
-Chỉ cho phép inbound TCP port từ LAN riêng tin cậy và không port-forward ra Internet. `POS_WAITER_ENABLED=0` chỉ dành cho chính sách triển khai/test cần tắt cưỡng bức; khi không đặt, mobile waiter được bật. US28 không yêu cầu chứng chỉ HTTPS.
+> The two LAN entries are split by role: **Thiết bị phục vụ** exists on the machine that hosts the shop data
+> (Local or LanServer) and pairs waiter phones; **Kết nối máy chủ LAN** exists only on a Client build, which is what a
+> device uses to join the shop. Opening the wrong one shows a message saying which machine it belongs to.
+2. On a phone joined to the same private network, open the HTTP address shown on that page.
+3. If you need a different port or address, an administrator sets it per
+   [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) (`POS_WAITER_ENABLED`, `POS_SELF_ORDER_PORT`,
+   `POS_SELF_ORDER_PUBLIC_URL`) and restarts the app.
+
+Only allow inbound TCP from the trusted private LAN and never port-forward the waiter port to the internet.
+`POS_WAITER_ENABLED` set to a false value is a forced-off switch for deployment/testing policy only; when the module is off,
+the waiter routes refuse access instead of silently degrading.
 
 ## Roles and pairing
 
-1. Trong **Tài khoản**, chỉ cấp cả hai quyền **Truy cập bán hàng** và **Thiết bị phục vụ LAN** cho đúng vai trò được dùng để phát hành QR ghép nối.
-2. Trong **Thiết bị phục vụ LAN** (`/waiter-devices`), chọn **Ghép thiết bị** và **Phát hành QR**.
-3. Trên điện thoại cùng mạng LAN, quét QR, đặt tên thiết bị dễ nhận biết rồi bấm **Ghép thiết bị này**. Không nhập mã tám chữ số, tài khoản hoặc mật khẩu trên điện thoại.
-4. QR/pairing code không hết hạn theo thời gian nhưng chỉ ghép được một thiết bị. Thiết bị đã ghép tiếp tục hoạt động cho đến khi quản lý bấm **Thu hồi** hoặc tài khoản/vai trò mất quyền. POS chỉ lưu hash của mã/token; bearer token nằm trong session storage của trình duyệt.
+1. In **Tài khoản**, grant both **Truy cập bán hàng** and **Thiết bị phục vụ LAN** to the role that will pair devices.
+2. In **Thiết bị phục vụ** (`/waiter-devices`) choose **Ghép thiết bị** and **Phát hành QR**.
+3. On the phone on the same LAN, scan the QR code, give the device a recognisable name and press **Ghép thiết bị này**. You do
+   not type an eight-character code, an account or a password into the phone.
+4. The QR/pairing code does not expire by time but pairs a single device. A paired device keeps working until a manager presses
+   **Thu hồi**.
 
 ## Operation and recovery
 
-Chọn bàn, tìm/lọc món rồi chạm vào thẻ món như màn hình **Tự gọi món QR**. Trong hộp thoại, chọn tùy chọn, số lượng và ghi chú, sau đó bấm **Thêm vào bill**. Kiểm tra giỏ bên phải rồi bấm **Lưu bill**. Lưu thành công sẽ xóa giỏ trên điện thoại và đưa màn hình về **Chọn bàn** để tránh sửa/gửi lặp bill vừa lưu; chọn lại bàn nếu cần chỉnh tiếp. Khi đang xem một bàn và không có chỉnh sửa chưa lưu hoặc dialog đang mở, waiter tự đồng bộ bill/bàn/menu từ POS khoảng mỗi 2 giây; màn **Bill đang mở** trong app cũng tự cập nhật khi waiter lưu. Tổng bill lấy từ POS nên gồm khuyến mãi, phí phục vụ và VAT; số revision kỹ thuật không hiển thị cho nhân viên. Bill cũ hoặc đã khóa thanh toán không bị ghi đè; tải lại, kiểm tra và gửi một intent mới.
+Pick a table, search or filter the menu and tap the product card exactly as on the guest self-order screen. In the dialog
+choose options, quantity and note, then press **Thêm vào bill** / **Lưu bill**.
 
-If Wi-Fi drops, the screen reports that the outcome is unknown. Use the same **Lưu bill** action after connectivity returns: the client retains the pending idempotency key so POS returns the original result instead of creating a second revision. Never assume success while the offline warning is visible.
+If Wi-Fi drops while saving, the screen reports that the outcome is unknown. Reuse the same **Lưu bill** action once the
+connection returns: the client keeps the pending idempotency key, so the POS returns the original result instead of creating a
+second line.
 
-To remove access immediately, use **Thu hồi** beside the device in **Thiết bị phục vụ LAN**, or deactivate the employee/role/remove either required permission. Device, employee and bill-revision actions remain in the local waiter audit. Review private-LAN firewall scope according to the shop security procedure.
+To remove access immediately, press **Thu hồi** next to the device in **Thiết bị phục vụ**, or deactivate the employee/role and
+remove one of the two required permissions. Device, employee and bill-revision checks all fail closed.
+
+## Boundaries
+
+- The waiter surface never exposes payment, refunds, settings, reports or user administration.
+- Bills that are locked for payment cannot be edited from a phone.
+- Never share an account, and never pair a device on an untrusted network.
+- Evidence for this feature is automated; a physical multi-device run over a real Wi-Fi network is still recommended.

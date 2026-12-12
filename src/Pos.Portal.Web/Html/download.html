@@ -1,21 +1,65 @@
 <div class="portal-page">
-    <header class="portal-page-heading"><h1>Tải ORKOI.</h1><p>Tìm ORKOI trên Microsoft Store. Bản Android chưa phát hành.</p></header>
-    <div class="portal-grid portal-grid-2">
-        <div class="ui-card">
-            <div class="ui-card-header"><div class="ui-card-title">Trước khi cài</div></div>
-            <div class="ui-card-body">
-                <ul class="portal-list">
-                    <li>Máy Windows 10/11 64-bit, có WebView2 Runtime.</li>
-                    <li>Chuẩn bị chỗ lưu dữ liệu và bản sao lưu ở ổ khác.</li>
-                    <li>Kiểm tra máy in, tem và két tiền nếu dùng.</li>
-                </ul>
+    <header class="portal-page-heading">
+        <p class="portal-section-kicker">Bộ cài chính thức</p>
+        <h1>Tải và cài ORKOI.</h1>
+        <p>Chọn đúng thiết bị và vai trò tại quán. Tải bộ cài tương ứng, sau đó ứng dụng tự kiểm tra bản mới.</p>
+        <!--if latestSummary-->
+        <div class="ui-alert ui-alert-positive" role="status">
+            <div class="ui-alert-title">{{latestSummary}}</div>
+        </div>
+        <!--endif-->
+    </header>
+
+    <!--unless hasAnyRelease-->
+    <div class="ui-alert">
+        <div class="ui-alert-title">Chưa có bản phát hành nào được tải lên</div>
+        <div class="ui-alert-description">Quản trị viên có thể tải bản cài Windows (.exe / .zip) và Android (.apk) lên trang quản trị hoặc bằng script phát hành; nút cài đặt sẽ xuất hiện tại đây.</div>
+    </div>
+    <!--endunless-->
+
+    <!--if hasWindows-->
+    <section class="portal-page-section" aria-labelledby="win-downloads-title">
+        <p class="portal-section-kicker">Máy tính bàn &amp; laptop</p>
+        <h2 id="win-downloads-title">Windows 10 / 11 · 64-bit</h2>
+        <p>Mở file <code>.exe</code> vừa tải để cài đặt một lần bấm. Nếu SmartScreen cảnh báo bản chưa ký số, chọn <strong>More info</strong> → <strong>Run anyway</strong>.</p>
+        <div class="portal-grid portal-grid-2">
+{{windowsCards|raw}}
+        </div>
+    </section>
+    <!--endif-->
+
+    <!--if hasAndroid-->
+    <section class="portal-page-section" aria-labelledby="android-downloads-title">
+        <p class="portal-section-kicker">Điện thoại &amp; tablet</p>
+        <h2 id="android-downloads-title">Android · cài trực tiếp bằng APK</h2>
+        <p>Tải file <code>.apk</code> hoặc quét mã QR bằng điện thoại. Lần đầu cài từ trình duyệt, bật <em>Cài đặt ứng dụng không xác định</em> khi máy hỏi.</p>
+        <div class="portal-grid portal-grid-2">
+{{androidCards|raw}}
+        </div>
+    </section>
+    <!--endif-->
+
+    <section class="portal-page-section" aria-labelledby="update-notes-title">
+        <p class="portal-section-kicker">Cập nhật &amp; an toàn dữ liệu</p>
+        <h2 id="update-notes-title">Nâng cấp không mất dữ liệu</h2>
+        <div class="portal-grid portal-grid-2">
+            <div class="ui-card">
+                <div class="ui-card-header"><h3 class="ui-card-title">Cập nhật ngay trong ứng dụng</h3></div>
+                <div class="ui-card-body portal-muted">
+                    <p>Sau khi cài, vào <strong>Hỗ trợ &amp; chẩn đoán</strong> → <strong>Kiểm tra bản mới</strong> → <strong>Cập nhật ngay</strong>. Ứng dụng tự tải bản mới nhất, kiểm tra SHA-256 và cài đè.</p>
+                </div>
+            </div>
+            <div class="ui-card">
+                <div class="ui-card-header"><h3 class="ui-card-title">Quán chạy nhiều máy</h3></div>
+                <div class="ui-card-body portal-muted">
+                    <p>Với mô hình <strong>LAN Server + LAN Client</strong>, cập nhật máy chủ và mọi máy phụ lên cùng phiên bản, sau khi đã đối soát xong các giao dịch đang chờ.</p>
+                </div>
             </div>
         </div>
-        <div class="ui-card">
-            <div class="ui-card-header"><div class="ui-card-title">Sau khi cài</div></div>
-            <div class="ui-card-body portal-muted">Mở ứng dụng, tạo quản trị viên, nhập file <code>.bblicense</code> trong mục Hỗ trợ và kiểm tra gói đã kích hoạt. Tạo một đơn thử và sao lưu trước khi bán thật.</div>
-        </div>
+    </section>
+
+    <div class="portal-actions">
+        <a class="ui-btn ui-btn-outline" href="/guides/install">Hướng dẫn thiết lập ban đầu</a>
+        <a class="ui-btn ui-btn-ghost" href="/contact">Cần hỗ trợ</a>
     </div>
-    <div class="portal-actions"><a class="ui-btn" href="/guides/install">Xem các bước cài đặt</a><a class="ui-btn ui-btn-outline" href="/contact">Cần hỗ trợ</a></div>
-    <div class="portal-page-note"><p>Không gửi mật khẩu ngân hàng, OTP hoặc token qua kênh hỗ trợ. Chỉ thanh toán khi có đơn và thông tin thanh toán hợp lệ trong tài khoản của bạn.</p></div>
 </div>

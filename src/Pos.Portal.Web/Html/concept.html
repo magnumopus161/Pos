@@ -1,19 +1,21 @@
-<section class="portal-page" aria-labelledby="concept-title">
-    <div class="portal-row"><a class="ui-btn ui-btn-outline ui-btn-sm" href="/design-options">← Bộ sưu tập</a><span class="portal-muted">{{designName}}</span><span class="ui-badge">compact</span></div>
+<div class="portal-page">
+    <div class="portal-row"><a class="ui-btn ui-btn-outline ui-btn-sm" href="/design-options">← Bộ sưu tập</a><span class="portal-muted portal-small-note">{{designName}}</span></div>
     <!--if found-->
+    <header class="portal-page-heading" style="margin-top:1.25rem">
+        <p class="portal-section-kicker">{{designStyle}}</p>
+        <h1 id="concept-title" class="portal-concept-title">{{headline}} <em>{{accent}}</em></h1>
+        <p>{{description}}</p>
+    </header>
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">{{designName}}</div>
-            <div class="ui-card-description">{{designStyle}}</div>
+            <h3 class="ui-card-title">{{designName}}</h3>
+            <div class="ui-card-description">Mẫu màu và bố cục tham khảo; nội dung thật nằm ở trang chủ.</div>
         </div>
-        <div class="ui-card-body">
-            <h1 id="concept-title" class="portal-concept-title">{{headline}} <em>{{accent}}</em></h1>
-            <p class="portal-muted">{{description}}</p>
-        </div>
+        <div class="ui-card-footer"><a class="ui-btn ui-btn-sm" href="/">Xem trang chủ</a><a class="ui-btn ui-btn-outline ui-btn-sm" href="/pricing">Bảng giá</a></div>
     </div>
     <!--endif-->
     <!--unless found-->
-    <h1 id="concept-title">Mẫu này đã được thay thế.</h1>
+    <header class="portal-page-heading"><h1 id="concept-title">Mẫu này đã được thay thế.</h1></header>
     <div class="portal-actions"><a class="ui-btn ui-btn-outline" href="/design-options">Xem bộ sưu tập</a></div>
     <!--endunless-->
-</section>
+</div>

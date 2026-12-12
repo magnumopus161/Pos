@@ -6,7 +6,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase3C2MvuxModelsTests : IDisposable
+public sealed class Phase3C2MvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -23,9 +23,9 @@ public sealed class Phase3C2MvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))
@@ -68,7 +68,15 @@ public sealed class Phase3C2MvuxModelsTests : IDisposable
 
         await model.ExportBusinessDataAsync();
         Assert.False(await model.FeedbackIsError.Value());
-        Assert.NotEmpty(Directory.GetFiles(backupDir, "*.json"));
+        // The business-data export is a zip of CSV files plus a README, written next to the backups.
+        var exports = Directory.GetFiles(backupDir, "*.zip");
+        Assert.Single(exports);
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(exports[0]))
+        {
+            var names = archive.Entries.Select(entry => entry.FullName).ToList();
+            Assert.Contains("orders.csv", names);
+            Assert.Contains("README.txt", names);
+        }
 
         await model.RestoreFilePathInput.UpdateAsync(_ => backups[0]);
         await model.ValidateRestoreFileAsync();
@@ -84,7 +92,7 @@ public sealed class Phase3C2MvuxModelsTests : IDisposable
         Assert.True(await model.FeedbackIsError.Value());
         Assert.False(await model.RestorePending.Value());
 
-        await model.RestoreConfirmationInput.UpdateAsync(_ => "KHOI PHUC");
+        await model.RestoreConfirmationInput.UpdateAsync(_ => "KHÔI PHỤC");
         await model.QueueRestoreAsync();
         Assert.False(await model.FeedbackIsError.Value());
         Assert.True(await model.RestorePending.Value());

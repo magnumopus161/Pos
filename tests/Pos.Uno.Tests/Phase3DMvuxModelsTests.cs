@@ -7,7 +7,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase3DMvuxModelsTests : IDisposable
+public sealed class Phase3DMvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -24,9 +24,9 @@ public sealed class Phase3DMvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))
@@ -182,13 +182,16 @@ public sealed class Phase3DMvuxModelsTests : IDisposable
     {
         var nav = _services.GetRequiredService<NavigationCoordinator>();
 
-        // Unauthenticated client can open /connect-server for first-run LAN pairing
+        // This fixture is a Local build: it hosts the shop data, so the Client-only join explains itself instead
+        // of opening a page that cannot work here (see UnoLanNavigationRoleTests for the Client role).
+        NavigationChangedEventArgs? denied = null;
+        nav.Navigated += (_, e) => denied = e;
         var unauthConnect = await nav.ResolveAndNavigateAsync("/connect-server");
-        Assert.Equal(PosRoute.ConnectServer, unauthConnect);
+        Assert.Equal(PosRoute.AccessDenied, unauthConnect);
+        Assert.Equal("Máy này là máy chủ LAN", denied?.Title);
 
         await BootstrapAuthenticatedShiftAsync();
         Assert.Equal(PosRoute.SelfOrders, await nav.ResolveAndNavigateAsync("/self-orders"));
         Assert.Equal(PosRoute.WaiterDevices, await nav.ResolveAndNavigateAsync("/waiter-devices"));
-        Assert.Equal(PosRoute.ConnectServer, await nav.ResolveAndNavigateAsync("/connect-server"));
     }
 }

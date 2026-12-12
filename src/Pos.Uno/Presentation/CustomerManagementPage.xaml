@@ -24,7 +24,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1140">
                 <Border Style="{StaticResource PosCardBorderStyle}"
                         Visibility="{Binding CustomersEnabled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
@@ -242,7 +242,7 @@
                         <Button HorizontalAlignment="Right" Style="{StaticResource PosGhostButtonStyle}" Command="{Binding CloseHistoryAsync}" Content="Đóng" />
                     </Grid>
 
-                    <ScrollViewer Grid.Row="1">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="12">
                             <controls:PosAlert Severity="Destructive" Message="{Binding HistoryError, Mode=OneWay}" />
 

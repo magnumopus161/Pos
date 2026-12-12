@@ -1,0 +1,181 @@
+﻿{
+ "mode": "href",
+ "cycles": 14,
+ "perCycle": [
+  {
+   "i": 0,
+   "target": "/settings",
+   "loadMs": 16053,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 1,
+   "target": "/history",
+   "loadMs": 12252,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 2,
+   "target": "/settings",
+   "loadMs": 9073,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 3,
+   "target": "/history",
+   "loadMs": 3671,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 4,
+   "target": "/settings",
+   "loadMs": 4416,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 5,
+   "target": "/history",
+   "loadMs": 4290,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 6,
+   "target": "/settings",
+   "loadMs": 4191,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 7,
+   "target": "/history",
+   "loadMs": 4259,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 8,
+   "target": "/settings",
+   "loadMs": 4171,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 9,
+   "target": "/history",
+   "loadMs": 4801,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 10,
+   "target": "/settings",
+   "loadMs": 4851,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 11,
+   "target": "/history",
+   "loadMs": 4548,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 12,
+   "target": "/settings",
+   "loadMs": 6307,
+   "url": "/settings",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  },
+  {
+   "i": 13,
+   "target": "/history",
+   "loadMs": 9860,
+   "url": "/history",
+   "rendered": true,
+   "errorUi": false,
+   "channel": 1,
+   "blazorStarted": 1,
+   "noRenderer": 0,
+   "other": []
+  }
+ ],
+ "totals": {
+  "cyclesWithChannelError": 14,
+  "cyclesWithNoRenderer": 0,
+  "cyclesWithErrorUi": 0,
+  "cyclesNotRendered": 0,
+  "noRendererTotal": 0
+ }
+}

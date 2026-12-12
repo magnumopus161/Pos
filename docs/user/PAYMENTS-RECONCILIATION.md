@@ -1,25 +1,30 @@
-> **LAN cash restart recovery note — 2026-09-30:** This guide covers PayOS local checkout; the LAN Client cash prototype stores only one unresolved cash command in device secure storage before sending it. After restart, recovery must use exact server receipt lookup and must never mark payment successful locally. This does not change PayOS configuration or live merchant evidence; manual payment reconciliation status remains RETEST REQUIRED where already marked.
+> **Status (2026-12-12):** the automatic-status regression runs on the current build and the LAN QR reconciliation
+> guidance was refreshed on 2026-10-03. Independent manual reconciliation UAT and live-bank sign-off are **NOT RUN**.
 
 # PayOS payments and daily reconciliation
 
-> **2026-10-03 — bằng chứng tự động mới (Development/schema 1; Product/Support):** `lan-qr-25-current-artifacts-and-downstream.trx#L204` **31/31 PASS, không fail/skip**: 25 case settlement/receipt QR nội bộ, 2 cash/an toàn–mất phản hồi rồi restart, 3 EDC/chia tiền/restart và 1 Client chưa đăng ký. Chỉ ranh giới settlement/receipt tùy chọn đạt **AUTOMATED PASS**; tạo QR, binding provider/merchant, operator UI và vòng đời SecureStorage production vẫn chưa nghiệm thu, không bật cho nhân viên. **UI/quy trình Client–Server chưa nghiệm thu**: prototype Client riêng, gồm bước gửi đơn riêng, phải được thay bằng UI và quy trình giống Server; chỉ nguồn đọc/ghi dữ liệu chuyển sang API remote. Titlebar JS+CSS trên bản publish đồng bộ đã kiểm tra tải thực tế. HTTPS 67/67 và fast Client/role/assets 104/104 là các bộ riêng, không cộng thành nghiệm thu. Cleanup fixture QR đã sửa; 5 case cash/EDC còn thư mục SQLite test chờ cleanup, không phải dữ liệu khách hàng. Không thêm cấu hình/env/secret/schema/định dạng backup. US01/25/33 vẫn **RETEST REQUIRED**; UAT độc lập, máy thật/live provider/Android/signed/hardware còn mở. Giữ yêu cầu và profile gốc khi Unknown; không thu lại, tạo QR mới hoặc xóa dữ liệu. [Giới hạn hiện tại](../testing/LAN-QR-SETTLEMENT-E2E.md). Các checkpoint cũ dưới đây là lịch sử.
-
-> **2026-10-03 — cập nhật chạy bản phát hành thử nghiệm (Development/schema 1; Product/Support):** Đã sửa lỗi đường dẫn JavaScript thanh tiêu đề khiến màn hình bán hàng không render trên bản publish. Cập nhật đồng bộ ứng dụng, thư viện và tài nguyên tĩnh rồi khởi động lại; không chép riêng một file JS để sửa tạm. Không thêm thao tác/cấu hình thanh toán, không đổi secret, schema hay định dạng sao lưu. QR LAN vẫn chưa bật cho nhân viên: giữ nguyên yêu cầu cũ khi chưa rõ kết quả, không thu lại, tạo QR mới hoặc xóa dữ liệu thiết bị. Smoke bản native 1/1 và HTTPS 67/67 đã chạy, nhưng đầy đủ25 QR E2E và cash/auth/restart đang chạy; không phải xác nhận đối soát thực tế. US01/25/33 vẫn **RETEST REQUIRED**; kiểm lại mở màn hình, quyền/ca/licence, mất mạng→khôi phục yêu cầu cũ, một đơn/biên nhận duy nhất, bàn/lịch sử/báo cáo và cleanup sau đối soát. [Bằng chứng/giới hạn hiện tại](../testing/LAN-QR-SETTLEMENT-E2E.md).
-
-> **2026-10-03 — bổ sung đào tạo đối soát QR LAN (Development/schema 1; Product/Support):** Đã có nền tảng biên nhận đơn thanh toán trên máy chủ, nhưng QR Client vẫn chưa bật, không có thao tác mới cho nhân viên. Lỗi chữ ký/cấu hình nhà cung cấp hoặc thiếu biên nhận phải giữ yêu cầu cũ, không thu lại/đổi người bán/xóa dữ liệu để bỏ cảnh báo. Trạng thái phiên Paid chỉ là quan sát tiền; hỗ trợ phải xác nhận đúng đơn và biên nhận commit, bàn/lịch sử/báo cáo khớp trước cleanup. Không đổi credential hoặc quy trình PayOS local. UAT và US01/25/33 vẫn RETEST REQUIRED; [checklist](../testing/LAN-QR-PAYMENT.md).
-
-> **2026-10-03 — hướng dẫn đào tạo LAN (Development/schema 1; Product/Support):** QR trên Client vẫn chưa được bật; adapter đối soát mới chỉ là nền tảng kỹ thuật, không có nút QR mới cho nhân viên. Nếu có yêu cầu QR đang chờ sau khởi động lại, giữ nguyên thiết bị/dữ liệu và liên hệ hỗ trợ để kiểm tra máy chủ cũ. Không thu lại, tạo QR khác, chuyển sang EDC để ghi nhận QR, hoặc xóa dữ liệu ứng dụng. Kết quả thiếu/không rõ/xung đột và trạng thái phiên Paid không thay thế chứng từ đơn đã thanh toán. Không đổi thiết lập PayOS/credential; hướng dẫn local bên dưới không phải tính năng QR LAN. Nghiệm thu thực tế/chạy lại US25/33: RETEST REQUIRED; [giới hạn và checklist](../testing/LAN-QR-PAYMENT.md).
-
+> **Historical LAN QR notes (2026-10-03, retired):** the Client-side QR path is still not enabled for
+> operators, and the evidence quoted in the old banners described the WebView build. Current behaviour and checks
+> are the sections below.
+> **Historical LAN QR notes (2026-10-03, retired):** the Client-side QR path is still not enabled for
+> operators, and the evidence quoted in the old banners described the WebView build. Current behaviour and checks
+> are the sections below.
+> **Historical LAN QR notes (2026-10-03, retired):** the Client-side QR path is still not enabled for
+> operators, and the evidence quoted in the old banners described the WebView build. Current behaviour and checks
+> are the sections below.
+> **Historical LAN QR notes (2026-10-03, retired):** the Client-side QR path is still not enabled for
+> operators, and the evidence quoted in the old banners described the WebView build. Current behaviour and checks
+> are the sections below.
 **Applies to:** current development build · **Schema:** 1 · **Owner:** Product/Support · **Last verified:** 2026-09-21 automatic-status WebView regression; independent production sign-off pending
 
 ## Configure PayOS
 
 1. Create and verify a payOS organization, connect the receiving bank account, and create a payment channel.
 2. Sign in to the POS with the built-in **Quản trị viên hệ thống** account. A custom role with Settings permission is intentionally insufficient.
-3. In **Cài đặt → Thanh toán**, bật **QR PayOS**. PayOS là dịch vụ QR duy nhất; ứng dụng không còn QR thủ công hoặc VietQR cục bộ.
+3. In **Cài đặt → Thanh toán** enable **QR PayOS**. PayOS is the only QR service; the app no longer offers a manual QR or a local VietQR.
 4. Keep the API base URL at `https://api-merchant.payos.vn` and enter the channel **Client ID**.
 5. Enter the actual **API Key** and **Checksum Key** in the password fields. The values disappear immediately after the save attempt and are never displayed again.
-6. Enter the current administrator password, then choose **Lưu thanh toán**. Wrong passwords and non-administrator accounts write neither settings, credentials nor audit rows.
+6. Enter the current administrator password, then choose **Lưu thanh toán**. A wrong password or a non-administrator account writes neither settings, credentials nor audit rows.
 7. Confirm the badge says **Đã cấu hình PayOS**, then perform an approved low-value merchant test. No app restart is required.
 
 The two secrets are encrypted with Windows DPAPI `CurrentUser` in `%LOCALAPPDATA%\BeansAndBills\POS\protected-credentials`; SQLite stores only the fixed non-secret reference names, while credential filenames are SHA-256-derived. They are excluded from POS backup, export and diagnostics. Desktop variables named `PAYOS_PAYMENT_API_KEY`, `PAYOS_PAYMENT_CHECKSUM_KEY`, `POS_PAYOS_API_KEY` or `POS_PAYOS_CHECKSUM_KEY` are not accepted as a substitute for these protected desktop credentials. The similarly named environment variables in the separate licence-portal deployment remain portal-only configuration.
@@ -51,16 +56,19 @@ flowchart TD
 
 There is no new backend in this design. The desktop calls PayOS over outbound HTTPS. A public webhook, if deployed later, still terminates at a separate HTTPS relay and never opens a listener on the POS workstation.
 
-## Chọn phương thức thanh toán
+## Choosing a payment method
 
-| Phương thức | POS xác nhận bằng gì | Dùng khi nào | Kiểm tra bắt buộc |
+| Method | What the POS uses to confirm | When to use it | Mandatory checks |
 |---|---|---|---|
-| **Tiền mặt** | Số tiền khách đưa do thu ngân nhập | Khách trả toàn bộ bằng tiền mặt | Đúng tổng, tiền khách đưa không thiếu, tiền thối đúng; két chỉ mở sau khi lưu thành công nếu đã bật |
-| **QR PayOS** | Trạng thái PayOS đã xác minh, đúng mã đơn và đúng số tiền | Khách chuyển khoản toàn bộ | Nút hoàn tất phải khóa khi pending/unknown/mismatch; không có ô hoặc nút xác nhận QR thủ công |
-| **Thẻ** | Thu ngân nhập mã duyệt và xác nhận máy EDC độc lập báo thành công | Cửa hàng dùng máy thẻ ngân hàng rời | Số tiền trên EDC đúng, giao dịch thành công, mã duyệt không trống; POS không tự liên lạc với EDC ở chế độ này |
-| **Tiền mặt + QR** | Một dòng tiền mặt và một dòng QR PayOS đã xác minh | Khách muốn chia đúng hai phần | Hai phần cộng đúng tổng; phần QR không được xác nhận thủ công hoặc dùng lại khi số tiền đã đổi |
+| **Cash** | The amount the guest hands over, typed by the cashier | Guest pays everything in cash | Total correct, received amount not short, change correct; the drawer opens only after a successful save, and only when auto-open is on |
+| **QR PayOS** | A verified PayOS state with the exact order code and amount | Guest transfers the whole amount | The complete button stays disabled while pending/unknown/mismatched; there is no field or button to confirm a QR manually |
+| **Card** | The cashier enters the approval code and confirms the independent EDC terminal reported success | The shop uses a standalone bank card terminal | The EDC amount matches, the transaction succeeded, the approval code is not empty; the POS never contacts the terminal itself |
+| **Cash + QR** | One cash line plus one verified QR PayOS line | The guest wants exactly two parts | The two parts add up to the total; the QR part is never confirmed manually nor reused after the amount changed |
 
-**EDC tích hợp** chỉ xuất hiện ở checkout khi có kết nối terminal thật. Nếu checkout báo chưa có kết nối thiết bị và không hiện **Thẻ**, vào **Cài đặt → Thanh toán**, chọn **EDC độc lập — xác nhận tại quầy**, nhập mật khẩu quản trị viên và lưu. Không dùng chế độ tích hợp như đường tắt xác nhận.
+Integrated EDC requires a deployment-provided terminal adapter; the stock build has none. See
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) for the payment settings and their defaults. To use a
+standalone bank terminal instead, choose **EDC độc lập — xác nhận tại quầy**, enter the administrator password and save; never
+use the integrated mode as a shortcut to confirm a card sale.
 
 ## Take a PayOS payment
 

@@ -1,126 +1,115 @@
 # Windows installation
 
-**2026-10-09 LAN Server-authoritative drafts/discounts/inventory — No installer impact:** No new MSIX identity/version/property, install prerequisite, permission, firewall, data path, secret, environment/config key, schema migration, backup format or uninstall-retention behavior. Deploy/restart matching Local/LanServer/LanClient binaries as a pair; preserve unresolved Client SecureStorage intents and reconcile before rollback. New draft command fields use the existing receipt ledger; coupon/loyalty reservations and stock movements use existing Server SQLite data. The pre-latest-hardening Debug Server/Client E2E runs (including 41/41) are historical; fresh focused native protocol E2Es are pending. Previously approved test apphosts were restored to Low integrity with hashes/DACLs verified for those exact binaries only; do not alter integrity labels on newly built apphosts without renewed authorization. Signed-package install, clean-machine deployment, WiFi, physical hardware and manual UAT remain release gates.
+**Applies to:** app version 1.0.0 · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-12-12
 
-**2026-09-27 read-only tables test endpoint (Development/schema 1; Deployment): No installer impact.** Compiled but unregistered internal Windows loopback HTTPS endpoint/client; no package identity/version/signing, install prerequisite, data path/permission, firewall, unattended option or uninstall-retention change. Continue existing backup and preflight; no new migration or rollback step, cert/secret/config/schema/backup format or restart requirement. App TLS/SQLite 2/2 with synthetic licence, unchanged app startup 2/2; installed MSIX and manual/two-host UAT NOT RUN.
+This page covers installing the Windows POS, the data it keeps, how to reset a test machine, and which distribution
+channel is decided versus implemented. Dated review notes for individual changes live in
+[`MEMORY.md`](../../MEMORY.md); this page states only the current behaviour.
 
-**2026-09-27 pinned transport probe (Development/schema 1; Deployment): No installer workflow impact.** Internal Windows TLS loopback host/client classes are compiled but never registered/started by POS; no new installer property, signing identity, app data path, permissions, trust-store changes, port/firewall rule, unattended action or uninstall data behavior. Do not install test certificates or claim LAN client support. Debug build 0 warnings/errors, App TLS test 1/1; signed MSIX installation and manual UAT NOT RUN. Existing backup/preflight/rollback instructions and US20/22/28/30/33/34 manual retest obligations remain; no new config/secret/schema/backup or restart requirement from these classes.
+## What ships today
 
-**2026-09-27 fresh-target import (Development/schema 1; Deployment):** Source fence and target `tools/Pos.Handover activate` are repository-only CLI tools **not in MSIX**. Import requires an absent/stopped POS directory, protected backup and independently checked receipt/ID; it records `handover-import.json`, resets scheduled backup OFF and does not migrate DPAPI credentials. Back up/obtain consent before any existing-profile reset; never import over customer data. No installer identity/version, property, prerequisites beyond tool .NET 10, existing app data path/permissions, schema, unattended or uninstall-retention change. Install matching updated binary and restart; old binary may ignore source marker; configure target backups and secrets. Core/CLI 10/10, isolated Windows Debug UI import/login/menu 1/1; signed installed MSIX, clean-machine, Android and physical LAN UAT NOT RUN; US20/22/28/30/33/34 manual RETEST REQUIRED. Owner Deployment, verified 2026-09-27; `LAN-HANDOVER.md`.
+| Item | Status |
+|---|---|
+| Target | Windows x64, package type **unpackaged** (`WindowsPackageType=None`, self-contained Windows App SDK) |
+| Build | `dotnet publish src/Pos.Uno/Pos.Uno.csproj -c Release -f net10.0-windows10.0.19041.0 -p:PosDeploymentRole=<Local\|LanServer\|LanClient>` (or `scripts/build-portal-releases.ps1`) |
+| 1-click installer | `tools/Pos.WindowsSetup` wraps the published `.zip` into an unsigned per-user `.exe` installing to `%LOCALAPPDATA%\Programs\ORKOI POS*` without UAC; hosted on the portal `/download` page |
+| Output | `Pos.Uno.exe` plus `Pos.Core.dll`, `Pos.Data.dll`, `Pos.Uno.Presentation.dll` and native dependencies |
+| Signed MSIX / Microsoft Store package | **Decision only, not implemented.** No Partner Center identity has been reserved, no Store package has been built, submitted or installed |
+| Android APK | Buildable only with `-p:EnablePosAndroid=true`; CI publishes it, see [`CI-BUILDS.md`](CI-BUILDS.md) |
 
-**2026-09-27 offline handover CLI prototype (Development/schema 1; Deployment):** `tools/Pos.Handover` is a repository-only .NET 10 operator tool and is **not bundled in any Windows MSIX or Android APK**. No change to package identity/version, installer properties, installation permissions or unattended install; existing `%LOCALAPPDATA%/BeansAndBills/POS` data and uninstall retention are unchanged. On supervised server retirement, stop app, reconcile pending payments, make and verify a fresh external `.bbbackup` with the tool under exclusive lock, transfer protected backup and restore on separately prepared target; see `LAN-HANDOVER.md`. On update restart the matching POS binary so external frozen marker is honored; old binaries may ignore it. No new config/schema/secret/backup format, but backup file contains sensitive data; do not install/transfer using untrusted media. Focused Core/CLI 9/9, Windows Debug rebuild 0 warnings and backed-source startup E2E 1/1; signed installed MSIX, Android and real clean-profile cross-device handover NOT RUN. Owner Deployment; last reviewed 2026-09-27, independent manual US20/22/28/30/33/34 retest required.
+The LAN role is fixed at build time. A `LanServer` build hosts the local database and the HTTPS LAN listener; a
+`LanClient` build keeps the same UI and sales flow but talks to a Server over the pinned certificate. There is no
+runtime switch that turns one role into the other.
 
-**2026-09-26 drawer-off update (Development Windows POS/schema 1; Deployment):** Back up local SQLite/settings, install matching app assemblies, restart; verify cash checkout and receipt still work without a drawer prompt/pulse, and drawer controls are absent in Settings, `/hardware-support`, `/support`. No change to package identity, installer property, prerequisites, data path/permission, migration, unattended option or uninstall retention. Existing drawer settings remain stored; before rolling back to a drawer-capable binary, review and reset receipt-profile `OpenCashDrawer` and payment `AutoOpenCashDrawer` so old hardware cannot activate unexpectedly. No physical drawer purchase/certification for the current product. Core 42/42, focused Windows WebView 4/4; clean installed MSIX/update rehearsal NOT RUN.
+## Requirements
 
-**2026-09-25 Portal-wide Shadcn navigation review — No impact:** Windows install/update/rollback/uninstall instructions, product identity, prerequisites, data retention and signing remain unchanged. Only the separate website UI DLL/CSS updates; keep existing US20 installed-package manual gates open. Owner Deployment, Portal synthetic Edge 57/57.
+- Windows 11 (or Windows 10 2004+) x64, with WebView2 runtime where a web surface is used.
+- A normal user profile with write access to `%LOCALAPPDATA%\BeansAndBills\POS`, and free space of at least twice the
+  database size plus 256 MiB for a migration.
+- Interactive installation. Silent/unattended installation is **not supported**.
+- Private-LAN firewall rules only for the endpoints actually enabled (LAN listener, self-order, waiter). The installer
+  never opens a firewall port.
 
-**2026-09-25 website Unpoly+Shadcn review — No impact** on Windows installer prerequisites, identity, paths/permissions, backup/preflight, migration/rollback compatibility, unattended options or uninstall data retention. Portal web DLL/static assets restart separately; Windows app binary/MSIX unchanged. Owner Deployment; Portal Edge 57/57 synthetic only, US20 installed-package/clean-machine gates still RETEST REQUIRED.
+## Install or update
 
-**Current development identity (NOT Store-registered):** `BeansAndBills.POS` · **Publisher:** `CN=Beans and Bills` · **Schema:** 1 · **Owner:** Deployment · **Last reviewed:** 2026-09-25
+1. Stop the running app (same Windows user).
+2. Back up: **Sao lưu dữ liệu** → create a `.bbbackup`, and verify it before continuing.
+3. Replace the whole published folder with the new build — binaries **and** assets together. Mixing an old binary with
+   new assets is unsupported.
+4. Start `Pos.Uno.exe`. The app keeps using the existing data directory, so orders, settings and users survive.
+5. Verify one cash sale, one receipt, one shift close and the report totals.
 
-## US20 distribution decision — Microsoft Store MSIX (2026-09-25)
+Updating a `LanServer`/`LanClient` pair means updating **both** sides to matching builds; reconcile any unresolved Client
+recovery intent before rolling back.
 
-Owner: Deployment/Product. The intended **customer distribution channel is Microsoft Store MSIX**, avoiding purchase of a separate CA code-signing certificate for Store delivery. This is a decision, **not a completed registration or release**: no Partner Center account/product reservation or Store product identity has been supplied, no Store submission/certification/package has been built or installed, and US20-01…06 remain RETEST REQUIRED. Store re-signing applies to Store-delivered MSIX, not direct MSIX distribution or the separate `.bblicense`/update-manifest signing keys. Do not upload the self-signed UAT package or reuse its identity as though Store had assigned it.
+## Data locations and retention
 
-1. Owner creates a developer account using [Microsoft's Store onboarding](https://learn.microsoft.com/en-us/windows/apps/publish/faq/open-developer-account) and reserves the **ORKOI** app name if available; confirm the account/brand has legal rights to the name. Record Partner Center **Product identity** `Name`, `Publisher` and `PublisherDisplayName` in the private release handoff (no password/tokens). Do not assume they equal `BeansAndBills.POS` / `CN=Beans and Bills`.
-2. Before building for submission, reconcile `Package.appxmanifest`, Windows app/project properties, runtime MSIX publisher/version checks, release scripts and update channel with the assigned identity. Decide how existing BeansAndBills/Pilot installs and data move: changing Name/Publisher may make the Store app a **separate package**, not an in-place update. Preserve `%LOCALAPPDATA%\BeansAndBills\POS` by verified backup/migration; never promise automatic migration or run the destructive upgrade rehearsal on a working profile.
-3. Produce Store-submittable Release artifacts and listing/ratings/privacy metadata per [Store package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements); submit for certification. The existing PFX-only `build-windows-package.ps1` / release gate is a **direct-signing path**, not a proven Store build. Do not bypass its publisher/Authenticode checks merely to get an upload; add and test a separate Store build/release gate. Built-in signed-manifest HTTPS updater currently expects an independently trusted MSIX and a publisher of `CN=Beans and Bills`; it is **not proven compatible with Store delivery**. Choose/test Store-managed updates before enabling customer updates; never mix channels for the same installed identity without an approved migration plan.
-4. On independent clean Windows profiles, install the **Store-delivered** candidate, check package identity/trust, first-run licence import, SQLite/Razor/sales/backup, Store update from old to new, data retention, failed/interrupted install/update, rollback recovery and uninstall retention. Capture redacted candidate/version/tester evidence under US20 and US22. Until then retain NO-GO; do not label local Debug E2E, self-signed UAT or Store registration as certification.
+| Path | Contents |
+|---|---|
+| `%LOCALAPPDATA%\BeansAndBills\POS` | `pos.db3`, receipt preview files, logs, diagnostic bundles, branch-report exports |
+| `%LOCALAPPDATA%\BeansAndBills\POS\receipts` | Files written by the `FilePreview` receipt adapter |
+| `%LOCALAPPDATA%\BeansAndBills\Portal` | Licence portal data (separate process, order-only data) |
 
-Direct distribution remains a separate **non-selected** option and would require trusted signing, issuer/subject matching and its own test gates; see the legacy/direct-signing instructions below. No code/config/secret/schema/data-path/backup-format change in this documentation decision; a future identity/build change will require code, deployment and migration testing. No installer/unattended behavior has been changed.
+Uninstalling or deleting the app folder does **not** remove `%LOCALAPPDATA%\BeansAndBills\POS`; deleting shop data is a
+separate destructive action that needs a verified backup, the shop owner's approval and a reviewed path. Rolling back is
+"stop the app, restore the previous folder and data directory" — schema downgrades are not supported, so a backup written
+by a newer build must not be restored into an older one.
 
-## Subscription entitlement first slice — 2026-09-25
+## Fresh shop go-live
 
-Owner: Deployment/Product QA; development/schema 1. The desktop build now evaluates the signed subscription paid-order reference at selected operational routes, shared desktop/mobile navigation and selected sales in-page actions, at the authorized order/table/customer/kitchen interface write boundaries and in self-order/waiter LAN/online-order service write flows; pricing/promotion/coupon/loyalty/inventory interface writers are now guarded too, and SQLite order commit suppresses unlicensed automatic stock deduction/loyalty earn. A persisted full-PayOS intent created before a period ends can settle via the same verified reference after expiry; new QR and manual tenders are blocked. This **does not** cover every raw store, background path, race with licence changes or a signed installed-build paid session crossing expiry. Core atomic/write tests 39/39, current WebView entitlement/QR restart 2/2; signed installed Store app and live bank expiry still NOT RUN. Do not activate the subscription pilot or ship a Store listing promising enforced tier separation on this basis. Before a future pilot: verify signed Mini/Lite/Standard/Pro entitlement on installed build, positive and denied UI + direct mutations, recovery of a provider-paid pending payment at expiry, offline grace/restart, trial/perpetual preservation, independent deployment/rollback and portal SMTP/PayOS. Keep backups and current database when updating; rebuild/restart desktop. No migration, new environment/config/secret field, installer property, data path/permission, backup format, unattended option or uninstall behavior change. Rollback of binaries is technically possible but must not be used to bypass licence expiration. Store release gate/evidence is still to be implemented.
+1. Start the app, complete `/setup` with the first administrator.
+2. Sign in, open a shift, and configure payment, printer and the optional features you sell.
+3. Run one synthetic shift: menu item → cart → cash sale → receipt → report.
+4. Create a `.bbbackup` and validate it on the same machine.
+5. Complete [`GO-LIVE-CHECKLIST.md`](GO-LIVE-CHECKLIST.md).
 
-## US20 signed-file error UX — 2026-09-25
-
-Owner: Deployment; development desktop/schema 1. Deploy matching app assemblies/assets after verified backup/preflight, restart and test one signed `.bblicense` plus invalid-file denial on `/support`; the invalid JSON error is now Vietnamese, field-local and `aria-invalid`, and does not modify existing entitlement. No new installer property, environment/config/secret field, version/identity, data path/permissions, migration, backup format, unattended option or uninstall-data change. Rollback keeps licence file/state and the earlier generic import error UI; do not roll back merely to bypass invalid signatures. Core 15/15, App contracts 17/17, focused Debug Windows WebView distribution 4/4 (including oversized file, same-task double-click and connection-refused update retry after restart) and permission 2/2 passed. Production-signed installed MSIX validation, clean-machine upgrade/rollback, interrupted install and independent tester sign-off remain **NOT RUN**.
-
-## US25 QR auto-commit desktop update — 2026-09-25
-
-Owner: Deployment; current development candidate, schema 1. Install matching rebuilt desktop assemblies after verified backup/preflight; restart desktop after update. Full-amount PayOS QR now commits an order automatically only after signed/exact provider proof; split cash+QR, cash and independent card retain manual confirmation. On rollback to the older build, an already-paid uncommitted QR requires explicit confirmation on the same persisted reference—never create a second request or ask customer to pay again. No new environment variable, installer property, setting, secret-store field, data path/permission, migration, backup format, unattended option or uninstall-data change; existing signing/product identity requirements apply. Review existing Unknown/paid sessions and ledger before rollback, validate one synthetic PayOS-paid order/reconciliation/history/restart and manual split/cash flow after update. Physical bank, signed installed MSIX, clean-machine/independent deployment and real printer failure UAT: **NOT RUN**. Owner confirmed US25-01 full-QR auto-save happy path on an earlier installed build (user statement, no app version/masked reference recorded); the expiry-boundary update requires RETEST REQUIRED on this candidate; US33 checkout manual cases beyond that path still require retest. This confirmation does not establish a signed MSIX clean-machine deployment or independent bank certification.
-
-## BR date/import and shared Calendar callback update — 2026-09-23
-
-Owner: Deployment; current development build, schema unchanged. Deploy matching POS app and updated Unpoly component library assemblies together, then restart the app; do not mix old/new Calendar component builds on rollback. File import now continues after an oversized file and displays original filenames. No new environment variable, installer property, secret-store field, data path, permission, migration, backup format, unattended option or uninstall-data behavior. Keep a verified backup/preflight, verify a cross-month branch export and one date picker on another route after update/rollback; independent two-branch clean-profile rehearsal and OS DPI/NVDA sign-off remain NOT RUN.
-
-## Manager override M4 update review — 2026-09-22
-
-Owner: Deployment; current development build, schema unchanged. Price and negative-stock exceptions now require the relevant manager role claim (or one-time manager credentials for a cashier request). No new environment variable, installer property, secret-store field, data path, migration, or unattended option; changing a role requires re-login, while installing the updated app requires the usual restart. Match the app assemblies when updating or rolling back, verify a synthetic cashier/manager approval against order and audit after deployment, and retain a verified backup. **Rollback to a pre-M4 build restores its older direct-permission flow**; do not permit trading under that build until its override policy has been assessed. Uninstall data retention and product identity are unchanged; independent clean-machine deployment and approval remain NOT RUN.
-
-## Offline branch pack M6 update review — 2026-09-22
-
-Owner: Deployment; current development build, schema unchanged. Branch export now writes a temporary file and moves it into place only after a complete write; aggregation requires organization identity and rejects cross-organization or overlapping same-branch periods. No environment variable, installer property, secret, permission, data path, migration or restart requirement was added. Preserve `.posreport` files during update/rollback; SHA-256 detects changed content but is not a digital signature. Run the independent two-profile file-transfer rehearsal before production use.
-
-## Order-screen override validation patch — 2026-09-25
-
-Owner: Deployment/Support; development build, schema 1; focused evidence: `other-us-pricing-override-final-20260925.trx` 1/1, `other-us-order-override-regression-20260925.trx` 6/6, App contracts 33/33. This changes only price/reason `aria-invalid` to explicit `true`/`false` for field-local error accessibility; no schema, installer property, config, secret or backup-format change. Deploy the matching desktop build after normal backup/preflight, restart, retest invalid/valid manager and cashier override plus checkout/audit. Roll back the binary only under the normal verified-backup procedure if needed; existing SQLite remains compatible. Manual US24-07/US33 accessibility retest is required; no clean-machine or Store-installed evidence from these tests.
-
-## Recipe/costing M3 update review — 2026-09-22
-
-Owner: Deployment; current development build, schema unchanged. The recipe/costing hardening changes sale validation and gross-margin interpretation only; it adds no environment variable, installer property, secret, permission, data path, migration or restart requirement. Update/rollback uses the normal verified-backup procedure and must deploy matching app assemblies. Before reopening sales, verify one synthetic recipe sale and one correction against the retained inventory ledger. Rollback preserves existing movements/snapshots but must not be used to bypass an inactive-ingredient or missing-cost warning.
-
-## Cloud-folder backup UI review — 2026-09-15
-
-The updated backup screen can detect an installed OneDrive or Google Drive Desktop folder, but the provider application remains a customer-managed prerequisite. Install/sign in to that client before configuring cloud-folder backup and verify one `.bbbackup` on the provider website. This UI-only change adds no database migration, OAuth secret, app-owned cloud endpoint, product identity, unattended option or restart requirement. Preserve the existing database and backup destination during update/rollback; rollback can still use the persisted path as a normal folder.
-
-## QR UI update review — 2026-09-14
-
-Owner: Deployment; current development build, schema unchanged. Install/update the assembly and bundled `wwwroot` assets as one version, then restart POS. Preserve the normal backup/preflight procedure; this UI refactor introduces no migration or new permissions/data paths. No impact on product identity, unattended options or uninstall data retention. Rollback must restore the matching assembly/assets; no schema downgrade is introduced by this UI change. Clean-machine deployment rehearsal remains not run. See [US-13](../testing/features/US-13-TABLE-QR-SELF-ORDER.md).
-
-## Release artifact
-
-The 2026-09-24 local packaging rehearsal produced `artifacts/windows-uat/package/Pos.App_1.0.0.999_Test/Pos.App_1.0.0.999_x64.msix` (Pilot, **self-signed test certificate**, expires after three days), `package-evidence.json`, `SHA256SUMS.txt` and public `uat-test-only.cer`. This is **NOT a production installer**: the temporary signing key was deleted, the certificate is not trusted on customer machines, and install/upgrade/uninstall on an independent clean Windows profile has **NOT RUN**. Do not distribute it to a customer or treat its `package-evidence.json` commit field as a clean-source attestation: the working tree had local changes during this rehearsal. The build initially exposed propagated MSIX properties causing a class-library MakeAppx failure, then a missing TitleBarKit PRI; `Pos.Uno.csproj` now suppresses only the library packaging/signing action while retaining PRI generation. Packaging script rejects embedded PDB/private-key/environment files after signature verification (hygiene, **not obfuscation**).
-
-### Direct-distribution certificate (NOT needed for the selected Store channel)
-
-Owner: Deployment / legal entity. Before ordering, register/verify the business and choose the distribution channel (Microsoft Store signs Store packages; direct distribution needs an approved trusted code-signing identity). For direct MSIX, ask a reputable CA for OV code-signing (or an eligible cloud-signing service such as Microsoft Artifact Signing); complete organizational/domain/identity validation and arrange protected key custody in a release-runner secret store/HSM. Hardware-token/cloud-key offerings may **not export a PFX**, and this repository's current script requires an exportable PFX: confirm compatibility with the provider **before purchase**, or implement and validate a different signing workflow. Obtain the issuer chain and a trusted timestamp service; the current script verifies the local Authenticode result but **does not explicitly timestamp** the package, so long-term signature validity still needs a release-gate design and independent verification. Do not paste a PFX password into arguments, tickets, docs or source control.
-
-**Identity blocker:** the current manifest and gate require the certificate **Subject exactly `CN=Beans and Bills`**, not just a matching common name. Public CAs may issue a longer legal Distinguished Name (e.g. extra organization/country attributes). Confirm the actual certificate Subject before paying/signing; if different, plan a coordinated manifest `Publisher` + gate + update-verifier identity migration and clean install/upgrade implications **before the first production release**, rather than editing the certificate or bypassing verification. On a clean test machine, verify trusted publisher, SHA-256, timestamp, installation, update/rollback data retention and SmartScreen behavior. Valid OV/EV certificates do not guarantee SmartScreen reputation; a self-signed test certificate is not customer trust. Sources: [MSIX signing](https://learn.microsoft.com/en-us/windows/msix/package/sign-msix-package-guide), [publisher matching](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide), [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
-
-### Trimming / Native AOT feasibility experiment (2026-09-24)
-
-Isolated, unpackaged win-x64 self-contained Release publishes were made under `C:/tmp/pos-{baseline,trim,aot}-experiment` without touching the signed MSIX or production data. Commands used `-p:WindowsPackageType=None -p:BuildTailwind=false -r win-x64` and respectively `-p:SelfContained=true -p:PublishTrimmed=false -p:PublishAot=false`, `-p:PublishTrimmed=true -p:TrimMode=partial`, and `-p:PublishAot=true`. File totals: baseline **296.20 MB**, partial trim **175.38 MB**, AOT **312.99 MB** (uncompressed directories, not comparable to MSIX compression). Trimming emitted **396 IL warnings**, including SQLite reflection and JSON serializers; AOT emitted hundreds of trim/AOT warnings, including `IL3050` for runtime JSON generation. For an isolated WebView smoke test, each variant was rebuilt with a test-only `DEBUG` symbol (Release optimization; isolated `--e2e-data` profile); **even the untrimmed baseline** reached WebView2 but rendered `An unhandled error has occurred` instead of the setup form. Trimmed and AOT probes remained at `Loading...`. Baseline/trimmed focused first-run WebView tests **failed**; this is not a valid startup or throughput benchmark. No production trimming/AOT option was enabled. Microsoft documents ReadyToRun/JIT for Windows MAUI and does not list Windows MAUI Native AOT as a supported target ([runtimes and compilation](https://learn.microsoft.com/en-us/dotnet/maui/deployment/runtimes-compilation?view=net-maui-10.0), [trimming](https://learn.microsoft.com/en-us/dotnet/maui/deployment/trimming?view=net-maui-10.0)). Resolve baseline smoke failure first, then remove trim/AOT warnings, test package install/licence/SQLite/Blazor flows against the *packaged* build and only then benchmark repeated clean/warm launches on matched hardware. Do not ship these experiment binaries.
-
-For **direct-distribution experiments only** (not the selected Store submission), build on a dedicated Windows release runner:
-
-```powershell
-$env:POS_SIGNING_CERTIFICATE_PATH = 'D:\release-secrets\beans-and-bills.pfx'
-$env:POS_SIGNING_CERTIFICATE_PASSWORD = '<from secret store>'
-./scripts/build-windows-package.ps1 -Version 1.0.0 -Build 1 -Channel Stable
-```
-
-The script fails if the PFX is missing, outside its validity window, lacks a code-signing private key, has the wrong publisher subject, the emitted MSIX signature is invalid, or the package includes `.pdb`, `.pfx`, `.pem`, `.key`, `.snk` or `.env` files. Code signing, keeping private keys off-device, licence verification and package integrity checks are defense in depth, **not reverse-engineering prevention**. Do not insert prompt-injection strings into shipped binaries: an adversary can remove them.
-
-**Control-flow lab (NOT a release path):** the internal MSBuild-only `PosControlFlowCliPath` / `PosControlFlowCliSha256` properties can add intensity-5 switch-based control-flow transformation on top of Core/Data string hiding for a **direct** experimental MSIX publish (`PosProtectAssemblies=true`, `PublishReadyToRun=false`). The CLI must be built from a reviewed, pinned source checkout and its hash supplied; see `docs/deployment/CONFIGURATION.md`. The lab used ConfuserExx alpha commit `d114301e049862bc3ec440ac72ec90a90f817da6`; no executable is bundled, vendored or auto-downloaded. The temporary self-signed UAT MSIX was signed but **untrusted** (`SignTool verify: untrusted root`), without a timestamp; do not install or distribute it. It did not pass packaged-app runtime, upgrade, rollback or independent security review. The release scripts do **not** enable control flow, even when `-ProtectAssemblies` is set. CLI hash alone does not certify its dependency tree, and ILSpy still decompiles a flattened `LicensePolicy.Evaluate`; this experiment is not an anti-bypass guarantee. No runtime config, schema, data path, permissions, backups or uninstall behavior changes in the lab. An approved future installer would still require app restart and full clean-profile retest.
-
-**Optional protected candidate (NOT release-approved):** install the pinned local tool with `dotnet tool restore --tool-manifest .config/dotnet-tools.json` on the secured runner, then append `-ProtectAssemblies` to `build-windows-package.ps1` or `run-release-gate.ps1`. The build script restores that tool itself when the switch is used. It disables ReadyToRun, rewrites the `Pos.Core.dll` and `Pos.Data.dll` MSIX payloads via Obfuscar 2.2.50 and hides eligible string literals, but deliberately keeps public *and private* metadata names: renaming private members broke JSON reflection in 29/414 initial Core tests. SQLite model/member names, Razor assemblies, vendor DLLs, assets, constant strings and resources are **not** hidden. The script fails closed on tool failure or a missing/mismatched hash for either protected DLL in the **signed** package, and still requires valid MSIX Authenticode/publisher verification; Windows package integrity is the anti-tamper boundary, **not** a custom self-hash in patchable client code. The protected hash and tool mode appear in `package-evidence.json`; the map file and temporary config are removed after obfuscation. Default build and release gate do not apply protection. An unsigned MSIX prototype with both DLL hashes matching, protected Core/Data tests 414/414 and separate protected Debug WebView licence and cart/cash flows 4/4 have passed, but there is **no signed protected MSIX or packaged WebView install/upgrade evidence** yet. Run the complete licence/feature/SQLite/Razor/payment/backup WebView selection against an installed *signed protected* package and independent clean-profile update/rollback rehearsal before approving any protected release. Never distribute the unsigned prototype; a successful Core run alone is not a release gate. This changes no schema, shop data paths, permissions, provider configuration, backups or uninstall retention; installing a future approved protected build still requires app restart and normal preflight backup. Distribute any approved MSIX with its `package-evidence.json` and `SHA256SUMS.txt`. Never place the PFX or password in the repository, logs, tickets, or command-line arguments. The **same** `Pos.Portal.Web` website that publishes packages and processes purchases signs `.bblicense` with `POS_LICENSE_PRIVATE_KEY_PEM` from the portal host's secret store; only the matching public key is deployed to the desktop POS. `SignedEnvelopeVerifier.SignForTesting` has been removed from the shipped Core assembly; a test-only signer lives under `tests/Shared`. This removes a confusing signing API but does not stop someone from patching a local verifier. Do not expose the issuer private key through website responses, installers, support bundles, or the POS environment. The portal does not currently make a live decision for each offline sale.
-
-The release gate also requires a separate ECDSA P-256 update-signing PFX through `POS_UPDATE_SIGNING_CERTIFICATE_PATH` and `POS_UPDATE_SIGNING_CERTIFICATE_PASSWORD`, plus the candidate's final HTTPS package URI. `scripts/build-signed-update-manifest.ps1` emits the signed pilot/stable envelope consumed by the app; the update-signing private key must remain separate from the public verifier certificate deployed as `POS_UPDATE_PUBLIC_KEY_PEM`. The gate compares that certificate with the signing PFX before accepting the manifest artifact.
-
-For the existing **direct-distribution** path, compare the SHA-256 checksum and confirm Windows reports the expected publisher. The in-app downloader independently requires both the signed-manifest checksum and Windows trust verification of an MSIX/MSIXBundle whose signed manifest publisher is exactly `CN=Beans and Bills`. This is not a tested Store update mechanism. For the selected Store channel, wait for Partner Center identity and test Store-managed install/update; install only an approved candidate through its intended channel. The target is Windows x64 with supported WebView2; use a standard user profile with write access to `%LOCALAPPDATA%\BeansAndBills\POS`, at least twice the existing database size plus 256 MiB free for migration, and approved private-LAN firewall rules only for enabled QR/waiter endpoints. Silent/unattended installation is **not documented as supported**; use interactive MSIX installation.
-
-## Data retention
-
-Production data uses `%LOCALAPPDATA%\BeansAndBills\POS`, independent of package versions. On first packaged launch, legacy MAUI app-data files are copied with SHA-256 verification; source files are not deleted. Upgrade and default MSIX uninstall preserve this directory. Explicit deletion of shop data requires a verified backup and owner approval.
-
-For a fresh shop, launch the app, create the administrator, configure payment/devices, run a synthetic test shift and paid order, verify receipt/report, then create and validate a backup. Complete [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md). If startup reports a blocked migration, do not retry installation repeatedly: preserve the data directory and logs, restore the latest verified backup or escalate with a redacted diagnostic bundle.
-
-Default MSIX uninstall leaves business data in the stable directory. Deleting shop data is a separate destructive action requiring a verified backup, shop-owner approval, explicit path review and post-delete confirmation. Installer/update has no automatic firewall opening; apply only reviewed private-LAN rules documented in [CONFIGURATION.md](CONFIGURATION.md). Mobile waiter is available automatically on trusted private-LAN HTTP; there is no operator-facing switch or certificate prerequisite. Restrict its port to the shop LAN and use **Thu hồi** when a paired device is no longer used.
+A blocked migration is not fixed by reinstalling repeatedly: preserve the data directory and logs, restore the latest
+verified backup, or escalate with a redacted diagnostic bundle (see [`../support/DIAGNOSTIC-BUNDLE.md`](../support/DIAGNOSTIC-BUNDLE.md)).
 
 ## Reset a UAT installation to first run
 
-For a test machine only, the fastest safe reset is:
+On a test machine only:
 
 ```powershell
 ./scripts/reset-pos-local-profile.ps1
 ```
 
-The script stops `Pos.App`, archives `%LOCALAPPDATA%\BeansAndBills\POS` under `%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and preserves the signed licence/trial state so reset cannot be used to restart entitlement. Relaunch Beans & Bills POS and verify that `/setup` appears. After creating the first administrator, login and opening a shift lead to the resumable `/store-setup` wizard; **Vào bán hàng** must remain available, and reopening the wizard after restart must retain its step. No environment variable or installer property was added for this local SQLite state. The archive includes the prior database, assets, local configuration and potentially customer data; protect it like a backup, validate the new setup, then retain or delete it only under the shop's approved data-retention process. Use `-WhatIf` to preview. Do not run this on a live shop machine without a verified backup, owner approval and an agreed rollback path.
+The script stops the running POS process, archives `%LOCALAPPDATA%\BeansAndBills\POS` under
+`%LOCALAPPDATA%\BeansAndBills\ResetArchives\POS-<timestamp>`, creates a clean profile, and leaves any imported licence
+file in place so a reset cannot be used to restart entitlement. Use `-WhatIf` first. The archive contains the previous
+database and potentially customer data: treat it like a backup and delete it only under the shop's data-retention rules.
 
-This utility does not uninstall/reinstall MSIX, change schema, remove licence state, or alter machine environment variables. Rollback is to stop the app, move the fresh profile aside and restore the archived directory unchanged.
+Rollback from a reset: stop the app, move the fresh profile aside, restore the archived directory unchanged.
 
-## License provisioning
+## Licence file
 
-The license issuer supplies an ECDSA-P256 signed `.bblicense` JSON file. Configure only its public verification key through `POS_LICENSE_PUBLIC_KEY_PEM`; private signing material remains with the issuer. An authorized operator imports the file at **Hỗ trợ & chẩn đoán**. A new installation has a 30-day local trial; a validated license can allow up to its signed offline-grace period (maximum 90 days).
+Licences are ECDSA-P256 signed JSON (`.bblicense`). Only the **public** verification key is deployed, through
+`POS_LICENSE_PUBLIC_KEY_PEM`; signing material stays with the issuer. An authorised operator imports the file on the
+**Kiểm tra thiết bị** page. As of 2026-10-27 a licence is verified and displayed but **does not gate** sales, modules or
+routes (see [`CONFIGURATION.md`](CONFIGURATION.md)).
+
+## Distribution channel decision (not implemented)
+
+The intended customer channel is a **Microsoft Store MSIX**, which avoids buying a separate CA code-signing certificate.
+Nothing of that plan is built: there is no Partner Center account, product identity, submission or installed Store
+package, and the current manifest identity (`BeansAndBills.POS`, publisher `CN=Beans and Bills`) is a development
+identity.
+
+Before a Store submission:
+
+1. Reserve the app name and record the assigned `Name`, `Publisher` and `PublisherDisplayName` in the release handoff
+   (never passwords or tokens).
+2. Reconcile `Package.appxmanifest`, project properties, the runtime publisher/version check, release scripts and the
+   update channel with the assigned identity. A different `Name`/`Publisher` makes the Store app a **separate package**,
+   not an in-place update, so plan the data move through a verified backup.
+3. Add and test a Store build/release gate; the current `scripts/build-windows-package.ps1` is a direct-signing path, and
+   the built-in signed-manifest HTTPS updater expects an independently trusted MSIX with publisher
+   `CN=Beans and Bills`.
+4. Install the Store-delivered candidate on independent clean profiles and record identity, first-run licence import,
+   sales, backup/restore, update, rollback and uninstall retention evidence under US-20 and US-22.
+
+Direct distribution (self-managed MSIX with an OV code-signing certificate) remains a **non-selected** option. If it is
+chosen later it needs its own signing key custody, timestamping, publisher identity migration and test gates; the
+existing `POS_SIGNING_CERTIFICATE_PATH` / `POS_SIGNING_CERTIFICATE_PASSWORD` variables and the PFX checks in
+`build-windows-package.ps1` are the starting point, not a proven production path. Never place a certificate or its
+password in the repository, a log, a ticket or a command line.

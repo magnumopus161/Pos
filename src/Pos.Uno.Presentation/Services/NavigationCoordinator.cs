@@ -50,7 +50,9 @@ public sealed record PosNavDestination(
     PosRoute Route,
     PosPermission Permission,
     bool IsImplementedInPhase1 = false,
-    IReadOnlyList<PosPermission>? AnyOfPermissions = null);
+    IReadOnlyList<PosPermission>? AnyOfPermissions = null,
+    bool ServerRolesOnly = false,
+    bool ClientRolesOnly = false);
 
 public sealed record NavigationChangedEventArgs(
     PosRoute Route,
@@ -68,6 +70,7 @@ public sealed class NavigationCoordinator
     private readonly ISettingsStore _settings;
     private readonly Cart _cart;
     private readonly Stack<(PosRoute Route, string Href, string? Title)> _history = new();
+    private readonly PosAppRole _role;
 
     public static readonly IReadOnlyList<PosNavDestination> Catalog =
     [
@@ -104,15 +107,20 @@ public sealed class NavigationCoordinator
         new("Nhập dữ liệu", "/data-onboarding", "\uE896", PosRoute.DataOnboarding, PosPermission.DataImportManage, IsImplementedInPhase1: true),
         new("Hỗ trợ", "/support", "\uE897", PosRoute.SupportDiagnostics, PosPermission.SupportDiagnostics, IsImplementedInPhase1: true),
         new("QR tự gọi món", "/self-orders", "\uED14", PosRoute.SelfOrders, PosPermission.SettingsManage, IsImplementedInPhase1: true),
-        new("Thiết bị phục vụ", "/waiter-devices", "\uE8EA", PosRoute.WaiterDevices, PosPermission.SettingsManage, IsImplementedInPhase1: true),
-        new("Kết nối máy chủ LAN", "/connect-server", "\uE704", PosRoute.ConnectServer, PosPermission.SettingsManage, IsImplementedInPhase1: true),
+        // The two LAN entries belong to opposite roles: a Client joins a server, a Server pairs waiter devices.
+        // Showing both on every machine made operators open the one that cannot do anything here.
+        new("Thiết bị phục vụ", "/waiter-devices", "\uE8EA", PosRoute.WaiterDevices, PosPermission.SettingsManage, IsImplementedInPhase1: true,
+            ServerRolesOnly: true),
+        new("Kết nối máy chủ LAN", "/connect-server", "\uE704", PosRoute.ConnectServer, PosPermission.SettingsManage, IsImplementedInPhase1: true,
+            ClientRolesOnly: true),
     ];
 
-    public NavigationCoordinator(IPosSession auth, ISettingsStore settings, Cart cart)
+    public NavigationCoordinator(IPosSession auth, ISettingsStore settings, Cart cart, IPosAppRuntime? runtime = null)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _cart = cart ?? throw new ArgumentNullException(nameof(cart));
+        _role = runtime?.Role ?? PosAppRole.Local;
     }
 
     public PosRoute CurrentRoute { get; private set; } = PosRoute.Login;
@@ -131,6 +139,9 @@ public sealed class NavigationCoordinator
         {
             if (_auth.IsAuthenticated && !_auth.HasPermission(PosPermission.SettingsManage))
                 return SetRoute(PosRoute.AccessDenied, "/access-denied", "Không có quyền truy cập");
+            if (_role != PosAppRole.LanClient)
+                return SetRoute(PosRoute.AccessDenied, "/access-denied", "Máy này là máy chủ LAN",
+                    message: "Máy chủ tự phục vụ dữ liệu, không cần ghép nối. Ghép thiết bị phục vụ tại mục Thiết bị phục vụ.");
             return SetRoute(PosRoute.ConnectServer, "/connect-server", "Kết nối máy chủ LAN",
                 pushHistory: _auth.IsAuthenticated && _auth.HasOpenShift);
         }
@@ -170,6 +181,11 @@ public sealed class NavigationCoordinator
             var allowed = IsDestinationAllowed(item);
             if (!allowed)
                 return SetRoute(PosRoute.AccessDenied, "/access-denied", "Không có quyền truy cập");
+            if (!IsRoleAllowed(item))
+                return SetRoute(PosRoute.AccessDenied, "/access-denied", "Mục này thuộc máy khác",
+                    message: item.ServerRolesOnly
+                        ? "Thiết bị phục vụ chỉ quản lý trên máy chủ LAN. Máy này là máy khách — mở Kết nối máy chủ LAN để ghép nối."
+                        : "Kết nối máy chủ LAN chỉ dùng trên máy khách. Máy này là máy chủ — quản lý thiết bị tại Thiết bị phục vụ.");
             FeatureToggleSettings toggles;
             try { toggles = await _settings.GetFeatureToggleSettingsAsync().ConfigureAwait(false); }
             catch { toggles = new FeatureToggleSettings(); }
@@ -193,8 +209,24 @@ public sealed class NavigationCoordinator
         try { toggles = await _settings.GetFeatureToggleSettingsAsync().ConfigureAwait(false); }
         catch { toggles = new FeatureToggleSettings(); }
 
-        return Catalog.Where(item => IsFeatureEnabled(item.Href, toggles) && IsDestinationAllowed(item)).ToArray();
+        return Catalog
+            .Where(item => IsFeatureEnabled(item.Href, toggles) && IsDestinationAllowed(item) && IsRoleAllowed(item))
+            .ToArray();
     }
+
+    /// <summary>
+    /// A LAN entry only makes sense on its own role: joining a server is a Client task, pairing waiter phones is a
+    /// Server task. Local behaves like a Server because it hosts the shop database.
+    /// </summary>
+    private bool IsRoleAllowed(PosNavDestination item) => IsHrefAllowedOnRole(item.Href, _role);
+
+    /// <summary>Role rule for the two LAN entries, exposed so a test can check it without a live server.</summary>
+    public static bool IsHrefAllowedOnRole(string href, PosAppRole role) => href switch
+    {
+        "/waiter-devices" => role != PosAppRole.LanClient,
+        "/connect-server" => role == PosAppRole.LanClient,
+        _ => true
+    };
 
     /// <summary>
     /// A destination is reachable when the operator holds its primary permission or any of its declared
@@ -226,7 +258,8 @@ public sealed class NavigationCoordinator
         SetRoute(PosRoute.Login, "/login", "Đăng nhập", clearHistory: true);
     }
 
-    private PosRoute SetRoute(PosRoute route, string href, string? title, bool clearHistory = false, bool pushHistory = false)
+    private PosRoute SetRoute(PosRoute route, string href, string? title, bool clearHistory = false, bool pushHistory = false,
+        string? message = null)
     {
         if (clearHistory)
         {
@@ -241,7 +274,7 @@ public sealed class NavigationCoordinator
         CurrentRoute = route;
         CurrentHref = href;
         CurrentTitle = title;
-        Navigated?.Invoke(this, new(route, href, title));
+        Navigated?.Invoke(this, new(route, href, title, message));
         return route;
     }
 

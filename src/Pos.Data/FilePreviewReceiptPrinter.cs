@@ -4,15 +4,15 @@ using Pos.Core;
 namespace Pos.Data;
 
 /// <summary>
-/// Ghi hoá đơn ra file thay vì đẩy ra máy in.
+/// Writes the receipt to a file instead of pushing it to a printer.
 ///
-/// ponytail: đây là bản in duy nhất kiểm chứng được nếu không có phần cứng.
-/// Nội dung và luồng byte ESC/POS đã đúng và có test; thứ còn thiếu là
-/// **đường truyền** tới máy in, mà nó phụ thuộc máy thật:
-///   - Windows: mở cổng COM ảo của driver, hoặc ghi thẳng vào share máy in.
-///   - Android: SPP Bluetooth (BluetoothSocket) hoặc USB Host.
-///   - Máy in mạng: TCP tới cổng 9100.
-/// Thay lớp này bằng lớp mở đúng cổng đó là in được, không phải sửa gì ở trên.
+/// This is the only provable print path without hardware.
+/// The content and the ESC/POS byte stream are correct and tested; what is missing is the
+/// **transport** to the printer, which depends on the real device:
+///   - Windows: open the driver's virtual COM port, or write straight to the printer share.
+///   - Android: Bluetooth SPP (BluetoothSocket) or USB Host.
+///   - Network printer: TCP to port 9100.
+/// Replace this class with one that opens that port and printing works, with no change above.
 /// </summary>
 public sealed class FilePreviewReceiptPrinter : IReceiptPrinter
 {
@@ -25,8 +25,8 @@ public sealed class FilePreviewReceiptPrinter : IReceiptPrinter
         _folder = folder;
         _shopName = shopName;
 
-        // Máy in nhiệt bán ở Việt Nam thường nhận CP1258. .NET không nạp sẵn
-        // các bảng mã cũ nên phải đăng ký; máy nào không nhận thì lùi về UTF-8.
+        // Thermal printers sold in Vietnam usually accept CP1258. .NET does not load
+        // legacy code pages by default, so they are registered; a printer without it falls back to UTF-8.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         _encoding = TryGet(1258) ?? Encoding.UTF8;
     }

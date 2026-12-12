@@ -1,181 +1,157 @@
-# Hướng dẫn Quản lý
-
-> **2026-09-28 chuyển bill bị từ chối (Development/schema 1, Training):** Nếu bàn nguồn đổi mã đơn/trạng thái khi chuyển bill, bill và bàn đích phải giữ nguyên. Tải lại, đối chiếu bill/ca/bàn nguồn rồi nhờ hỗ trợ nếu không khớp; không sửa mã bàn trực tiếp. Core 21/21, WebView chuyển giỏ + bill split/merge/restart 2/2; UAT hai máy/Android/manual NOT RUN. Cập nhật binary/restart, không đổi config/schema/backup. Owner Training.
-
-> **2026-09-28 hủy thanh toán bill tại bàn (Development/schema 1, Training):** Chỉ hủy phiên chưa có giao dịch để sửa bill khi bàn vẫn giữ cùng mã đơn. Nếu bị báo xung đột, dừng thao tác, kiểm tra ca/bill/mã đơn/trạng thái bàn, nhờ hỗ trợ đối soát; không thu lại hoặc tự xóa mã bàn. Thử lại sau khi xác nhận chưa có payment attempt. Core 20/20, WebView hủy bình thường và thanh toán bàn 2/2; UAT hai máy/Android/manual NOT RUN. Cập nhật binary/restart, không đổi config/schema/backup. Owner Training.
-
-> **2026-09-27 thanh toán thành công nhưng chưa dọn được bàn (Development/schema 1, Training):** Nếu checkout báo “Đã lưu thanh toán; không cập nhật được trạng thái bàn”, giữ nguyên giao dịch Paid và không thu lại; đối chiếu bill, mã đơn, bàn và ca với lịch sử rồi nhờ quản lý/support đối soát. Không sửa SQLite hoặc xóa mã đơn trực tiếp. WebView 2/2, UAT live/manual NOT RUN; binary mới/restart, không đổi cấu hình/schema/backup. Owner Training.
-
-> **2026-09-27 checkout xung đột bàn (Development/schema 1, Training):** Nếu thanh toán báo bàn đã có bill/đơn khác, dừng xác nhận, kiểm tra bill/ca và mã đơn trên bàn; không xóa mã trong SQLite hoặc thu tiền lần nữa khi PayOS chưa rõ trạng thái. Tải lại và chỉ thử lại sau đối soát. Binary mới/restart, không đổi cấu hình/schema/backup; WebView 2/2, UAT live/manual NOT RUN. Owner Training.
-
-> **2026-09-27 đổi bàn giỏ chưa lưu (Development/schema 1, Training):** Nếu báo bàn đã thay đổi khi chọn bàn khác, giỏ vẫn gắn bàn nguồn: tải lại danh sách, đối chiếu đơn/ca và chỉ chọn bàn trống; không chỉnh mã đơn trực tiếp. Cập nhật POS rồi khởi động lại; không đổi cấu hình/schema/backup. Core 13/13, WebView conflict/retry + chọn bàn/restart 2/2, nhưng thao tác thật hai máy/Android và UAT độc lập NOT RUN. Owner Training.
-
-> **2026-09-27 bàn đang có đơn (Development/schema 1, Training):** Nếu thao tác bỏ/chọn lại bàn bị từ chối vì bàn Đang phục vụ/Chờ thanh toán còn mã đơn, đừng đổi mã hoặc sửa dữ liệu thủ công. Tải lại bàn, đối chiếu bill/ca và xác nhận thanh toán; báo hỗ trợ nếu giỏ và trạng thái bàn không khớp. Core 27/27, WebView checkout+chuyển bàn 2/2, guest QR→bill 1/1; chọn bàn/restart chưa PASS (CDP/UI readiness), hai máy/Android/manual NOT RUN. Không đổi cấu hình/schema/backup; cần binary mới/restart, đào tạo và UAT còn chờ.
-
-> **2026-09-27 bàn sau thanh toán (Development/schema 1):** Nếu bàn Cần dọn còn mã đơn, không đổi về Trống/Đang dùng từ màn bán hàng cũ; tải lại, đối chiếu hóa đơn/thanh toán và ngừng nhận đơn trên bàn đó; báo hỗ trợ để xử lý an toàn (chức năng dọn bàn có mã đơn đang giữ chỉ là probe, chưa phát hành). Không sửa trực tiếp mã đơn trong dữ liệu. Core 24/24, Windows WebView checkout tiền mặt + chuyển bàn 2/2 (`lan-status-paid-core-20260927.trx`, `lan-status-paid-webview-20260927.trx`); QR thật và hai máy LAN chưa kiểm thử. Không có cấu hình mới, cần binary mới/restart; đào tạo và UAT vẫn chờ. Owner Training.
-
-> **2026-09-27 bàn/đơn (Development/schema 1):** Khi chuyển bàn báo mã đơn đã thay đổi, tải lại bàn và đối chiếu bill/ca trước khi chuyển tiếp; không xóa mã đơn thủ công. Bàn lưu trữ chỉ khôi phục/xóa khi đã xác nhận không còn mã đơn và khu vực đang hoạt động. Core 8/8, Windows WebView 2/2 (`lan-table-remaining-writers-20260927.trx`, `lan-remaining-writers-webview-20260927.trx`); kiểm tra tay tại cửa hàng và hai máy LAN NOT RUN. Không thêm cấu hình; cập nhật ứng dụng rồi khởi động lại. Owner Training.
-
-
-> **Sửa bàn sau thanh toán — 2026-09-27 (Development/schema 1):** Màn Bàn cho phép đổi tên/số ghế của bàn Cần dọn nhưng giữ nguyên mã đơn; không chọn Trống hoặc Lưu trữ khi mã đơn còn gắn bàn. Nếu báo “Bàn đã thay đổi”, tải lại danh sách và kiểm tra bill/thanh toán trước khi sửa lại; không tự xóa mã đơn, sửa database hoặc hạ phiên bản. Kiểm thử Windows tự động: Core 6/6 và WebView 2/2 (sửa sau thanh toán/chặn lưu trữ); thao tác thật, nhiều máy, máy đã cài và UAT độc lập chưa chạy. Không thay đổi cấu hình, backup hay quyền; cập nhật POS và khởi động lại để có chặn mới. Owner Product Operations; last checked 2026-09-27.
-
-> **LAN đánh dấu bàn đã dọn — chỉ thử nghiệm nội bộ, 2026-09-27 (Development/schema 1):** POS tại cửa hàng **chưa có** nút hay chế độ Client/Server cho thao tác này; quy trình bàn hiện tại không đổi. Bản thử nghiệm chỉ kiểm tra trường hợp gửi cùng mã thao tác hai lần sau khi mất phản hồi, hai yêu cầu cùng lúc, quyền/ca/gói hết hạn và bàn còn mã đơn. Khi thanh toán, POS giữ mã đơn trên bàn chờ dọn; bản thử nghiệm chỉ cho dọn khi đơn đã thanh toán và bản ghi đơn gắn đúng bàn. Trường hợp thiếu đơn, nhầm bàn, hủy/hoàn tiền, bill vẫn mở hoặc phiên thanh toán chưa hoàn tất phải từ chối. Chưa có màn hình khách LAN và chưa kiểm thử toàn bộ thanh toán → dọn bàn trên WebView; không tự xóa mã đơn để vượt qua bước kiểm tra. Không tự bật dịch vụ, mở firewall hoặc dùng mã thử nghiệm để bán hàng. No impact tới thao tác, cấu hình, backup hay cập nhật máy cửa hàng; nghiệm thu hai máy/Android thủ công NOT RUN. Owner Product Operations.
-
-> **Bàn giao máy chủ — bản thử nghiệm, 2026-09-27 (schema 1):** Sau khi nhập backup sang máy mới, tài khoản có thể đăng nhập nhưng không bán được bằng thời gian dùng thử mới. Chỉ mở bán sau khi bên cấp bản quyền xác minh đúng quán/gói còn hạn, cấp lại tệp có chữ ký và nhập vào máy mới; giữ máy cũ đã khóa/tắt, không vận hành song song. Không xóa dữ liệu, file khóa hay hạ phiên bản để bỏ qua chặn. Tự động kiểm tra Windows đã xác nhận bị từ chối bán và giữ sản phẩm; cấp lại licence, Android và diễn tập độc lập NOT RUN. Owner Product Operations, last checked 2026-09-27.
-
-> **Android bản thử nghiệm — 2026-09-27 (Development/schema 1):** Bản APK mới tắt sao lưu tự động qua hệ thống Android/Google để tránh chuyển dữ liệu sang điện thoại thiếu khóa bản quyền. Trước khi cập nhật hãy tạo và kiểm tra bản sao lưu `.bbbackup` theo hướng dẫn; cập nhật tại chỗ, **không gỡ app hoặc xoá dữ liệu**. Bản backup hiện chưa đủ để kích hoạt POS trên máy khác: giữ máy cũ, liên hệ hỗ trợ nếu cần đổi máy và chưa bán trên cả hai máy. Đây chưa phải hướng dẫn nghiệm thu Android Server; thử chuyển máy/khôi phục trên thiết bị thật NOT RUN. Owner Product Operations; last checked 2026-09-27.
-
-> **2026-09-27 Android bản thử nghiệm (Development/schema 1; Product Operations):** Đã thử tạo quản trị viên, đăng nhập, mở ca và đăng nhập lại sau khi tắt/mở app trên emulator; bản này vẫn **không dùng tại cửa hàng**. Trạng thái bản quyền Android nay gắn khóa bảo mật với chính thiết bị, vì vậy không chuyển máy bằng cách chép thư mục hoặc file backup rồi mở bán. Nếu mất khóa/hiện lỗi bản quyền, giữ nguyên dữ liệu và liên hệ hỗ trợ để xác minh; không xoá dữ liệu thử lại. Giao diện đã tránh che thanh trạng thái trong ảnh chân dung; màn ngang, bàn phím và máy thật chưa kiểm. Chức năng khách hàng/LAN chưa có. Owner Product Operations; last checked 2026-09-27; UAT thủ công NOT RUN.
-
-> **2026-09-27 Android prototype startup (Development/schema 1; Product Operations):** Bản Android thử nghiệm đã sửa cách kiểm tra dung lượng phân vùng dữ liệu trước backup/migration; không đổi thao tác bán hàng, cấu hình hay giao diện. Nếu báo thiếu dung lượng, dừng sử dụng, bảo toàn dữ liệu/backup và liên hệ hỗ trợ; không xoá `pos.db3` hoặc marker để ép mở. APK mới mới qua smoke tiến trình, chưa qua kiểm thử thao tác Android (hộp thoại System UI không phản hồi xuất hiện ban đầu (đã đóng để xem màn hình thiết lập, chưa thử thao tác)); **không triển khai cho cửa hàng**. Sau khi giải phóng dung lượng, cần xác nhận đăng nhập, ca và backup/restart trên thiết bị thử nghiệm. Owner Product Operations; last checked 2026-09-27; UAT chưa chạy.
-
-> **2026-09-27 read-only tables LAN prototype (Development/schema 1, Product Operations): No impact.** No table screen, employee action or client setup changed: the internal TLS test endpoint is not started in the POS. Continue current table and waiter procedures. App integration 2/2 (synthetic licence), unchanged Windows startup 2/2; not manual or two-device acceptance. Existing US00/01/20/22/28/30/33/34 retests remain; no config/secret/schema/backup/installer/restart change.
-
-> **2026-09-27 pinned transport client prototype (Development/schema 1, Product Operations): No impact.** Client is internal, Windows test-only and not wired to POS; no menu/button or employee workflow. Continue using the existing waiter flow. App TLS integration 1/1 and unchanged startup 2/2 are not manual LAN/UAT; US20/22/28/30/33/34 retests remain outstanding. No config/secret/schema/backup/installer/restart impact.
-
-> **2026-09-27 (Development/schema 1, Product Operations): No impact.** HTTPS loopback transport proof is not started by POS and provides no manager or waiter/client workflow. Continue current waiter LAN; multidevice client not available. TLS App integration 1/1 and Windows startup 2/2 are not independent UAT; US20/22/28/30/33/34 retests from earlier changes remain. No config/secret/schema/backup/installer/restart impact from this probe.
-
-> **2026-09-27 (Development/schema 1, Product Operations; chưa dùng tại quán):** Kỹ thuật viên đã có công cụ nhập backup sang **profile POS mới trống** sau khi khóa máy cũ. Kiểm mã biên bản/checksum theo nguồn riêng, giữ máy cũ ngừng bán, không nhập đè dữ liệu đang có; sau nhập phải cấu hình lại lịch backup (mặc định tắt) và credential trên máy đích. Kiểm tài khoản, giấy phép, ca, đơn và báo cáo trước bán; lỗi phải ngừng và gọi hỗ trợ, không xóa khóa hoặc ghép SQLite. Core/CLI 10/10, Windows Debug login/menu 1/1; chưa kiểm hai thiết bị/Android/MSIX và nghiệm thu độc lập, US20/22/28/30/33/34 cần retest. No impact env/secret/schema/format/installer, cần restart binary mới. Owner Product Operations; `docs/deployment/LAN-HANDOVER.md`.
-
-> **2026-09-27 (Development/schema 1, Product Operations; chưa dùng tại quán):** Bản thử nghiệm CLI dành cho người triển khai có thể tạo backup bàn giao mới và khóa máy cũ sau khi dừng POS; quản lý **không** tự xóa/đổi tên file khóa hay chạy song song hai máy. Backup chứa dữ liệu nhạy cảm, phải giao bảo mật và đối chiếu checksum trên máy đích; chưa có thao tác khôi phục/kích hoạt máy đích tự động. Xem `docs/deployment/LAN-HANDOVER.md`. Core/CLI test 9/9, không thay cho nghiệm thu hai máy, Android hay manual US20/22/28/30/33/34; các ca liên quan RETEST REQUIRED. No impact config/schema/secret/backup format; binary mới cần restart, binary cũ có thể bỏ qua khóa.
-
-> **2026-09-27 (bản Development/schema 1, Product Operations, UAT độc lập chưa chạy):** Nếu yêu cầu bàn giao bị chặn vì DB lỗi, khôi phục đang chờ hoặc thanh toán chưa rõ, **dừng bàn giao** và gọi hỗ trợ để đối soát/kiểm backup; không xóa file `restore.pending.json` hoặc dấu khóa để thử lại. Chưa có chức năng tự bàn giao trong ứng dụng và không chạy hai máy bán song song. Core 7/7 và Windows process/WebView frozen-start/first-run 2/2, waiter 1/1, cart 1/1 là thử phần mềm; Android bản mới build timeout, thao tác thực tế nhiều máy và manual US20/22/28/30/33/34 NOT RUN/RETEST REQUIRED. Không có cấu hình/schema/secret/định dạng backup mới; backup và restart đúng bản đã kiểm tra trước khi thay máy.
-
-> **2026-09-27 (bản Development/schema 1; Product Operations; chưa thử bàn giao thực tế):** Chủ quán chọn **bàn giao server có giám sát**, không tự chuyển server khi mất Wi-Fi. Trước khi chuyển từ máy Windows/Android sang máy khác, ngừng bán trên máy cũ, đối chiếu mọi đơn/tiền/ca chưa rõ trạng thái, tắt app và gọi Deployment sao lưu, kiểm bản sao và thiết lập máy mới; tuyệt đối không bán song song trên hai bản dữ liệu. Nếu máy cũ báo đã khóa bàn giao, để máy tắt, không xóa file `.handover-frozen` hay dùng bản app cũ để mở lại. Khi cần quay về máy cũ, ngừng máy mới **trước**, giữ dữ liệu mới để đối soát và yêu cầu hỗ trợ xử lý, không tự ghép SQLite. Chưa có nút/quy trình chuyển máy hoàn chỉnh, Android APK mới hay nghiệm thu nhiều máy: chỉ vận hành POS hiện tại, không hứa hẹn chuyển server cho khách. Core 6/6 và Windows frozen-start 1/1 là kiểm thử phần mềm, không thay UAT; manual US20/22/28/30/33/34 RETEST REQUIRED/NOT RUN. Không đổi tài khoản, cấu hình, schema, secret hay định dạng backup; bản cập nhật cần sao lưu, tắt/mở lại.
-
-> **2026-09-27 (bản Development/schema 1; Product Operations; UAT độc lập chưa chạy):** Một thư mục dữ liệu POS trên máy chỉ được mở bởi một tiến trình cùng lúc. Trước khi cập nhật, khôi phục backup hoặc mở POS lại, hãy đóng ứng dụng cũ và đợi thoát hẳn; nếu thấy thông báo thư mục đang được dùng, không mở bản sao dữ liệu để tiếp tục bán mà liên hệ hỗ trợ xác định tiến trình còn chạy. Khóa cục bộ không bảo vệ trước hai máy dùng hai bản sao database và không phải chuyển server qua LAN. Sao lưu đã kiểm chứng trước cập nhật; không xóa file `.authority.lock` khi app chạy. No impact tới quy trình tính tiền, cấu hình, schema hay định dạng backup; manual US20/28/33/34 cần retest.
-
-> **2026-09-26 POS Windows/schema 1 (Product Operations):** Chức năng két tiền hiện tắt và không được hỗ trợ: không có nút tự mở/thử mở két trong Cài đặt hay Chẩn đoán. Không cần mua ngăn kéo. Bán hàng tiền mặt và in hóa đơn vẫn dùng bình thường; hãy kiểm bản in và sổ quỹ sau khi cập nhật/restart. Nếu bản cài vẫn hiển thị nút két, báo hỗ trợ và ghi phiên bản thay vì thử nối thiết bị. Không thay đổi backup, dữ liệu lịch sử hay cấu hình nhà cung cấp; manual US21/33/34 cần retest.
-
-> **2026-09-26 website ORKOI (bản Portal phát triển, schema 1):** Trang chủ có hai cột và hình thu ngân để giới thiệu cách hiển thị đơn; các con số, món và nút trong hình **chỉ minh hoạ**, không thể tạo hay thu tiền từ website. Xem gói qua **Bảng giá/Xem gói**, xem trang cài qua **Bản Windows/Tải và cài đặt**; Microsoft Store hiện chỉ mở tìm kiếm ORKOI, Google Play chưa có app. `/pricing` không lặp nút Store ở cuối. Nếu cần tra đơn cũ, dùng liên kết chân trang và kiểm mã đơn thật; không lấy mã mẫu #OR-8924 để đối soát. Pilot OFF: không chuyển khoản thuê bao theo hình mẫu. No impact POS bán hàng, sao lưu, license đã cấp, cấu hình hay gói cài; Owner Product Operations, browser synthetic 57/57, LICWEB-01/02/06/16/21/25/26 RETEST REQUIRED, UAT độc lập NOT RUN.
-
-> **2026-09-25 Portal ORKOI navigation:** Header/footer nay hiển thị danh sách điều hướng nhất quán bằng component Shadcn; trên màn nhỏ, bốn link chính chia hai hàng. Dùng Tab/Enter hoặc chạm để mở giá, cài đặt, hỗ trợ, tài khoản; khi JavaScript không chạy, link vẫn mở trang đầy đủ. Nếu thiếu link sau cập nhật, refresh, thử URL `/pricing` hoặc `/account`, rồi báo hỗ trợ; đừng chuyển tiền lần hai khi chưa đối soát đơn. Không đổi chức năng POS tại quầy, dữ liệu/licence, config, backup hay cài đặt Windows. Edge synthetic 57/57, manual LICWEB-01/02/06/16/21/25/26 RETEST REQUIRED. Owner Product Operations, schema 1.
-
-> **2026-09-25 website ORKOI · Unpoly + Shadcn:** Link Giá, Hỗ trợ, Cài đặt và Trang chủ nay mở nhanh phần nội dung, có thể dùng Tab/Back và vẫn mở trang bình thường khi tắt JavaScript. Chọn gói vào trang tài khoản rồi nhập email và bấm link dùng một lần; không điền mật khẩu. Khi chủ tài khoản tải licence kỳ/tra cứu đơn cũ, đó vẫn là tải/nộp trang đầy đủ; không đóng trang lúc chờ thanh toán và không thử chuyển khoản thêm nếu không thấy kết quả, hãy đối chiếu theo mã đơn. Nếu trang đổi không đúng hoặc báo lỗi, refresh rồi liên hệ hỗ trợ với mã đơn đã che PII. Pilot OFF: không thanh toán thuê bao. No impact đối với POS tại quầy, licence đã cấp, cấu hình, schema, backup và gói cài; manual LICWEB-01/02/06/16/21/25/26 RETEST REQUIRED. Owner Product Operations; evidence Edge synthetic 57/57, HTTPS/live UAT NOT RUN.
-
-> **2026-09-25 ORKOI website:** Tên website/gói mới là ORKOI, bố cục trang đầu đổi sang hai mảng trắng/xanh; thao tác xem giá ở `/pricing`, lấy link email tại `/account`, tra đơn cũ ở chân trang không đổi. File `.bblicense`, mã đơn và tên publisher trong gói cài vẫn là phiên bản đã phát hành; khi hướng dẫn khách mở POS, dùng tên đang hiển thị trên máy của họ. Pilot thanh toán chưa mở; không yêu cầu chuyển khoản. No impact đối với bán hàng, backup, cấu hình, schema, POS installer; owner Product Operations, manual website UAT RETEST REQUIRED.
-
-> 2026-09-25 Portal UI update: ZANA website puts plan comparison only on `/pricing`; account access remains via emailed one-time link, even with new checkout disabled. Existing one-time licences remain valid; use footer **Tra cứu đơn cũ** to retrieve an issued file. `/portal` redirects to pricing; installer instructions are under Tải và cài đặt. No POS workflow, config, data format or backup change. Website/UI manual retest required; pilot is not open for payments.
-
-**Mở ca — nhập tiền đầu ca (desktop development/schema 1, 2026-09-25):** Nhập hoặc dán số tiền VND, chữ/ký tự không phải số sẽ bị lọc ngay khi gõ; màn hình thêm dấu phân cách hàng nghìn. Trống hoặc lớn hơn 999.999.999.999 ₫ thì báo lỗi dưới ô, không tạo ca. Sau khi bấm **Bắt đầu ca**, kiểm tra ca và tiền đầu ca đã lưu trước khi thử lại nếu phản hồi chậm; không mở trùng. Phiên bản desktop mới phải được cập nhật sau backup và khởi động lại; không cần thay cài đặt hay quyền. Owner Product Operations; US00-05/09…16 manual RETEST REQUIRED; bUnit/WebView tự động không thay kiểm tra gõ, dán, blur, restart trên máy thử.
-
-**HĐĐT Xinvoice — bản thử nghiệm 2026-09-25, schema 1:** Sau khi có pháp nhân và tài khoản Casso/Xinvoice, người quản trị nhập `app_id`/`app_secret` trong Cài đặt (không gửi qua chat), nhập ký hiệu hóa đơn đã được cấp, bấm kiểm tra kết nối. Kiểm tra kết nối **không** chứng minh quyền phát hành; chưa bật Mandatory hoặc dùng cho đơn thật trước khi kế toán xác nhận hồ sơ, ký hiệu và UAT provider. Bản thử nghiệm chỉ tự xuất đơn không thuế, không giảm giá/phí, khớp tổng thanh toán. Nếu mất phản hồi hoặc thấy **Chưa rõ**, giữ nguyên yêu cầu, tra cứu bằng mã đơn trên cổng Xinvoice và hỏi Casso; không nhấn phát hành lại. Điều chỉnh, tải file và gửi lại email thực hiện trên cổng nhà cung cấp. Đơn SePay cũ không chuyển thành Xinvoice và phải đối soát riêng. Owner: Product Operations; live issuer evidence NOT RUN; no impact to PayOS or data schema.
-
-**Checkout (desktop candidate 2026-09-24):** Gắn/đổi khách tại màn hình **Bán hàng** trước khi thanh toán; checkout không lặp ô khách hàng, nhưng hồ sơ đã gắn vẫn đi vào đơn đã trả. Bên cạnh **Đơn hàng**, nhấn **Ghi chú** để nhập/sửa; **Hủy** bỏ thay đổi, **Lưu ghi chú** đưa ghi chú vào đơn khi thanh toán. Sau khi đơn đã chốt không sửa ghi chú ở checkout. QR không hiển thị tham chiếu trong giao diện checkout; khi lỗi cần hỗ trợ đối soát theo mã đơn và reference đã lưu ở dữ liệu thanh toán/đối soát, không tạo QR hoặc yêu cầu trả thêm.
-
-**QR PayOS (candidate 2026-09-25, schema 1):** Chọn **QR** để POS tự tạo mã. Khi PayOS xác minh đúng chữ ký, reference và **toàn bộ số tiền**, POS **tự lưu đơn** và chuyển về Bán hàng; không cần nhấn **Xác nhận thanh toán** lần nữa. Nếu chưa xác minh/mất mạng, giữ nguyên đơn, dùng **Kiểm tra lại** cùng reference; không yêu cầu khách chuyển lần nữa. Sau restart hình QR có thể mất nhưng reference vẫn dùng để tra cứu. Nếu PayOS đã báo PAID mà POS chưa lưu đơn, **không quét/chuyển lại**; kiểm tra đối soát rồi thử xác nhận lại trên cùng phiên hoặc liên hệ hỗ trợ. Nếu chỉ in lỗi, đơn đã paid và có thể in lại. Split tiền mặt + QR, tiền mặt và thẻ độc lập vẫn cần thu ngân xác nhận. Owner xác nhận ngày 2026-09-25 đã thử trên bản cài mới: PayOS báo thành công và POS tự lưu đơn không cần bấm xác nhận (**US25-01 PASS lịch sử do owner xác nhận; RETEST REQUIRED trên bản có xử lý licence hết hạn 2026-09-25**). Chưa có xác nhận riêng về lỗi lưu/in, thanh toán kết hợp hay đối chiếu sao kê độc lập; kiểm theo quy trình hỗ trợ trước khi dùng cho ca bán rộng.
-
-**Thanh toán kết hợp (desktop candidate 2026-09-24):** Mặc định POS chỉ hiện các cách thanh toán riêng; Kết hợp (tiền mặt + PayOS QR) được ẩn cả trong checkout lẫn cài đặt. Khi cửa hàng thực sự cần, quản trị triển khai đặt `POS_SPLIT_CASH_QR_ENABLED=1` và khởi động lại POS; vẫn cần bật Tiền mặt và cấu hình PayOS hợp lệ. Tắt flag không xóa lịch sử hay giao dịch split đang chờ: kiểm tra đúng reference cũ trước khi xác nhận, không yêu cầu khách chuyển lần hai. Cấu hình chuẩn: [CONFIGURATION.md](../deployment/CONFIGURATION.md). UAT thực tế chưa ký.
-
-**HĐĐT Xinvoice bản Debug (2026-09-25, development/schema 1):** Cài đặt → Máy in & hóa đơn → HĐĐT Tùy chọn → Xinvoice; bản Debug chỉ tạo nháp, không phát hành thật. Chỉ người phụ trách duyệt trên cổng Xinvoice; nháp không phải hóa đơn hợp pháp. Trước khi thử phải rotate secret đã lộ, nhập credential mới trên máy thử, cấp scope draft + read nhưng không cấp issue. Nếu báo chưa rõ, kiểm tra trên Xinvoice theo mã đơn, không bấm tạo lại. Bản Release vẫn gọi phát hành thật, chưa nghiệm thu; không dùng với khách. Không thay cấu hình hệ thống/schema/backup, cần cài bản desktop mới và restart. Owner Product QA, chưa có UAT độc lập.
-
-**Bảng giá website (2026-09-25 candidate):** quán tự cài xem giá tháng/năm của 4 gói; muốn hỗ trợ cài đặt xem 4 báo giá gói năm đầu tại `/pricing` rồi liên hệ ORKOI, **không thanh toán gói triển khai trên website**. Đây không phải mua vĩnh viễn: hết năm đầu cần gia hạn thuê bao theo giá được thông báo tại thời điểm đặt kỳ mới. Thiết bị, VAT, lịch hỗ trợ và phạm vi nhập menu phải được xác nhận riêng; pilot đang tắt thì không chuyển khoản. Không cần mua máy của ORKOI, nhưng phải kiểm tương thích thiết bị trước khi cam kết.
-
-**Website ZANA (2026-09-24 candidate):** Khách chọn gói trên `/pricing`, nhập email ở `/account` và mở link xác minh một lần (15 phút) trước khi xem đơn của mình. Không yêu cầu tạo mật khẩu. Chưa hướng khách chuyển khoản: pilot thanh toán mặc định tắt, quyền theo gói trong POS chưa hoàn tất. Website không còn trang backup; chỉ thực hiện sao lưu/khôi phục theo mục **Sao lưu & khôi phục** của ứng dụng và quy trình dưới đây. Licence vĩnh viễn đã cấp giữ nguyên. Operator owner: Product Operations; synthetic Portal 55/55; email thực, PayOS, triển khai độc lập NOT RUN.
-
-**Gói thuê bao — bản thử 2026-09-25 (development/schema 1):** Chưa mua gói mới để dùng thật: pilot thu tiền mặc định tắt, menu desktop/mobile ẩn các mục ngoài gói sau khi import licence đã ký hoặc khởi động lại; trong màn bán hàng cũng ẩn tạo/gắn khách, chuyển bàn, gửi bếp, coupon/khuyến mãi và đổi điểm nếu gói không có quyền tương ứng (giảm thủ công vẫn là thao tác bán hàng). Nếu licence thuê bao hết hạn khi khách đã chuyển khoản PayOS cho **QR đầy đủ đã tạo trước hạn**, dùng **Kiểm tra lại** trên đúng tham chiếu cũ, không tạo QR mới; POS chỉ lưu đơn sau xác minh provider. Đối soát với ngân hàng và gia hạn nếu giao dịch vẫn Pending/Unknown; bán hàng mới bị chặn. Mở URL trực tiếp của module ngoài gói cũng bị từ chối. Hỗ trợ, cài đặt và sao lưu vẫn dùng được theo quyền/toggle để gia hạn và xuất dữ liệu. server tự chặn gói thiếu `self-order`/`waiter-lan` khi gửi yêu cầu QR hay tạo/sửa bill waiter và chặn nhập/hoàn tất đơn online khi gói thuê bao thiếu `sales` hoặc hết hạn. Đơn online đã nhập nhưng chưa hoàn tất phải đợi gia hạn; không ghi nhận đã thanh toán ở POS cho đến lúc hoàn tất. Việc giới hạn tính năng chưa hoàn tất ở mọi đường ghi dữ liệu. Khi một trang báo không đủ quyền, quản lý kiểm riêng quyền nhân viên và gói/hạn dùng ở Hỗ trợ; không đổi gói bằng cách sửa file/SQLite, không trả tiền lần nữa nếu giao dịch PayOS đang chờ. Trước cập nhật sao lưu, cài đúng bản desktop và khởi động lại; quay về bản đã duyệt chỉ theo hướng dẫn Support, không dùng để lách licence. No impact đến dữ liệu/backup/uninstall hay cài đặt của cửa hàng từ lát thử này; kiểm thử máy Store và Android chưa chạy.
-
-**Bản quyền — 2026-09-25 (development/schema 1):** Ở **Hỗ trợ**, chọn file `.bblicense` rồi **Kích hoạt**. File rỗng, JSON sai, chữ ký sai, ngày không hợp lệ hoặc licence cũ hơn sẽ báo lỗi ngay dưới ô file và không thay bản quyền đang dùng. Chọn lại file hợp lệ, không tạo giao dịch mua mới chỉ để thử lỗi. Sau khi nhập, đóng/mở lại POS và xem trạng thái cùng mã licence ở **Hỗ trợ**. Licence hết hạn chặn bán mới nhưng vẫn mở màn hình hỗ trợ; không có kênh cập nhật thì không có gói tải. Đây là hướng dẫn bản desktop mới: Windows WebView 4/4 (gồm file quá cỡ, nhấn hai lần và retry update bị từ chối kết nối), POS quyền 2/2; chưa xác nhận trên MSIX production, máy sạch hoặc update/rollback. Owner Product QA; backup/config/schema không đổi, desktop cần cập nhật.
-
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
-
-## Ghi chú bản thử bảo vệ installer — 2026-09-24
-
-No impact đến thao tác quản lý, quyền, dữ liệu và sao lưu: `-ProtectAssemblies` chỉ là tùy chọn build thử của người triển khai, không phải cài đặt tại cửa hàng. Không cài bản protected MSIX khi chưa có gói được Microsoft Store phân phối, kết quả thử chức năng trên gói đã cài và phê duyệt US-20 (chứng thư production riêng chỉ áp dụng nếu sau này phát hành trực tiếp); khi hỗ trợ lỗi khởi động/licence sau cập nhật, giữ backup và liên hệ Deployment theo [runbook](../support/RUNBOOKS.md). Phiên bản/schema: current development build/1; owner: Product Operations; bằng chứng: US-20 guide 2026-09-24; chưa được dry-run độc lập.
-
-## Chọn gói licence cho quán — đề xuất 2026-09-24
-
-Lite dự kiến đủ các tác vụ hằng ngày: quản lý món/thực đơn, bán hàng/thanh toán, đơn hàng/bill đang mở, bàn/khu vực, hồ sơ khách hàng và khuyến mãi; Mini chỉ dành cho bán tại quầy không quản lý bàn. Standard gồm Lite và thêm đặt bàn, QR tự gọi món, thiết bị phục vụ LAN, nhân sự và giá nâng cao;  Pro F&B thêm kho/công thức, loyalty và báo cáo chi nhánh bằng file. Backup local và báo cáo cơ bản có trong cả bốn gói. Trang tài khoản/checkout/tải licence kỳ chỉ có trong pilot tắt mặc định; chưa qua PayOS thật và chưa khóa quyền gói trong POS, nên thao tác vận hành không đổi. **Website bản thử này đã dừng tạo đơn mua một lần mới**; các file licence vĩnh viễn đã cấp vẫn hoạt động và có thể tra cứu/tải lại theo mã đơn + số điện thoại. Giá thuê bao được cấu hình trên server (mặc định 39/69/99/149 nghìn đồng/tháng, giá năm mặc định bằng 10 tháng nhưng có thể cấu hình riêng), hiển thị 16 hàng chức năng Có/Không (ba hàng thực đơn/bán hàng/bill cùng quyền `sales`) nhưng **chưa mở bán chính thức** — không thu định kỳ hay hứa tự động gia hạn với khách. Xem [ma trận đề xuất và giới hạn hiện tại](../product/PLAN-FEATURES.md): phiên bản này **chưa kiểm soát quyền module đồng nhất trên route/store**; không hứa với quán rằng mua Lite đã khóa toàn bộ module Pro cho đến khi có bản ký tin cậy qua retest. Không cam kết giới hạn chi nhánh/thiết bị theo con số của gói cũ: chính sách thuê bao còn TBD. Không hướng khách mới đến `/portal` để mua một lần nữa; dùng trang `/pricing` để xem gói, và `/contact` khi pilot thuê bao chưa mở. Chủ đơn cũ giữ mã đơn, số điện thoại và link tải licence, không chia sẻ chúng công khai. No impact đến cách thao tác POS, schema, backup hay đường dẫn dữ liệu; cần đào tạo người bán về thay đổi diễn đạt gói trước khi giới thiệu giá. Owner: Product Operations; evidence: US-20 synthetic tests 2026-09-24; chưa dry-run độc lập.
-
-## Khi nào dùng và quyền
-
-Dành cho **Quản lý**. Quyền tối thiểu điển hình: `SettingsManage và các quyền phê duyệt`; quản lý phải cấp theo nhiệm vụ, đăng xuất/đăng nhập lại sau khi đổi role. Action bị ẩn hoặc **Không có quyền truy cập** là fail-closed, không phải lỗi cần lách.
-
-## Quy trình chuẩn
-
-Quản lý menu/người dùng/ca/khuyến mãi/kho/đặt bàn; phê duyệt override/correction; xem report; chạy backup và diagnostic.
-
-1. Xác nhận đúng người dùng, cửa hàng, ngày nghiệp vụ và ca; không dùng chung tài khoản.
-2. Đọc badge/trạng thái trước action. `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified` và `No-Go` cần xử lý theo nghĩa hiển thị.
-3. Thực hiện action một lần, chờ kết quả, rồi xác minh cả UI và dữ liệu/report/audit liên quan.
-4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
-5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
-
-## Quản lý bàn và khu vực
-
-- Tên khu vực phải duy nhất sau khi bỏ khoảng trắng thừa và không phân biệt hoa/thường. Tên bàn phải duy nhất trong cùng khu vực theo quy tắc tương tự; cùng tên ở hai khu vực khác nhau vẫn hợp lệ.
-- Nếu dữ liệu cũ đã có tên trùng, đổi tên từng bản ghi hiện có trước khi tạo/sửa thêm. Không sửa SQLite trực tiếp; sao lưu rồi dùng màn **Bàn** hoặc liên hệ hỗ trợ nếu không thể phân biệt bản ghi.
-- Thay đổi này không thêm cấu hình, không đổi schema và không yêu cầu restart; dữ liệu bàn/bill/order snapshot hiện có được giữ nguyên.
-
-## Quản lý menu, tùy chọn và combo
-
-**Điều khiển icon (bản desktop dev/schema 1, 2026-09-25):** Nhóm nút phân trang của Khách hàng/Bàn/Đơn hàng/Lịch sử chỉ có mũi tên *trong* nút Trước/Sau; nút ở trang đầu/cuối vẫn bị khóa đúng trạng thái. Kho chỉ hiện icon X trong **Hủy sửa** khi đang sửa, không có icon X đứng riêng khi tạo mới. Dialog Hủy/hoàn tiền không có icon X rời trước các lựa chọn. Nếu vẫn thấy icon rời sau khi cập nhật và khởi động lại desktop, chụp màn hình đã che dữ liệu rồi báo hỗ trợ; không chỉnh SQLite. Không đổi số trang, kết quả lọc hoặc ledger. Owner Product Operations; manual màn hẹp/bàn phím chưa xác nhận.
-
-- Dưới danh sách món, dùng **Trước** / **Sau** để chuyển trang; mỗi nút có một mũi tên và số trang nằm giữa. Trang đầu khóa **Trước**, trang cuối khóa **Sau**; đổi bộ lọc đưa danh sách về trang đầu. Nếu còn mũi tên đứng riêng ngoài nút, kiểm tra phiên bản ứng dụng rồi báo hỗ trợ (bản desktop development/schema 1, 2026-09-25).
-- Tên danh mục, món, nhóm tùy chọn và combo phải duy nhất, kể cả so với mục **Đã lưu trữ**. Khi trùng mục đã lưu trữ, hãy khôi phục mục đó hoặc xác nhận xóa vĩnh viễn trước; không tạo tên biến thể để lách kiểm tra.
-- Với nhiều món dùng chung option, mở **Áp tùy chọn hàng loạt**, chọn **Thêm** hoặc **Gỡ**, chọn nhóm và món; có thể thêm nhanh toàn bộ món của một danh mục. Kiểm tra badge option trên từng món sau khi áp dụng.
-- **Lưu trữ** giữ mục để khôi phục. **Xóa** chỉ có trên mục đã lưu trữ và cần xác nhận; sao lưu trước thao tác xóa hàng loạt hoặc dữ liệu khách hàng quan trọng.
-- Lưu trữ nhóm tùy chọn sẽ gỡ assignment của nhóm khỏi các món. Lịch sử đơn đã thanh toán vẫn dùng snapshot cũ; không sửa catalog để thay đổi lịch sử.
-- Nếu dialog báo lỗi, sửa ngay field viền đỏ và thông báo bên dưới. **Hủy** không lưu dữ liệu; sau conflict có thể sửa dữ liệu rồi lưu lại mà không tạo bản ghi trùng.
-
-## An toàn dữ liệu local
-
-- Mở **Sao lưu & khôi phục**, chọn **OneDrive**, **Google Drive** hoặc **USB / NAS / thư mục khác**, sau đó bật lịch backup. POS tự phát hiện cloud client phổ biến; nếu chưa tìm thấy, cài/đăng nhập ứng dụng provider rồi dùng **Chọn thư mục** để chọn thư mục đồng bộ, không cần nhập đường dẫn thủ công. Không chỉ lưu cùng ổ vật lý với database.
-- Chạy **Sao lưu ngay** ở đầu trang hoặc **Sao lưu thủ công** trong thẻ trạng thái lần đầu và xác nhận không còn cảnh báo chưa có backup. Thông báo thành công của POS chỉ có nghĩa file `.bbbackup` hoàn chỉnh đã được tạo trên máy; phải chờ ứng dụng cloud báo đồng bộ xong và kiểm tra file trên website OneDrive/Google Drive. Ứng dụng cảnh báo nếu lịch tắt, backup chưa từng thành công, lần chạy gần nhất lỗi hoặc quá hạn.
-- Khi lịch đã cấu hình, kết ca thành công sẽ tạo thêm backup. Nếu ca đã kết nhưng backup lỗi, giữ nguyên kết quả ca, ghi lại thông báo và sửa thư mục/quyền ghi rồi chạy backup thủ công; không kết ca lần nữa để thử.
-- Trước restore, kiểm tra preview phải đúng tổ chức/chi nhánh/thiết bị và app/schema tương thích. Không chọn chính file database đang chạy làm điểm đến backup. Package hỏng/hash sai phải bị từ chối mà không đổi dữ liệu live; nếu restore lỗi, đóng/mở lại app và xác nhận không còn trạng thái phục hồi chờ xử lý trước khi retry. Khi restore được xếp lịch, toast chỉ xác nhận ngắn gọn; đường dẫn safety backup đầy đủ nằm trong alert trên trang và phải xuống dòng, không được che hoặc làm tràn giao diện.
-- Sau restore và restart, kiểm tra order/ca/report cùng tài sản người dùng (ví dụ ảnh món), rồi tạo backup mới trước khi mở bán.
-- File backup thuộc quyền sở hữu của khách hàng và không tự gửi lên cloud Pos.
-
-## Thiết lập cửa hàng và nhập dữ liệu ban đầu
-
-- Sau khi tạo quản trị viên đầu tiên, đăng nhập và mở ca, app mở `/store-setup`. Wizard tám bước lưu tiến độ trên máy; có thể bấm **Vào bán hàng** và quay lại **Nhập dữ liệu → Hướng dẫn thiết lập** để tiếp tục, không cần hoàn tất mọi tích hợp trước khi dùng local sales.
-- Mở **Nhập dữ liệu** và dùng đúng template CSV được app cung cấp cho danh mục, món, option, khách hàng, nguyên liệu, tồn đầu kỳ và nhà cung cấp. CSV v1 là format canonical; XLSX chưa được hỗ trợ. Preview toàn bộ lỗi trước khi commit.
-- Chọn rõ policy duplicate: **Từ chối** để dừng an toàn, **Bỏ qua** để giữ bản ghi cũ, hoặc **Cập nhật** để thay dữ liệu có cùng stable key. Không đổi policy giữa preview và commit.
-- Import theo thứ tự phụ thuộc; rollback batch mới nhất trước. Nếu app báo có batch phụ thuộc mới hơn, không sửa/xóa SQLite: rollback dependency trước hoặc giữ nguyên và escalation.
-
-## Công thức, trừ kho và giá vốn
-
-- Khai báo một đơn vị canonical cho từng nguyên liệu và dùng đúng đơn vị đó trong tồn đầu kỳ, nhập hàng và công thức. Phiên bản này chưa tự quy đổi `kg↔g` hoặc `l↔ml`; cần chuẩn hóa dữ liệu trước khi import.
-- Công thức biến thể thay thế công thức mặc định của món. Với combo, mỗi component dùng công thức product/variant của chính component; kiểm tra tồn thử trước khi mở bán.
-- Không lưu trữ nguyên liệu đang được dùng bởi món còn bán. Nguyên liệu inactive sẽ chặn movement bán để tránh trừ kho thiếu một phần; cập nhật công thức hoặc kích hoạt lại nguyên liệu trước khi retry.
-- Giá vốn `0` chỉ được coi là đã biết khi có phiếu nhận hàng giá `0` hợp lệ (ví dụ hàng tặng). Tồn tạo bằng kiểm kê nhưng chưa có giá phải tiếp tục hiện cảnh báo thiếu giá vốn; không nhập receipt giả để làm báo cáo “đủ”.
-- Hoàn một phần/toàn bộ hoặc hủy giao dịch tạo movement đảo tương ứng và giữ movement gốc. Không điều chỉnh/xóa ledger bằng SQLite; đối chiếu order code, actor, ca và lý do trong lịch sử.
-
-## Duyệt một lần cho đổi giá và bán vượt tồn
-
-- Thu ngân có thể mở yêu cầu nhưng không thể tự duyệt. Quản lý nhập tài khoản/mật khẩu trực tiếp trong dialog; mật khẩu bị xóa ngay sau lần thử và không được lưu vào đơn hoặc audit.
-- **Đổi giá:** kiểm tra món, giá trước/sau và lý do trước khi duyệt. Nếu để trống lý do hoặc nhập giá không hợp lệ, sửa tại chính ô báo lỗi trước khi duyệt; không xác nhận một đơn chưa có lý do. Audit của đơn lưu riêng người yêu cầu và người duyệt.
-- **Bán vượt tồn:** chỉ duyệt sau khi kiểm tra số thiếu và lý do nhập bù. Phê duyệt chỉ áp dụng cho món/combo và số lượng đang hiển thị; muốn tăng số lượng phải tạo lần duyệt mới.
-- Không đọc mật khẩu cho thu ngân, không dùng chung tài khoản và không duyệt khi lý do mơ hồ. Sau thanh toán, đối chiếu movement kho, mã order và audit requester/approver.
-
-## Báo cáo chi nhánh (chuỗi nhỏ, không cloud)
-
-- Mỗi chi nhánh chạy database riêng. Cuối kỳ, mở **Báo cáo chi nhánh**, chọn đúng kỳ và lưu file `.posreport` vào thư mục gửi cho quản lý chuỗi.
-- File có checksum SHA-256 nên thay đổi ngoài ý muốn sẽ bị từ chối khi tổng hợp. Đây không phải chữ ký số; chỉ nhận file qua kênh nội bộ đã duyệt và không chỉnh sửa file bằng tay.
-- Ở bộ chọn ngày, bấm ngày trong Calendar và nhìn lại ngày hiển thị trên nút trước khi xuất (nhất là kỳ qua tháng). File JSON sai/thiếu, rỗng hoặc quá 8 MB sẽ hiện tên file và lý do; các file hợp lệ còn lại vẫn được tổng hợp. Người chỉ có quyền `Reports.Orders` có thể xuất nhưng không được nhập/tổng hợp. Nếu không thấy file vừa chuyển, kiểm tra thư mục/đường dẫn rồi chọn lại file, không chỉnh sửa file gốc.
-- Tại quản lý chuỗi, cần quyền `Data.ImportManage` để chọn nhiều file và xem tổng hợp. Export ID trùng hoặc bản xuất lại cùng chi nhánh/kỳ bị bỏ qua; kỳ chồng lấn cùng chi nhánh và file thuộc tổ chức khác bị từ chối.
-- Không có đồng bộ realtime hoặc lịch sử import: mỗi lần tổng hợp phải chọn trọn bộ file của kỳ, tự đối chiếu đủ chi nhánh và đọc toàn bộ cảnh báo trước khi dùng số liệu.
-- Sau khi xuất/nhập, đối chiếu doanh thu hôm nay, đơn trong lịch sử và sổ quỹ ở **từng chi nhánh**; nhập báo cáo không được tạo đơn/bút toán. Trước khi restore từ `.bbbackup`, đóng mọi công cụ ngoài POS đang mở database SQLite, làm theo quy trình backup/restore và kiểm lại ba màn hình sau khi khởi động lại. Không restore trên dữ liệu thật chỉ để thử báo cáo.
-
-## Không được làm
-
-Không chia sẻ secret, không ép restore khi payment unresolved, không xem preview/loopback là chứng nhận thiết bị. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.
-
-## Lỗi thường gặp và xử lý an toàn
-
-- **Validation:** sửa đúng field được báo; không refresh liên tục hoặc nhập dữ liệu thật để thử.
-- **Pending/Unknown:** tra cứu provider/record hiện có; dừng thu hoặc phát hành lại cho tới khi có kết quả xác định.
-- **Mất mạng/thiết bị:** kiểm tra nguồn/cáp/media/config đã duyệt, retry đúng một lần; local counter không liên quan vẫn hoạt động.
-- **Conflict/record đã đổi:** tải lại, so sánh revision/trạng thái, áp dụng lại thay đổi có chủ đích.
-- **Access denied:** liên hệ quản lý; không mượn tài khoản. Gửi support correlation ID và diagnostic đã redaction khi được yêu cầu.
-
-## Bài thực hành và tiêu chí đạt
-
-**Bài tập:** Cấu hình một flow, từ chối thao tác thiếu lý do, đối soát report/cash/audit và xuất diagnostic đã redaction.
-
-Đạt khi học viên tự hoàn tất flow, giải thích các badge quan trọng, giữ nguyên miền không liên quan, biết stop condition/escalation và không để lộ PII/secret. Người đào tạo ghi kết quả vào [TRAINING-AND-HANDOVER.md](TRAINING-AND-HANDOVER.md).
-
-## Offline, provider và thiết bị
-
-Các flow local tiếp tục khi cloud/provider không dùng được trừ action vốn cần provider. Preview/loopback chỉ chứng minh software path; thiết bị và provider production cần sign-off. Cấu hình xem tại [CONFIGURATION.md](../deployment/CONFIGURATION.md), xử lý sự cố tại [RUNBOOKS.md](../support/RUNBOOKS.md).
+# Manager guide
+
+**Applies to:** app 1.0.0, schema 1 · **Audience:** shift manager / back-office manager · **Owner:** Product Operations ·
+**Last reviewed:** 2026-12-12
+
+> Written for the real Windows POS. Every screen name is the on-screen Vietnamese label, because the application ships in
+> Vietnamese. Configuration details live in [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md); incident
+> procedures live in [`../support/RUNBOOKS.md`](../support/RUNBOOKS.md).
+
+## When to use it, and what rights you need
+
+The manager runs the day: menu, users, shifts, promotions, inventory, reservations, overrides and corrections, reports,
+backup and diagnostics. Typical minimum rights are `SettingsManage` plus the specific approval permissions; grant by task
+and ask the user to sign out and back in after a role change. A hidden action or **Không có quyền truy cập** is
+fail-closed behaviour, not a bug to work around.
+
+## The standard loop
+
+1. Confirm the right user, shop, business date and shift. Never share an account.
+2. Read the badge/state before acting. `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified` and `No-Go` all
+   mean something.
+3. Perform the action once, wait for the result, then verify both the UI and the downstream data/report/audit.
+4. After a restart or network loss, reopen the existing record; do not create a replacement before you know the old state.
+5. At handover, state what is unfinished and pass the correlation/order/reference with PII masked.
+
+## Tables and areas
+
+- An area name is unique across the shop after trimming and case folding; a table name is unique inside its area by the same
+  rule (the same table name in two areas is fine).
+- If legacy data already contains duplicates, rename the existing records before adding more. Do not edit SQLite directly:
+  back up, then use **Bàn** or escalate if two records cannot be told apart.
+- Table/bill/order snapshots already stored stay as they are.
+
+## Menu, options and combos
+
+- Pagination buttons (**Trước** / **Sau**) carry the arrow inside the button; the first page disables **Trước** and the
+  last page disables **Sau**, and changing a filter returns to page one. An arrow sitting outside a button means you are
+  running an older build.
+- Category, product, option-group and combo names are unique — including against archived items. If the name collides with
+  an archived record, restore it or delete it permanently first; never invent a variant name to bypass the check.
+- When many products share options, use **Áp tùy chọn hàng loạt** → **Thêm**/**Gỡ** → group and products (you can add every
+  product of a category at once), then verify the option badge on each product.
+- **Lưu trữ** keeps an item for restore. **Xóa** exists only for archived items and needs confirmation; back up before a
+  bulk delete or before touching customer data.
+- Archiving an option group removes its assignment from products. Paid orders keep their snapshot; never edit the catalogue
+  to change history. A red-bordered field with a message below it is field-local: fix it and save again — **Hủy** discards,
+  and a conflict can be corrected and retried without creating a duplicate.
+
+## Local data safety
+
+- Open **Sao lưu dữ liệu** and pick **OneDrive**, **Google Drive** or **USB / NAS / thư mục khác**, then enable the backup
+  schedule. The POS detects common cloud clients; if none is found, install/sign in to the provider app and use **Chọn thư
+  mục**.
+- Run **Sao lưu ngay** at the top of the page (or **Sao lưu thủ công** in the status card) and confirm the "no backup yet"
+  warning disappears. A success message means a complete `.bbbackup` exists on the machine; wait for the cloud client to
+  upload it before relying on it.
+- With a schedule configured, closing a shift also creates a backup. If the shift closes but the backup fails, keep the
+  shift result, note the message, fix the folder/permissions and run a manual backup — do not close the shift again.
+- Before a restore, check that the preview names the right organisation/branch/device and a compatible app/schema. Never
+  choose the live database file as a backup destination. A corrupt or hash-mismatched package must be refused without
+  touching live data; after a failed restore, restart the app and re-check before trying again.
+- After a restore and restart, verify orders/shifts/reports and user assets (product photos, for example), then make a fresh
+  backup before selling.
+- Backup files belong to the shop and are never uploaded anywhere by the POS.
+
+## Shop setup and first data import
+
+- After the first administrator is created, sign in and open a shift: the app opens `/store-setup`. The eight-step wizard
+  saves progress locally; you can press **Vào bán hàng** and come back through **Nhập dữ liệu → Hướng dẫn thiết lập** —
+  integrations do not have to be finished first.
+- Use **Nhập dữ liệu** with the CSV templates the app provides for categories, products, options, customers, ingredients,
+  opening stock and suppliers. CSV v1 is the canonical format; XLSX is not supported. Preview every error before commit.
+- Choose the duplicate policy explicitly: **Từ chối** (fail safe), **Bỏ qua** (keep the existing record) or **Cập nhật**
+  (replace by stable key). Do not change it between preview and commit.
+- Import in dependency order and roll back the newest batch first. If the app reports a newer dependent batch, roll back the
+  dependency or keep the data and escalate — never edit SQLite.
+
+## Recipes, stock and cost
+
+- Declare one canonical unit per ingredient and use it in opening stock, receipts and recipes. This version does not convert
+  `kg↔g` or `l↔ml`; normalise the data before importing.
+- A variant recipe replaces the product's default recipe. In a combo, each component uses its own product/variant recipe;
+  test stock before selling.
+- Do not archive an ingredient that a sellable product still uses: an inactive ingredient blocks the whole sale movement to
+  avoid a partial deduction. Update the recipe or reactivate the ingredient, then retry.
+- A cost of `0` counts as known only when a valid zero-price receipt exists (a gift, for example). Stock created by a count
+  without a cost keeps warning about the missing cost; never enter a fake receipt to make a report look complete.
+- Partial/full refunds and cancellations write the matching reversal movement and keep the original. Never adjust or delete
+  ledger rows in SQLite; reconcile by order code, actor, shift and reason.
+
+## One-off approval for price changes and oversell
+
+- A cashier can open the request but cannot approve it. The manager types their own account/password in the dialog; the
+  password is cleared after the attempt and never stored on the order or in the audit.
+- **Đổi giá:** check the product, old/new price and reason before approving. An empty reason or an invalid price must be
+  fixed in the field that flags it; never approve without a reason. The order audit keeps requester and approver separately.
+- **Bán vượt tồn:** approve only after checking the shortfall and the replacement reason. The approval covers the product/
+  combo and quantity shown; a larger quantity needs a new approval.
+- Never read a password to a cashier, never share accounts, and never approve a vague reason. After payment, verify the stock
+  movement, the order code and the requester/approver audit.
+
+## Branch reports (small chains, no cloud)
+
+- Each branch keeps its own database. At period end open **Báo cáo chi nhánh**, pick the right period and save the
+  `.posreport` file to the folder you send to head office.
+- The file carries a SHA-256 checksum, so accidental edits are rejected on aggregation. It is not a digital signature: only
+  accept files over an approved internal channel, and never edit them by hand.
+- In the date picker, press the day inside the calendar and read the date shown on the button before exporting (especially
+  across a month boundary). Invalid, empty or over-8-MB JSON files are listed with their name and reason while the valid
+  files still aggregate.
+- At head office the import needs `Data.ImportManage`. Duplicate export ids or a re-export of the same branch/period are
+  skipped; overlapping periods for one branch and files from another organisation are refused.
+- There is no realtime sync and no import history: each aggregation needs the full file set for the period, your own check
+  that every branch is present, and every warning read before using the numbers.
+- After exporting/importing, compare today's revenue, order history and the cash ledger **in each branch**. Importing a report
+  never creates orders or ledger entries. Before restoring from a `.bbbackup`, close any tool outside the POS that has the
+  SQLite file open.
+
+## Never do this
+
+Never share secrets, never force a restore while a payment is unresolved, and never treat a preview or loopback test as
+device certification. Never send the database, tokens, passwords, real phone/e-mail, internal endpoints or unredacted
+screenshots outside the shop. Never delete ledger history to hide a discrepancy.
+
+## Common errors and safe handling
+
+- **Validation:** fix the field that is flagged; do not refresh repeatedly or test with real data.
+- **Pending/Unknown:** look up the existing provider record; stop selling or issuing until the state is definitive.
+- **Network or device loss:** check power/cable/media and the approved configuration, retry once, and keep using the parts of
+  the counter that do not depend on the provider.
+- **Conflict or changed record:** reload, compare the revision/state, then reapply the intended change deliberately.
+- **Access denied:** ask a manager; never borrow an account. Send support the correlation id and a redacted diagnostic
+  bundle when asked.
+
+## Exercises and pass criteria
+
+**Exercise:** configure one flow, refuse an action that lacks a reason, reconcile report/cash/audit, and export a redacted
+diagnostic bundle.
+
+Pass when the trainee completes the flow unaided, explains the important badges, leaves unrelated data untouched, knows the
+stop conditions and escalation path, and leaks no PII or secret. The trainer records the result in
+[`TRAINING-AND-HANDOVER.md`](TRAINING-AND-HANDOVER.md).
+
+## Offline, providers and devices
+
+Local flows keep working when a cloud or provider is unavailable, except actions that inherently need the provider. A
+preview/loopback test proves the software path only; production devices and providers need their own sign-off. See
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) for configuration and
+[`../support/RUNBOOKS.md`](../support/RUNBOOKS.md) for troubleshooting.
+
+## Recent changes that alter manager habits
+
+| Date | Change | What the manager does differently |
+|---|---|---|
+| 2026-09-27/28 | Table status after payment, occupancy conflicts on checkout, bill transfer rejections | Reload the table/bill and compare the order code before retrying; never erase a payment code from a paid table |
+| 2026-12-11 | Receipt printer profile gains the `WindowsRaw` adapter (queue name in the device field) | Configure the queue name exactly as in Windows; a card sale never opens the drawer |
+| 2026-12-12 | Component-library submodule removed; licence portal rewritten as plain HTML | Nothing to do in the shops; the portal is a separate website |

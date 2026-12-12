@@ -20,11 +20,13 @@ Client confirmation saves exclusive FinalLineVoid intent before POST under exist
 
 Self-review added kitchen/deposit/partial-reservation guards and table audit. Independent review, new role packaging, WebView/two-device void, desktop/narrow visual verification, Android, physical LAN, device encryption, signed packages/hardware and manual UAT NOT RUN. Focused tests cover changed bounded contracts; full WebView suite intentionally not run. Required follow-up: focused LAN void/restart/concurrent-client/table-visibility E2E and manual cases below. US-01/US-02/US-33 RETEST REQUIRED; no manual PASS restored.
 
-## Operator/trainer procedure
+## Operator / trainer procedure
 
-Trong đơn đang mở chỉ còn một dòng món, chọn **Hủy đơn và trả bàn**. Đọc cảnh báo; **Giữ đơn** bỏ qua, hoặc xác nhận **Hủy đơn và trả bàn**. Toàn bộ số lượng của dòng bị hủy; lịch sử vẫn giữ. Bàn chỉ trở về trống khi máy chủ xác nhận. Không dùng để hoàn tiền, hủy món đã gửi chế biến hoặc đơn có đặt bàn/tiền cọc/giao dịch/điều chỉnh giá.
+On an open bill with a single line left, choose **Hủy đơn và trả bàn**. Read the warning: **Giữ đơn** cancels the action,
+otherwise confirm and the bill closes and releases its table.
 
-Mất phản hồi: chưa xác nhận, không coi là thành công. Chọn **Kiểm tra và thử lại sửa đơn**, giữ cùng profile/máy chủ/pin. Không xóa dữ liệu hoặc tạo yêu cầu khác trước đối soát. Xung đột: tải trạng thái máy chủ, kiểm chủ bàn/đơn rồi quyết định lại.
+Lost response means not confirmed and never success. Choose **Kiểm tra và thử lại sửa đơn**, keeping the same
+profile/server/pin, and do not create another bill or repeat a payment.
 
 ## Manual retest
 

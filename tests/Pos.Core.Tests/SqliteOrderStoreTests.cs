@@ -133,8 +133,8 @@ public sealed class SqliteOrderStoreTests : IDisposable
     [Fact]
     public async Task Money_survives_the_round_trip_without_losing_a_dong()
     {
-        // sqlite-net không có kiểu decimal thật — nếu nó hạ xuống double thì
-        // những số này là chỗ sai lệch lộ ra đầu tiên.
+        // sqlite-net has no real decimal type - if it degrades to double, these
+        // numbers are where the drift shows up first.
         var at = DateTimeOffset.Now;
         var original = Make("ORD-MONEY-1", at, price: 33_333m, qty: 7);
 
@@ -148,7 +148,7 @@ public sealed class SqliteOrderStoreTests : IDisposable
         Assert.Equal(original.Change, back.Change);
         Assert.Equal(original.Items[0].UnitPrice, back.Items[0].UnitPrice);
 
-        // Và tổng đọc lại vẫn khớp phép tính gốc, không chỉ khớp chính nó.
+        // And the total read back still matches the original arithmetic, not just itself.
         Assert.Equal(233_331m, back.Subtotal);
         Assert.Equal(Vat.On(233_331m), back.Tax);
     }
@@ -389,12 +389,12 @@ public sealed class FilePreviewReceiptPrinterTests : IDisposable
 
         var bytes = await File.ReadAllBytesAsync(bin);
         Assert.Equal(EscPos.Init, bytes.Take(2));
-        // In hóa đơn và mở két là hai adapter riêng; preview không được tự ý mở két.
+        // Printing the receipt and opening the drawer are two separate adapters; preview must not kick the drawer.
         Assert.Equal(EscPos.PartialCut, bytes.TakeLast(EscPos.PartialCut.Length));
         Assert.False(bytes.TakeLast(EscPos.OpenDrawer.Length).SequenceEqual(EscPos.OpenDrawer));
 
-        // Bill in ra máy thật từng ra "Cà Phê S?a Đá". Đọc lại đúng bảng mã
-        // của file phải thấy nguyên chữ, không còn dấu hỏi nào.
+        // Orders printed on a real device used to come out as "Cà Phê S?a Đá". Reading back with
+        // the file's own code page must show the letters, with no question mark left.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var slip = Encoding.GetEncoding(1258)
                            .GetString(await File.ReadAllBytesAsync(txt))

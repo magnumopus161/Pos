@@ -1,6 +1,8 @@
 using Pos.Portal.Web;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -19,7 +21,18 @@ builder.Services.AddSingleton(new PortalImplementationPriceSchedule(builder.Conf
 builder.Services.AddSingleton(new PortalHtml(builder.Environment.ContentRootPath));
 builder.Services.AddSingleton<PortalOrderStore>();
 builder.Services.AddSingleton<PortalAccountStore>();
+builder.Services.AddSingleton<PortalReleaseStore>();
 builder.Services.AddSingleton<IPortalVerificationMail, PortalVerificationMail>();
+builder.Services.Configure<FormOptions>(form =>
+{
+    form.MultipartBodyLengthLimit = PortalReleaseStore.MaxPackageBytes;
+});
+builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
+{
+    forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+});
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(cookie =>
 {
     cookie.Cookie.Name = "__Host-PosPortal";
@@ -52,13 +65,17 @@ builder.Services.AddAntiforgery();
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/error"); app.UseHsts(); }
 app.UseHttpsRedirection();
 // Verification links contain one-time secrets in the URL: never forward them to third-party origins.
 app.Use(async (context, next) =>
 {
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["Cache-Control"] = "no-store";
+    if (!context.Request.Path.StartsWithSegments("/releases"))
+    {
+        context.Response.Headers["Cache-Control"] = "no-store";
+    }
     await next();
 });
 app.UseStaticFiles();

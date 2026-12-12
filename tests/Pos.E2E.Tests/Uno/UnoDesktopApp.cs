@@ -294,20 +294,70 @@ public sealed class UnoDesktopApp : IAsyncDisposable
     /// </summary>
     public static string ResolveRoleDll(string role)
     {
-        var local = Environment.GetEnvironmentVariable("POS_UNO_DLL_PATH");
-        if (string.IsNullOrWhiteSpace(local) || !File.Exists(local))
-        {
-            Assert.Ignore("POS_UNO_DLL_PATH must point at the Local app build before role builds can be located.");
-        }
-
-        var appRoot = Directory.GetParent(Path.GetDirectoryName(local!)!)!.FullName;
-        var path = Path.Combine(appRoot, "lan", role, "Pos.Uno.dll");
-        if (!File.Exists(path))
+        var path = TryResolveRoleDll(role);
+        if (path is null)
         {
             Assert.Ignore($"Build the {role} role first: dotnet build src/Pos.Uno/Pos.Uno.csproj -f net10.0-desktop -p:PosDeploymentRole={role} -o <dir>");
         }
 
-        return path;
+        return path!;
+    }
+
+    /// <summary>
+    /// Resolves a role build, building it next to the suite's app when it is missing, so a focused run does not
+    /// depend on someone having prepared the role binaries by hand.
+    /// </summary>
+    public static string EnsureRoleDll(string role)
+    {
+        var existing = TryResolveRoleDll(role);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var local = Environment.GetEnvironmentVariable("POS_UNO_DLL_PATH");
+        if (string.IsNullOrWhiteSpace(local) || !File.Exists(local))
+        {
+            Assert.Ignore("POS_UNO_DLL_PATH must point at the Local app build before role builds can be built.");
+        }
+
+        var localDir = Path.GetDirectoryName(Path.GetFullPath(local!))!;
+        var appRoot = Directory.GetParent(localDir)?.FullName ?? localDir;
+        var target = Path.Combine(appRoot, "lan", role);
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Pos.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.That(dir, Is.Not.Null, "Could not locate the repository root to build a role binary.");
+        var project = Path.Combine(dir!.FullName, "src", "Pos.Uno", "Pos.Uno.csproj");
+        var start = new System.Diagnostics.ProcessStartInfo("dotnet",
+            $"build \"{project}\" -f net10.0-desktop -c Debug -p:PosDeploymentRole={role} -o \"{target}\" --verbosity quiet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit(240_000);
+        Assert.That(File.Exists(Path.Combine(target, "Pos.Uno.dll")), Is.True, $"Building the {role} role failed: {output}");
+        return Path.Combine(target, "Pos.Uno.dll");
+    }
+
+    private static string? TryResolveRoleDll(string role)
+    {
+        var local = Environment.GetEnvironmentVariable("POS_UNO_DLL_PATH");
+        if (string.IsNullOrWhiteSpace(local) || !File.Exists(local))
+        {
+            return null;
+        }
+
+        var localDir = Path.GetDirectoryName(Path.GetFullPath(local!))!;
+        var appRoot = Directory.GetParent(localDir)?.FullName ?? localDir;
+        var path = Path.Combine(appRoot, "lan", role, "Pos.Uno.dll");
+        return File.Exists(path) ? path : null;
     }
 
     private static string ResolveUnoDllPath(string? explicitPath)

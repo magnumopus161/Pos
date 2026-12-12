@@ -1,27 +1,76 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="portal-document">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{title}}</title>
-    <meta name="description" content="ORKOI — phần mềm thu ngân cho quán, chạy trên Windows. Dữ liệu lưu tại máy quán." />
+    <meta name="description" content="ORKOI — phần mềm thu ngân cho quán, chạy trên Windows và Android. Dữ liệu lưu tại máy quán." />
+    <meta name="theme-color" content="#f3efe4" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/fonts.css" />
     <link rel="stylesheet" href="/portal.css" />
 </head>
-<body>
+<body class="portal-body">
+    <a class="portal-skip" href="#main-content">Bỏ qua điều hướng, tới nội dung</a>
+    <header class="portal-header">
+        <div class="portal-header-inner">
+            <a class="portal-brand" href="/" aria-label="ORKOI — trang chủ">
+                <span class="portal-brand-mark" aria-hidden="true">O.</span>
+                <span class="portal-brand-name">ORKOI</span>
+                <span class="portal-brand-tag">Thu ngân<br />Windows &amp; Android</span>
+            </a>
+            <nav class="portal-nav" aria-label="Điều hướng chính">
+                <a href="/pricing">Bảng giá</a>
+                <a href="/guides/install">Cài đặt</a>
+                <a href="/don-hang">Tra cứu đơn</a>
+                <a href="/contact">Hỗ trợ</a>
+                <a href="/account">Tài khoản</a>
+                <a class="portal-nav-cta" href="/download">Tải về</a>
+            </nav>
+        </div>
+    </header>
+
     <div class="portal-shell">
-        <nav class="portal-nav" aria-label="Điều hướng chính">
-            <a class="portal-brand" href="/">O. ORKOI</a>
-            <a href="/pricing">Bảng giá</a>
-            <a href="/download">Tải về</a>
-            <a href="/guides/install">Cài đặt</a>
-            <a href="/don-hang">Tra cứu đơn</a>
-            <a href="/account">Tài khoản</a>
-            <a href="/contact">Hỗ trợ</a>
-        </nav>
         <main id="main-content">
 {{content|raw}}
         </main>
+
+        <footer class="portal-footer">
+            <div class="portal-footer-inner">
+                <div class="portal-footer-intro">
+                    <div class="portal-footer-brand"><span aria-hidden="true">O.</span>ORKOI</div>
+                    <p>Phần mềm thu ngân cho quán ăn, cà phê và cửa hàng nhỏ. Chạy trên Windows và Android, dữ liệu bán hàng nằm tại máy quán.</p>
+                </div>
+                <div>
+                    <h2>Sản phẩm</h2>
+                    <ul>
+                        <li><a href="/download">Tải về</a></li>
+                        <li><a href="/pricing">Bảng giá</a></li>
+                        <li><a href="/guides/install">Hướng dẫn cài đặt</a></li>
+                        <li><a href="/design-options">Mẫu giao diện</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h2>Tài khoản</h2>
+                    <ul>
+                        <li><a href="/account">Đăng nhập bằng email</a></li>
+                        <li><a href="/don-hang">Tra cứu đơn cũ</a></li>
+                        <li><a href="/pricing">Gói thuê bao</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h2>Hỗ trợ</h2>
+                    <ul>
+                        <li><a href="/contact">Liên hệ</a></li>
+                        <li><a href="/guides/install">Thiết lập ban đầu</a></li>
+                    </ul>
+                </div>
+                <div class="portal-footer-base">
+                    <span>ORKOI POS · Dữ liệu bán hàng lưu tại máy quán</span>
+                    <span>Giá niêm yết bằng VND · Windows &amp; Android</span>
+                </div>
+            </div>
+        </footer>
     </div>
 </body>
 </html>

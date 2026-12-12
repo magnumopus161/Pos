@@ -7,7 +7,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests.Migrated;
 
-public sealed class UnoAuthShiftAndNavigationContractTests : IDisposable
+public sealed class UnoAuthShiftAndNavigationContractTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -24,9 +24,9 @@ public sealed class UnoAuthShiftAndNavigationContractTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))

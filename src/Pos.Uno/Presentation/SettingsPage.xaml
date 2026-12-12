@@ -13,7 +13,7 @@
 
         <controls:PosPageHeader Grid.Row="0" Title="Cài đặt hệ thống" Subtitle="Chi nhánh, VAT, thanh toán, máy in, HĐĐT, ca làm &amp; tính năng" />
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1120">
                 <!-- Section Switcher -->
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -224,6 +224,24 @@
                     <Border Style="{StaticResource PosCardBorderStyle}">
                         <StackPanel Spacing="10">
                             <TextBlock Text="Đơn vị bán hàng &amp; Máy in hóa đơn" Style="{StaticResource PosCardTitleStyle}" />
+                            <Border Style="{StaticResource PosSecondaryPanelStyle}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Hướng dẫn cài đặt nhanh (3 bước)" Style="{StaticResource PosFieldLabelStyle}" />
+                                    <TextBlock Text="1. Cắm cáp USB và bật nguồn máy in; đặt cuộn giấy nhiệt sao cho mặt láng bóng áp vào đầu nhiệt." FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="2. Bấm Chọn nhanh máy in bên dưới (hoặc chọn Máy in USB / Windows và điền tên hàng đợi, ví dụ POS-80C), chọn khổ 80 mm." FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="3. Bấm Lưu cấu hình máy in rồi bấm In thử ngay để kiểm tra tiếng Việt và dao cắt." FontSize="12" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Style="{StaticResource PosPrimaryButtonStyle}"
+                                                Visibility="{Binding HasSuggestedPrinter, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                Click="OnApplySuggestedPrinterClicked"
+                                                Content="{Binding SuggestedPrinterButtonText, Mode=OneWay}" />
+                                        <Button Style="{StaticResource PosOutlineButtonStyle}"
+                                                Command="{Binding RefreshDetectedPrintersAsync}"
+                                                Content="Tìm lại máy in" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DetectedPrintersSummary, Mode=OneWay}" Style="{StaticResource PosFieldDescriptionStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                             <Grid ColumnSpacing="10" RowSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -250,30 +268,43 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Khổ giấy (mm)">
-                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding PaperWidth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:PosField Grid.Row="0" Grid.Column="0" Label="Khổ giấy">
+                                    <ComboBox x:Name="PaperWidthCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnPaperWidthChanged">
+                                        <ComboBoxItem Content="80 mm (Chuẩn hóa đơn — POS-80C)" Tag="80" />
+                                        <ComboBoxItem Content="58 mm (Khổ nhỏ / mini)" Tag="58" />
+                                    </ComboBox>
                                 </controls:PosField>
-                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Adapter">
+                                <controls:PosField Grid.Row="0" Grid.Column="1" Label="Kiểu kết nối máy in">
                                     <ComboBox x:Name="ReceiptAdapterCombo" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnReceiptAdapterChanged">
-                                        <ComboBoxItem Content="FilePreview" Tag="FilePreview" />
-                                        <ComboBoxItem Content="Tcp9100" Tag="Tcp9100" />
-                                        <ComboBoxItem Content="WindowsRaw" Tag="WindowsRaw" />
+                                        <ComboBoxItem Content="Xem thử ra file — không cần máy in (FilePreview)" Tag="FilePreview" />
+                                        <ComboBoxItem Content="Máy in mạng LAN / Wi-Fi (Tcp9100)" Tag="Tcp9100" />
+                                        <ComboBoxItem Content="Máy in USB / Windows (WindowsRaw)" Tag="WindowsRaw" />
                                     </ComboBox>
                                 </controls:PosField>
                                 <controls:PosField Grid.Row="1" Grid.Column="0" Label="Tên máy in / hàng đợi Windows">
-                                    <TextBox x:Name="ReceiptDeviceNameBox" Style="{StaticResource PosCompactInputStyle}" Text="{Binding ReceiptDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox x:Name="ReceiptDeviceNameBox" Style="{StaticResource PosCompactInputStyle}" PlaceholderText="Ví dụ: POS-80C" Text="{Binding ReceiptDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </controls:PosField>
-                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Host / IP (TCP)">
-                                    <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ReceiptHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:PosField Grid.Row="1" Grid.Column="1" Label="Host / IP (chỉ dùng cho LAN Tcp9100)">
+                                    <TextBox Style="{StaticResource PosCompactInputStyle}" PlaceholderText="Ví dụ: 192.168.1.200" Text="{Binding ReceiptHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </controls:PosField>
-                                <controls:PosField Grid.Row="2" Grid.Column="0" Label="Port">
+                                <controls:PosField Grid.Row="2" Grid.Column="0" Label="Port (mặc định 9100)">
                                     <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ReceiptPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </controls:PosField>
-                                <controls:PosField Grid.Row="2" Grid.Column="1" Label="Timeout (s)">
+                                <controls:PosField Grid.Row="2" Grid.Column="1" Label="Timeout (giây)">
                                     <TextBox Style="{StaticResource PosCompactInputStyle}" Text="{Binding ReceiptTimeout, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 </controls:PosField>
                             </Grid>
                             <CheckBox Content="Tự động in hóa đơn sau thanh toán" IsChecked="{Binding AutoPrint, Mode=TwoWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource PosPrimaryButtonStyle}" Click="OnSaveReceiptSettingsClicked" Content="Lưu cấu hình máy in" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}" Click="OnTestPrintClicked" Content="In thử ngay" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ReceiptError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <controls:PosAlert Severity="Destructive" Message="{Binding ReceiptMessage, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ReceiptError, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                                <controls:PosAlert Severity="Positive" Message="{Binding ReceiptMessage, Mode=OneWay}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -376,7 +407,7 @@
                             </Grid>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Style="{StaticResource PosPrimaryButtonStyle}" Click="OnSaveReceiptSettingsClicked" Content="Lưu máy in &amp; HĐĐT" />
-                                <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding TestPrintAsync}" Content="In thử bill" />
+                                <Button Style="{StaticResource PosOutlineButtonStyle}" Click="OnTestPrintClicked" Content="In thử bill" />
                                 <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding SaveEInvoiceCredentialsAsync}" Content="Lưu credential Xinvoice" />
                                 <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding DeleteEInvoiceCredentialsAsync}" Content="Xóa credential" />
                                 <Button Style="{StaticResource PosOutlineButtonStyle}" Command="{Binding TestEInvoiceAsync}" Content="Kiểm tra kết nối HĐĐT" />

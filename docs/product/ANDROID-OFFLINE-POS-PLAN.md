@@ -1,30 +1,59 @@
-# Android thu ngân offline — kế hoạch thực thi (CHƯA được hỗ trợ)
+# Standalone offline Android register — execution plan
 
-Owner: Product + Android/MAUI Engineering + Security + QA + Deployment · Ngày: 2026-09-25 · Ứng viên gốc: POS Windows 1.0.0.1/schema 1 · Bằng chứng hiện có: `src/Pos.Uno/Pos.Uno.csproj` chỉ target `net10.0-windows10.0.19041.0`, `MauiProgram.cs`, `LocalDistributionService.cs`, `WindowsProtectedCredentialStore.cs`, `docs/product/SMALL-FNB-GO-TO-MARKET.md`. Chưa có APK thương mại, máy Android thử thực tế, đăng ký/cấp licence theo Android hoặc xác nhận PayOS Android. Kế hoạch này KHÔNG mở bán hay cấp quyền cho khách Android.
+**Status:** planned, **not supported for selling** · **Owner:** Product, Engineering, Security, QA, Deployment · **Updated:**
+2026-12-12 · **Today's reality:** Android builds exist only for the LAN roles (see below), never as a standalone register
 
-## Mục tiêu sản phẩm
+## What already exists on Android
 
-Một **điện thoại hoặc tablet Android duy nhất**, không cần máy Windows/server LAN, giữ dữ liệu và giỏ hàng SQLite trên chính thiết bị; khi không có internet vẫn đăng nhập/mở ca/ghi món/đóng bill **tiền mặt**/xem báo cáo cơ bản và sao lưu cục bộ có kiểm soát. Khi có mạng mới tạo/tra cứu PayOS và lấy giấy phép/cập nhật nếu hợp đồng yêu cầu. Không biến loa VietQR thành bằng chứng thanh toán. Nhắm trước người bán ngoài trời và quán ăn nhỏ; cà phê/trà sữa sau khi thử nhãn/in thực tế.
+- `src/Pos.Uno/Pos.Uno.csproj` targets `net10.0-windows10.0.19041.0` by default and adds `net10.0-android` only with
+  `-p:EnablePosAndroid=true`; `PosDeploymentRole` accepts only `Local`, `LanServer` or `LanClient`.
+- Builds published so far are LAN roles: a LanServer and a LanClient APK under the package id `com.beansandbills.pos`, uploaded
+  by the GitHub workflow to Firebase App Distribution (tester groups `pos-server`/`pos-client`). The GitHub Actions account
+  budget currently blocks those jobs, and no CI Android run has succeeded since the repoint to `src/Pos.Uno`.
+- Because both roles share one package id, switching roles on a device requires a reinstall (which deletes app data) or signing
+  both builds with the same keystore.
+- There is no commercial APK, no Android licence issuance, no Android PayOS confirmation, and no physical Android acceptance for
+  a standalone register.
 
-**Quyết định kiến trúc:** Android thu ngân standalone, KHÔNG phải giao diện waiter/guest qua LAN của Windows; máy Android độc lập không tự đồng bộ bill với máy Windows. Mỗi thiết bị có một database local riêng. Nhu cầu 2 máy bán đồng thời/chuyển ca giữa thiết bị phải được thiết kế và thử nghiệm riêng để tránh ghi trùng, mất bill hoặc trả tiền hai lần. Không hứa QR PayOS offline: nếu chưa có mạng thì không thể xác nhận và không được lưu đơn QR như đã trả. Đề xuất Android 10+ (API 29) làm mục tiêu thử nghiệm ban đầu, không phải cam kết hỗ trợ cuối cùng; xác nhận thiết bị thực tế và vòng đời bản vá trước khi chốt minSdk/giá.
+## Product goal
 
-## Các bước thực hiện và cổng nghiệm thu
+A **single Android phone or tablet** with no Windows machine and no LAN server, keeping its SQLite data and cart on the device:
+offline sign-in, open shift, order entry, **cash** settlement, basic reports and a controlled local backup. PayOS creation and
+status checks happen only when a connection exists. A bank VietQR speaker is never treated as payment evidence. Target outdoor
+sellers and small eateries first; cafés after real label/print testing.
 
-| Ưu tiên / chủ trách nhiệm | Công việc cụ thể | Điều kiện hoàn thành / test bắt buộc |
+**Architecture decision:** a standalone Android register, **not** the Windows LAN waiter/guest surface. An Android device does not
+sync bills with the Windows machine; each device has its own local database. Two registers selling simultaneously, or a shift
+handover between devices, needs its own design and tests to avoid duplicate writes, lost bills or double payment. Never promise
+offline PayOS QR: without the network it cannot be verified, so no QR sale may be stored as paid. Android 10 (API 29) is a
+starting test target, not a final support commitment; confirm real devices and patch lifetime before fixing minSdk and price.
+
+## Workstreams and gates
+
+| Priority / owner | Work | Done when |
 | --- | --- | --- |
-| P0 — Engineering: build & UI host | Tách `HybridWindowFrame`/TitleBarKit Windows khỏi root trên Android, giữ định tuyến Blazor, font/assets và shell cùng thiết kế. Thêm target Android theo đường build riêng không làm hỏng MSIX/Release Windows; kiểm phụ thuộc các project reference và Android SDK/workload/Java. | `dotnet build -f net10.0-android` và Windows build đều thành công từ checkout sạch; mở app trên phone nhỏ/tablet, không crash/đen màn sau cold start/rotation/background-return; CI ký **chỉ** bằng keystore UAT riêng. Hiện host thiếu `wasm-tools` (`NETSDK1147`), chưa thể dùng build làm chứng cứ. |
-| P0 — Security/Data: lưu cục bộ | Chuyển đường dẫn dữ liệu Android sang app-private storage; migration/backup/restore chạy đúng platform. Thiết kế trừu tượng bảo vệ state/licence thay cho Windows DPAPI bằng Android Keystore + authenticated encryption, không fallback plaintext hoặc xuất private key; xử lý clear-data, reinstall, khóa mất/đổi máy và đồng hồ bị chỉnh lùi. Bảo vệ credential PayOS hoặc **vô hiệu cấu hình QR** cho tới khi có secret store Android và kiểm chứng; khóa chữ ký cấp giấy phép vẫn chỉ trên server. | Tạo/đọc/restart licence hợp lệ, tamper file/restore cũ/copy sang máy khác phải từ chối an toàn; trial không reset bằng reinstall/copy nếu chính sách yêu cầu chống lách (cần phê duyệt chính sách thiết bị). Android backup mặc định không được sao lưu database mà không có khóa hoặc cơ chế phục hồi tương ứng. Trường hợp mất khóa được hướng dẫn lấy lại quyền dữ liệu, không xóa im lặng. |
-| P0 — Product/Security: licence & phân quyền | Chốt nhận diện thiết bị Android, số lượng thiết bị/chi nhánh và cấp lại khi thay điện thoại; kiểm tra quyền thuê bao ở route **và** write/service background trước khi bật pilot; trial/offline grace/expiry không khóa export/backup. Tách luồng cập nhật Windows MSIX khỏi Android APK/Play update; không gọi WinVerifyTrust trên Android. | Licence Android đã ký, đóng/mở native sau khi import, hết hạn/downgrade và mở dữ liệu trên máy khác có E2E từ chối đúng; không cho bypass bằng data restore/nhân đôi máy. Thanh toán đang pending vẫn được đối soát theo cùng reference khi về mạng; không cấp lại đơn mới. |
-| P0 — QA/Engineering: bán offline | Tối ưu thao tác một tay, mục món/size/topping, màn 320/360/390/600/800dp; bàn/phục vụ chọn theo nhu cầu, auto-save giỏ, mở/đóng ca, tiền mặt, lịch sử và báo cáo. Xử lý app bị OS kill, mất pin, storage full, timezone, giờ sai, network flip, double-tap. | Thử 100 đơn dữ liệu giả offline trên máy tầm trung; đơn/tiền/giỏ/ca không mất hoặc trùng sau kill/restart; thao tác và giá tiền đúng trên phone/tablet, keyboard/zoom/TalkBack, màn sáng ngoài trời; thử nghiệm thật khi nắng, pin yếu và găng tay nếu dùng. |
-| P1 — Payment: online QR | Kiểm tra Android secure store, PayOS request intent/reconciliation signed, xử lý background/callback/network loss và HTTPS/cert; KHÔNG cho staff đánh dấu PayOS là paid bằng ảnh hoặc loa. VietQR ngân hàng/loa là luồng ngoài app cho tới khi có API verified và đối soát tham chiếu từng đơn. | Merchant sandbox, transaction thật có phê duyệt số tiền thấp, mất mạng trước/sau thanh toán, restart; chỉ một paid order mỗi reference, phí/phản hồi bảo mật; chưa có chứng cứ real provider thì giữ tính năng tắt. |
-| P1 — Thiết bị & backup | Chọn mẫu Android hỗ trợ thật (phiên bản OS, RAM, storage, pin, độ sáng, ốp chống nước/cát), tùy chọn máy in Bluetooth/USB/Wi-Fi khi có driver chứng nhận; chia sẻ backup qua Storage Access Framework, tài liệu import/export không cấp quyền storage toàn bộ. | Thử in đúng hóa đơn/nhãn trên SKU thật, hết giấy, ngắt kết nối/retry không tạo paid order thứ hai; backup có checksum, restore trên máy khác có quyền hợp lệ; dữ liệu không nằm trong thư mục có thể bị các app khác đọc. |
-| P1 — Deployment/Support/Legal | Chọn Play Store hay quản lý APK ký, app identity/keystore do owner giữ, chính sách nâng cấp/rollback và migration schema, chính sách Android Auto Backup/Play Data Safety/quyền mạng, quy trình reset máy/mất thiết bị, hợp đồng/bảo hành/kênh hỗ trợ. | CI release build có kiểm chữ ký, định danh phiên bản, update old→new trên máy sạch, lỗi cài đặt, uninstall/reinstall/data-retention, backup trước nâng cấp và phục hồi diễn tập bởi người không phải tác giả; hướng dẫn nhân viên/chủ quán cập nhật cùng bản. |
+| P0 — Engineering: build and UI host | Keep the Windows-only window frame/title bar out of the Android root while preserving routing, fonts, assets and the shared shell. Add the Android target through a build path that cannot break the Windows MSIX/Release build; verify project references, Android SDK/workload/Java. | `dotnet build -f net10.0-android` and the Windows build both succeed from a clean checkout; the app opens on a small phone and a tablet with no crash/black screen after cold start, rotation or background return; CI signs **only** with a dedicated UAT keystore. |
+| P0 — Security/Data: local storage | Move Android data paths to app-private storage; make migration/backup/restore platform-correct. Replace the Windows DPAPI abstraction for state/licence with Android Keystore plus authenticated encryption, with no plaintext fallback and no private-key export; handle clear-data, reinstall, lost/changed device and a clock set backwards. Protect the PayOS credential or **disable QR configuration** until an Android secret store is verified; licence signing keys stay server-side only. | A valid licence can be created/read/restored; tampering, an old restore or a copy to another device is refused safely; reinstall/copy does not reset a trial when policy forbids it; a lost key has a documented data-recovery path, never silent deletion. |
+| P0 — Product/Security: licence and authorization | Decide Android device identity, device/branch counts and re-issue after a phone replacement; check subscription rights at route **and** write/background service before any pilot; trial/offline grace/expiry must not block export or backup. Separate the Windows MSIX update path from the Android APK/Play path; never call `WinVerifyTrust` on Android. | A signed Android licence survives a native restart; expiry/downgrade and opening data on another device are refused correctly by E2E; a restore or device duplication cannot bypass it. A pending payment is still reconciled with the same reference once the network returns, with no second order. |
+| P0 — QA/Engineering: offline selling | One-handed operation, item/size/topping targets, 320/360/390/600/800 dp screens; tables/service modes where needed, cart autosave, open/close shift, cash, history and reports. Handle OS kill, battery loss, storage full, timezone and clock errors, network flips and double taps. | 100 synthetic orders offline on a mid-range device; no order/money/cart/shift lost or duplicated after kill/restart; correct amounts on phone and tablet, keyboard/zoom/TalkBack, sunlight legibility; test in sun, low battery and with gloves when that is the use case. |
+| P1 — Payment: online QR | Verify an Android secure store, signed PayOS request intent/reconciliation, background/callback/network loss and HTTPS/certificate handling; staff must never mark PayOS paid from a screenshot or a speaker. Bank VietQR/speaker stays outside the app until a verified API and per-order reference reconciliation exist. | Merchant sandbox plus one approved low-value real transaction, network loss before and after payment, restart; exactly one paid order per reference; the feature stays off until real-provider evidence exists. |
+| P1 — Devices and backup | Choose genuinely supported Android models (OS version, RAM, storage, battery, brightness, water/sand protection) and a Bluetooth/USB/Wi-Fi printer only with certified drivers; share backups through Storage Access Framework with import/export documentation that does not grant full storage access. | Correct receipt/label printing on the real SKU, out-of-paper and disconnect/retry without a second paid order; checksummed backup restored on another device with valid rights; data outside directories other apps can read. |
+| P1 — Deployment/Support/Legal | Choose Play Store or managed signed APK, app identity/keystore held by the owner, upgrade/rollback and schema-migration policy, Android Auto Backup/Play Data Safety and network-permission statements, device reset/loss procedure, contract/warranty/support channel. | CI release build with signature checks, version identity, old→new update on a clean device, install failure handling, uninstall/reinstall and data retention, pre-upgrade backup and a recovery rehearsal by a non-author; staff and owner update documentation ship together. |
 
-## Thứ tự pilot
+## Pilot order
 
-1. Build ứng viên Android **chưa phát hành** với UI bán tiền mặt, dữ liệu local, licence/trial an toàn. Không tạm cấp quyền bằng plaintext hoặc tự khai 'offline POS'.
-2. Test hai loại điện thoại giá phổ thông và một tablet trên Android đã chốt; phone 360/390dp và tablet, offline 24 giờ, kill/restart, 100 đơn mẫu, SQLite/schema/backup/restore, permission/TalkBack, không cần máy Windows.
-3. Pilot có giám sát tại **một điểm bán ngoài trời và một quán ăn nhỏ**, thanh toán tiền mặt trước; người vận hành ký nghiệm thu quy trình dự phòng ghi giấy. Chỉ đưa PayOS/in khi có chứng cứ riêng.
-4. Chốt giá, giới hạn thiết bị và hợp đồng, tài liệu/đào tạo/hỗ trợ, signed release + phân phối + rehearsal độc lập rồi mới thay lời quảng cáo 'Android chưa hỗ trợ' trên Portal. Mọi ca manual PASS chịu ảnh hưởng phải RETEST REQUIRED.
+1. An **unreleased** Android candidate with a cash-selling UI, local data and a safe licence/trial. Never grant temporary rights in
+   plaintext or self-declare an "offline POS".
+2. Test two mainstream phones and one tablet on the chosen Android level: 360/390 dp phone and tablet, 24 hours offline,
+   kill/restart, 100 sample orders, SQLite/schema/backup/restore, permissions/TalkBack, no Windows machine involved.
+3. A supervised pilot at **one outdoor location and one small eatery**, cash first; the operator signs off the paper-fallback
+   process. Add PayOS/printing only with separate evidence.
+4. Fix price, device limits and contract, documentation/training/support, then a signed release, distribution and independent
+   rehearsal — only then replace the "Android not supported" copy on the portal. Every affected manual `PASS` becomes
+   `RETEST REQUIRED`.
 
-**Không tác động ngay:** không đổi `TargetFrameworks`, config, installer, schema, app identity, secret, giá, licence hoặc Portal checkout chỉ vì duyệt kế hoạch. Khi bắt tay code Android, cập nhật `docs/deployment/CONFIGURATION.md`, hướng dẫn cài/update/backup Android, runbook, operator guide, matrix, manual UAT và MEMORY trong cùng thay đổi; đặc biệt không được bật Android binary với DPAPI lỗi hoặc không có bảo vệ licence. Windows vẫn là sản phẩm hiện tại.
+**No immediate impact:** approving this plan changes no `TargetFrameworks`, configuration, installer, schema, app identity,
+secret, price, licence or portal checkout. When Android coding starts, update
+[CONFIGURATION](../deployment/CONFIGURATION.md), the Android install/update/backup guides, the runbook, the operator guide, the
+feature matrix, manual UAT and `MEMORY.md` in the same change, and never ship an Android binary with a broken DPAPI path or no
+licence protection. Windows remains the current product.

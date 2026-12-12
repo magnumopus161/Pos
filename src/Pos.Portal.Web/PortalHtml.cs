@@ -13,6 +13,8 @@ namespace Pos.Portal.Web;
 ///   {{name|raw}}    raw substitution (server-built fragments only)
 ///   <!--if name--> … <!--endif-->
 ///   <!--unless name--> … <!--endunless-->
+///
+/// Blocks nest: every open marker is closed by its own end marker, innermost first.
 /// </summary>
 public sealed partial class PortalHtml(string contentRoot)
 {
@@ -25,11 +27,8 @@ public sealed partial class PortalHtml(string contentRoot)
     [GeneratedRegex(@"\{\{\s*(?<key>[A-Za-z0-9_.]+)\s*\|\s*raw\s*\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex RawPlaceholderRegex();
 
-    [GeneratedRegex(@"<!--\s*if\s+(?<key>[A-Za-z0-9_.]+)\s*-->(?<body>.*?)<!--\s*endif\s*-->", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex IfRegex();
-
-    [GeneratedRegex(@"<!--\s*unless\s+(?<key>[A-Za-z0-9_.]+)\s*-->(?<body>.*?)<!--\s*endunless\s*-->", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex UnlessRegex();
+    [GeneratedRegex(@"<!--\s*(?<kind>if|unless|endif|endunless)\s*(?:(?<key>[A-Za-z0-9_.]+))?\s*-->", RegexOptions.CultureInvariant)]
+    private static partial Regex BlockRegex();
 
     public string Load(string name)
     {
@@ -64,19 +63,7 @@ public sealed partial class PortalHtml(string contentRoot)
 
     public static string RenderHtml(string html, IDictionary<string, object?> model)
     {
-        // Blocks nest in a few pages, so resolve repeatedly until the markup stops changing.
-        for (var pass = 0; pass < 12; pass++)
-        {
-            var before = html;
-            html = IfRegex().Replace(html, match =>
-                Truthy(model, match.Groups["key"].Value) ? match.Groups["body"].Value : string.Empty);
-            html = UnlessRegex().Replace(html, match =>
-                Truthy(model, match.Groups["key"].Value) ? string.Empty : match.Groups["body"].Value);
-            if (ReferenceEquals(before, html) || before == html)
-            {
-                break;
-            }
-        }
+        html = EvaluateBlocks(html, model);
 
         html = RawPlaceholderRegex().Replace(html, match =>
         {
@@ -89,6 +76,58 @@ public sealed partial class PortalHtml(string contentRoot)
             model.TryGetValue(match.Groups["key"].Value, out var value);
             return Escape(value?.ToString());
         });
+    }
+
+    /// <summary>Renders block markers recursively so nested blocks pair with their own end marker.</summary>
+    private static string EvaluateBlocks(string html, IDictionary<string, object?> model)
+    {
+        var builder = new StringBuilder(html.Length);
+        RenderRange(html, 0, model, null, builder, out _);
+        return builder.ToString();
+    }
+
+    private static void RenderRange(string html, int position, IDictionary<string, object?> model,
+        string? stopAt, StringBuilder output, out int nextPosition)
+    {
+        var index = position;
+        while (index < html.Length)
+        {
+            var match = BlockRegex().Match(html, index);
+            if (!match.Success)
+            {
+                output.Append(html, index, html.Length - index);
+                nextPosition = html.Length;
+                return;
+            }
+
+            output.Append(html, index, match.Index - index);
+            index = match.Index + match.Length;
+
+            var kind = match.Groups["kind"].Value;
+            if (kind is "endif" or "endunless")
+            {
+                if (stopAt == kind)
+                {
+                    nextPosition = index;
+                    return;
+                }
+
+                // Unbalanced end marker: drop it and keep rendering the current range.
+                continue;
+            }
+
+            var key = match.Groups["key"].Value;
+            var truthy = key.Length > 0 && Truthy(model, key);
+            var keep = kind == "if" ? truthy : !truthy;
+            var body = new StringBuilder();
+            RenderRange(html, index, model, kind == "if" ? "endif" : "endunless", body, out index);
+            if (keep)
+            {
+                output.Append(body);
+            }
+        }
+
+        nextPosition = index;
     }
 
     public static string Escape(string? value) => value is null

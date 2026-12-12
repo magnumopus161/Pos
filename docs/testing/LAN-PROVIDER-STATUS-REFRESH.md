@@ -12,13 +12,13 @@ The Client retains the bound creation intent after a successful create or receip
 
 A fully funded QR returns Paid. Cash + QR returns PartiallyPaid with the exact cash remaining and succeeded provider line. Only explicit settlement may add that exact cash allocation and commit the order. Integrated EDC uses the same status path with the terminal kind and bound terminal adapter, not PayOS.
 
-## Operator / trainer (Vietnamese)
+## Operator / trainer
 
-- Tạo QR một lần; khách quét mã đã hiện. Bấm kiểm tra để máy chủ đối chiếu giao dịch.
-- Mất mạng khi kiểm tra: giữ nguyên mã đã tạo; không thu lại phần QR, không tạo mã khác để thay thế giao dịch chưa rõ.
-- Khởi động lại: mở lại đúng bill/ca và kiểm tra; máy chủ cung cấp trạng thái lưu trước khi đối chiếu.
-- Chia tiền: chỉ thu phần tiền mặt đã phân bổ sau khi phần QR được máy chủ xác nhận; kiểm tra tổng/phần còn lại rồi xác nhận thanh toán.
-- Không có bằng chứng xác nhận: không coi là đã thanh toán. Liên hệ quản trị viên/hỗ trợ để đối soát khi ý định tạo chưa có tham chiếu nhà cung cấp.
+- Create the QR once; the guest scans the code that is already shown. Press check so the server compares the transaction.
+- If the connection drops during a check, keep the code you created; never re-collect the QR part and never mint another code to replace an unclear transaction.
+- After a restart, reopen the same bill/shift and check again; the server returns the saved state before reconciling.
+- Split tender: collect only the allocated cash after the server confirms the QR part, then verify the total and the remainder before confirming payment.
+- With no confirmation evidence, the bill is not paid. Contact an administrator/support to reconcile when the creation intent has no provider reference yet.
 
 ## Required retest scenarios
 

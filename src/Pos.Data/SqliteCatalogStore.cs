@@ -220,14 +220,32 @@ public sealed class SqliteSettingsStore(string databasePath) : ISettingsStore
     {
         await _db.CreateTableAsync<SettingRow>();
         var row = await _db.FindAsync<SettingRow>(ReceiptInvoiceKey);
-        if (string.IsNullOrWhiteSpace(row?.StringValue)) return ReceiptInvoiceSettings.Default;
+        var identity = await GetLocalStoreIdentityAsync();
+        var fallbackName = !string.IsNullOrWhiteSpace(identity.StoreName)
+            ? identity.StoreName
+            : SellerSnapshot.Default.DisplayName;
+
+        if (string.IsNullOrWhiteSpace(row?.StringValue))
+        {
+            return ReceiptInvoiceSettings.Default with { Seller = new SellerSnapshot(fallbackName) };
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<ReceiptInvoiceSettings>(row.StringValue) ?? ReceiptInvoiceSettings.Default;
+            var settings = JsonSerializer.Deserialize<ReceiptInvoiceSettings>(row.StringValue) ?? ReceiptInvoiceSettings.Default;
+            if (string.IsNullOrWhiteSpace(settings.Seller.DisplayName)
+                || string.Equals(settings.Seller.DisplayName, "Beans & Bills", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(identity.StoreName)
+                    && string.Equals(settings.Seller.DisplayName, SellerSnapshot.Default.DisplayName, StringComparison.Ordinal)))
+            {
+                settings = settings with { Seller = settings.Seller with { DisplayName = fallbackName } };
+            }
+
+            return settings;
         }
         catch (JsonException)
         {
-            return ReceiptInvoiceSettings.Default;
+            return ReceiptInvoiceSettings.Default with { Seller = new SellerSnapshot(fallbackName) };
         }
     }
 

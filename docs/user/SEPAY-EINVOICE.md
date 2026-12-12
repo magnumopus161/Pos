@@ -1,38 +1,48 @@
-# Hóa đơn điện tử SePay
+# SePay e-invoice
 
-## Cấu hình lần đầu
+**Applies to:** app 1.0.0, schema 1 · **Owner:** Product Operations / Support · **Last reviewed:** 2026-12-12
 
-1. Trong SePay eInvoice, tạo/lấy `client_id`, `client_secret`, provider account và mẫu số/ký hiệu đang hoạt động.
-2. Vào **Cài đặt → Máy in & hóa đơn**, chọn **Cấu hình credential**.
-3. Nhập Client ID và Client secret rồi chọn **Lưu credential**. Windows DPAPI mã hóa credential theo tài khoản Windows đang chạy POS; ứng dụng không hiển thị lại giá trị đã lưu.
-4. Chọn chế độ **Tùy chọn** hoặc **Bắt buộc**, provider **SePay eInvoice**, đúng môi trường sandbox/production.
-5. Nhập provider account ID, mẫu số và ký hiệu.
-6. Bấm **Kiểm tra HĐĐT**. Chỉ lưu/bật production khi kết quả xác nhận account, mẫu và ký hiệu hoạt động.
+> The provider integration is software-complete against the sandbox; live tenant issuance, tax-authority acceptance and
+> provider/customer sign-off are still open. See [`../release/KNOWN-ISSUES.md`](../release/KNOWN-ISSUES.md).
 
-Có thể cập nhật hoặc xóa credential ngay tại màn hình này. Sau khi cập nhật, phải kiểm tra HĐĐT lại. Các triển khai cũ dùng biến môi trường `SEPAY_EINVOICE_CLIENT_ID` và `SEPAY_EINVOICE_CLIENT_SECRET` vẫn được đọc để tương thích, nhưng triển khai mới không cần PowerShell hay Environment Variables.
+## First-time configuration
 
-Thay đổi bất kỳ trường SePay/MST nào sẽ làm dấu kiểm tra cũ không còn hợp lệ; hãy kiểm tra lại trước khi phát hành.
+1. In SePay eInvoice, create or read the `client_id`, `client_secret`, provider account and the active template/serial
+   (`mẫu số` / `ký hiệu`).
+2. Open **Cài đặt → Máy in & HĐĐT** and choose **Cấu hình credential**.
+3. Enter the Client ID and Client secret, then **Lưu credential**. Windows DPAPI encrypts them for the Windows user running
+   the POS; the app never displays them again and the database keeps only a non-secret reference.
+4. Choose the mode **Tùy chọn** (optional) or **Bắt buộc** (required), the provider **SePay eInvoice**, and the correct
+   sandbox/production environment.
+5. Enter the provider account ID, template and serial.
+6. Press **Kiểm tra HĐĐT**. Save or enable production only when the check confirms the account, template and serial are live.
 
-## Phát hành và xử lý lỗi
+Credentials can be replaced or deleted on the same screen; after any change, run **Kiểm tra HĐĐT** again. Older deployments
+that used environment variables must move to this screen. Changing any SePay or tax-code field invalidates the previous check,
+so re-check before issuing.
 
-- Từ chi tiết đơn đã thanh toán, nhập đúng thông tin người mua rồi chọn **Phát hành HĐĐT**.
-- `Provider đang xử lý`: chờ rồi chọn **Kiểm tra lại HĐĐT**; không tạo một hóa đơn mới.
-- `Chưa rõ`: mạng/provider có thể đã nhận yêu cầu. Chọn kiểm tra lại; POS dùng tracking/reference cũ trước khi gửi create khác.
-- `Lỗi`: đọc thông báo, sửa cấu hình/dữ liệu rồi xử lý tại **Hóa đơn điện tử**.
-- Sau khi phát hành, có thể mở PDF/XML HTTPS và kiểm tra delivery email.
+## Issuing and handling errors
 
-## Đối soát
+- From a paid order's detail, enter the buyer details and choose **Phát hành HĐĐT**.
+- `Provider đang xử lý`: wait, then **Kiểm tra lại HĐĐT**; never create a second invoice.
+- `Chưa rõ`: the network or provider may have accepted the request. Use the re-check action; the POS reuses the existing
+  tracking/reference before sending another create.
+- `Lỗi`: read the message, fix configuration or data, then handle it in **Hóa đơn điện tử**.
+- After issuing, the PDF/XML can be opened over HTTPS and the delivery e-mail checked.
 
-Vào **Hóa đơn điện tử** (cần quyền `Invoices.Manage`):
+## Reconciliation
 
-- So khớp đơn đã thanh toán với request/record provider trong khoảng tối đa 31 ngày.
-- Xử lý các đơn chưa yêu cầu, đang xử lý, lỗi hoặc chưa rõ.
-- Xử lý hàng chờ phát sinh từ hủy/hoàn tiền bằng **Điều chỉnh** hoặc **Thay thế** sau khi kế toán xác nhận nghiệp vụ phù hợp.
-- Không dùng xóa draft để “hủy” hóa đơn đã phát hành. Mọi xử lý sai sót giữ reference/tracking và audit người thao tác.
+Open **Hóa đơn điện tử** (needs `Invoices.Manage`):
 
-## Giới hạn và an toàn
+- Match paid orders against the provider request/record within at most 31 days.
+- Work through orders that are not requested, in progress, failed or unknown.
+- Handle the queue produced by cancellations/refunds with **Điều chỉnh** (adjust) or **Thay thế** (replace) once accounting
+  confirms the business case.
+- Never delete a draft to "cancel" an issued invoice. Every correction keeps the reference/tracking and an audit row naming
+  the operator.
 
-- `Sandbox` luôn được ghi rõ là **không phải hóa đơn hợp pháp**.
-- SePay API v1 công khai cho phép kiểm tra email log nhưng không có API gửi lại chủ động hoặc SMS; POS không giả báo gửi thành công.
-- Không chụp màn hình/log credential hoặc PII người mua. SQLite chỉ lưu reference cố định; file DPAPI nằm ngoài database backup và không được đưa vào diagnostic bundle.
-- Trước go-live phải nghiệm thu production tenant, trạng thái cơ quan thuế, PDF/XML, email, điều chỉnh và thay thế với SePay/kế toán.
+## Boundaries
+
+- Sandbox evidence is never production evidence, and a provider outage must not block a paid sale: the invoice can be issued
+  later from the queue.
+- Never share credentials, tax codes or buyer personal data in tickets, screenshots or logs.

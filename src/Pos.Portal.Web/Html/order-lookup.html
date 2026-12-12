@@ -1,12 +1,13 @@
-<div class="portal-page">
+<div class="portal-page portal-page-form">
     <header class="portal-page-heading">
+        <p class="portal-section-kicker">Đơn mua cũ</p>
         <h1>Tra cứu đơn cũ.</h1>
         <p>Nhập mã đơn và số điện thoại đã dùng khi mua để xem trạng thái thanh toán và tải file <code>.bblicense</code>.</p>
     </header>
 
     <div class="ui-card">
         <div class="ui-card-header">
-            <div class="ui-card-title">Thông tin đơn hàng</div>
+            <h3 class="ui-card-title">Thông tin xác minh</h3>
             <div class="ui-card-description">License chỉ được phát hành sau khi thanh toán được xác nhận.</div>
         </div>
         <div class="ui-card-body">
@@ -18,14 +19,14 @@
                 <div class="portal-grid portal-grid-2">
                     <div class="ui-field">
                         <label class="ui-label" for="order-reference">Mã đơn</label>
-                        <input class="ui-input" id="order-reference" name="reference" autocomplete="off" placeholder="POS-XXXXXX" value="{{reference}}" {{referenceInvalid}} />
+                        <input class="ui-input portal-mono" id="order-reference" name="reference" autocomplete="off" placeholder="POS-XXXXXX" value="{{reference}}" {{referenceInvalid|raw}} />
                         <!--if fieldReference-->
                         <p class="ui-error" role="alert">Nhập mã đơn dạng POS-XXXXXX.</p>
                         <!--endif-->
                     </div>
                     <div class="ui-field">
                         <label class="ui-label" for="order-phone">Số điện thoại</label>
-                        <input class="ui-input" id="order-phone" name="phone" inputmode="tel" autocomplete="tel" value="{{phone}}" {{phoneInvalid}} />
+                        <input class="ui-input" id="order-phone" name="phone" inputmode="tel" autocomplete="tel" value="{{phone}}" {{phoneInvalid|raw}} />
                         <!--if fieldPhone-->
                         <p class="ui-error" role="alert">Số điện thoại không khớp với đơn hàng.</p>
                         <!--endif-->

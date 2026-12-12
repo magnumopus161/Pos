@@ -23,7 +23,7 @@ public sealed class E2eLanDraftBillFaultTests
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, ".git"))) directory = directory.Parent;
         var root = directory?.FullName ?? throw new InvalidOperationException("Repository root missing");
-        var host = File.ReadAllText(Path.Combine(root, "src", "Pos.App", "LanServerHost.cs")).Replace("\r\n", "\n");
+        var host = File.ReadAllText(Path.Combine(root, "src", "Pos.Uno.Presentation", "Services", "Lan", "LanServerHost.cs")).Replace("\r\n", "\n");
 
         Assert.Contains("#if DEBUG\n        E2eLanCashFault.Configure(args);\n        E2eLanSplitFault.Configure(args);\n        E2eLanCheckoutFault.Configure(args);\n        E2eLanDraftBillFault.Configure(args);", host);
         Assert.Contains("#if DEBUG\n                // Hold only the first Applied reply after the durable Server commit; receipt lookups stay available.\n                if (result.Outcome == LanDraftBillOutcome.Applied && E2eLanDraftBillFault.TryConsumeAfterCommit())", host);

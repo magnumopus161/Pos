@@ -1,23 +1,42 @@
 <div class="portal-page">
-    <header class="portal-page-heading"><h1>Cài đặt tại quán.</h1><p>Làm lần lượt trên máy Windows. Chuẩn bị file cài từ kênh hỗ trợ và file <code>.bblicense</code> đã được cấp.</p></header>
+    <header class="portal-page-heading">
+        <p class="portal-section-kicker">Thiết lập ban đầu</p>
+        <h1>Cài đặt tại quán.</h1>
+        <p>Tải bộ cài từ <a href="/download">trang Tải về</a> trên chính máy Windows hoặc Android của quán, rồi làm lần lượt các bước dưới đây.</p>
+    </header>
+
     <div class="ui-card">
-        <div class="ui-card-header"><div class="ui-card-title">Các bước</div><div class="ui-card-description">Thực hiện theo thứ tự trên máy tính tiền.</div></div>
+        <div class="ui-card-header">
+            <p class="portal-section-kicker">Trước khi bán ca thật</p>
+            <h3 class="ui-card-title">Bảy bước trên máy tính tiền và máy phụ</h3>
+            <div class="ui-card-description">Đi từ bước 1 đến bước 7, không bỏ qua bước sao lưu.</div>
+        </div>
         <div class="ui-card-body">
-            <ol class="portal-list">
-                <li>Cài WebView2 Runtime nếu máy chưa có.</li>
-                <li>Cài gói POS (.msix) được cung cấp. Windows có thể yêu cầu xác nhận publisher đã ký.</li>
-                <li>Mở phần mềm POS, tạo tài khoản quản trị đầu tiên và đăng nhập.</li>
-                <li>Mở <strong>Hỗ trợ</strong>, chọn file <strong>.bblicense</strong> đã nhận và bấm <strong>Kích hoạt</strong>. Kiểm tra đúng gói, thời hạn hỗ trợ và giới hạn chi nhánh/thiết bị.</li>
-                <li>Mở <strong>Cài đặt → Định danh cửa hàng local</strong>, nhập tổ chức/chi nhánh/thiết bị rồi lưu.</li>
-                <li>Thiết lập menu, VAT, bàn/khu vực, máy in và két tiền theo quán.</li>
-                <li>Mở <strong>Sao lưu &amp; khôi phục</strong>, chọn thư mục backup ngoài ổ dữ liệu và bật lịch backup.</li>
-                <li>Mở một ca thử, bán một đơn thử, kết ca và kiểm tra báo cáo cùng file backup.</li>
-            </ol>
+            <div class="portal-step-list">
+                <div class="portal-step-item"><span class="portal-qty-chip">1</span><div>Vào <a href="/download"><strong>Tải về</strong></a>, chọn đúng nền tảng (<strong>Windows</strong> hoặc <strong>Android</strong>) và vai trò (<strong>Máy đơn</strong>, <strong>LAN Server</strong> hoặc <strong>LAN Client</strong>).</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">2</span><div>Trên <strong>Windows</strong>: mở file <code>.exe</code> vừa tải (nếu SmartScreen hiện, chọn <em>More info → Run anyway</em>). Bộ cài đặt vào thư mục người dùng và tạo biểu tượng ngoài Desktop.</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">3</span><div>Trên <strong>Android</strong>: tải hoặc quét QR để mở file <code>.apk</code>, cho phép cài từ trình duyệt nếu máy hỏi, rồi bấm <strong>Cài đặt</strong>.</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">4</span><div>Mở phần mềm, tạo tài khoản quản trị đầu tiên và đăng nhập. Nếu là máy phụ, ghép nối tới máy chủ LAN của quán.</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">5</span><div>Thiết lập thực đơn, VAT, bàn/khu vực, máy in hóa đơn, máy in tem và két tiền theo quán.</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">6</span><div>Mở <strong>Sao lưu &amp; khôi phục</strong>, chọn thư mục backup ngoài ổ dữ liệu và bật lịch sao lưu tự động.</div></div>
+                <div class="portal-step-item"><span class="portal-qty-chip">7</span><div>Khi có bản mới: mở <strong>Hỗ trợ &amp; chẩn đoán → Kiểm tra bản mới → Cập nhật ngay</strong>.</div></div>
+            </div>
         </div>
     </div>
-    <div class="portal-grid portal-grid-2">
-        <div class="ui-alert"><div class="ui-alert-title">Bán tiền mặt khi mất mạng</div><div class="ui-alert-description">Dữ liệu bán hàng và sao lưu lưu tại quán. PayOS cần mạng để tạo và xác nhận giao dịch.</div></div>
-        <div class="ui-alert"><div class="ui-alert-title">Nên kiểm tra thiết bị</div><div class="ui-alert-description">Trang <strong>Hỗ trợ</strong> có phiếu thử máy in, tem, két tiền và network. Dùng phiếu TEST, không tạo đơn thật để thử thiết bị.</div></div>
+
+    <div class="portal-page-section portal-grid portal-grid-2">
+        <div class="ui-alert ui-alert-positive">
+            <div class="ui-alert-title">Bán tiền mặt khi mất mạng</div>
+            <div class="ui-alert-description">Dữ liệu bán hàng và bản sao lưu nằm tại quán. Chỉ giao dịch QR qua PayOS cần mạng.</div>
+        </div>
+        <div class="ui-alert">
+            <div class="ui-alert-title">Thử thiết bị bằng phiếu TEST</div>
+            <div class="ui-alert-description">Trang <strong>Hỗ trợ &amp; chẩn đoán</strong> có nút thử máy in hóa đơn, máy in tem, két tiền và mạng trước khi mở ca.</div>
+        </div>
     </div>
-    <div class="portal-actions"><a class="ui-btn ui-btn-outline" href="/contact">Hỗ trợ</a></div>
+
+    <div class="portal-actions">
+        <a class="ui-btn" href="/download">Đến trang Tải về</a>
+        <a class="ui-btn ui-btn-outline" href="/contact">Hỗ trợ</a>
+    </div>
 </div>

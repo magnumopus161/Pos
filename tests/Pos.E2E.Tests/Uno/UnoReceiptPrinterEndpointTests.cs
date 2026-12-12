@@ -93,7 +93,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,
@@ -141,8 +141,10 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(Encoding.ASCII.GetString(payload), Does.Contain(orderCode),
                 "The receipt must carry the paid order code.");
             var ascii = Encoding.ASCII.GetString(payload);
-            Assert.That(ascii, Does.Contain("BEANS"), "The receipt must carry the shop header.");
+            Assert.That(ascii, Does.Contain("QUAN HOA SU"), "The receipt must carry the shop header.");
+            Assert.That(ascii, Does.Not.Contain("BEANS"), "Legacy brand name must not appear on the receipt.");
             Assert.That(ascii, Does.Contain("VAT 8%"), "The receipt must carry the VAT line.");
+            Assert.That(payload, Does.Contain((byte)0xFE), "CP1258 receipt stream must carry the ₫ currency symbol (0xFE).");
             Assert.That(payload, Does.Contain((byte)0x1D), "A feed-and-cut receipt must emit the GS command group.");
         }
         finally
@@ -165,7 +167,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,
@@ -204,7 +206,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.WindowsRaw,
@@ -268,6 +270,8 @@ public sealed class UnoReceiptPrinterEndpointTests
         {
             await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
             await UnoTestSeeds.SeedAdminAsync(dbPath);
+            var settingsStore = new SqliteSettingsStore(dbPath);
+            await settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Cà Phê Hoa Sứ"));
             var settings = new ReceiptInvoiceSettings(
                 SellerSnapshot.Default,
                 new ReceiptFooterSettings(),
@@ -281,7 +285,7 @@ public sealed class UnoReceiptPrinterEndpointTests
                     AutoPrint: true,
                     TimeoutSeconds: 10),
                 new EInvoiceConfiguration());
-            await new SqliteSettingsStore(dbPath).SetReceiptInvoiceSettingsAsync(settings);
+            await settingsStore.SetReceiptInvoiceSettingsAsync(settings);
         });
 
         try
@@ -320,6 +324,82 @@ public sealed class UnoReceiptPrinterEndpointTests
     }
 
     [Test]
+    public async Task WindowsRawAdapter_ZeroVatOrder_HidesVatRowAndPrintsCurrencyUnitToPos80c()
+    {
+        var queue = Environment.GetEnvironmentVariable("POS_E2E_RECEIPT_QUEUE") ?? "POS-80C";
+        if (!OperatingSystem.IsWindows() || !WindowsQueueExists(queue))
+        {
+            Assert.Ignore($"Windows print queue '{queue}' is not installed; run scripts/install-pos80c-printer.ps1 first.");
+        }
+
+        var root = await UnoUiDriver.PrepareSeededProfileAsync(async dbPath =>
+        {
+            await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
+            await UnoTestSeeds.SeedAdminAsync(dbPath);
+            var settingsStore = new SqliteSettingsStore(dbPath);
+            await settingsStore.SetVatRateAsync(0m);
+            await settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Cà Phê Hoa Sứ"));
+            var settings = new ReceiptInvoiceSettings(
+                SellerSnapshot.Default,
+                new ReceiptFooterSettings(),
+                new PrinterProfile(
+                    PrinterAdapterType.WindowsRaw,
+                    queue,
+                    PaperWidth: Receipt.Width80,
+                    CodePage: 1258,
+                    Copies: 1,
+                    FeedAndCut: true,
+                    AutoPrint: true,
+                    TimeoutSeconds: 10),
+                new EInvoiceConfiguration());
+            await settingsStore.SetReceiptInvoiceSettingsAsync(settings);
+        });
+
+        try
+        {
+            await using var app = await UnoDesktopApp.StartExistingAsync(root);
+            await app.Ui.LoginAsync("admin", "123456");
+            await app.Ui.OpenShiftIfPromptedAsync();
+            await app.Ui.AddSeededProductToCartAsync();
+            await app.Ui.CompleteCashCheckoutExactAsync();
+
+            var orders = await new SqliteOrderStore(app.DatabasePath).ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
+            Assert.That(orders, Is.Not.Empty);
+            var orderCode = orders[0].Code;
+
+            var store = new SqliteReceiptInvoiceStore(app.DatabasePath);
+            PrintJob? job = null;
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while (DateTime.UtcNow < deadline)
+            {
+                job = await store.LatestPrintJobAsync(orderCode);
+                if (job?.State == PrintJobState.Printed)
+                {
+                    break;
+                }
+
+                await Task.Delay(300);
+            }
+
+            Assert.That(job, Is.Not.Null);
+            Assert.That(job!.State, Is.EqualTo(PrintJobState.Printed));
+
+            var snapshot = await store.GetSnapshotAsync(orderCode);
+            Assert.That(snapshot, Is.Not.Null);
+            Assert.That(snapshot!.VatRate, Is.EqualTo(0m));
+            var rendered = Receipt.Render(snapshot);
+            Assert.That(rendered, Does.Contain("QUÁN CÀ PHÊ HOA SỨ"));
+            Assert.That(rendered, Does.Not.Contain("Beans"));
+            Assert.That(rendered, Does.Not.Contain("VAT"));
+            Assert.That(rendered, Does.Contain("₫"));
+        }
+        finally
+        {
+            UnoUiDriver.CleanupDirectory(root);
+        }
+    }
+
+    [Test]
     public async Task CashSale_WithAutoOpenDrawer_PulsesTheDrawerOverThePrinterTransport()
     {
         using var printer = new FakeEscPosPrinter();
@@ -329,7 +409,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             await UnoTestSeeds.SeedAdminAsync(dbPath);
             var settingsStore = new SqliteSettingsStore(dbPath);
             var settings = new ReceiptInvoiceSettings(
-                SellerSnapshot.Default,
+                new SellerSnapshot("Quan Hoa Su"),
                 new ReceiptFooterSettings(),
                 new PrinterProfile(
                     PrinterAdapterType.Tcp9100,
@@ -497,6 +577,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(saved.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw),
                 $"Combo shows '{app.Ui.GetComboBoxSelectionName("ReceiptAdapterCombo")}' but the saved adapter is {saved.Printer.AdapterType}.");
             Assert.That(saved.Printer.DeviceName, Is.EqualTo(queue));
+            Assert.That(saved.Printer.PaperWidth, Is.EqualTo(Receipt.Width80));
 
             await app.Ui.ClickByTextAsync("In thử bill", exactMatch: true);
             var printResult = await app.Ui.WaitForAnyTextAsync(
@@ -511,6 +592,52 @@ public sealed class UnoReceiptPrinterEndpointTests
             await app.Ui.ClickByTextAsync("Máy in & HĐĐT", exactMatch: true);
             var reloaded = await new SqliteSettingsStore(app.DatabasePath).GetReceiptInvoiceSettingsAsync();
             Assert.That(reloaded.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw));
+        }
+        finally
+        {
+            UnoUiDriver.CleanupDirectory(root);
+        }
+    }
+
+    [Test]
+    public async Task Settings_QuickSelectSuggestedWindowsPrinter_SavesAndPrints80mmTestBill()
+    {
+        var queue = Environment.GetEnvironmentVariable("POS_E2E_RECEIPT_QUEUE") ?? "POS-80C";
+        if (!OperatingSystem.IsWindows() || !WindowsQueueExists(queue))
+        {
+            Assert.Ignore($"Windows print queue '{queue}' is not installed; run scripts/install-pos80c-printer.ps1 first.");
+        }
+
+        var root = await UnoUiDriver.PrepareSeededProfileAsync(async dbPath =>
+        {
+            await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
+            await UnoTestSeeds.SeedAdminAsync(dbPath);
+        });
+
+        try
+        {
+            await using var app = await UnoDesktopApp.StartExistingAsync(root);
+            await app.Ui.LoginAsync("admin", "123456");
+            await app.Ui.OpenShiftIfPromptedAsync();
+            await app.Ui.NavigateAndAssertAsync("Cài đặt", "Chính sách thuế VAT toàn cửa hàng");
+            await app.Ui.ClickByTextAsync("Máy in & HĐĐT", exactMatch: true);
+            await app.Ui.WaitForTextAsync("Hướng dẫn cài đặt nhanh (3 bước)");
+
+            await app.Ui.ClickByTextAsync($"Chọn nhanh: {queue}");
+            await app.Ui.WaitForTextAsync($"Đã điền sẵn '{queue}'");
+
+            await app.Ui.ClickByTextAsync("Lưu cấu hình máy in", exactMatch: true);
+            var savedMsg = await app.Ui.WaitForAnyTextAsync(["Đã lưu cấu hình máy in"], 15_000);
+            Assert.That(savedMsg.Any(t => t.Contains("Đã lưu cấu hình máy in", StringComparison.Ordinal)), Is.True);
+
+            var saved = await new SqliteSettingsStore(app.DatabasePath).GetReceiptInvoiceSettingsAsync();
+            Assert.That(saved.Printer.AdapterType, Is.EqualTo(PrinterAdapterType.WindowsRaw));
+            Assert.That(saved.Printer.DeviceName, Is.EqualTo(queue));
+            Assert.That(saved.Printer.PaperWidth, Is.EqualTo(Receipt.Width80));
+
+            await app.Ui.ClickByTextAsync("In thử ngay", exactMatch: true);
+            var printResult = await app.Ui.WaitForAnyTextAsync(["Đã gửi bản in thử đến máy in.", "Không in thử được"], 20_000);
+            Assert.That(printResult.Any(t => t.StartsWith("Đã gửi bản in thử", StringComparison.Ordinal)), Is.True);
         }
         finally
         {

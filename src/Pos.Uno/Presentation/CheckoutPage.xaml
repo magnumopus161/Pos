@@ -107,7 +107,7 @@
             </Grid.RowDefinitions>
 
             <!-- Order Summary & Totals -->
-            <ScrollViewer x:Name="SummaryPane" Grid.Column="0" Grid.Row="0" Padding="16">
+            <ScrollViewer x:Name="SummaryPane" Grid.Column="0" Grid.Row="0" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                 <StackPanel Spacing="12" MaxWidth="680">
                     <controls:PosAlert Severity="Info"
                                        Message="{Binding View.RecoveryMessage, Mode=OneWay}" />
@@ -236,7 +236,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <ScrollViewer Grid.Row="0" Padding="16">
+                    <ScrollViewer Grid.Row="0" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                         <StackPanel Spacing="12">
                             <Grid>
                                 <TextBlock Text="Phương thức thanh toán" Style="{StaticResource PosCardTitleStyle}" />

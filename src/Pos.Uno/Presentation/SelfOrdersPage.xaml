@@ -24,7 +24,7 @@
             </controls:PosPageHeader.HeaderAction>
         </controls:PosPageHeader>
 
-        <ScrollViewer Grid.Row="1" Padding="16">
+        <ScrollViewer Grid.Row="1" Padding="16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" MaxWidth="1120">
                 <StackPanel Visibility="{Binding LanBannerIsError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                     <controls:PosAlert Severity="Destructive" Message="{Binding LanBannerMessage, Mode=OneWay}" />

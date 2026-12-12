@@ -452,7 +452,7 @@ public interface IPosSession
     Task RefreshAsync();
 }
 
-/// <summary>Danh tính trong bộ nhớ của một tiến trình; mở lại ứng dụng luôn yêu cầu đăng nhập.</summary>
+/// <summary>In-memory identity of one process; reopening the app always asks for a login.</summary>
 public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions, IPasswordHasher passwords, ILoginThrottle? loginThrottle = null) : IPosSession
 {
     public const long MaxOpeningCash = 999_999_999_999;
@@ -625,8 +625,8 @@ public sealed class AuthSession(IUserStore users, IWorkSessionStore workSessions
         // The reply belongs to the identity that asked; a logout or different actor invalidates it.
         if (generation != IdentityGeneration || User is null) return;
         if (current?.IsActive != true || !current.RoleIsActive) { Logout(); return; }
-        // Quyền được snapshot tới lần đăng nhập sau. Thông tin nhận diện phải cập nhật ngay
-        // để shell/sidebar không giữ tên cũ sau khi người dùng sửa chính tài khoản đang đăng nhập.
+        // Permissions are snapshotted until the next login. Identity details must update at once
+        // so the shell/sidebar does not keep the old name after the user edits the signed-in account.
         var refreshed = signedIn with
         {
             Username = current.Username,

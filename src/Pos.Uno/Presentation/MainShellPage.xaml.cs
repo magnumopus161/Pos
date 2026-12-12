@@ -12,6 +12,7 @@ public sealed partial class MainShellPage : UserControl
     private readonly NavigationCoordinator _navigation;
     private PosRoute? _lastRenderedRoute;
     private string? _lastRenderedHref;
+    private string? _lastMessage;
     private bool? _lastWasFullBleed;
     private string? _lastMenuSignature;
 
@@ -50,12 +51,14 @@ public sealed partial class MainShellPage : UserControl
             || (e.Route == PosRoute.ConnectServer && (!session.IsAuthenticated || !session.HasOpenShift));
         if (_lastRenderedRoute == e.Route
             && string.Equals(_lastRenderedHref, e.Href, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(_lastMessage, e.Message, StringComparison.Ordinal)
             && _lastWasFullBleed == isFullBleed)
         {
             return;
         }
 
         _lastRenderedRoute = e.Route;
+        _lastMessage = e.Message;
         _lastRenderedHref = e.Href;
         _lastWasFullBleed = isFullBleed;
 
@@ -72,7 +75,10 @@ public sealed partial class MainShellPage : UserControl
                 PosRoute.OpenShift => new OpenShiftPage(_services.GetRequiredService<OpenShiftViewModel>()),
                 PosRoute.Checkout => new CheckoutPage(_services.GetRequiredService<CheckoutViewModel>()),
                 PosRoute.ConnectServer => new ConnectServerPage(_services.GetRequiredService<ConnectServerViewModel>()),
-                _ => BuildMessageView("Không có quyền truy cập", "Tài khoản hiện tại không có quyền mở màn hình này.", showBackToSales: false)
+                _ => BuildMessageView(
+                    e.Title ?? "Không có quyền truy cập",
+                    e.Message ?? "Tài khoản hiện tại không có quyền mở màn hình này.",
+                    showBackToSales: false)
             };
             return;
         }

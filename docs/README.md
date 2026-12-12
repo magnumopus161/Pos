@@ -1,49 +1,58 @@
 # Beans & Bills POS documentation
 
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last reviewed:** 2026-09-09
+**Applies to:** current development build (`src/Pos.Uno`) · **Schema:** 1 · **Owner:** Product Operations · **Last reviewed:** 2026-12-12
 
-Đây là mục lục canonical. Automated pass không thay thế manual UAT, clean-machine rehearsal, provider approval hoặc physical-hardware certification.
+This is the canonical index. An automated pass never replaces manual UAT, a clean-machine rehearsal, provider approval
+or physical-hardware certification.
 
-## Hướng dẫn theo vai trò
+## Role guides
 
-- [Thu ngân](user/CASHIER-GUIDE.md)
-- [Phục vụ](user/SERVICE-GUIDE.md)
-- [Quản lý](user/MANAGER-GUIDE.md)
-- [Chủ cửa hàng](user/OWNER-GUIDE.md)
-- [Đào tạo và bàn giao](user/TRAINING-AND-HANDOVER.md)
+- [Cashier](user/CASHIER-GUIDE.md)
+- [Service staff](user/SERVICE-GUIDE.md)
+- [Manager](user/MANAGER-GUIDE.md)
+- [Shop owner](user/OWNER-GUIDE.md)
+- [Training and handover](user/TRAINING-AND-HANDOVER.md)
 
-## Hướng dẫn tính năng chuyên biệt
+## Feature guides
 
-- [Gói Pos local-first](product/LOCAL-FIRST-PACKAGES.md)
-- [Báo cáo chi nhánh offline](testing/features/BRANCH-REPORTS-OFFLINE.md) — xuất `.posreport` theo chi nhánh và tổng hợp tại quản lý chuỗi, không cần cloud
-- [License & Purchase Portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — bảng giá, mua license, thanh toán tự động hoặc chuyển khoản, tải `.bblicense`; chỉ lưu đơn mua, không lưu dữ liệu POS
-- [Đặt bàn, waitlist và tiền cọc](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
-- [QR tự gọi món](user/TABLE-QR-SELF-ORDER.md)
+- [Local-first licence packages](product/LOCAL-FIRST-PACKAGES.md)
+- [Branch reports offline](testing/features/BRANCH-REPORTS-OFFLINE.md) — export a `.posreport` per branch and aggregate it
+  at head office without a cloud service
+- [Licence & purchase portal website](testing/features/LICENSE-PORTAL-WEBSITE.md) — price catalogue, purchase, PayOS or
+  manual transfer, `.bblicense` download; stores orders only and never POS data
+- [Reservations, waitlist and deposits](user/RESERVATIONS-WAITLIST-DEPOSITS.md)
+- [Table QR self-ordering](user/TABLE-QR-SELF-ORDER.md)
 - [Mobile waiter](user/MOBILE-WAITER.md)
-- [Thanh toán và đối soát](user/PAYMENTS-RECONCILIATION.md)
+- [Payments and reconciliation](user/PAYMENTS-RECONCILIATION.md)
 - [SePay eInvoice](user/SEPAY-EINVOICE.md)
-- [Nhân sự/chấm công](user/WORKFORCE-ATTENDANCE.md)
+- [Workforce and attendance](user/WORKFORCE-ATTENDANCE.md)
 
-## Kiểm thử
+## Testing
 
-- [Quy trình manual UAT](testing/README.md)
-- [US roadmap và foundational test guides](testing/features/)
-- [Automated WebView coverage](../tests/Pos.E2E.Tests/COVERAGE.md)
-- [LAN draft, shared bill and cross-register settlement test guide](testing/LAN-DRAFT-BILL.md)
-- [Physical Android LAN E2E scope/evidence](testing/LAN-PHYSICAL-ANDROID.md)
+- [Manual UAT process](testing/README.md)
+- [Roadmap and foundational feature guides](testing/features/)
+- [Uno real-app E2E status](testing/UNO-E2E-STATUS.md)
+- [LAN draft, shared bill and cross-register settlement guide](testing/LAN-DRAFT-BILL.md)
+- [LAN pairing](testing/LAN-PAIRING.md)
+- [Physical Android LAN scope and evidence](testing/LAN-PHYSICAL-ANDROID.md)
+- [Test accounts and roles](testing/TEST-ACCOUNTS.md)
 
-## Triển khai và cấu hình
+## Deployment and configuration
 
-- [Cài Windows](deployment/INSTALL-WINDOWS.md)
-- [Configuration catalog — nguồn sự thật duy nhất](deployment/CONFIGURATION.md)
-- [Update và rollback](deployment/UPDATE-ROLLBACK.md)
-- [Backup và restore](deployment/BACKUP-RESTORE.md)
-- [Host và vận hành website license](deployment/LICENSE-PORTAL-HOSTING.md) — HTTPS, khóa ký, cổng thanh toán, webhook, backup database đơn hàng
+- [Install on Windows](deployment/INSTALL-WINDOWS.md)
+- [Build and run from source](deployment/RUN-FROM-SOURCE.md)
+- [Configuration reference — single source of truth](deployment/CONFIGURATION.md)
+- [Update and rollback](deployment/UPDATE-ROLLBACK.md)
+- [Backup and restore](deployment/BACKUP-RESTORE.md)
+- [Licence portal hosting and operation](deployment/LICENSE-PORTAL-HOSTING.md) — HTTPS, signing key, payment provider,
+  webhook, order-database backup
+- [Printer setup on Windows](deployment/PRINTER-SETUP-WINDOWS.md)
 - [Hardware compatibility](deployment/HARDWARE-COMPATIBILITY.md)
+- [CI builds and Firebase distribution](deployment/CI-BUILDS.md)
 - [Go-live checklist](deployment/GO-LIVE-CHECKLIST.md)
 - [Rollback rehearsal](deployment/ROLLBACK-REHEARSAL.md)
 
-## Support và release
+## Support and release
 
 - [Runbooks](support/RUNBOOKS.md)
 - [Diagnostic bundle](support/DIAGNOSTIC-BUNDLE.md)
@@ -53,4 +62,11 @@
 
 ## Documentation gate
 
-Chạy `powershell -File scripts/test-documentation.ps1`. Gate fail khi thiếu guide/section/link, literal environment key chưa được catalog, hoặc có secret assignment đáng ngờ. Evidence nằm tại `artifacts/documentation-gate/` và là điều kiện bắt buộc của release gate. US-30 vẫn **In progress / No-Go** cho tới khi người độc lập dry-run trên máy/profile/database sạch và ký checklist.
+Run `powershell -File scripts/test-documentation.ps1`. The gate fails when a required guide, section, per-case progress
+row or link is missing, when a literal environment key used by code is not catalogued, or when a suspicious secret
+assignment appears. Results are written under `artifacts/documentation-gate/` and are mandatory release evidence. US-30
+stays **In progress / No-go** until a person who is not the author dry-runs the guides on a clean
+machine/profile/database and signs the checklist.
+
+Documentation is written in English. Vietnamese appears only where it quotes an on-screen label, a message or a
+customer-facing string verbatim, because the application UI ships in Vietnamese.

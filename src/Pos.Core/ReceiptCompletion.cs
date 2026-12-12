@@ -16,7 +16,7 @@ public sealed record SellerSnapshot(
     string Phone = "",
     string Branch = "")
 {
-    public static SellerSnapshot Default => new("Beans & Bills");
+    public static SellerSnapshot Default => new("Cửa hàng");
 }
 
 public sealed record ReceiptFooterSettings(string ThankYouText = "Cảm ơn quý khách!", string ContactLabel = "", string ContactQrPayload = "");
@@ -26,7 +26,7 @@ public sealed record PrinterProfile(
     string DeviceName = "File preview",
     string Host = "",
     int Port = 9100,
-    int PaperWidth = Receipt.Width58,
+    int PaperWidth = Receipt.Width80,
     int CodePage = 1258,
     int Copies = 1,
     bool FeedAndCut = true,

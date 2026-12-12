@@ -37,11 +37,11 @@ public class ReceiptTests
     {
         var text = Receipt.Render(SampleOrder(), "Beans & Bills");
 
-        // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; tổng 135.000; đưa 200.000 -> thối 65.000
-        Assert.Contains("125.000", text);
-        Assert.Contains("10.000", text);
-        Assert.Contains("135.000", text);
-        Assert.Contains("65.000", text);
+        // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; total 135.000; tendered 200.000 -> change 65.000
+        Assert.Contains("125.000 ₫", text);
+        Assert.Contains("10.000 ₫", text);
+        Assert.Contains("135.000 ₫", text);
+        Assert.Contains("65.000 ₫", text);
     }
 
     [Fact]
@@ -78,8 +78,23 @@ public class ReceiptTests
 
         var lines = Receipt.Render(order, "Beans & Bills").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
-        // Dòng "sl x đơn giá ... thành tiền" phải đứng riêng, không dính tên món.
-        Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000"));
+        // The "qty x unit price ... amount" line must stand alone, never glued to the item name.
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000 ₫"));
+    }
+
+    [Fact]
+    public void Zero_vat_omits_vat_row_and_keeps_currency_unit()
+    {
+        var cart = new Cart();
+        cart.SetVatRate(0m);
+        cart.Add(new Product("Cà Phê Đen", 25_000m, "Cà phê"));
+        var order = Order.From(cart, "#ORD-ZERO-TAX", DateTimeOffset.UnixEpoch, PaymentMethod.Cash, 50_000m);
+
+        var text = Receipt.Render(order, "Quán Hoa Sứ");
+
+        Assert.DoesNotContain("VAT", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("25.000 ₫", text);
+        Assert.Contains("50.000 ₫", text);
     }
 
     [Fact]
@@ -119,8 +134,8 @@ public class EscPosTests
         var cash = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII, openDrawer: true);
         var card = EscPos.Build(CashOrder(PaymentMethod.Card), "Shop", Encoding.ASCII, openDrawer: true);
 
-        Assert.False(CashDrawerFeature.Enabled);
-        Assert.False(EndsWith(cash, EscPos.OpenDrawer), "tính năng két đã tắt: cấu hình cũ không được phát xung mở két");
+        Assert.True(CashDrawerFeature.Enabled);
+        Assert.True(EndsWith(cash, EscPos.OpenDrawer), "đơn tiền mặt khi bật mở két phải phát xung mở két");
         Assert.False(EndsWith(card, EscPos.OpenDrawer), "đơn thẻ không được mở ngăn kéo");
         Assert.True(EndsWith(card, EscPos.PartialCut));
     }
@@ -131,5 +146,36 @@ public class EscPosTests
         var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII, openDrawer: false);
         Assert.True(EndsWith(bytes, EscPos.PartialCut));
         Assert.False(EndsWith(bytes, EscPos.OpenDrawer));
+    }
+
+    [Fact]
+    public void Stream_selects_the_printer_code_table_for_the_configured_encoding()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.GetEncoding(1258));
+
+        // Init first, then ESC t n: without the select the firmware prints cp1258 bytes with its
+        // default table and every Vietnamese diacritic comes out as a random glyph.
+        Assert.Equal(new byte[] { 0x1B, (byte)'t', 54 }, bytes.Skip(2).Take(3));
+    }
+
+    [Fact]
+    public void Unknown_code_page_without_a_table_number_sends_no_select()
+    {
+        var bytes = EscPos.Build(CashOrder(), "Shop", Encoding.ASCII);
+        Assert.Equal(EscPos.AlignLeft, bytes.Skip(2).Take(3).ToArray());
+    }
+
+    [Fact]
+    public void Code_page_without_vietnamese_glyphs_falls_back_to_accents_stripped()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var bytes = EscPos.Build(CashOrder(), "Quán Cà Phê Sữa Đá", Encoding.GetEncoding(437));
+        var text = Encoding.GetEncoding(437).GetString(bytes);
+
+        // The header is uppercased by the renderer; the fallback itself is what matters here.
+        Assert.Contains("QUAN CA PHE SUA DA", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CA PHE SUA DA", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("?", text.Replace("ORD", ""));
     }
 }

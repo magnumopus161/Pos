@@ -29,7 +29,7 @@ public sealed record VatPolicy(decimal Rate, VatPricingMode Mode = VatPricingMod
     public bool IsInclusive => Mode == VatPricingMode.TaxInclusive;
 }
 
-/// <summary>Thuế VAT. Đặt ở Core để mọi màn hình tính ra cùng một con số.</summary>
+/// <summary>VAT. Lives in Core so every screen computes the same number.</summary>
 public static class Vat
 {
     public const decimal DefaultRate = 0.08m;
@@ -47,7 +47,7 @@ public static class Vat
 
     public static decimal ToPercentage(decimal rate) => ValidateRate(rate) * 100m;
 
-    /// <summary>Tiền thuế (tax-exclusive), làm tròn tới đồng (VND không có đơn vị nhỏ hơn).</summary>
+    /// <summary>Tax amount (tax-exclusive), rounded to whole dong (VND has no smaller unit).</summary>
     public static decimal On(decimal subtotal, decimal rate = DefaultRate) =>
         decimal.Round(subtotal * ValidateRate(rate), 0, MidpointRounding.AwayFromZero);
 

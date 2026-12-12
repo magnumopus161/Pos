@@ -18,11 +18,11 @@ public class VatTests
     [Fact]
     public void On_rounds_to_whole_dong()
     {
-        // 110.000 * 8% = 8.800 chẵn
+        // 110.000 * 8% = 8.800 exact
         Assert.Equal(8_800m, Vat.On(110_000m));
-        // 35.000 * 8% = 2.800 chẵn
+        // 35.000 * 8% = 2.800 exact
         Assert.Equal(2_800m, Vat.On(35_000m));
-        // 33.333 * 8% = 2.666,64 -> làm tròn lên 2.667
+        // 33.333 * 8% = 2.666,64 -> rounds up to 2.667
         Assert.Equal(2_667m, Vat.On(33_333m));
     }
 

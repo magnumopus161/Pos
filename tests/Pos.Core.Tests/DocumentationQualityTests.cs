@@ -23,14 +23,15 @@ public sealed class DocumentationQualityTests : IDisposable
     {
         ArrangeCompleteRepository();
         var guide = Path.Combine(_root, "docs", "testing", "features", "US-05-CAPABILITY.md");
-        File.WriteAllText(guide, File.ReadAllText(guide).Replace("## Dọn dẹp", "## Cleanup", StringComparison.Ordinal));
+        // "## Cleanup" is a valid English heading, so drop a section that has no accepted spelling instead.
+        File.WriteAllText(guide, File.ReadAllText(guide).Replace("## Automated test mapping", "## Removed section", StringComparison.Ordinal));
         File.AppendAllText(Path.Combine(_root, "docs", "README.md"), "\n[broken](missing.md)\n");
         File.WriteAllText(Path.Combine(_root, "src", "New.cs"), "Environment.GetEnvironmentVariable(\"POS_NEW_SECRET\");");
 
         var result = DocumentationGateEvaluator.Evaluate(_root);
 
         Assert.False(result.Passed);
-        Assert.Contains(result.Errors, error => error.Contains("US-05") && error.Contains("Dọn dẹp"));
+        Assert.Contains(result.Errors, error => error.Contains("US-05") && error.Contains("Automated test mapping"));
         Assert.Contains(result.Errors, error => error.Contains("broken local link") && error.Contains("missing.md"));
         Assert.Contains(result.Errors, error => error.Contains("POS_NEW_SECRET") && error.Contains("absent"));
     }

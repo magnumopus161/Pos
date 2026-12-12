@@ -35,33 +35,88 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
             return PrinterSendResult.Failed("Chưa nhập tên hàng đợi in Windows (ví dụ POS-80C).");
         }
 
-        byte[] payload;
-        try
+        if (!TryBuildWindowsRasterPayload(job, snapshot, profile, out var payload, out var error))
         {
-            var encoding = Encoding.GetEncoding(profile.CodePage);
-            var copies = Math.Clamp(profile.Copies, 1, 3);
-            var single = EscPos.Build(snapshot, encoding, profile.OpenCashDrawer, false, 0);
-            if (copies == 1)
-            {
-                payload = single;
-            }
-            else
-            {
-                var combined = new List<byte>(single.Length * copies);
-                for (var i = 0; i < copies; i++)
-                {
-                    combined.AddRange(single);
-                }
-
-                payload = [.. combined];
-            }
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
-        {
-            return PrinterSendResult.Failed("Bảng mã máy in không hợp lệ.");
+            return PrinterSendResult.Failed(error);
         }
 
         return await SendRawAsync(payload, profile, job.OrderCode, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static bool TryBuildWindowsRasterPayload(
+        PrintJob job,
+        ReceiptSnapshot snapshot,
+        PrinterProfile profile,
+        out byte[] payload,
+        out string error)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            payload = [];
+            error = "Máy in qua hàng đợi Windows chỉ dùng được trên Windows.";
+            return false;
+        }
+
+        try
+        {
+            var isReprint = job.Reason == PrintJobReason.Reprint;
+            var single = WindowsReceiptRasterizer.Build(
+                snapshot,
+                isReprint,
+                job.ReprintCount,
+                profile.FeedAndCut,
+                profile.OpenCashDrawer);
+            payload = RepeatCopies(single, profile.Copies);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // Fall back to CP1258 text stream only if GDI font/DIB creation fails unexpectedly.
+            return TryBuildEscPosPayload(job, snapshot, profile, out payload, out error);
+        }
+    }
+
+    internal static bool TryBuildEscPosPayload(
+        PrintJob job,
+        ReceiptSnapshot snapshot,
+        PrinterProfile profile,
+        out byte[] payload,
+        out string error)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try
+        {
+            var encoding = Encoding.GetEncoding(profile.CodePage);
+            var isReprint = job.Reason == PrintJobReason.Reprint;
+            var single = EscPos.Build(snapshot, encoding, profile.OpenCashDrawer, isReprint, job.ReprintCount);
+            payload = RepeatCopies(single, profile.Copies);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            payload = [];
+            error = "Bảng mã máy in không hợp lệ.";
+            return false;
+        }
+    }
+
+    private static byte[] RepeatCopies(byte[] single, int requestedCopies)
+    {
+        var copies = Math.Clamp(requestedCopies, 1, 3);
+        if (copies == 1)
+        {
+            return single;
+        }
+
+        var combined = new List<byte>(single.Length * copies);
+        for (var i = 0; i < copies; i++)
+        {
+            combined.AddRange(single);
+        }
+
+        return [.. combined];
     }
 
     /// <summary>Spools an arbitrary ESC/POS payload (drawer pulse, buzzer) with the RAW datatype.</summary>
@@ -161,6 +216,62 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
         }
     }
 
+    /// <summary>Lists installed local/connected Windows print queue names, prioritizing physical receipt queues.</summary>
+    public static IReadOnlyList<string> ListInstalledQueues()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return [];
+        }
+
+        const uint flags = 0x00000002 | 0x00000004; // PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS
+        NativeMethods.EnumPrinters(flags, null, 4, IntPtr.Zero, 0, out var needed, out _);
+        if (needed == 0)
+        {
+            return [];
+        }
+
+        var buffer = Marshal.AllocHGlobal((int)needed);
+        try
+        {
+            if (!NativeMethods.EnumPrinters(flags, null, 4, buffer, needed, out _, out var returned))
+            {
+                return [];
+            }
+
+            var structSize = Marshal.SizeOf<NativeMethods.PRINTER_INFO_4>();
+            var names = new List<string>((int)returned);
+            for (var i = 0; i < returned; i++)
+            {
+                var info = Marshal.PtrToStructure<NativeMethods.PRINTER_INFO_4>(IntPtr.Add(buffer, i * structSize));
+                if (!string.IsNullOrWhiteSpace(info.pPrinterName))
+                {
+                    names.Add(info.pPrinterName.Trim());
+                }
+            }
+
+            return names
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(IsVirtualPrinter)
+                .ThenByDescending(name => name.Contains("POS", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    public static string? FindSuggestedReceiptQueue() =>
+        ListInstalledQueues().FirstOrDefault(name => !IsVirtualPrinter(name));
+
+    private static bool IsVirtualPrinter(string name) =>
+        name.Contains("Microsoft Print to PDF", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("Microsoft XPS", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Fax", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("OneNote", StringComparison.OrdinalIgnoreCase);
+
     private static string DescribeFailure(string queue, int negativeError)
     {
         var code = -negativeError;
@@ -184,6 +295,25 @@ public sealed class WindowsRawReceiptPrinter : IReceiptPrinter
             [MarshalAs(UnmanagedType.LPWStr)] public string? pOutputFile;
             [MarshalAs(UnmanagedType.LPWStr)] public string? pDataType;
         }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct PRINTER_INFO_4
+        {
+            public string? pPrinterName;
+            public string? pServerName;
+            public uint Attributes;
+        }
+
+        [DllImport("winspool.drv", EntryPoint = "EnumPrintersW", SetLastError = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool EnumPrinters(
+            uint flags,
+            string? name,
+            uint level,
+            IntPtr pPrinterEnum,
+            uint cbBuf,
+            out uint pcbNeeded,
+            out uint pcReturned);
 
         [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]

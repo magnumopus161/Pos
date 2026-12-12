@@ -22,11 +22,13 @@ Client uses shared Dialog/searchable PosCombobox. Observations freeze on source 
 
 Self-review performed, independent review NOT RUN. No new role-package, focused merge WebView/two-device, desktop/narrow visual/keyboard, Android, physical LAN, device encryption, printer, signed update/deployment or manual UAT evidence. Full WebView deliberately not run; targeted suites cover changed transactional/API/storage/UI boundaries, not hardware/deployment acceptance. Recommended next verification: focused LAN merge/restart/concurrent-client/visibility WebView with fresh role binaries, then independent real-device cases. US-01/US-02/US-33 RETEST REQUIRED; never restore manual PASS from automation.
 
-## Vietnamese operator/trainer
+## Operator / trainer
 
-Chọn **Gộp đơn** trên đơn nguồn → tìm **Đơn đích** đang mở trên bàn khác → **Xác nhận gộp đơn**. Đọc kỹ nguồn/đích: nguồn sẽ đóng và trả bàn; món chuyển vào đích, không gửi bếp làm lại.
+Choose **Gộp đơn** on the source bill, find the open **Đơn đích** on another table, then **Xác nhận gộp đơn**. Read source and
+target carefully: the source closes and releases its table, and its lines move to the target.
 
-Mất phản hồi: chưa xác nhận. Dùng **Kiểm tra và thử lại gộp đơn** trong hộp thoại, hoặc **Kiểm tra và thử lại sửa đơn** sau khi đóng/khởi động lại. **Đóng** không hủy yêu cầu đang đối soát. Không tạo yêu cầu mới, xóa dữ liệu, đổi máy chủ/pin hay thu tiền trên đơn liên quan khi chưa rõ kết quả. Xung đột: đóng, kiểm trạng thái tải lại, chọn lại và xác nhận quyết định mới. Khác khách/VAT/kênh/chi nhánh, discount/service charge/đặt bàn/tiền cọc hoặc giao dịch đang tồn tại cần xử lý ở máy chủ; không tự bỏ dữ liệu để ép gộp.
+Lost response means not confirmed. Use **Kiểm tra và thử lại gộp đơn** in the dialog, or **Kiểm tra và thử lại sửa đơn**
+after closing and reopening. Never clear storage, create a second merge or repeat a payment.
 
 ## Manual acceptance cases
 

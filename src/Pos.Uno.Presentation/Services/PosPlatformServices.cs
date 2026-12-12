@@ -8,14 +8,28 @@ namespace Pos.Uno.Services;
 
 public sealed class PosAppEnvironment : IPosAppEnvironment
 {
-    public PosAppEnvironment(string? dataDirectoryOverride = null, string[]? arguments = null)
+    public PosAppEnvironment(string? dataDirectoryOverride = null, string[]? arguments = null, PosAppRole? role = null)
     {
         AppDataDirectory = ResolveDataDirectory(dataDirectoryOverride, arguments);
+        var entryMeta = Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray() ?? [];
+        var metaVersion = entryMeta.FirstOrDefault(a => a.Key == "PosAppDisplayVersion")?.Value;
+        var metaBuild = entryMeta.FirstOrDefault(a => a.Key == "PosAppBuild")?.Value;
+        var metaRole = entryMeta.FirstOrDefault(a => a.Key == "PosAppDeploymentRole")?.Value;
         var assemblyVersion = typeof(PosAppEnvironment).Assembly.GetName().Version;
-        VersionString = assemblyVersion is null ? "1.0.0" : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}";
-        BuildNumber = assemblyVersion?.Revision is > 0 ? assemblyVersion.Revision : 1;
+        VersionString = !string.IsNullOrWhiteSpace(metaVersion)
+            ? metaVersion
+            : (assemblyVersion is null ? "1.0.0" : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}");
+        BuildNumber = int.TryParse(metaBuild, out var parsedBuild) && parsedBuild > 0
+            ? parsedBuild
+            : (assemblyVersion?.Revision is > 0 ? assemblyVersion.Revision : 1);
         DeviceName = Environment.MachineName;
         PackageName = "com.beansandbills.pos";
+        Role = role ?? (metaRole switch
+        {
+            "LanServer" => PosAppRole.LanServer,
+            "LanClient" => PosAppRole.LanClient,
+            _ => PosAppRole.Local
+        });
     }
 
     public string AppDataDirectory { get; }
@@ -23,6 +37,7 @@ public sealed class PosAppEnvironment : IPosAppEnvironment
     public int BuildNumber { get; }
     public string DeviceName { get; }
     public string PackageName { get; }
+    public PosAppRole Role { get; }
 
     private static string ResolveDataDirectory(string? dataDirectoryOverride, string[]? arguments)
     {

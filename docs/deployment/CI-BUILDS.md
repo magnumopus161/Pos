@@ -10,6 +10,9 @@ are exhausted, so no job (Windows, Android or Firebase) ever starts. This is bil
 spending limit or make more minutes available in **Settings → Billing**, then re-run. Until then the local path below is
 the only way to get an APK to testers.
 
+The public download mirror is served from GitHub Pages instead of Actions: see
+[GITHUB-PAGES.md](GITHUB-PAGES.md) for the publish recipe (branch source, no minutes).
+
 ## Manual path: distribute from a developer machine
 
 ```powershell

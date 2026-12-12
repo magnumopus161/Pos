@@ -27,11 +27,20 @@ public static partial class DocumentationGateEvaluator
         "docs/release/KNOWN-ISSUES.md"
     ];
 
-    private static readonly string[] RequiredGuideSections =
+    // Documentation is written in English; the Vietnamese headings remain accepted so historical guides and
+    // external translations still validate. Each entry lists the accepted spellings for one required section.
+    private static readonly string[][] RequiredGuideSections =
     [
-        "## Cách dùng checklist", "## Phạm vi", "## Điều kiện tiên quyết", "## Dữ liệu kiểm thử",
-        "## Kịch bản kiểm thử", "## Ảnh hưởng liên quan", "## Dọn dẹp",
-        "## Automated test mapping", "## Bằng chứng thủ công", "## Giới hạn đã biết"
+        ["## How to use this checklist", "## Cách dùng checklist"],
+        ["## Scope", "## Phạm vi"],
+        ["## Prerequisites", "## Điều kiện tiên quyết"],
+        ["## Test data", "## Dữ liệu kiểm thử"],
+        ["## Cases", "## Case table", "## Test cases", "## Kịch bản kiểm thử"],
+        ["## Related impact", "## Ảnh hưởng liên quan"],
+        ["## Cleanup", "## Dọn dẹp"],
+        ["## Automated test mapping"],
+        ["## Manual evidence", "## Bằng chứng thủ công"],
+        ["## Known limitations", "## Giới hạn đã biết"]
     ];
 
     private static readonly string[] ManualStatuses =
@@ -83,16 +92,19 @@ public static partial class DocumentationGateEvaluator
         foreach (var field in new[] { "**Capability:**", "**Applies to:**", "**Schema:**", "**Owner:**", "**Last verified:**" })
             if (!text.Contains(field, StringComparison.Ordinal))
                 errors.Add($"{relative}: missing metadata field {field}");
-        foreach (var heading in RequiredGuideSections)
-            if (!text.Contains(heading, StringComparison.Ordinal))
-                errors.Add($"{relative}: missing section '{heading}'.");
+        foreach (var alternatives in RequiredGuideSections)
+            if (!alternatives.Any(heading => text.Contains(heading, StringComparison.Ordinal)))
+                errors.Add($"{relative}: missing section '{alternatives[0]}' (or '{string.Join("' / '", alternatives.Skip(1))}').");
         foreach (var scenario in new[] { "Happy path", "Invalid/boundary", "Disabled/unavailable", "Permission denial", "Restart/offline", "Failure/retry/recovery" })
             if (!text.Contains(scenario, StringComparison.OrdinalIgnoreCase))
                 errors.Add($"{relative}: missing scenario '{scenario}'.");
 
-        if (!text.Contains("| ID |", StringComparison.Ordinal) ||
-            !text.Contains("| Trạng thái |", StringComparison.Ordinal) ||
-            !text.Contains("| Evidence / Issue |", StringComparison.Ordinal))
+        // English guides write "| Status | … | Evidence / issue |", so the column check is case-insensitive.
+        var hasStatusColumn = text.Contains("| Trạng thái |", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("| Status |", StringComparison.OrdinalIgnoreCase);
+        if (!text.Contains("| ID |", StringComparison.OrdinalIgnoreCase) ||
+            !hasStatusColumn ||
+            !text.Contains("| Evidence / Issue |", StringComparison.OrdinalIgnoreCase))
             errors.Add($"{relative}: manual scenarios must use a per-case checklist with ID, Trạng thái, and Evidence / Issue columns.");
 
         var expectedPrefix = Path.GetFileName(path)[3..5];

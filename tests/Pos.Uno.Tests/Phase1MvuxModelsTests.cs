@@ -7,7 +7,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase1MvuxModelsTests : IDisposable
+public sealed class Phase1MvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -24,9 +24,9 @@ public sealed class Phase1MvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))
@@ -145,15 +145,15 @@ public sealed class Phase1MvuxModelsTests : IDisposable
         Assert.Equal(SalesChannel.DineIn, initialCart!.SalesChannel);
         Assert.Equal(ServiceModes.DineInLabel, initialCart.ServiceModeLabel);
 
-        // FilteredProducts starts with all active items
+        // FilteredProducts starts with all active items: the eight demo drinks plus the two created here.
         var allItems = await orderModel.FilteredProducts;
-        Assert.Equal(2, allItems.Count);
+        Assert.Equal(10, allItems.Count);
 
-        // Filter by category
+        // Filter by category keeps only the created coffee
         await orderModel.SelectedCategoryId.SetAsync("cat-coffee");
         var coffeeItems = await orderModel.FilteredProducts;
-        Assert.Single(coffeeItems);
-        Assert.Equal("Bạc xỉu", coffeeItems[0].Name);
+        var coffee = Assert.Single(coffeeItems);
+        Assert.Equal("Bạc xỉu", coffee.Name);
 
         // Filter by search across all categories
         await orderModel.SelectedCategoryId.SetAsync(OrderScreenModel.AllCategoriesId);

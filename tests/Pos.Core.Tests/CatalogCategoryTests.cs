@@ -55,19 +55,19 @@ public sealed class CatalogCategoryTests
         ]);
         await optionStore.SaveAsync(group);
 
-        // Lưu trữ → assignment bị gỡ khỏi món, group biến mất khỏi danh sách món có thể gán.
+        // Archive -> the assignment is detached from the product and the group disappears from the assignable list.
         await admin.ArchiveOptionGroupAsync("topping");
         var archived = Assert.Single(await optionStore.AllAsync());
         Assert.True(archived.IsArchived);
         Assert.DoesNotContain(await assignments.AllAsync(), item => item.OptionGroupId == "topping");
 
-        // Khôi phục: mở lại group + giá trị, không được trùng tên với group đang dùng.
+        // Restore: reopens the group and its values, and must not reuse a name of an active group.
         await optionStore.SaveAsync(new MenuOptionGroup("other", "Topping", OptionSelectionMode.Single, 1, 1, 0, true, false,
             [new MenuOptionValue("x", "Xiên", 0, 0)]));
         Assert.False((await admin.RestoreOptionGroupAsync("topping")).Success);
 
         var restore = await admin.RestoreOptionGroupAsync("topping");
-        Assert.False(restore.Success); // trùng tên với nhóm đang hoạt động → bị chặn
+        Assert.False(restore.Success); // same name as an active group -> blocked
         await optionStore.DeleteAsync("other");
         Assert.True((await admin.RestoreOptionGroupAsync("topping")).Success);
         var restored = await optionStore.AllAsync();
@@ -76,7 +76,7 @@ public sealed class CatalogCategoryTests
         Assert.True(restoredGroup.IsAvailable);
         Assert.All(restoredGroup.Values, value => Assert.False(value.IsArchived));
 
-        // Xóa chỉ áp dụng cho group đã lưu trữ.
+        // Delete only applies to an archived group.
         Assert.False((await admin.DeleteOptionGroupAsync("topping")).Success);
         await admin.ArchiveOptionGroupAsync("topping");
         Assert.True((await admin.DeleteOptionGroupAsync("topping")).Success);
@@ -115,12 +115,12 @@ public sealed class CatalogCategoryTests
         var productStore = new MemoryProductStore(new Product("p-1", "Cà phê sữa", 35_000m, "Đồ uống", null, true, false, "cat-1"));
         var admin = new CatalogAdministration(categoryStore, products: productStore);
 
-        // Xóa danh mục đang có món: chặn.
+        // Deleting a category that still has products is blocked.
         Assert.False((await admin.DeleteCategoryAsync("cat-1")).Success);
 
-        // Món chỉ xóa/khôi phục được khi đã lưu trữ.
+        // A product can only be deleted/restored once it is archived.
         Assert.False((await admin.DeleteProductAsync("p-1")).Success);
-        Assert.True((await admin.RestoreProductAsync("p-1")).Success); // đang hoạt động: no-op Ok
+        Assert.True((await admin.RestoreProductAsync("p-1")).Success); // still active: no-op Ok
         await productStore.ArchiveAsync("p-1");
 
         Assert.True((await admin.RestoreProductAsync("p-1")).Success);
@@ -132,7 +132,7 @@ public sealed class CatalogCategoryTests
         Assert.True((await admin.DeleteProductAsync("p-1")).Success);
         Assert.Empty(await productStore.AllAsync());
 
-        // Sau khi hết món tham chiếu, danh mục đã lưu trữ xóa được.
+        // Once the referencing products are gone, the archived category can be deleted.
         await categoryStore.ArchiveAsync("cat-1");
         Assert.True((await admin.DeleteCategoryAsync("cat-1")).Success);
         Assert.Empty(await categoryStore.AllAsync());

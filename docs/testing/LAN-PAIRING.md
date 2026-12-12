@@ -5,32 +5,35 @@ Owner: Development / Product QA · 2026-10-03, rewritten 2026-10-07 · Protocol 
 No pairing code and no pairing QR exist anywhere in the product. The Client finds the shop on the same
 network, asks to connect, and the operator answers **Cho phép / Từ chối** on the Server's own screen.
 
-## Operator flow (Vietnamese UI)
+## Operator flow
 
-1. **Server:** đăng nhập quản trị → Cài đặt → *Ghép máy Client* → bật **Cho phép ghép thiết bị mới**
-   (mặc định bật). Không có mã, không có QR, không có bước "tạo mã" nào để bấm.
-2. **Client:** mở ứng dụng lần đầu → màn hình **Kết nối cửa hàng** (không có ô tên đăng nhập/mật khẩu).
-   Bấm **Tìm máy chủ trong mạng**, chọn máy chủ của quán, rồi bấm **Xin kết nối máy chủ**.
-3. **Server:** hộp thoại **Cho phép thiết bị kết nối?** tự hiện với tên thiết bị đang xin ghép. Hộp diálogo này nằm
-   **ngoài mọi layout** nên hiện trên bất kỳ màn hình nào của máy chủ — kể cả màn hình đăng nhập.
-   **Không cần tài khoản quản trị và không cần đăng nhập:** bất kỳ nhân viên nào đang đứng ở máy chủ đều bấm được
-   **Cho phép** hoặc **Từ chối** (yêu cầu của chủ sản phẩm: nếu bắt buộc quản trị viên thì khi quản trị viên không có
-   ở quán sẽ không thêm được máy). Chỉ **công tắc chính sách của quán** ở Cài đặt mới cần quyền quản trị Cài đặt, và
-   nó mặc định BẬT nên bình thường không cần ai mở gì cả. Có contract test khoá hành vi này
-   (`Allowing_a_device_never_requires_an_administrator_or_a_login`).
-4. **Cho phép:** Client nhận cấu hình (endpoint + dấu vân tay chứng chỉ, không phải bí mật) và chuyển sang
-   **Đăng nhập**. **Từ chối:** Client báo đã bị từ chối và không lưu gì; gửi lại được sau khoảng 3 giây.
-5. **Dự phòng khi mạng chặn tự tìm** (AP isolation, hoặc cáp USB với `adb reverse`): chọn máy chủ trong danh
-   sách tìm thấy, hoặc nhập địa chỉ HTTPS nội bộ vào ô **Máy chủ đã chọn**, rồi vẫn bấm **Xin kết nối máy chủ**.
-   Vẫn không nhập mã hay bí mật nào.
+1. **Server:** sign in as administrator → Cài đặt → *Ghép máy Client* → turn on **Cho phép ghép thiết bị mới**
+   (on by default). There is no code, no QR and no "create code" step to press.
+2. **Client:** open the app for the first time → the **Kết nối cửa hàng** screen (there is no
+   username/password field). Press **Tìm máy chủ trong mạng**, pick the shop's server, then press
+   **Xin kết nối máy chủ**.
+3. **Server:** the **Cho phép thiết bị kết nối?** dialog appears on its own with the requesting device name.
+   It is hosted **outside every layout**, so it shows on any Server screen — including the login screen.
+   **No administrator account and no sign-in are needed:** any employee standing at the Server can press
+   **Cho phép** or **Từ chối** (owner requirement: demanding an administrator would make a new machine
+   unaddable whenever the administrator is not in the shop). Only the **shop policy switch** in Cài đặt needs
+   the settings permission, and it defaults to ON, so normally nobody has to enable anything. A contract test
+   locks this behaviour down (`Allowing_a_device_never_requires_an_administrator_or_a_login`).
+4. **Cho phép:** the Client receives its configuration (endpoint plus certificate fingerprint, no secrets) and
+   moves to **Đăng nhập**. **Từ chối:** the Client reports the refusal and stores nothing; it may retry after
+   about 3 seconds.
+5. **Fallback when the network blocks discovery** (AP isolation, or USB with `adb reverse`): pick a server from
+   the found list, or type the internal HTTPS address into **Máy chủ đã chọn**, then still press
+   **Xin kết nối máy chủ**. No code and no secret are ever typed.
 
 ## What was removed (2026-10-07)
 
 The product direction is one-tap only. Removed in the same change, so no operator-visible secret can be
 created, displayed, scanned or typed:
 
-- **Server UI:** nút *Dùng mã 6 số thay thế*, ô mã 6 số, QR ghép máy, nút *Hủy mã ghép*.
-- **Client UI:** ô *Mã ghép máy (6 số)*, nút *Ghép máy bằng mã*, *Quét QR trên máy chủ*, camera quét.
+- **Server UI:** the *Dùng mã 6 số thay thế* button, the six-digit code field, the pairing QR and the
+  *Hủy mã ghép* button.
+- **Client UI:** the *Mã ghép máy (6 số)* field, *Ghép máy bằng mã*, *Quét QR trên máy chủ* and camera scanning.
 - **Routes:** `GET /api/v1/pairing/hint` and `POST /api/v1/pairing/qr` are deleted. The hint route was an
   unauthenticated GET that revealed the server identity; with the manual flow gone it had no caller.
   Only `POST /api/v1/pairing/begin`, `/prove`, `/request` and `/request/status` remain.
@@ -52,8 +55,8 @@ They are not reachable from any app surface.
 - Abuse bounds are unchanged: one live request at a time (newest replaces a stalled one), ~3 s debounce,
   6 join requests per minute, 2-minute request lifetime, 5 begins and 5 attempts per generation, single use,
   and a new approval invalidates the previous generation.
-- Turning **Cho phép ghép thiết bị mới** off refuses the request outright (`RequestJoin` returns nothing →
-  the Client reports "máy chủ chưa bật…") and no prompt is shown on the Server.
+- Turning **Cho phép ghép thiết bị mới** off refuses the request outright (`RequestJoin` returns nothing, so the
+  Client reports that the server has not enabled pairing) and no prompt is shown on the Server.
 - **Residual risk to state honestly:** because no human-supplied secret exists any more, the Client's first
   trust is the certificate it observes on first contact. The SRP exchange then binds the Server identity to
   that same certificate, so an attacker who cannot complete SRP cannot enrol — but a first-contact active
@@ -67,12 +70,12 @@ They are not reachable from any app surface.
   discovery between two physical machines on Wi-Fi is NOT verified.**
 - Firewall on Windows must allow UDP 45873 and the HTTPS port; Wi-Fi AP isolation makes discovery fail
   closed and visibly.
-- **Ghép lại:** nút *Ghép lại với máy chủ khác* trên màn hình đăng nhập (có hộp dialogue xác nhận) xóa endpoint
-  + pin, nhưng **bị chặn** nếu còn bất kỳ lệnh chưa được máy chủ xác nhận (tiền mặt, EDC, QR, thả khóa, sửa
-  bill, tạo bill) hoặc nếu không đọc được kho lưu. Ghép lại xong phải được Server cho phép như lần đầu.
-  Ghép bằng tham số khởi động (`--lan-server`) không đổi được trong ứng dụng; xoay chứng chỉ Server buộc mọi
-  Client ghép lại.
-- Không đổi schema, định dạng backup hay cấu hình cửa hàng.
+- **Ghép lại:** the *Ghép lại với máy chủ khác* button on the login screen (with a confirmation dialog) clears
+  the endpoint and pin, but it is **blocked** while any command the Server has not confirmed is outstanding (cash,
+  EDC, QR, release-lock, bill edit, bill create) or when the store cannot be read. Re-pairing must be approved by
+  the Server again, exactly like the first time. Pairing through the `--lan-server` start-up argument cannot be
+  changed inside the app, and rotating the Server certificate forces every Client to re-pair.
+- No schema, backup format or shop configuration changes as part of this flow.
 
 ## Evidence
 

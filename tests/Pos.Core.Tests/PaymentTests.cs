@@ -56,7 +56,7 @@ public class PaymentTests
         Assert.All(s, v => Assert.True(v >= 118_800m));
         Assert.Equal(s.OrderBy(v => v), s);
         Assert.Equal(s.Distinct(), s);
-        // 120k (bội 10k), 140k (bội 20k) đều lớn hơn tổng và phải có mặt.
+        // 120k (multiple of 10k) and 140k (multiple of 20k) are both above the total and must be offered.
         Assert.Contains(120_000m, s);
     }
 

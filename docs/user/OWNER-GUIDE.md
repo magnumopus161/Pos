@@ -1,39 +1,59 @@
-# Hướng dẫn Chủ cửa hàng
+# Shop owner guide
 
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
+**Applies to:** app 1.0.0, schema 1 · **Audience:** shop owner · **Owner:** Product Operations · **Last reviewed:** 2026-12-12
 
-## Khi nào dùng và quyền
+> Screen names and messages appear in Vietnamese because the application ships in Vietnamese.
 
-Dành cho **Chủ cửa hàng**. Quyền tối thiểu điển hình: `ReportsAccess / SettingsManage theo phân quyền tối thiểu`; quản lý phải cấp theo nhiệm vụ, đăng xuất/đăng nhập lại sau khi đổi role. Action bị ẩn hoặc **Không có quyền truy cập** là fail-closed, không phải lỗi cần lách.
+## When to use it, and what rights you need
 
-## Quy trình chuẩn
+The owner reads revenue, cost, shifts, channels, customers/loyalty and the aggregate dashboard, approves policy, and decides
+go-live. Typical minimum rights are reporting access plus the settings you really need (`ReportsAccess`, `SettingsManage` by
+least privilege); grant per task, and sign out and back in after a role change. A hidden action is fail-closed behaviour, not
+something to work around.
 
-Xem doanh thu, giá vốn, ca, kênh, khách/loyalty và dashboard aggregate; duyệt chính sách và go-live.
+## The standard loop
 
-1. Xác nhận đúng người dùng, cửa hàng, ngày nghiệp vụ và ca; không dùng chung tài khoản.
-2. Đọc badge/trạng thái trước action. `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified` và `No-Go` cần xử lý theo nghĩa hiển thị.
-3. Thực hiện action một lần, chờ kết quả, rồi xác minh cả UI và dữ liệu/report/audit liên quan.
-4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
-5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
+1. Confirm the right user, shop, business date and shift. Never share an account.
+2. Read the badge/state before acting: `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified`, `No-Go`.
+3. Perform the action once, wait for the result, then check the UI **and** the data/report/audit.
+4. After a restart or network loss, reopen the existing record; never create a replacement first.
+5. At handover, state what is unfinished and pass the reference with PII masked.
 
-## Không được làm
+## What to check each period
 
-Không dùng sandbox invoice/payment làm bằng chứng production; không cấp quyền rộng để tiện thao tác. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.
+- Revenue against the cash ledger and the close-shift figures; a difference needs an explained correction, not an edit.
+- Cost and gross margin per product, driven by purchase receipts and recipes; a zero cost without a receipt is a warning, not
+  a result.
+- Channel mix (counter, takeaway, table, online), discount summary and payment mix.
+- Customer and loyalty movement, including any manual adjustment and its reason.
+- Backup status: the last successful `.bbbackup`, its location and whether the cloud client uploaded it.
+- Known limitations before promising anything to a customer (see [`../release/KNOWN-ISSUES.md`](../release/KNOWN-ISSUES.md)).
 
-## Lỗi thường gặp và xử lý an toàn
+## Never do this
 
-- **Validation:** sửa đúng field được báo; không refresh liên tục hoặc nhập dữ liệu thật để thử.
-- **Pending/Unknown:** tra cứu provider/record hiện có; dừng thu hoặc phát hành lại cho tới khi có kết quả xác định.
-- **Mất mạng/thiết bị:** kiểm tra nguồn/cáp/media/config đã duyệt, retry đúng một lần; local counter không liên quan vẫn hoạt động.
-- **Conflict/record đã đổi:** tải lại, so sánh revision/trạng thái, áp dụng lại thay đổi có chủ đích.
-- **Access denied:** liên hệ quản lý; không mượn tài khoản. Gửi support correlation ID và diagnostic đã redaction khi được yêu cầu.
+Never treat a sandbox invoice or payment as production evidence, and never widen a permission just to get a task done. Never
+send the database, tokens, passwords, real phone/e-mail, internal endpoints or unredacted screenshots outside the shop, and
+never delete ledger history to hide a difference.
 
-## Bài thực hành và tiêu chí đạt
+## Common errors and safe handling
 
-**Bài tập:** Đọc một ngày doanh thu, giải thích chênh lệch/correction, kiểm tra backup và quyết định Go/No-Go có căn cứ.
+- **Validation:** fix the flagged field; do not refresh repeatedly.
+- **Pending/Unknown:** look up the existing payment record; stop selling until definitive.
+- **Network or device loss:** check power/cable/media, retry once; local counter work continues.
+- **Conflict or changed record:** reload, compare the revision, reapply deliberately.
+- **Access denied:** ask a manager or support; never borrow an account.
 
-Đạt khi học viên tự hoàn tất flow, giải thích các badge quan trọng, giữ nguyên miền không liên quan, biết stop condition/escalation và không để lộ PII/secret. Người đào tạo ghi kết quả vào [TRAINING-AND-HANDOVER.md](TRAINING-AND-HANDOVER.md).
+## Exercises and pass criteria
 
-## Offline, provider và thiết bị
+**Exercise:** read one day of revenue, explain a difference or correction, verify the backup, and make a go/no-go decision with
+reasons.
 
-Các flow local tiếp tục khi cloud/provider không dùng được trừ action vốn cần provider. Preview/loopback chỉ chứng minh software path; thiết bị và provider production cần sign-off. Cấu hình xem tại [CONFIGURATION.md](../deployment/CONFIGURATION.md), xử lý sự cố tại [RUNBOOKS.md](../support/RUNBOOKS.md).
+Pass when the owner can do this unaided, explains the important badges, understands the stop conditions and escalation path,
+and leaks no PII or secret. The trainer records the result in [`TRAINING-AND-HANDOVER.md`](TRAINING-AND-HANDOVER.md).
+
+## Offline, providers and devices
+
+Local flows keep working without a cloud or provider, except actions that inherently need one. Preview/loopback tests prove
+software only; production devices and providers need their own sign-off. See
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md), [`../release/RELEASE-CHECKLIST.md`](../release/RELEASE-CHECKLIST.md)
+and [`../deployment/GO-LIVE-CHECKLIST.md`](../deployment/GO-LIVE-CHECKLIST.md).

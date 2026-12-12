@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http.Features;
 using Pos.Portal.Web;
 
 namespace Pos.Portal.Web;
@@ -27,7 +29,8 @@ public static class PortalPages
             PortalImplementationPriceSchedule implementation) =>
             Pricing(html, context, options, prices, implementation, context.Request.Query["period"]));
 
-        app.MapGet("/download", (HttpContext context) => Simple(html, context, "Tải và cài ORKOI", "download"));
+        app.MapGet("/download", async (HttpContext context, PortalReleaseStore releases, PortalOptions options) =>
+            await DownloadAsync(html, context, releases, options));
         app.MapGet("/guides/install", (HttpContext context) => Simple(html, context, "Hướng dẫn cài đặt ORKOI", "install"));
         app.MapGet("/contact", (HttpContext context) => Simple(html, context, "Hỗ trợ · ORKOI", "contact"));
         app.MapGet("/error", (HttpContext context) => Simple(html, context, "Không thể hoàn tất · ORKOI", "error"));
@@ -159,14 +162,16 @@ public static class PortalPages
                 "text/html; charset=utf-8");
         });
 
-        app.MapGet("/admin", (HttpContext context, PortalHtml pages, IAntiforgery antiforgery) =>
+        app.MapGet("/admin", async (HttpContext context, PortalHtml pages, IAntiforgery antiforgery,
+            PortalReleaseStore releases) =>
         {
-            var body = pages.Render("admin", AdminModel(context, antiforgery, null, null));
+            var body = pages.Render("admin", AdminModel(context, antiforgery, null, null,
+                releases: await releases.ListAsync(context.RequestAborted)));
             return Results.Content(pages.Page("Quản trị đơn license · ORKOI", body, NoModel), "text/html; charset=utf-8");
         });
 
         app.MapPost("/admin", async (HttpContext context, PortalHtml pages, PortalCheckoutService checkout,
-            PortalOptions options, PortalLicenseSigner signer, IAntiforgery antiforgery) =>
+            PortalOptions options, PortalLicenseSigner signer, PortalReleaseStore releases, IAntiforgery antiforgery) =>
         {
             if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
             var form = await context.Request.ReadFormAsync();
@@ -193,7 +198,63 @@ public static class PortalPages
             }
 
             var model = AdminModel(context, antiforgery, options, signer, authorized: true, token: token, message: message,
-                orders: await checkout.ListRecentAsync());
+                orders: await checkout.ListRecentAsync(), releases: await releases.ListAsync(context.RequestAborted));
+            var body = pages.Render("admin", model);
+            return Results.Content(pages.Page("Quản trị đơn license · ORKOI", body, NoModel), "text/html; charset=utf-8");
+        });
+
+        app.MapPost("/admin/upload-release", async (HttpContext context, PortalHtml pages, PortalCheckoutService checkout,
+            PortalOptions options, PortalLicenseSigner signer, PortalReleaseStore releases, IAntiforgery antiforgery) =>
+        {
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+            {
+                bodyLimit.MaxRequestBodySize = PortalReleaseStore.MaxPackageBytes;
+            }
+            if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest();
+            var form = await context.Request.ReadFormAsync();
+            var token = form["token"].ToString();
+
+            if (!Authorized(options, token))
+            {
+                var denied = pages.Render("admin", AdminModel(context, antiforgery, null, null, authError: true));
+                return Results.Content(pages.Page("Quản trị đơn license · ORKOI", denied, NoModel),
+                    "text/html; charset=utf-8");
+            }
+
+            string? releaseMessage = null;
+            string? releaseError = null;
+            try
+            {
+                var file = form.Files.GetFile("file");
+                if (file is null || file.Length == 0)
+                {
+                    throw new InvalidOperationException("Vui lòng chọn file cài đặt (.exe, .zip hoặc .apk).");
+                }
+                if (!int.TryParse(form["build"].ToString(), out var build))
+                {
+                    throw new InvalidOperationException("Số build phải là số nguyên dương.");
+                }
+
+                await using var stream = file.OpenReadStream();
+                var saved = await releases.SaveUploadAsync(
+                    form["platform"].ToString(),
+                    form["role"].ToString(),
+                    form["version"].ToString(),
+                    build,
+                    form["releaseNotes"].ToString(),
+                    file.FileName,
+                    stream,
+                    cancellationToken: context.RequestAborted);
+                releaseMessage = $"Đã phát hành {saved.Platform} ({PortalReleaseStore.RoleDisplayName(saved.Role)}) phiên bản {saved.Version}.{saved.Build}.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                releaseError = ex.Message;
+            }
+
+            var model = AdminModel(context, antiforgery, options, signer, authorized: true, token: token,
+                orders: await checkout.ListRecentAsync(), releases: await releases.ListAsync(context.RequestAborted),
+                releaseMessage: releaseMessage, releaseError: releaseError);
             var body = pages.Render("admin", model);
             return Results.Content(pages.Page("Quản trị đơn license · ORKOI", body, NoModel), "text/html; charset=utf-8");
         });
@@ -251,12 +312,139 @@ public static class PortalPages
             ["pilotOff"] = !options.SubscriptionPilotEnabled,
             ["plans"] = planCards.ToString(),
             ["packages"] = packageCards.ToString(),
-            ["monthlyBtnClass"] = period == "yearly" ? "ui-btn-outline" : string.Empty,
-            ["yearlyBtnClass"] = period == "yearly" ? string.Empty : "ui-btn-outline",
+            ["monthlyBtnClass"] = period == "yearly" ? "ui-btn-ghost" : string.Empty,
+            ["yearlyBtnClass"] = period == "yearly" ? string.Empty : "ui-btn-ghost",
             ["monthlyCurrent"] = period == "yearly" ? string.Empty : "aria-current=\"page\"",
             ["yearlyCurrent"] = period == "yearly" ? "aria-current=\"page\"" : string.Empty
         });
         return Results.Content(pages.Page("Bảng giá · ORKOI", body, NoModel), "text/html; charset=utf-8");
+    }
+
+    private static async Task<IResult> DownloadAsync(
+        PortalHtml pages,
+        HttpContext context,
+        PortalReleaseStore releases,
+        PortalOptions options)
+    {
+        var items = await releases.ListAsync(context.RequestAborted);
+        var windows = items.Where(item => item.Platform == "windows").ToArray();
+        var android = items.Where(item => item.Platform == "android").ToArray();
+        var latestVersion = items.OrderByDescending(i => i.PublishedAtUtc).FirstOrDefault();
+
+        var body = pages.Render("download", new Dictionary<string, object?>
+        {
+            ["hasAnyRelease"] = items.Count > 0,
+            ["hasWindows"] = windows.Length > 0,
+            ["hasAndroid"] = android.Length > 0,
+            ["latestSummary"] = latestVersion is null
+                ? string.Empty
+                : $"Phiên bản mới nhất: {latestVersion.Version} (build {latestVersion.Build}) · cập nhật {Local(latestVersion.PublishedAtUtc)}",
+            ["windowsCards"] = BuildReleaseCards(windows, context, options, includeQr: false),
+            ["androidCards"] = BuildReleaseCards(android, context, options, includeQr: true)
+        });
+        return Results.Content(pages.Page("Tải và cài ORKOI", body, NoModel), "text/html; charset=utf-8");
+    }
+
+    private static string BuildReleaseCards(
+        IReadOnlyList<PortalReleaseEntry> items,
+        HttpContext context,
+        PortalOptions options,
+        bool includeQr)
+    {
+        if (items.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder();
+        foreach (var entry in items)
+        {
+            var primaryFile = entry.InstallerFileName ?? entry.UpdateFileName ?? string.Empty;
+            var primarySize = entry.InstallerFileName is not null ? entry.InstallerSizeBytes : entry.UpdateSizeBytes;
+            var primarySha = entry.InstallerFileName is not null ? entry.InstallerSha256 : entry.UpdateSha256;
+            var downloadPath = $"/releases/download/{entry.Platform}/{entry.Role}";
+            var absoluteUrl = PortalEndpoints.ResolvePublicUrl(context, options, downloadPath);
+            var primaryLabel = entry.Platform == "windows"
+                ? (primaryFile.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? "Cài đặt Windows (.exe)" : "Tải bản Windows")
+                : "Tải về & cài đặt (.apk)";
+            var isPrimaryRole = (entry.Platform == "windows" && entry.Role == "local")
+                || (entry.Platform == "android" && entry.Role == "lan-client");
+            var platformChip = entry.Platform == "windows" ? "WIN" : "APK";
+
+            builder.Append("<div class=\"ui-card portal-release-card\">")
+                   .Append("<div class=\"ui-card-header\">")
+                   .Append("<div class=\"portal-row\">")
+                   .Append("<span class=\"portal-platform-chip\" aria-hidden=\"true\">").Append(platformChip).Append("</span>")
+                   .Append("<h3 class=\"ui-card-title\">").Append(PortalHtml.Escape(PortalReleaseStore.RoleDisplayName(entry.Role))).Append("</h3>")
+                   .Append("<span class=\"ui-badge").Append(isPrimaryRole ? " ui-badge-default" : string.Empty).Append(" portal-mono\">v")
+                   .Append(PortalHtml.Escape(entry.Version)).Append(" · build ").Append(entry.Build).Append("</span>")
+                   .Append("</div>")
+                   .Append("<div class=\"ui-card-description\">")
+                   .Append(PortalHtml.Escape(PortalReleaseStore.RoleDescription(entry.Platform, entry.Role)))
+                   .Append("</div></div>")
+                   .Append("<div class=\"ui-card-body\">");
+
+            builder.Append("<div class=\"portal-kv-box\">")
+                   .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Dung lượng</span><span class=\"portal-kv-value\">")
+                   .Append(FormatSize(primarySize)).Append("</span></div>")
+                   .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Phát hành</span><span class=\"portal-kv-value\">")
+                   .Append(PortalHtml.Escape(Local(entry.PublishedAtUtc))).Append("</span></div>");
+            if (!string.IsNullOrWhiteSpace(entry.ReleaseNotes))
+            {
+                builder.Append("<div class=\"portal-kv-divider\"></div>")
+                       .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Có gì mới</span><span class=\"portal-kv-value\">")
+                       .Append(PortalHtml.Escape(entry.ReleaseNotes)).Append("</span></div>");
+            }
+            builder.Append("</div>");
+
+            if (includeQr)
+            {
+                builder.Append("<div class=\"portal-qr-row\">")
+                       .Append("<div class=\"portal-qr-box\">")
+                       .Append(PortalQrCode.RenderSvg(absoluteUrl, $"QR tải Android {PortalReleaseStore.RoleDisplayName(entry.Role)}"))
+                       .Append("</div>")
+                       .Append("<div class=\"portal-stack\">")
+                       .Append("<span class=\"portal-muted\">Quét mã bằng camera điện thoại để mở thẳng link cài đặt APK.</span>")
+                       .Append("<a class=\"ui-btn\" href=\"").Append(PortalHtml.Escape(downloadPath)).Append("\">")
+                       .Append(PortalHtml.Escape(primaryLabel)).Append("</a>")
+                       .Append("</div></div>");
+            }
+            else
+            {
+                builder.Append("<div class=\"portal-actions\">")
+                       .Append("<a class=\"ui-btn\" href=\"").Append(PortalHtml.Escape(downloadPath)).Append("\">")
+                       .Append(PortalHtml.Escape(primaryLabel)).Append("</a>");
+
+                if (!string.IsNullOrWhiteSpace(entry.InstallerFileName) && !string.IsNullOrWhiteSpace(entry.UpdateFileName))
+                {
+                    builder.Append("<a class=\"ui-btn ui-btn-outline\" href=\"")
+                           .Append(PortalHtml.Escape(downloadPath)).Append("?kind=update\">Gói .zip (")
+                           .Append(FormatSize(entry.UpdateSizeBytes)).Append(")</a>");
+                }
+
+                builder.Append("</div>");
+            }
+
+            if (!string.IsNullOrWhiteSpace(primarySha))
+            {
+                builder.Append("<div class=\"portal-sha portal-muted\">SHA-256: <code>")
+                       .Append(PortalHtml.Escape(primarySha))
+                       .Append("</code></div>");
+            }
+
+            builder.Append("</div></div>");
+        }
+
+        return builder.ToString();
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes <= 0) return "0 MB";
+        var mb = bytes / (1024d * 1024d);
+        return mb >= 100
+            ? $"{mb.ToString("0", CultureInfo.InvariantCulture)} MB"
+            : $"{mb.ToString("0.0", CultureInfo.InvariantCulture)} MB";
     }
 
     private static IResult Simple(PortalHtml pages, HttpContext context, string title, string template)
@@ -285,31 +473,36 @@ public static class PortalPages
 
     private static string OrderBlock(PortalOrder order)
     {
-        var badgeClass = order.State switch
+        var alertClass = order.State switch
         {
-            PortalOrderState.Paid => "ui-badge ui-badge-default",
-            PortalOrderState.AmountMismatch => "ui-badge ui-badge-destructive",
-            _ => "ui-badge"
+            PortalOrderState.Paid => "ui-alert ui-alert-positive",
+            PortalOrderState.AmountMismatch => "ui-alert ui-alert-destructive",
+            _ => "ui-alert"
         };
 
         var builder = new StringBuilder();
-        builder.Append("<div class=\"ui-card portal-order\"><div class=\"ui-card-header\"><div class=\"ui-card-title\">Đơn ")
+        builder.Append("<div class=\"ui-card portal-order\"><div class=\"ui-card-header\">")
+               .Append("<p class=\"portal-section-kicker\">Chi tiết đơn hàng</p>")
+               .Append("<div class=\"ui-card-title\">Đơn <span class=\"portal-order-reference\">")
                .Append(PortalHtml.Escape(order.Reference))
-               .Append("</div><div class=\"ui-card-description\">")
-               .Append(PortalHtml.Escape(order.PlanName)).Append(" · ")
-               .Append(PortalHtml.Escape(PortalCopy.FormatVnd(order.AmountVnd))).Append(" · tạo lúc ")
-               .Append(PortalHtml.Escape(Local(order.CreatedAtUtc)))
-               .Append("</div></div><div class=\"ui-card-body\"><div class=\"portal-row\"><span class=\"")
-               .Append(badgeClass).Append("\">").Append(PortalHtml.Escape(OrderStatusLabel(order)))
-               .Append("</span><span class=\"portal-muted\">Tổ chức: ")
-               .Append(PortalHtml.Escape(order.OrganizationName)).Append("</span>");
+               .Append("</span></div></div><div class=\"ui-card-body\">")
+               .Append("<div class=\"").Append(alertClass).Append("\"><div class=\"ui-alert-title\">Trạng thái: ")
+               .Append(PortalHtml.Escape(OrderStatusLabel(order))).Append("</div></div>")
+               .Append("<div class=\"portal-kv-box\">")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Gói</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(order.PlanName)).Append("</span></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Tổ chức</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(order.OrganizationName)).Append("</span></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Tạo lúc</span><span class=\"portal-kv-value\">")
+               .Append(PortalHtml.Escape(Local(order.CreatedAtUtc))).Append("</span></div>");
         if (order.PaidAtUtc is { } paidAt)
         {
-            builder.Append("<span class=\"portal-muted\">Thanh toán: ")
-                   .Append(PortalHtml.Escape(Local(paidAt))).Append("</span>");
+            builder.Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-label\">Thanh toán</span><span class=\"portal-kv-value\">")
+                   .Append(PortalHtml.Escape(Local(paidAt))).Append("</span></div>");
         }
-
-        builder.Append("</div>");
+        builder.Append("<div class=\"portal-kv-divider\"></div>")
+               .Append("<div class=\"portal-kv-row\"><span class=\"portal-kv-total-label\">Tổng thanh toán</span><span class=\"portal-kv-total-value\">")
+               .Append(PortalHtml.Escape(PortalCopy.FormatVnd(order.AmountVnd))).Append("</span></div></div>");
 
         if (order.State == PortalOrderState.AmountMismatch)
         {
@@ -401,9 +594,11 @@ public static class PortalPages
     private static Dictionary<string, object?> AdminModel(HttpContext context, IAntiforgery antiforgery,
         PortalOptions? options, PortalLicenseSigner? signer, bool authError = false, bool authorized = false,
         string? token = null, string? message = null, IReadOnlyList<PortalOrder>? orders = null,
-        string? publicKey = null, string? keyError = null)
+        string? publicKey = null, string? keyError = null, IReadOnlyList<PortalReleaseEntry>? releases = null,
+        string? releaseMessage = null, string? releaseError = null)
     {
         orders ??= [];
+        releases ??= [];
         if (authorized && signer is not null && publicKey is null && keyError is null)
         {
             try
@@ -425,11 +620,11 @@ public static class PortalPages
         }
         else
         {
-            rows.Append("<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;font-size:.82rem\">")
-                .Append("<thead><tr style=\"text-align:left\">")
+            rows.Append("<div class=\"portal-table-wrap\"><table class=\"portal-table\">")
+                .Append("<thead><tr>")
                 .Append("<th scope=\"col\">Mã đơn</th><th scope=\"col\">Gói</th><th scope=\"col\">Người mua</th>")
                 .Append("<th scope=\"col\">Trạng thái</th><th scope=\"col\">Tạo lúc</th><th scope=\"col\">Thanh toán</th>")
-                .Append("<th scope=\"col\" style=\"text-align:right\">Thao tác</th></tr></thead><tbody>");
+                .Append("<th scope=\"col\">Thao tác</th></tr></thead><tbody>");
 
             foreach (var order in orders)
             {
@@ -491,8 +686,52 @@ public static class PortalPages
             ["webhookUrl"] = options?.AbsoluteUrl("/api/payments/payos/webhook") ?? string.Empty,
             ["orderCount"] = orders.Count,
             ["message"] = message ?? string.Empty,
-            ["orders"] = rows.ToString()
+            ["orders"] = rows.ToString(),
+            ["messageBlock"] = string.IsNullOrWhiteSpace(message)
+                ? string.Empty
+                : $"<div class=\"ui-alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(message)}</div></div>",
+            ["releaseAlerts"] = (string.IsNullOrWhiteSpace(releaseMessage), string.IsNullOrWhiteSpace(releaseError)) switch
+            {
+                (false, _) => $"<div class=\"ui-alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(releaseMessage)}</div></div>",
+                (_, false) => $"<div class=\"ui-alert ui-alert-destructive\" role=\"alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(releaseError)}</div></div>",
+                _ => string.Empty
+            },
+            ["publicKeyBlock"] = string.IsNullOrWhiteSpace(keyError)
+                ? $"<pre class=\"portal-code\">{PortalHtml.Escape(publicKey ?? string.Empty)}</pre>"
+                : $"<div class=\"ui-alert ui-alert-destructive\" role=\"alert\"><div class=\"ui-alert-description\">{PortalHtml.Escape(keyError)}</div></div>",
+            ["releaseRows"] = BuildAdminReleaseRows(releases)
         };
+    }
+
+    private static string BuildAdminReleaseRows(IReadOnlyList<PortalReleaseEntry> releases)
+    {
+        if (releases.Count == 0)
+        {
+            return "<p class=\"portal-muted\">Chưa có bộ cài nào được tải lên.</p>";
+        }
+
+        var builder = new StringBuilder();
+        builder.Append("<div class=\"portal-table-wrap\"><table class=\"portal-table\"><thead><tr>")
+               .Append("<th scope=\"col\">Nền tảng</th><th scope=\"col\">Vai trò</th><th scope=\"col\">Phiên bản</th>")
+               .Append("<th scope=\"col\">Bộ cài</th><th scope=\"col\">Gói update</th><th scope=\"col\">Cập nhật</th>")
+               .Append("</tr></thead><tbody>");
+
+        foreach (var item in releases)
+        {
+            builder.Append("<tr>")
+                   .Append("<td>").Append(PortalHtml.Escape(item.Platform)).Append("</td>")
+                   .Append("<td>").Append(PortalHtml.Escape(PortalReleaseStore.RoleDisplayName(item.Role))).Append("</td>")
+                   .Append("<td><strong>").Append(PortalHtml.Escape(item.Version)).Append('.').Append(item.Build).Append("</strong></td>")
+                   .Append("<td>").Append(PortalHtml.Escape(item.InstallerFileName ?? "—"))
+                   .Append(item.InstallerSizeBytes > 0 ? $" ({FormatSize(item.InstallerSizeBytes)})" : string.Empty).Append("</td>")
+                   .Append("<td>").Append(PortalHtml.Escape(item.UpdateFileName ?? "—"))
+                   .Append(item.UpdateSizeBytes > 0 ? $" ({FormatSize(item.UpdateSizeBytes)})" : string.Empty).Append("</td>")
+                   .Append("<td>").Append(PortalHtml.Escape(Local(item.PublishedAtUtc))).Append("</td>")
+                   .Append("</tr>");
+        }
+
+        builder.Append("</tbody></table></div>");
+        return builder.ToString();
     }
 
     private static string PlanOptions(string? selected, PortalSubscriptionPriceSchedule prices)

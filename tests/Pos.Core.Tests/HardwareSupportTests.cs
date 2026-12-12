@@ -20,7 +20,8 @@ public sealed class HardwareSupportTests
 
         Assert.Equal(HardwareProbeStatus.Succeeded, receipt.Status);
         Assert.Equal(HardwareProbeStatus.NotConfigured, label.Status);
-        Assert.Equal(HardwareProbeStatus.Unsupported, drawer.Status);
+        // Cash-drawer support is enabled now, so an unconfigured adapter reports NotConfigured rather than Unsupported.
+        Assert.Equal(HardwareProbeStatus.NotConfigured, drawer.Status);
         Assert.Equal(HardwareProbeStatus.Succeeded, network.Status);
         Assert.All(new[] { receipt, label, drawer, network }, result => Assert.Equal(12, result.CorrelationId.Length));
         Assert.Equal(1, context.Receipt.Calls);

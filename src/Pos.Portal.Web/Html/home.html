@@ -1,28 +1,91 @@
-<section class="portal-page" aria-labelledby="hero-title">
-    <div class="portal-grid portal-grid-2">
-        <div class="portal-stack">
-            <span class="ui-badge">Phần mềm dành cho quán của bạn</span>
-            <h1 id="hero-title" class="portal-hero-title">Bán hàng gọn gàng.<br /><em>Dữ liệu ở lại quán.</em></h1>
-            <p class="portal-muted portal-hero-lede">Gọi món, thanh toán và xem lịch sử trên máy Windows của quán. Dữ liệu lưu tại máy; quán chủ động quản lý bản sao lưu.</p>
+<div class="portal-page portal-main-home">
+    <div class="portal-hero-grid">
+        <div>
+            <p class="portal-section-kicker">Offline-first · Windows &amp; Android</p>
+            <h1 class="portal-hero-title">Bán hàng gọn gàng. <em>Dữ liệu ở lại quán.</em></h1>
+            <p class="portal-hero-lede">Gọi món, tính tiền, in hóa đơn, quản lý ca và nối máy phụ trong mạng LAN nội bộ. Dữ liệu lưu tại máy quán; bạn chủ động sao lưu và khôi phục bất kỳ lúc nào.</p>
             <div class="portal-actions">
-                <a class="ui-btn" href="/pricing">Khám phá các gói</a>
-                <a class="ui-btn ui-btn-outline" href="/download">Tải bản Windows</a>
+                <a class="ui-btn" href="/download">Tải về &amp; cài đặt</a>
+                <a class="ui-btn ui-btn-outline" href="/pricing">Xem bảng giá</a>
             </div>
             <!--if pilotOff-->
-            <p class="portal-muted" role="status">Chưa mở thanh toán thuê bao trên website.</p>
+            <p class="portal-muted portal-small-note" role="status">Chưa mở thanh toán thuê bao trực tuyến trên website.</p>
             <!--endif-->
-        </div>
-        <div class="ui-card">
-            <div class="ui-card-header">
-                <h2 class="ui-card-title">Ứng dụng, trong thực tế.</h2>
-                <div class="ui-card-description">Vị trí dành cho ảnh hoặc video demo sản phẩm.</div>
+            <div class="portal-hero-stats">
+                <div class="portal-stat-box">
+                    <span class="portal-stat-value">100% local</span>
+                    <span class="portal-stat-label">Mất mạng vẫn bán bình thường</span>
+                </div>
+                <div class="portal-stat-box">
+                    <span class="portal-stat-value">1 lần bấm</span>
+                    <span class="portal-stat-label">Cài trên Windows hoặc Android</span>
+                </div>
+                <div class="portal-stat-box">
+                    <span class="portal-stat-value">LAN nội bộ</span>
+                    <span class="portal-stat-label">Máy chủ và máy phụ tại quán</span>
+                </div>
             </div>
-            <div class="portal-media-placeholder">Chưa có nội dung phát.</div>
         </div>
+
+        <aside class="portal-receipt-card" aria-label="Minh họa phiếu bán hàng trong ứng dụng ORKOI POS">
+            <h2 class="portal-receipt-title">Hóa đơn · ORD-261210-002</h2>
+            <div class="ui-alert ui-alert-positive"><div class="ui-alert-title">Đã thanh toán</div></div>
+            <div class="portal-kv-box">
+                <div class="portal-kv-row"><span class="portal-kv-label">Thời gian</span><span class="portal-kv-value">10:49 · 12/12/2026</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Thu ngân</span><span class="portal-kv-value">Quản trị ca sáng</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Thanh toán</span><span class="portal-kv-value">Kết hợp</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Khách hàng</span><span class="portal-kv-value">Khách lẻ</span></div>
+            </div>
+            <p class="portal-section-kicker">Chi tiết món · 5 món</p>
+            <div class="portal-item-card">
+                <span class="portal-qty-chip">5</span>
+                <div class="portal-item-body">
+                    <div class="portal-item-head"><span>Trà Sữa Nhãn Sen</span><span class="portal-mono">385.000 đ</span></div>
+                    <div class="portal-item-sub">5 × 77.000 đ · Gốc 60.000 đ</div>
+                    <div class="portal-item-sub">Size XL +10.000 đ · Ít đá · Trân châu đen +7.000 đ</div>
+                </div>
+            </div>
+            <div class="portal-kv-box">
+                <div class="portal-kv-row"><span class="portal-kv-label">Tạm tính</span><span class="portal-kv-value">385.000 đ</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Giá niêm yết</span><span class="portal-kv-value">300.000 đ</span></div>
+                <div class="portal-kv-row"><span class="portal-kv-label">Thuế VAT 10%</span><span class="portal-kv-value">38.500 đ</span></div>
+                <div class="portal-kv-divider"></div>
+                <div class="portal-kv-row"><span class="portal-kv-total-label">Gross sale</span><span class="portal-kv-total-value">423.500 đ</span></div>
+            </div>
+            <p class="portal-muted portal-small-note">Dữ liệu minh họa · đúng giao diện ORKOI POS</p>
+        </aside>
     </div>
-    <div class="portal-grid portal-grid-3">
-        <div class="ui-card"><div class="ui-card-header"><div class="ui-card-title">01 · Bán hàng gọn hơn</div><div class="ui-card-description">Gọi món và thanh toán trên cùng máy.</div></div></div>
-        <div class="ui-card"><div class="ui-card-header"><div class="ui-card-title">02 · Biết quán đang thế nào</div><div class="ui-card-description">Xem lịch sử hoạt động của quán.</div></div></div>
-        <div class="ui-card"><div class="ui-card-header"><div class="ui-card-title">03 · Chủ động với dữ liệu</div><div class="ui-card-description">Lưu tại máy và quản lý bản sao lưu.</div></div></div>
-    </div>
-</section>
+
+    <section class="portal-band" aria-labelledby="highlights-title">
+        <p class="portal-section-kicker">Vận hành thật tại quán</p>
+        <h2 id="highlights-title">Ba việc ORKOI làm gọn cho một ca bán.</h2>
+        <div class="portal-feature-list">
+            <div class="portal-feature-item">
+                <span class="portal-feature-index">01</span>
+                <h3>Bán tại quầy, rõ từng món</h3>
+                <p>Gọi món, tùy chọn topping, giảm giá, tách hoặc gộp bill, in hóa đơn và tem ly trên cùng một màn hình.</p>
+            </div>
+            <div class="portal-feature-item">
+                <span class="portal-feature-index">02</span>
+                <h3>Nối máy phụ trong mạng LAN</h3>
+                <p>Thêm máy tính bảng hoặc điện thoại Android làm máy phụ, nối trực tiếp vào máy chủ của quán, không cần internet.</p>
+            </div>
+            <div class="portal-feature-item">
+                <span class="portal-feature-index">03</span>
+                <h3>Chủ động dữ liệu và cập nhật</h3>
+                <p>Sao lưu cục bộ thành file <code>.bbbackup</code>; cập nhật bản mới ngay trong ứng dụng, không mất dữ liệu bán.</p>
+            </div>
+        </div>
+
+        <div class="portal-cta-band">
+            <div>
+                <h2>Cài trong vài phút, bán trong ngày.</h2>
+                <p>Chọn đúng nền tảng và vai trò của máy. Hướng dẫn từng bước có sẵn cho cả Windows và Android.</p>
+            </div>
+            <div class="portal-actions portal-cta-actions">
+                <a class="ui-btn" href="/download">Tải bộ cài</a>
+                <a class="ui-btn ui-btn-outline" href="/guides/install">Xem hướng dẫn</a>
+            </div>
+        </div>
+    </section>
+</div>

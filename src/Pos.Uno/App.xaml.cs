@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.UI.Xaml;
+using Pos.Core;
 using Pos.Uno.Presentation;
 using Pos.Uno.Services;
 
@@ -32,11 +34,14 @@ public partial class App : Application
             AcquireAuthorityLease: role != PosAppRole.LanClient,
             CommandLineArgs: Environment.GetCommandLineArgs(),
             Role: role));
+#if __ANDROID__
+        collection.Replace(ServiceDescriptor.Singleton<IAppUpdatePackageLauncher, Platforms.Android.AndroidAppUpdatePackageLauncher>());
+#endif
         _serviceProvider = collection.BuildServiceProvider();
 
         _mainWindow = new Window
         {
-            Title = "Beans & Bills POS"
+            Title = "ORKOI"
         };
 
 #if WINDOWS

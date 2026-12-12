@@ -20,12 +20,13 @@ public sealed record WaiterPairRequest(string? Code, string? Username, string? P
 public sealed class UnoSelfOrderLanHost(
     SelfOrderService service,
     WaiterOrderingService waiter,
-    SqliteSettingsStore settingsStore) : ISelfOrderLanHost, IAsyncDisposable
+    SqliteSettingsStore settingsStore) : ISelfOrderLanHost, IAsyncDisposable, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const int MaxBodyBytes = 64 * 1024;
 
     private readonly SemaphoreSlim _startGate = new(1, 1);
+    private bool _disposed;
     private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _requests = new(StringComparer.Ordinal);
     private HttpListener? _listener;
     private CancellationTokenSource? _stop;
@@ -432,11 +433,11 @@ public sealed class UnoSelfOrderLanHost(
         try
         {
             var id = await settingsStore.GetLocalStoreIdentityAsync().ConfigureAwait(false);
-            return !string.IsNullOrWhiteSpace(id.StoreName) ? id.StoreName : "Beans & Bills";
+            return !string.IsNullOrWhiteSpace(id.StoreName) ? id.StoreName : SellerSnapshot.Default.DisplayName;
         }
         catch
         {
-            return "Beans & Bills";
+            return SellerSnapshot.Default.DisplayName;
         }
     }
 
@@ -683,8 +684,13 @@ async function loadOverview(){
 """;
     }
 
+    /// <summary>Synchronous disposal used when a container is resolved and disposed without an async scope.</summary>
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         if (_stop is not null)
         {
             await _stop.CancelAsync().ConfigureAwait(false);

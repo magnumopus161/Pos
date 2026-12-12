@@ -6,7 +6,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase3BMvuxModelsTests : IDisposable
+public sealed class Phase3BMvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -23,9 +23,9 @@ public sealed class Phase3BMvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))
@@ -321,6 +321,8 @@ public sealed class Phase3BMvuxModelsTests : IDisposable
         await model.NewShiftAsync();
         await model.ShiftEditorCode.UpdateAsync(_ => "CA_DEM");
         await model.ShiftEditorName.UpdateAsync(_ => "Ca Đêm");
+        // The default templates already cover the whole day, so a second active shift would overlap; keep it inactive.
+        await model.ShiftEditorActive.SetAsync(false);
         await model.SaveShiftEditorAsync();
         Assert.Contains((await model.ShiftRows.Value())!, r => r.Code == "CA_DEM");
 

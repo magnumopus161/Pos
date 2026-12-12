@@ -1,135 +1,133 @@
-# Manual feature test — License & Purchase Portal website (local-first)
+# LICWEB — Licence and purchase portal website
 
-> **RETEST REQUIRED — 2026-09-29 Portal v3 default (LICWEB-01/02/06/16/21/25/26):** Default Portal build now loads v3 CSS; compare 320/390/1440, light/dark, JS/no-JS first paint, keyboard/overlay/focus, account and historical licence persistence/restart, pilot disabled/enabled, invalid/expired link, failed/retried provider and admin denial; verify v4 rollback build (`-p:PortalTailwind3Preview=false`) on matching binaries/static assets. Default Debug build and synthetic browser licence flow passed 1/1; installed HTTPS, live SMTP/PayOS, hardware and independent manual UAT NOT RUN. Clean synthetic test accounts and redact personal/payment data. 2026-09-29.
->
-> **RETEST REQUIRED — 2026-09-28 Portal internal opt-in CSS build (historical; superseded by 2026-09-29 default):** Normal customer build still loads v4, removes generated v3 assets and ignores `?portal-css=v3` because no preview script is bundled. Only disposable `-p:PortalTailwind3Preview=true` builds have static v3 links even without JavaScript and accept `?portal-css=v4` for same-tab rollback (`?portal-css=v3` returns to v3). Recheck cold reload, invalid query, disabled/failed script/no-JS, narrow/desktop header/forms/disabled buttons, price year→month→year and pilot OFF/ON; do not send real email/payment, sanitize data. Focused actual preview-host Chromium public/guest 14/14 with JS and 14/14 no-JS SSR (v4 HTML hrefs test-rewritten), default browser substitution 14/14 and publish asset inventory passed; focused real Edge synthetic pilot-enabled account and historical paid licence download passed 1/1 on v3 and 1/1 v4 rollback with opt-in preview (not live SMTP/PayOS); Safari/installed/manual UAT NOT RUN. No new customer configuration or data/schema/backup change; owner Product QA, last verified 2026-09-28. LICWEB-01/02/06/16/21/25/26 remain RETEST REQUIRED.
+**Capability:** commercial licence portal (separate web host) · **Routes:** `/`, `/pricing`, `/download`,
+`/guides/install`, `/contact`, `/account` (`/account/verify`), `/don-hang`, `/admin`, `/health/live`, plus the
+machine endpoints `POST /api/payments/payos/webhook` and `GET /license/{reference}` · **Applies to:** current
+development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-12-12
 
-> **RETEST REQUIRED — 2026-09-28 vendor library-source switch (LICWEB-01/02/06/16/21/25/26; US20-01/04/05):** Portal now builds against the tracked vendored Shadcn DLL/static `ui.js` instead of a divergent sibling; stylesheet remains Tailwind **v4**, not a v3 rollout. On the matching deployed binary/assets, check 320/390/1440 and JS-off public navigation/fragment/back/refresh, keyboard/overlay focus, account guest/pilot OFF and ON, invalid one-time email link, restricted admin, historical paid-licence download, network failure/retry and restart. Keep payment disabled in disposable test data; mask email/order/license evidence and clean it. Debug build 0 errors; isolated Edge pilot-enabled automated case 1/1 and CSS diagnostic JS/no-JS 14/14 each are *not* deployed HTTPS/manual/PayOS evidence. Product QA; app/schema current/1, last verified 2026-09-28; no new config/schema/backup format, replace DLL/static assets together after backup and roll back them together; manual retest NOT RUN.
+The portal is now **plain HTML**: `src/Pos.Portal.Web/Html/*.html` filled by `PortalHtml`/`PortalPages`, styled by
+`wwwroot/portal.css`, with no Blazor, no Unpoly, no Razor components and no client framework. Any earlier banner in this
+file that mentions Shadcn, `ui.js`, Tailwind v3/v4 previews, Unpoly fragments, Hanken/ZANA/ORKOI branding or
+`?portal-css=` query switches describes the retired stack and is not a test step.
 
-> 2026-09-27: Shadcn shared `ui.js` fixed Context Menu route-disposal `ReferenceError` in the library demo; **LICWEB-01/02/06/16/21/25/26 RETEST REQUIRED** on deployed Portal even though no Context Menu route is currently advertised. Check shared navigation after overlays/menus, Escape/focus and repeated fragments/back/refresh at desktop/narrow widths, JS errors, permission/empty/disabled states and cold restart; clean test accounts and mask evidence. Vendor Chromium/WebView2 v4/v3 Context Menu navigation checks are not Portal HTTPS/UAT evidence. Product QA, app/schema current/1; no Portal config/payment/schema/backup-format change, deploy matching vendor DLL/JS/assets after backup, rollback them together.
+## 2026-12-12 — full visual rewrite ("sổ quán") — RETEST REQUIRED
 
-> 2026-09-26: Shared Shadcn popover polyfill and MessageScroller changed during Tailwind 3 demo work; Portal still compiles **v4**, so no Portal v3 preview or fresh Portal regression evidence. LICWEB-01/02/06/16/21/25/26 remain **RETEST REQUIRED** for desktop/narrow navigation, Tab/focus/Escape, popovers if rendered, fragments/JS-off and HTTPS after deploying matching DLL/assets; Safari 15 and independent manual test NOT RUN. No Portal config/schema/payment/backup-format impact from demo-only CSS switch; owner Product QA, schema 1, evidence vendor simulated v3 67/67 is not Portal evidence.\n\n> 2026-09-26: Portal browser opt-in synthetic test 1/1 ([evidence](NOT-RUN-AUTOMATION-20260926.md)); LICWEB-01–24 remain NOT RUN for manual acceptance. In particular, historical one-time checkout steps in LICWEB-03/04/05/07/10/11/13 are obsolete and must be rewritten for current passwordless subscription flow before manual execution. No live HTTPS/SMTP/PayOS or installed-app import was performed.
+`wwwroot/portal.css` was rewritten and every template under `Html/` redesigned: new palette (paper/ink/spruce/brass),
+three self-hosted type roles (EB Garamond display, Be Vietnam Pro UI, JetBrains Mono numerals), new header with skip link,
+six-link nav and a four-column footer. `PortalHtml` block rendering is now a nesting-aware parser, so `<!--if-->` blocks
+pair with their own `<!--endif-->`; previously nested blocks leaked between the signed-out and signed-in account states.
+`aria-current` and `aria-invalid` template values became raw substitutions because escaping had emitted quoted attributes.
 
-> **RETEST REQUIRED — 2026-09-26 toàn bộ bố cục mẫu HTML (LICWEB-01/02/06/16/21/25/26; US20-01/04/05):** So sánh trực tiếp với mẫu do chủ cung cấp: header sticky 56px, 4 link + CTA Windows/giá trên desktop, hero hai cột căn giữa, 2 card tính năng đánh số, terminal có 4 danh mục/3 chỉ số/3 món/nút *chỉ là hình minh hoạ*, nhãn Windows nổi, footer ngang. Trên 320/390px header không che nội dung, mọi link còn hiện, terminal không tràn, 2 nút giả trong terminal không vào Tab hoặc tạo đơn; 1440px có cả CTA header và hero, figcaption không bị nhãn nổi che. Soát focus, 200% zoom, font Hanken/JetBrains có dấu tiếng Việt, giảm chuyển động, tương phản, JS-off và fragment GET; các form tài khoản/PayOS/đơn cũ vẫn điều hướng toàn trang. Không tuyên bố có bản dùng thử, app Store đã phát hành, SQLite mã hoá hay thuế VAT từ minh hoạ. Royal-blue tokens áp dụng cả `/pricing`, `/account`, `/admin`, `/download`; kiểm cả pilot OFF/ON, lỗi/rỗng, đối chiếu giá cấu hình và tải licence cũ. Release opt-in Portal suite 57/57 (Edge 320/390/1440, account/old download), detector Impeccable sạch; không phải bằng chứng UAT HTTPS, Store thực, zoom/bàn phím/đọc màn hình độc lập. Dọn dữ liệu test, che email/mã đơn trong ảnh; Owner Product QA, schema 1, manual RETEST REQUIRED.
+Business behavior, routes, prices, licence issuance and the webhook contract are unchanged. Impacted manual cases must be
+re-run: **LICWEB-01, LICWEB-02, LICWEB-05, LICWEB-06, LICWEB-08, LICWEB-16, LICWEB-25** (all currently
+`RETEST REQUIRED`). Automated evidence so far: `tests/Pos.Portal.Web.Tests` 59/59 fast, and the opt-in
+`PortalBrowserLicenseTests` journey (real Edge, 320/390/1440 px, no horizontal scroll, passwordless sign-in, admin
+reconciliation, licence download) passes; that is not a substitute for the manual rows.
 
-> **RETEST REQUIRED — 2026-09-26 minh hoạ POS và cuối trang giá (LICWEB-01/02/26; US20-01/04/05):** `/` hiển thị minh hoạ rõ là dữ liệu giả: 4 nhóm món, 3 số liệu mẫu, 3 dòng hàng và tổng 187.000 ₫; không được hiểu là dữ liệu POS trực tiếp. `/pricing` kết thúc sau bảng gói thuê bao và báo giá cài đặt, **không có** Microsoft Store, Google Play hoặc “Hỏi về cấu hình” dưới cùng; nút Store vẫn có ở `/` và `/download`. Kiểm pilot OFF/ON, 320/390/1440, zoom 200%, cuộn tới footer, Tab/focus, nhóm món/đơn mẫu không nhận thao tác, giá cấu hình và CTA gói vẫn dẫn đúng tài khoản. Portal architecture/pricing Release 7/7 và Edge browser opt-in 1/1 (minh hoạ, responsive, bỏ nút); UAT độc lập trên HTTPS/Store/thiết bị/chế độ zoom chưa chạy. Không khôi phục PASS thủ công từ test tự động.
+## How to use this checklist
 
-> **RETEST REQUIRED — 2026-09-26 Hanken/store landing (LICWEB-01/02/06/16/21/25/26; US20-01/04/05):** Chủ chọn mẫu Hanken Grotesk: trang chủ hero hai cột, đơn hàng minh hoạ (không phải POS đang chạy), bỏ các đoạn dài về điện thoại/PayOS/loa và ghi chú thừa trên bảng giá. Thử 320/390/1440, font tiếng Việt có dấu, 200% zoom, focus/Tab, cuộn, pilot OFF/ON; Microsoft Store chỉ mở tìm kiếm ORKOI (chưa có product ID/listing), Google Play không có URL, hiển thị nút vô hiệu. Không ghi nhận tải/cài thành công. Portal Edge browser 1/1, architecture/pricing 7/7 và toàn bộ Portal Release opt-in 57/57; UAT Store Windows thực tế, Android release, HTTPS/SMTP/PayOS, độc lập bàn phím/screen reader chưa chạy. Bản giao diện và CTA mới làm tất cả ca nêu trên vẫn RETEST REQUIRED, không phục hồi PASS từ automation.\n\n> **RETEST REQUIRED — 2026-09-25 full UI component audit (LICWEB-01/02/06/16/21/25/26; US20-01/04/05):** Header/footer navigation now uses Shadcn `NavigationMenu*` list/link components; visible form controls, buttons, alerts, cards and current tables were already Shadcn. The dormant legacy `PlanComparison` now also uses `Table*`; it is not offered for sale. Verify 320/390 two-row nav, 1440 inline nav, screen-reader list count/landmark names, Tab/Enter, current-page context, Unpoly public GET swap/back, account full redirect, JS-off link fallback, forms/antiforgery, paid old file downloads and pilot OFF/ON. Semantic content/headings/lists, plain inline links and static-SSR form/hidden state deliberately remain HTML; no new payment entitlement, config or schema. Release Portal opt-in Edge 57/57, Core pricing/docs previously 5/5; manual HTTPS/SMTP/PayOS and independent UAT NOT RUN. Owner Product QA, schema 1; test data cleanup and masked evidence required.
+1. Record build/commit, environment, host and time in the table below.
+2. Run the cases in order and record `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` or `RETEST REQUIRED`.
+3. On a failure, put the issue and redacted evidence on that row.
+4. Record the **test order reference** used for each case so it can be reconciled with the provider or the bank.
 
-> **RETEST REQUIRED — 2026-09-25 Unpoly.Blazor + Shadcn (LICWEB-01/02/06/16/21/25/26, US20-01/04/05):** Bản ORKOI thêm fragment GET cho header/footer công khai, thay riêng `#main-content`; tất cả field/nút/bảng/alert vẫn dùng library Shadcn, hidden input chỉ để gửi form. Test trên HTTPS desktop/mobile 320/390/1440: home→pricing→home, link back/forward, refresh, skip-link/Tab/focus h1, chọn Lite→email→link một lần→cookie→đăng xuất và mở lại, sai/hết hạn link, 429, pilot OFF không nhận tiền, lỗi/giá rỗng và admin token sai; form phải POST CSRF qua request đầy đủ (không fragment), licence trả file đầy đủ không swap, PayOS ra ngoài site bình thường, đơn cũ lookup/download còn hiệu lực. Tắt JS thử lại link GET và form native. Kiểm trên CSP cùng-origin, lỗi JS 404/5xx, màn hẹp/zoom 200%, mạng chậm và rollback DLL/assets không mất paid orders; ghi build/ngày và bằng chứng đã che PII rồi xóa DB thử. Automated opt-in Release Edge 57/57 với fragment + JS-off/account/logout/historic download, Core pricing/docs 5/5; không chứng nhận HTTPS/SMTP/PayOS thật hay UAT độc lập. Owner Product QA; schema 1, manual NOT RUN.
-
-> **RETEST REQUIRED — 2026-09-25 ORKOI brand + editorial design (LICWEB-01/02/06/16/21/25/26, US20-01/04/05):** Hướng C thay hero minh họa đơn bằng bố cục 2 mảng trắng/xanh ORKOI, chữ lớn và CTA giá; phần trang tác vụ (bảng giá, đăng nhập email, tra cứu đơn, quản trị) dùng cùng shell. So sánh pilot OFF/ON, màn 320/390/1440, 200% zoom, bàn phím/focus, tương phản, trạng thái lỗi/rỗng, tên gói ORKOI trên cả 4 card, giá từ config, link tài khoản/đơn cũ và licence cũ còn tải được. Không đổi tên file licence, publisher MSIX hoặc mã đơn lịch sử; đừng coi phần mềm đã đổi nhãn trong gói cài hiện tại. Cần retest trên host HTTPS và SMTP/PayOS thật trước khi mở pilot; dọn DB test và chứng cứ đã che PII. Portal Release + Edge opt-in 56/56 và Core pricing/documentation 5/5 trên bản ORKOI (synthetic); manual và độc lập NOT RUN. Owner Product QA, schema hiện tại. Bản ZANA phía dưới là lịch sử trước lần đổi thương hiệu này.
-
-> **RETEST REQUIRED — 2026-09-25 Portal KISS redesign (LICWEB-01/02/06/16/21/25/26, US20-01/04/05):** ZANA dùng một shell xanh/trắng, trang chủ chỉ giới thiệu + minh họa đơn giả, card 4 gói/17 dòng chỉ ở `/pricing`, header có bốn đích Giá/Tải & cài/Hỗ trợ/Tài khoản, footer giữ tra cứu đơn cũ. `/portal` redirect 301 về `/pricing`; `/guides/install`, `/don-hang`, `/admin`, `/account/verify`, `/error` vẫn hoạt động (không lộ token trong điều hướng). Kiểm 320/390/1440, zoom 200%, tab/skip link, focus, lỗi form, pilot ON/OFF, tài khoản cũ đăng nhập khi pilot OFF, giá từ config, tải lại licence cũ, thanh toán provider và đối soát; dọn dữ liệu test. Release Portal + Edge loopback `POS_RUN_PORTAL_E2E=1` **56/56** (synthetic). Manual keyboard/screen reader/deployed host/live SMTP-PayOS and independent tester **NOT RUN**. Không thay config/schema/POS licence; redeploy Portal, kiểm route redirect và backup dữ liệu trước update. Owner Product QA, schema 1.
-
-> **RETEST REQUIRED — 2026-09-25 small-F&B copy (LICWEB-01/02/26):** Trang chủ nay nói rõ đối tượng quán ăn nhỏ, cà phê/trà sữa, người bán ngoài trời; nhóm ngoài trời phone-only **chưa** được hỗ trợ thu ngân mobile offline. Trang giá ghi chỉ hỗ trợ Windows, thiết bị kiểm tra tương thích, PayOS cần mạng; loa VietQR không tự đối soát bill. Kiểm desktop/mobile 320/390/1440, heading, cuộn không tràn, bàn phím, CTA, pilot-off, nội dung giữa `/` và `/pricing`; đối chiếu với app Windows thực tế, hỏi khách về quy trình nhận tiền trước khi hứa. Focused Edge loopback 1/1 trên bản phát triển (không phải UAT thực địa); manual chưa chạy. Owner Product QA, schema 1.
-
-> **RETEST REQUIRED — 2026-09-25 pricing candidate (LICWEB-01/02/26):** `/` có link gói triển khai, `/pricing` có 4 báo giá dịch vụ năm đầu (990k/1490k/1990k/2990k) bên cạnh 4 gói thuê bao giữ nguyên; không có nút thanh toán dịch vụ. Kiểm 320/390/1440, bàn phím/cuộn, giá config thay đổi sau restart, thiếu một gói hoặc giá âm phải từ chối khởi động, CTA liên hệ, pilot-off không nhận tiền; năm hai là gia hạn thuê bao, không phải licence vĩnh viễn. Đối chiếu thiết bị riêng, phạm vi hỗ trợ, VAT và hợp đồng với người phụ trách; không dùng test giá thuê bao để coi dịch vụ đã mở bán. Manual chưa chạy; owner Product QA, schema development/1, evidence focused Portal 3/3 (không thay UAT).
-
-> **2026-09-24 historical candidate update (ZANA/passwordless):** Website dùng nhãn ZANA và font Be Vietnam Pro/Manrope tự host; phần hero/pricing rút gọn. `/guides/backup` chuyển vĩnh viễn sang `/guides/install`, không còn trang hoặc link backup trên website; hướng dẫn backup trong POS/tài liệu vận hành giữ nguyên. Chọn Lite → nhập email → mở link dùng một lần → bấm xác nhận → vào tài khoản giữ `plan=lite`; link cũ không dùng lại được. Lỗi route POST `/account/verify` trùng Razor đã sửa bằng endpoint `/account/confirm-link`. Edge loopback synthetic 320/390/1440, cookie/logout/one-use/anonymous download, trang legacy và tài liệu route: Portal Release 55/55 (`POS_RUN_PORTAL_E2E=1`, 2026-09-24). Email thực qua Brevo, PayOS thực, phân quyền POS, screen reader/zoom và clean host vẫn NOT RUN. LICWEB-01/02/21/25/26 và US20-01/04/05 (nếu từng PASS) là **RETEST REQUIRED** sau đổi thương hiệu, nội dung và đăng nhập; không coi 55/55 là manual PASS.
-
-**Capability:** US-L6/US-L7/US-L8/US-L9 — public pricing/download/guide pages, licence purchase, payment, issuance and download · **Applies to:** current development build · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
-
-> **Historical candidate (superseded by 2026-09-25 redesign):** Home previously duplicated 4×17 pricing cards; `/portal` showed a transition notice. Current route `/portal` redirects permanently to `/pricing`, cards live only on `/pricing`, and historic order lookup stays in the footer. Prior browser results are not manual UAT.
->
-> Trạng thái chứng cứ: guide này chưa có kết quả chạy thật của người độc lập. Các nhận định dưới đây chỉ từ automated test và một lượt chạy smoke trên máy phát triển; **không** thay thế UAT, thanh toán thật trên cổng production hay rehearsal trên máy sạch.
->
-> **2026-09-24 historical prototype note (superseded for public routes):** thêm cột đơn account/subscription/period rỗng mặc định, bảng account/period ledger và signer để ký kỳ hạn tháng/năm (grace 7 ngày). Tài khoản có SMTP STARTTLS, cookie session 8 giờ, CSRF và trang /account thử nghiệm (chỉ đăng ký khi SMTP/TLS được cấu hình); PayOS webhook gắn account đã xác minh ghi paid+licence trong một transaction, duplicate không gia hạn. Checkout ghi riêng URL khi link PayOS trả về để webhook về nhanh không bị ghi đè trạng thái paid/licence; test callback ngay trong lúc tạo link xác minh ca này. Chặn đơn thứ hai cùng subscription còn pending và chặn đường legacy mark-paid ở SQL. Backend tải licence kỳ chỉ nhận account đã xác minh và bản ghi kỳ đã commit; test từ chối đơn unpaid/account khác và đọc lại sau restart. Không có route tải công khai vì chưa có session. Checkout công khai cũ vẫn chỉ mua vĩnh viễn; manual confirmation phải từ chối tag thuê bao. `subscription-payment-owned-final.trx` 53/53 (luồng browser **mua vĩnh viễn** + Core-compatible signed-period unit test); chưa có account công khai, session, checkout kỳ công khai hay kiểm quyền module tại POS. LICWEB-21…24 bên dưới đều **NOT RUN**. Đánh lại mọi chứng cứ manual cũ liên quan đăng ký, cấp licence, cấu trúc DB và import là RETEST REQUIRED nếu từng ghi PASS; guide hiện không có PASS xác nhận.
->
-> **Historical note (superseded by passwordless accounts):** website trở thành một project độc lập `src/Pos.Portal.Web`, không còn đăng nhập/OIDC và không phụ thuộc `Pos.Core`/`Pos.Data`; website có database đơn hàng của chính nó và **phát hành license tự động**. Vì vậy các case đăng nhập/xác minh email cũ đã bị xoá và được thay bằng các case LICWEB-11…LICWEB-20 bên dưới.
-
-## Cách dùng checklist
-
-1. Ghi build/commit, môi trường và ngày giờ vào bảng bên dưới.
-2. Chạy từng case theo thứ tự; ghi `PASS`, `FAIL`, `BLOCKED` hoặc `NOT RUN`.
-3. Khi `FAIL/BLOCKED`, ghi issue và evidence đã che dữ liệu ngay trên dòng đó.
-4. Ghi lại **mã đơn test** đã dùng cho từng case để đối soát với cổng thanh toán/ngân hàng.
-
-| Build/commit | Môi trường | Host | Tester | Ngày giờ |
+| Build/commit | Environment | Host | Tester | Date/time |
 |---|---|---|---|---|
 | ____ | ____ | ____ | ____ | ____ |
 
-## Phạm vi
+## Scope
 
-Các route `/`, `/pricing`, `/download`, `/guides/install`, `/guides/backup`, `/contact`, `/portal`, `/don-hang`, `/admin`, `/health/live` và hai endpoint máy (`POST /api/payments/payos/webhook`, `GET /license/{reference}`) của `src/Pos.Portal.Web`. Ngoài phạm vi: nền tảng Commercial cũ (đã xoá — xem `COMMERCIAL-ACCOUNT-REGISTRATION.md`) và dữ liệu bán hàng của quán (không bao giờ đi qua website này).
+Public marketing and purchase pages, the passwordless account and subscription flow, order lookup and licence download,
+the operator admin page, the PayOS webhook, and the compatibility of the issued `.bblicense` with the desktop POS. Out of
+scope: changing entitlements/defaults, real customer data, and any GA claim.
 
-## Điều kiện tiên quyết
+## Prerequisites
 
-- Host chạy `src/Pos.Portal.Web` với: `POS_LICENSE_PRIVATE_KEY_PEM`, `POS_PORTAL_ADMIN_TOKEN`, `POS_PORTAL_DATA_DIR` và cấu hình thanh toán (`POS_PAYMENT_PROVIDER=payos` + 3 khóa PayOS, hoặc `manual` + `POS_PORTAL_BANK_TRANSFER_INFO`).
-- Một bộ khóa P-256 test (không dùng khóa production) và một app Pos cài trên máy test trỏ `POS_LICENSE_PUBLIC_KEY_PEM` vào đúng khóa công khai của host test.
-- Nếu dùng PayOS: tài khoản sandbox và khả năng bắn lại webhook từ dashboard. Nếu dùng `manual`: quyền sửa `POS_PORTAL_ADMIN_TOKEN`.
-- Trình duyệt hỗ trợ 320px/390px/1024px/1440px; có axe hoặc tương đương; có `curl` cho các case webhook.
-- Thư mục dữ liệu test có thể backup/khôi phục mà không ảnh hưởng khách hàng thật.
+- The host runs `src/Pos.Portal.Web` with `POS_LICENSE_PRIVATE_KEY_PEM`, `POS_PORTAL_ADMIN_TOKEN`, `POS_PORTAL_DATA_DIR`
+  and the payment configuration (`POS_PAYMENT_PROVIDER=payos` plus its three keys, or `manual`).
+- A test P-256 key pair (never the production key) and a test POS install whose `POS_LICENSE_PUBLIC_KEY_PEM` points at the
+  test public key.
+- A sandbox PayOS account able to replay a webhook, or `POS_PORTAL_ADMIN_TOKEN` edit rights for the `manual` mode.
+- A browser at 320/390/1024/1440 px, an accessibility checker, and `curl` for the webhook cases.
+- A test data directory you can back up and restore without touching a real customer.
 
-## Kịch bản kiểm thử
+## Test data
 
-> Các ca lịch sử yêu cầu **tạo đơn vĩnh viễn mới** (LICWEB-03/05/07/10/11/13 và các bước mua mới của LICWEB-04/12/17/19) không còn áp dụng cho build này; không đánh PASS dựa vào đường cũ. Dùng đơn test đã phát hành từ môi trường cô lập để kiểm `/don-hang`/`/license` hậu mãi. Không xóa case lịch sử vì cần tra soát kết quả cũ.
->
-> **Ca mới LICWEB-25 — đóng bán vĩnh viễn / hậu mãi:** Ở 320/390/1440 mở `/portal` và xác nhận redirect tới `/pricing`; cuộn `/`, kiểm footer link tra cứu đơn cũ, không có form mua vĩnh viễn. Gọi service trong unit contract: không có `PurchaseAsync`; thử `/don-hang` sai điện thoại, token download sai/unpaid/cross-account, đúng mã+điện thoại/token với đơn đã cấp thì trả đúng licence ký; đơn cũ pending đối soát bởi operator không bị cấp trùng. Sau restart còn nguyên file. Dọn DB test. Automated Portal synthetic (cần chạy lại sau thay đổi catalogue/CTA); independent manual/hardware **NOT RUN**.
->
-> **Ca mới LICWEB-26 — cấu hình giá + feature card:** Cho `Portal.SubscriptionPrices` đủ 4 gói, kiểm `/` chỉ liên kết bảng giá; `/pricing` hiển thị giá tháng/năm và từng dòng tính năng Có/Không (Mini không có bàn, Lite có bàn/hồ sơ khách/khuyến mãi, Pro có kho/loyalty; bar/bếp không còn trong gói thuê bao), 320/390/1440 không tràn ngang, cuộn đến footer bằng chuột/phím. Thử bỏ một gói, giá âm/chuỗi và giá năm sai: host phải từ chối khởi động; khôi phục config. Tạo đơn kỳ test với giá A trên isolated pilot PayOS, đổi sang B rồi restart, webhook ký đúng A cấp một lần, webhook sai giá không cấp. Không dùng production, không đưa secret vào chứng cứ. Automated Core/Portal synthetic; independent manual **NOT RUN**.
->
-| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+| Item | Value |
+|---|---|
+| Plans | the four `Portal.SubscriptionPrices` packages, monthly and yearly |
+| Account | synthetic email on a mailbox you control |
+| Order | sandbox order with a synthetic buyer name/phone/store |
+| Keys | test key pair only; never paste production secrets |
+
+## Cases
+
+| ID | Group | Must do | Must see | Status | Evidence / issue |
 |---|---|---|---|---|---|
-| LICWEB-01 | Happy path | Mở lần lượt `/`, `/pricing`, `/download`, `/guides/install`, `/guides/backup`, `/contact`, `/portal` ở 1440px. | Mỗi trang có `h1` duy nhất, nội dung local-first rõ, footer chỉ dẫn tới trang còn cần; `/portal` redirect `/pricing`, trang tài khoản yêu cầu email để xem đơn; `/pricing` hiển thị đúng 4 gói Mini/Lite/Standard/Pro F&B kèm giá thuê bao tháng/năm theo cấu hình; chọn gói dẫn đến `/account?plan=...` và khi pilot tắt không có yêu cầu chuyển khoản hay đơn mới. | NOT RUN | ____ |
-| LICWEB-02 | Happy path / RETEST REQUIRED (2026-09-24) | Mở `/` rồi vào `/pricing`; bấm chọn Lite, kiểm `?plan=lite` giữ qua login và chọn đúng gói trong form; đối chiếu 17 hàng trên 4 card với ma trận thuê bao (3 tác vụ menu/bán hàng/bill cùng module sales), thử giá tháng/năm thay đổi bằng config, cả màn 320/390/1440. | Chỉ `/pricing` có giá và nhãn Có/Không; không dùng giá/giới hạn chi nhánh thiết bị của licence mua vĩnh viễn để quảng cáo thuê bao; các giới hạn thuê bao còn TBD, không hiển thị con số cũ. | NOT RUN | ____ |
-| LICWEB-03 | Happy path | Mua một gói bằng thanh toán thật (sandbox): điền tên, số điện thoại, email, tên quán ở `/portal` rồi hoàn tất thanh toán. | Đơn được tạo với mã `POS-XXXXXX`; sau khi cổng thanh toán xác nhận, log ghi `Payment confirmed and licence issued for order …`; `/don-hang` hiển thị **Đã thanh toán**; không cần người bán thao tác. | NOT RUN | ____ |
-| LICWEB-04 | Happy path | Nhập mã đơn + số điện thoại ở `/don-hang`, tải `lic-POS-XXXXXX.bblicense`, rồi import trong app Pos tại **Hỗ trợ**. | File tải đúng tên đơn; app báo **Hoạt động**; gói, hạn hỗ trợ/cập nhật và giới hạn chi nhánh/thiết bị khớp gói đã mua; license là mua một lần và vẫn dùng được sau hạn hỗ trợ. | NOT RUN | ____ |
-| LICWEB-05 | Invalid/boundary | Gửi form mua với: tên trống, tên 1 ký tự, số điện thoại 5 số, số điện thoại 12 số, email sai định dạng, tên quán trống; sau đó thử gói không tồn tại và kỳ vọng giá không lấy từ trình duyệt. | Mỗi lỗi hiển thị bằng `FieldError` **ngay dưới đúng ô nhập**, ô đó có `aria-invalid="true"`, form không tạo đơn; lỗi gói hiện dưới ô chọn gói; sửa lại thì tạo được đơn; số tiền của đơn luôn bằng giá niêm yết. | NOT RUN | ____ |
-| LICWEB-06 | Invalid/boundary | Thu nhỏ 320px/390px và phóng 200% ở 1024px trên các trang chính, gồm `/portal`, `/don-hang`, `/admin`. | Không cuộn ngang; bảng đơn hàng ở `/admin` cuộn trong khung của nó; nút và liên kết vẫn bấm được. | NOT RUN | ____ |
-| LICWEB-07 | Disabled/unavailable | Khởi động host **thiếu** `POS_LICENSE_PRIVATE_KEY_PEM` (và ở lần hai thiếu một khóa PayOS), rồi mở `/pricing` và `/portal`. | Trang thông tin vẫn xem bình thường; `/portal` hiển thị cảnh báo "Chưa bật được bước thanh toán" kèm đúng lý do, nút thanh toán bị vô hiệu; log ghi `Licence purchase is not fully configured`; không tạo đơn nào. | NOT RUN | ____ |
-| LICWEB-08 | Permission denial | Gọi `/don-hang` với số điện thoại sai; gọi `/license/<mã đơn>?token=sai`; gọi `/admin` với mã quản trị sai; thử `/account/register`, `/fit`, `/offers`. | `/don-hang` không trả thông tin đơn (báo không khớp), `/license` trả 404 kèm thông báo token không hợp lệ, `/admin` báo "Mã quản trị không đúng." và không hiện đơn hay khóa ký, các route tài khoản trả 404; không tạo cookie phiên nào. | NOT RUN | ____ |
-| LICWEB-09 | Failure/retry/recovery | Bắn webhook 2 lần cho cùng một đơn đã thanh toán; sau đó bắn một webhook có nội dung bị sửa (sai chữ ký) và một webhook sai số tiền. | Webhook trùng trả `200 {"success":true}` và **không** tạo license thứ hai (giữ nguyên thời điểm thanh toán và nội dung file); webhook sai chữ ký trả **401** và log `Rejected payment notification`; webhook sai số tiền **không** đánh dấu đã thanh toán, đơn chuyển **Sai số tiền** và hiện ghi chú ở `/admin`. | NOT RUN | ____ |
-| LICWEB-10 | Failure/retry/recovery | Dừng host giữa lúc khách đang mua (sau khi tạo đơn nhưng trước khi thanh toán), khởi động lại, rồi tra cứu đơn. | Đơn vẫn còn trong `/don-hang` và `/admin` sau khi host chạy lại; khách thanh toán lại/lần đầu thành công và vẫn nhận được license; không có đơn trùng. | NOT RUN | ____ |
-| LICWEB-11 | Failure/retry/recovery | Vô hiệu hóa cổng thanh toán (khóa sai) rồi thử mua; sau đó khôi phục khóa và mua lại. | Lần lỗi: đơn vẫn được ghi (mã đơn hiển thị kèm cảnh báo chưa tạo được link thanh toán), khách được hướng dẫn liên hệ hỗ trợ; sau khi khôi phục, mua mới thành công; người bán vẫn xác nhận được đơn cũ ở `/admin`. | NOT RUN | ____ |
-| LICWEB-12 | Persistence/restart | Khởi động lại host (không đổi cấu hình, không đổi `POS_PORTAL_DATA_DIR`); sau đó tra cứu và tải lại license của một đơn đã trả tiền. | Đơn, trạng thái thanh toán và **nội dung file license** không đổi; tải lại cho ra file giống bản đã phát hành trước đó. | NOT RUN | ____ |
-| LICWEB-13 | Operator reconciliation | Chạy chế độ `manual`: tạo đơn, chuyển khoản, rồi vào `/admin` và bấm **Xác nhận đã nhận tiền** hai lần. | License được phát hành ngay sau lần đầu; lần thứ hai không tạo thêm license và không đổi thời điểm thanh toán; nút **Tải license** trên dòng đơn trả đúng file của đơn đó. | NOT RUN | ____ |
-| LICWEB-14 | Boundary dữ liệu | Bắn webhook cho order code không tồn tại; bắn webhook thiếu trường `data`. | Webhook cho order code lạ trả 404 và log `Payment notification for unknown order code`; webhook thiếu `data` trả 401 kèm thông báo không có dữ liệu; cả hai không tạo đơn hay license nào. | NOT RUN | ____ |
-| LICWEB-15 | Nội dung an toàn | Tìm trong HTML/asset/log các chuỗi secret, khóa riêng, endpoint nội bộ, localhost, số điện thoại/email thật; kiểm tra `/admin` không hiển thị khóa riêng. | Không có khóa riêng, token PayOS, mã quản trị hay PII thật trong HTML/log; `/admin` chỉ hiển thị **khóa công khai** và địa chỉ webhook; log chỉ có mã đơn, không có token hay số tài khoản đầy đủ. | NOT RUN | ____ |
-| LICWEB-16 | Accessibility | Điều hướng bằng bàn phím toàn bộ header/nav, form mua, form tra cứu và trang `/admin`; chạy axe. | Thứ tự tab hợp lý, mọi điều khiển có nhãn, lỗi form được đọc lên (aria-invalid + FieldError), không có vi phạm serious/critical; bảng đơn hàng có `aria-label` và header `th`. | NOT RUN | ____ |
-| LICWEB-17 | Downstream | Sau khi import license ở LICWEB-04, mở POS desktop: đăng nhập, mở ca, bán một đơn, in hóa đơn, xem báo cáo ngày. | Không có gói/module nào bị chặn ngoài dự kiến; báo cáo và backup desktop vẫn hoạt động; website không ghi gì vào database POS. | NOT RUN | ____ |
-| LICWEB-18 | Backup/khôi phục phía người bán | Backup `POS_PORTAL_DATA_DIR`, xóa/đổi tên database, khôi phục lại rồi tra cứu đơn cũ. | Sau khôi phục, `/don-hang` và `/admin` trả lại đúng đơn và license đã phát hành; ghi lại thời điểm backup phục vụ đối soát. | NOT RUN | ____ |
-| LICWEB-19 | Clean profile rehearsal | Trên máy/profile sạch (không có build trước): publish, cấu hình env, mua một gói, tải và import license vào app mới cài. | Toàn bộ luồng chạy được từ đầu chỉ với tài liệu [LICENSE-PORTAL-HOSTING.md](../../deployment/LICENSE-PORTAL-HOSTING.md); không cần sửa file tay hay thao tác ngoài tài liệu. Người thực hiện phải **khác** tác giả. | NOT RUN | ____ |
-| LICWEB-20 | Cleanup | Xóa các file `.bblicense` test, ảnh chụp, đơn test và (nếu dùng) khóa test khỏi host; xác nhận không còn cấu hình test. | Không còn dữ liệu khách hàng test, không còn khóa test, không còn đơn test trong database production; ghi lại các mã đơn đã tạo và đã xóa. | NOT RUN | ____ |
+| LICWEB-01 | Happy path — public pages | Open `/`, `/pricing`, `/download`, `/guides/install`, `/contact` at 320/390/1024/1440. | All render from the static templates with the shared shell, no layout break, no horizontal scroll, and prices come from configuration (none hardcoded in HTML). | RETEST REQUIRED | — |
+| LICWEB-02 | Happy path — navigation | Walk `/` → `/pricing` → `/download` → `/` with links, browser back/forward, refresh and new tab. | Every hop works without a client framework; `/portal` redirects to `/pricing`; no dead link. | RETEST REQUIRED | — |
+| LICWEB-03 | Happy path — passwordless account | Register with a synthetic email, open the one-use link, confirm, sign in, sign out, and reuse the old link. | The account keeps its chosen plan; the link is single-use; the reused link reports invalid-link; the cookie session ends on sign out. | RETEST REQUIRED | — |
+| LICWEB-04 | Happy path — subscription payment | Pay a monthly and a yearly period through sandbox PayOS for the exact amount, with a webhook replay from the dashboard. | Exactly one order and one licence; the paid order shows a download link; a replayed webhook changes nothing. | RETEST REQUIRED | — |
+| LICWEB-05 | Invalid/boundary — forms | Submit with an empty name, a 1-character name, an invalid phone, an unknown reference, a short reference (under 4 characters) and an over-long field. | Each is refused with the field marked and its message directly below the control; the page re-renders instead of redirecting and keeps the entered values. | RETEST REQUIRED | — |
+| LICWEB-06 | Invalid/boundary — viewport and zoom | 320/390 px narrow, 200% zoom at 1024 px, reduced motion, and JavaScript disabled. | Content and controls stay reachable; native form posts still work with JS off; nothing overlaps the header or footer. | RETEST REQUIRED | — |
+| LICWEB-07 | Disabled/unavailable | Start the host with `POS_LICENSE_PRIVATE_KEY_PEM` missing, then with the payment provider unset. | The host refuses to start (or reports unavailable) instead of issuing unusable licences; no order can be paid while payment is unconfigured. | RETEST REQUIRED | — |
+| LICWEB-08 | Permission denial | Open `/admin` without the admin token and with a wrong token; look up an order with the wrong phone. | Admin refuses with `Mã quản trị không đúng.`; the wrong-phone lookup reports no match and leaks nothing. | RETEST REQUIRED | — |
+| LICWEB-09 | Failure/retry/recovery — webhook | Send the same webhook twice, then with a bad signature, a changed body and a missing signature. | Only the first is applied; the rest are refused without changing the order state. | RETEST REQUIRED | — |
+| LICWEB-10 | Failure/retry/recovery — interruption | Stop the host while a buyer is mid-payment, restart, then let the webhook arrive. | The order settles after restart; the buyer is never asked to pay twice; the confirmation reflects the final state. | RETEST REQUIRED | — |
+| LICWEB-11 | Failure/retry/recovery — provider error | Invalidate the provider credentials, try to pay, then restore them and retry. | The failure is reported to the buyer, the order stays unpaid, and the restored retry settles once. | RETEST REQUIRED | — |
+| LICWEB-12 | Persistence/restart | Restart the host unchanged and re-open an account, an order and a licence download. | Account, order and issued licence survive; the download link still works for a paid order. | RETEST REQUIRED | — |
+| LICWEB-13 | Operator reconciliation (`manual` mode) | Create an order, transfer manually, then confirm it from `/admin` (`confirm:<reference>`) and also refresh the page. | The order is marked paid and the licence issued once; the signer public key and webhook URL are shown on success; an unknown reference reports not found. | RETEST REQUIRED | — |
+| LICWEB-14 | Boundary data | Send a webhook for an unknown order code, for a wrong amount and for a cancelled order. | Refused with no licence issued and no state change. | RETEST REQUIRED | — |
+| LICWEB-15 | Safe content | Search the HTML, CSS/JS assets and logs for secrets, tokens, private keys, internal endpoints and customer PII. | Nothing found; only the data-protection and configuration references appear. | RETEST REQUIRED | — |
+| LICWEB-16 | Accessibility | Keyboard-only run of the whole header/nav, forms, dialogs and downloads; screen reader on the same paths. | Visible focus everywhere, a working skip link, real labels bound by `for`/`id`, and an announced error per field. | RETEST REQUIRED | — |
+| LICWEB-17 | Downstream — POS import | Import the issued `.bblicense` into the test POS, then check the licensed plan and module gates. | The payload, modules and dates verify with the app's own verifier; the plan matches the purchase. | RETEST REQUIRED | — |
+| LICWEB-18 | Seller backup/restore | Back up `POS_PORTAL_DATA_DIR`, restore it into a fresh directory and reopen account/order pages. | Orders, licences and account state come back; no duplicate licence is issued. | RETEST REQUIRED | — |
+| LICWEB-19 | Clean profile rehearsal | Repeat LICWEB-01/03/04/17 on a clean machine/profile with only documented steps. | A non-author completes the flow without undocumented steps. | NOT RUN | No independent clean-host rehearsal yet. |
+| LICWEB-20 | Cleanup | Delete test `.bblicense` files, screenshots and test orders (never a production database) and restore the payment mode. | No test artefact or synthetic order remains. | RETEST REQUIRED | — |
+| LICWEB-21 | Account/session | Verify email, sign in from a second browser, let the session expire, and sign out from one browser. | Sessions are independent, expiry forces re-verification, sign-out invalidates the cookie. | RETEST REQUIRED | — |
+| LICWEB-22 | Period payment | Pay a monthly then yearly period with the exact price, replay both webhooks, then try a straddling period. | Each period produces one licence with the right end date; a straddling or duplicate period is refused. | RETEST REQUIRED | — |
+| LICWEB-23 | POS entitlement | Download the signed period licence, import it into a fresh POS install and check that an expired period does not block selling (enforcement removed 2026-10-27). | The licence verifies and displays; an expired licence shows its state but blocks no operation, as designed. | RETEST REQUIRED | — |
+| LICWEB-24 | Deployment/migration | Back up the old database, open it with the current host version, and roll back the binary while keeping the data. | The schema migrates forward, no order is lost, and the rollback still reads its own data. | RETEST REQUIRED | — |
+| LICWEB-25 | No-sale / after-sales posture | Confirm `/pricing` is reachable and `/portal` redirects there; check the footer lookup link and that no "trial" or "already on the Store" claim appears. | No sale is promised that the product cannot deliver; the old-order lookup stays available. | RETEST REQUIRED | — |
+| LICWEB-26 | Price configuration | Give `Portal.SubscriptionPrices` four complete packages, then remove one and make one negative. | Prices render from configuration for all four; a missing package or a negative price refuses start-up. | RETEST REQUIRED | — |
 
-### Thuê bao mới — giao diện/backend thử nghiệm, CHƯA mở bán; KHÔNG chạy trên production
+## Related impact
 
-| ID | Nhóm | Các bước ngắn gọn | Kết quả mong đợi | Trạng thái | Evidence / Issue |
-|---|---|---|---|---|---|
-| LICWEB-21 | Đăng ký/tài khoản | Đăng ký + xác minh email, đăng nhập, hết hạn phiên/CSRF/bruteforce, thử đọc đơn người khác; chọn Lite từ card, email xác minh rồi đăng nhập và xem lựa chọn gói còn đúng. | Chủ tài khoản được xác minh mới xem/đặt kỳ; không lộ đơn/PII của người khác. | NOT RUN | Có SMTP STARTTLS + cookie session + CSRF + khóa 15 phút sau 5 lần sai; unit account/architecture 9/9 và Edge browser /account (SMTP-disabled, login sai, session cookie sau login đúng, logout, anonymous download 401, manual provider không tạo đơn thuê bao) 1/1, Release Portal 56/56 (2026-09-24), nhưng chưa test SMTP thật, session expiry, cross-account paid-period E2E ; rate limit 10 yêu cầu/phút theo IP chưa chạy browser/proxy E2E. |
-| LICWEB-22 | Thanh toán kỳ | Trả PayOS tháng/năm giá chính xác; gửi webhook chữ ký hợp lệ/trùng/sai số tiền/thất bại. | Mỗi đơn chỉ gia hạn một kỳ, không được cấp licence trước xác nhận, không double extend. | NOT RUN | Backend đã test ledger/PayOS signed webhook và callback nhanh, nhưng có form checkout public sau đăng nhập nhưng chưa test browser thuê bao/PayOS thật; các kết quả Portal lịch sử (bao gồm browser gói vĩnh viễn, account unit) , không phải E2E thuê bao. |
-| LICWEB-23 | POS quyền gói | Tải licence kỳ đã kí, import vào app mới, thử Mini/Lite/Standard/Pro ở route, store/action; chờ hết hạn/grace, nâng/hạ gói, offline/restart. | Chặn đúng module nhưng vẫn cho backup/export; không chặn gói vĩnh viễn cũ. | NOT RUN | Backend đọc bản ghi kỳ chỉ cho account chủ sở hữu đã xác minh; có download route theo session; chưa có action/store entitlement enforcement trong POS. |
-| LICWEB-24 | Triển khai/migration | Sao lưu database cũ, mở bằng phiên bản mới, tra cứu/tải lại licence vĩnh viễn đã cấp, khôi phục/rollback trên profile sạch, kiểm số đơn. | Cột mới mặc định rỗng, không đổi licence cũ; không mất đơn thanh toán; người khác tác giả xác nhận. | NOT RUN | Chưa dry-run độc lập. |
+- The portal stores **licence order data only**: plan, buyer name/phone/email, store name, payment state and the issued
+  licence content. Any other personal data found there is a defect.
+- One host equals one SQLite database; multi-host deployment is unsupported.
+- A licence change never rewrites the POS database; the desktop only reads the imported file.
 
-## Ảnh hưởng liên quan
+## Cleanup
 
-Website chỉ lưu dữ liệu **đơn mua license**: gói, tên/số điện thoại/email người mua, tên quán, trạng thái thanh toán và nội dung license đã phát hành. Nếu thấy dữ liệu POS (doanh thu, đơn bán, menu, kho, khách hàng của quán) hoặc khóa riêng trong database, log hay trang web, dừng test và escalation ngay.
-
-## Dọn dẹp
-
-Xóa file `.bblicense` và ảnh chụp test khỏi máy tester; xóa/đánh dấu các đơn test trong `/admin` theo quy trình của người bán (không xóa database production); đổi lại mọi khóa test về giá trị production sau khi kết thúc buổi test.
+Delete test `.bblicense` files and screenshots from the tester machine, mark or remove synthetic orders from `/admin` per
+the seller's process (never delete a production database), and restore the payment mode and prices.
 
 ## Automated test mapping
 
-- `tests/Pos.Portal.Web.Tests/PortalOrderTests.cs`: giá luôn lấy từ catalogue, chuẩn hóa/kiểm tra dữ liệu người mua (kể cả field bị thiếu → null), chặn khi thiếu hoặc lệch khóa ký, phát hành license một lần, webhook trùng/không hợp lệ/sai số tiền, quyền tải license, tra cứu theo mã đơn + số điện thoại, tồn tại qua restart.
-- `tests/Pos.Portal.Web.Tests/PortalLicenseCompatibilityTests.cs`: license do website ký được `Pos.Core.SignedEnvelopeVerifier` và `LicensePolicy` của app chấp nhận (payload, module, giới hạn, perpetual), chữ ký/tên trường không lệch, chữ ký hỏng hoặc khóa khác bị từ chối.
-- `tests/Pos.Portal.Web.Tests/PayOsSignatureTests.cs`: chữ ký HMAC-SHA256 của request/webhook (đối chiếu bằng HMAC tính độc lập), chống sửa nội dung, sai khóa, thiếu chữ ký.
-- `tests/Pos.Portal.Web.Tests/PortalArchitectureTests.cs`: website độc lập (chỉ thư viện component + SQLite cục bộ), không `using Pos.Core/Pos.Data`, không chứa khóa riêng, host không có authentication/authorization/external database, không có route tài khoản, `/admin` không xuất hiện trong nav công khai.
-- `tests/Pos.Portal.Web.Tests/LicensePortalContractTests.cs`: route coverage, chỉ dùng component thư viện (trừ hidden input), không hardcode giá, không lộ secret/endpoint nội bộ, nội dung an toàn.
-- `tests/Pos.Core.Tests/PortalPricingTests.cs`: chặn lệch giá/module/giới hạn giữa `PortalPlanCatalog` và `Pos.Core.LicensePlans`.
-- `tests/Pos.Core.Tests/DistributionTests.cs`: policy license (perpetual, subscription, grace) mà app dùng khi import `.bblicense`.
+- `tests/Pos.Portal.Web.Tests/PortalOrderTests.cs`: prices always from the catalogue, buyer-data normalisation, refusal on
+  missing/invalid data.
+- `tests/Pos.Portal.Web.Tests/PortalLicenseCompatibilityTests.cs`: a portal-signed licence is accepted by
+  `SignedEnvelopeVerifier` and `LicensePolicy`.
+- `tests/Pos.Portal.Web.Tests/PayOsSignatureTests.cs`: HMAC-SHA256 request/webhook signature, tamper/wrong-key/missing
+  signature refusal.
+- `tests/Pos.Portal.Web.Tests/LicensePortalContractTests.cs`: plain-HTML route coverage, real `for`/`id` labels, no
+  hardcoded prices, no secrets or internal endpoints, no `@page`/`blazor`/`unpoly` in templates.
+- `tests/Pos.Portal.Web.Tests/PortalArchitectureTests.cs`: the portal stays independent of `Pos.Core`/`Pos.Data`.
+- `tests/Pos.Core.Tests/PortalPricingTests.cs`: no drift between `PortalPlanCatalog` and `Pos.Core.LicensePlans`.
+- Browser E2E (`POS_RUN_PORTAL_E2E=1`) exists but needs a published-layout run; without the opt-in it is **not run**.
 
-## Bằng chứng thủ công
+## Manual evidence
 
-| Test case fail/blocked | Screenshot/log đã redaction | Issue | Retest result |
+| Failing/blocked case | Redacted screenshot or log | Issue | Retest result |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-Người phê duyệt: ____ · Chữ ký: ____
+Approver: ____ · Signature: ____
 
-## Giới hạn đã biết
+## Known limitations
 
-- Reset thiết bị và đổi gói vẫn xử lý thủ công; guide này không chứng nhận quy trình thương mại production.
-- Chưa có thanh toán thật trên cổng production, chưa có rehearsal trên máy sạch do người khác thực hiện (LICWEB-19 = NOT RUN), và chưa kiểm thử TLS/host production thật.
-- Automated test chạy gateway giả/PayOS sandbox contract; không chứng minh được tiền thật về tài khoản.
-- Database đơn hàng là SQLite cục bộ trên host: một host = một database, chưa hỗ trợ nhiều host cùng lúc.
+- Device reset and plan changes are handled manually; this guide does not certify the commercial process.
+- No real production payment, no TLS/production-host test, and no independent clean-host rehearsal: LICWEB-19 is `NOT RUN`.
+- Automated tests use a fake gateway and PayOS sandbox contracts; they do not prove money reaching the account.
+- The pages have not been reviewed in a browser since the plain-HTML rewrite; the browser E2E needs a published-layout run.

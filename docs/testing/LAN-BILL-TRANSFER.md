@@ -20,11 +20,13 @@ Client uses shared Dialog, searchable PosCombobox and field-local target error. 
 
 Self-review performed; independent review NOT RUN. Full WebView suite deliberately not run: targeted suites cover changed command/storage/UI/atomic workspace boundaries. New role packages, focused WebView/two-device transfer/restart/routing visibility, desktop/narrow visual and keyboard behavior, Android, physical LAN, device SecureStorage encryption, signed deployment, actual printer/hardware and manual UAT NOT RUN. Run focused LAN transfer/recovery/concurrent-client E2E and independent manual cases below before acceptance. US-01/US-02/US-33 remain RETEST REQUIRED; automation does not restore manual PASS or full parity/spec completion.
 
-## Vietnamese operator/trainer steps
+## Operator / trainer
 
-Trong đơn đang mở, chọn **Chuyển bàn** → tìm **Bàn đích** trống → **Xác nhận chuyển bàn**. Món và tổng đơn giữ nguyên. Máy chủ đổi bàn nguồn/đích cùng lúc; món đã gửi bếp chỉ có thông báo điều phối, không gửi chế biến lại.
+On an open bill choose **Chuyển bàn**, find an empty **Bàn đích**, then **Xác nhận chuyển bàn**. Lines and the bill total stay
+unchanged and the server moves the source/target table state together.
 
-Mất phản hồi: chưa xác nhận. Chọn **Kiểm tra và thử lại chuyển bàn** trong hộp thoại, hoặc **Kiểm tra và thử lại sửa đơn** sau khi đóng/khởi động lại. Không chuyển lại bằng yêu cầu mới, xóa dữ liệu hoặc đổi máy chủ/pin. **Đóng** chỉ đóng hộp thoại, không hủy yêu cầu đang đối soát. Xung đột: đóng, kiểm trạng thái đã tải lại, chọn lại đơn/bàn và xác nhận quyết định mới. Bàn đang phục vụ cần gộp đơn; đơn có giao dịch/đặt bàn/tiền cọc phải dùng quy trình máy chủ phù hợp.
+Lost response means not confirmed. Choose **Kiểm tra và thử lại chuyển bàn** in the dialog, or **Kiểm tra và thử lại sửa
+đơn** after closing and reopening. Never clear storage, retry a different target or take payment on an assumption.
 
 ## Manual retest
 

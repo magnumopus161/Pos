@@ -1,0 +1,608 @@
+﻿{
+ "cycles": 60,
+ "ok": 57,
+ "failed": 3,
+ "rendererErrors": 0,
+ "results": [
+  {
+   "i": 0,
+   "submitDelay": 300,
+   "loginShownMs": 3509,
+   "afterLoginMs": 9000,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 1,
+   "submitDelay": 900,
+   "loginShownMs": 2601,
+   "afterLoginMs": 8002,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 2,
+   "submitDelay": 1500,
+   "loginShownMs": 1763,
+   "afterLoginMs": 12056,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 3,
+   "submitDelay": 2100,
+   "loginShownMs": 1127,
+   "afterLoginMs": 8679,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 4,
+   "submitDelay": 600,
+   "loginShownMs": 973,
+   "afterLoginMs": 4080,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 5,
+   "submitDelay": 1200,
+   "loginShownMs": 2183,
+   "afterLoginMs": 6242,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 6,
+   "submitDelay": 1800,
+   "loginShownMs": 1031,
+   "afterLoginMs": 7386,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 7,
+   "submitDelay": 2400,
+   "loginShownMs": 1938,
+   "afterLoginMs": 6462,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 8,
+   "submitDelay": 450,
+   "loginShownMs": 1112,
+   "afterLoginMs": 9930,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 9,
+   "submitDelay": 1050,
+   "loginShownMs": 3235,
+   "afterLoginMs": 9254,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 10,
+   "submitDelay": 1650,
+   "loginShownMs": 1032,
+   "afterLoginMs": 4983,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 11,
+   "submitDelay": 2250,
+   "loginShownMs": 1859,
+   "afterLoginMs": 10445,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 12,
+   "submitDelay": 300,
+   "loginShownMs": 1387,
+   "afterLoginMs": 5440,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 13,
+   "submitDelay": 900,
+   "loginShownMs": 3351,
+   "afterLoginMs": 6634,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 14,
+   "submitDelay": 1500,
+   "loginShownMs": 2528,
+   "afterLoginMs": 7502,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 15,
+   "submitDelay": 2100,
+   "loginShownMs": 1964,
+   "afterLoginMs": 5980,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 16,
+   "submitDelay": 600,
+   "loginShownMs": 829,
+   "afterLoginMs": 5248,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 17,
+   "submitDelay": 1200,
+   "loginShownMs": 879,
+   "afterLoginMs": 2520,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 18,
+   "submitDelay": 1800,
+   "loginShownMs": 578,
+   "afterLoginMs": 2204,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 19,
+   "submitDelay": 2400,
+   "loginShownMs": 840,
+   "afterLoginMs": 2089,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 20,
+   "submitDelay": 450,
+   "loginShownMs": 502,
+   "afterLoginMs": 2582,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 21,
+   "submitDelay": 1050,
+   "loginShownMs": 927,
+   "afterLoginMs": 5390,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 22,
+   "submitDelay": 1650,
+   "loginShownMs": 858,
+   "afterLoginMs": 2633,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 23,
+   "submitDelay": 2250,
+   "loginShownMs": 1032,
+   "afterLoginMs": 6098,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 24,
+   "submitDelay": 300,
+   "loginShownMs": 774,
+   "afterLoginMs": 3641,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 25,
+   "submitDelay": 900,
+   "loginShownMs": 924,
+   "afterLoginMs": 4520,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 26,
+   "submitDelay": 1500,
+   "loginShownMs": 1340,
+   "afterLoginMs": 4419,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 27,
+   "submitDelay": 2100,
+   "loginShownMs": 1157,
+   "afterLoginMs": 7731,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 28,
+   "submitDelay": 600,
+   "loginShownMs": 1302,
+   "afterLoginMs": 4934,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 29,
+   "submitDelay": 1200,
+   "loginShownMs": 3959,
+   "afterLoginMs": 8441,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 30,
+   "submitDelay": 1800,
+   "loginShownMs": 1951,
+   "afterLoginMs": 14339,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 31,
+   "submitDelay": 2400,
+   "loginShownMs": 2744,
+   "afterLoginMs": 13841,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 32,
+   "submitDelay": 450,
+   "loginShownMs": 2006,
+   "afterLoginMs": 5206,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 33,
+   "submitDelay": 1050,
+   "loginShownMs": 1610,
+   "afterLoginMs": 13954,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 34,
+   "submitDelay": 1650,
+   "loginShownMs": 3760,
+   "afterLoginMs": 17930,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 35,
+   "submitDelay": 2250,
+   "loginShownMs": 4100,
+   "afterLoginMs": 18966,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 36,
+   "submitDelay": 300,
+   "loginShownMs": 3179,
+   "afterLoginMs": 15592,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 37,
+   "submitDelay": 900,
+   "loginShownMs": 3516,
+   "afterLoginMs": 15395,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 38,
+   "submitDelay": 1500,
+   "loginShownMs": 2868,
+   "afterLoginMs": 15557,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 39,
+   "submitDelay": 2100,
+   "loginShownMs": 3052,
+   "afterLoginMs": 5173,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 40,
+   "submitDelay": 600,
+   "loginShownMs": 1459,
+   "afterLoginMs": 15568,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 41,
+   "submitDelay": 1200,
+   "loginShownMs": 2147,
+   "afterLoginMs": 7214,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 42,
+   "submitDelay": 1800,
+   "loginShownMs": 2645,
+   "afterLoginMs": 6499,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 43,
+   "submitDelay": 2400,
+   "loginShownMs": 2300,
+   "afterLoginMs": 12692,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 44,
+   "submitDelay": 450,
+   "loginShownMs": 1932,
+   "afterLoginMs": 7162,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 45,
+   "submitDelay": 1050,
+   "loginShownMs": 1760,
+   "afterLoginMs": -1,
+   "noRenderer": 1,
+   "errorUi": true,
+   "finalPath": "/store-setup",
+   "outcome": "login-did-not-complete"
+  },
+  {
+   "i": 46,
+   "submitDelay": 1650,
+   "loginShownMs": 1794,
+   "afterLoginMs": 7265,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 47,
+   "submitDelay": 2250,
+   "loginShownMs": 2869,
+   "afterLoginMs": 8713,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 48,
+   "submitDelay": 300,
+   "loginShownMs": 2891,
+   "afterLoginMs": 9881,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 49,
+   "submitDelay": 900,
+   "loginShownMs": 3761,
+   "afterLoginMs": -1,
+   "noRenderer": 1,
+   "errorUi": true,
+   "finalPath": "/store-setup",
+   "outcome": "login-did-not-complete"
+  },
+  {
+   "i": 50,
+   "submitDelay": 1500,
+   "loginShownMs": 4020,
+   "afterLoginMs": 9074,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 51,
+   "submitDelay": 2100,
+   "loginShownMs": 2182,
+   "afterLoginMs": 10911,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 52,
+   "submitDelay": 600,
+   "loginShownMs": 2025,
+   "afterLoginMs": -1,
+   "noRenderer": 1,
+   "errorUi": true,
+   "finalPath": "/store-setup",
+   "outcome": "login-did-not-complete"
+  },
+  {
+   "i": 53,
+   "submitDelay": 1200,
+   "loginShownMs": 4601,
+   "afterLoginMs": 18394,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 54,
+   "submitDelay": 1800,
+   "loginShownMs": 3997,
+   "afterLoginMs": 16110,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 55,
+   "submitDelay": 2400,
+   "loginShownMs": 3608,
+   "afterLoginMs": 16426,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 56,
+   "submitDelay": 450,
+   "loginShownMs": 4441,
+   "afterLoginMs": 17689,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 57,
+   "submitDelay": 1050,
+   "loginShownMs": 3054,
+   "afterLoginMs": 15919,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 58,
+   "submitDelay": 1650,
+   "loginShownMs": 2480,
+   "afterLoginMs": 11209,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  },
+  {
+   "i": 59,
+   "submitDelay": 2250,
+   "loginShownMs": 1928,
+   "afterLoginMs": 12045,
+   "noRenderer": 0,
+   "errorUi": false,
+   "finalPath": "/store-setup",
+   "outcome": "ok"
+  }
+ ]
+}

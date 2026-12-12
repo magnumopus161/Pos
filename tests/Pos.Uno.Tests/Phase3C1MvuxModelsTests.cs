@@ -7,7 +7,7 @@ using Uno.Extensions.Reactive;
 
 namespace Pos.Uno.Tests;
 
-public sealed class Phase3C1MvuxModelsTests : IDisposable
+public sealed class Phase3C1MvuxModelsTests : IAsyncDisposable
 {
     private readonly string _tempDir;
     private readonly ServiceProvider _services;
@@ -24,9 +24,9 @@ public sealed class Phase3C1MvuxModelsTests : IDisposable
         _services = collection.BuildServiceProvider();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _services.Dispose();
+        await _services.DisposeAsync().ConfigureAwait(false);
         try
         {
             if (Directory.Exists(_tempDir))
@@ -101,6 +101,11 @@ public sealed class Phase3C1MvuxModelsTests : IDisposable
     public async Task EInvoiceOperationsModel_ReconcilesPaidOrderInSandbox()
     {
         await BootstrapAuthenticatedShiftAsync();
+        // The shipped default is "HĐĐT đang tắt"; the sandbox provider only issues once the mode is on.
+        var invoiceSettings = _services.GetRequiredService<SqliteSettingsStore>();
+        var current = await invoiceSettings.GetReceiptInvoiceSettingsAsync();
+        await invoiceSettings.SetReceiptInvoiceSettingsAsync(
+            current with { Invoice = current.Invoice with { Mode = EInvoiceMode.Optional } });
         var orderCode = await PaySampleOrderAsync();
 
         var model = _services.GetRequiredService<EInvoiceOperationsModel>();
@@ -173,6 +178,8 @@ public sealed class Phase3C1MvuxModelsTests : IDisposable
         await categories.SaveAsync(new Category("cat-onl", "Trà"));
         var products = _services.GetRequiredService<IProductStore>();
         await products.SaveAsync(new Product("prod-onl", "Trà Vải", 40_000m, "Trà", categoryId: "cat-onl"));
+        // Shop VAT off, so the channel's paid amount (40.000) matches the POS total and the order stays preparable.
+        await _services.GetRequiredService<SqliteSettingsStore>().SetVatPolicyAsync(0m, VatPricingMode.TaxInclusive);
 
         var model = _services.GetRequiredService<OnlineOrdersModel>();
         await model.InitializeAsync();
