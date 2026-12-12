@@ -1,67 +1,73 @@
-# Hướng dẫn website license Pos
+# Licence portal — customer and operator guide
 
-**Applies to:** `src/Pos.Portal.Web` (website độc lập) · **Owner:** Customer Success / Training · **Last verified:** 2026-09-11 · **Evidence:** `dotnet test tests/Pos.Portal.Web.Tests/Pos.Portal.Web.Tests.csproj`, `dotnet test tests/Pos.Core.Tests/Pos.Core.Tests.csproj --filter PortalPricingTests`, `dotnet build src/Pos.Portal.Web/Pos.Portal.Web.csproj`; checklist thủ công trong [LICENSE-PORTAL-WEBSITE.md](../testing/features/LICENSE-PORTAL-WEBSITE.md).
+**Applies to:** `src/Pos.Portal.Web` (the separate public website) · **Owner:** Customer Success / Training · **Last
+verified:** 2026-12-12 · **Automated evidence:** `tests/Pos.Portal.Web.Tests` (56 passing; one opt-in browser E2E needs
+`POS_RUN_PORTAL_E2E=1`), `tests/Pos.Core.Tests` `PortalPricingTests`, `dotnet build src/Pos.Portal.Web/Pos.Portal.Web.csproj`.
+The manual checklist lives in [`../testing/features/LICENSE-PORTAL-WEBSITE.md`](../testing/features/LICENSE-PORTAL-WEBSITE.md).
 
-## Mục đích
+## Purpose
 
-Website để **xem bảng giá và mua license** cho Pos local-first. Khách tự tạo đơn, tự thanh toán và tự tải file `.bblicense`; người bán chỉ vào `/admin` khi cần đối soát. Dữ liệu bán hàng của quán luôn nằm trên máy của quán: website không nhận doanh thu, đơn hàng, menu, kho hay khách hàng của quán và không có cloud dashboard.
+The website shows the price catalogue and sells an ORKOI licence. A buyer creates the order, pays, and downloads the
+`.bblicense` file; the seller only opens `/admin` to confirm a payment or re-serve a link. **Shop data never reaches the
+site:** it holds accounts, orders, payments and issued licences only, with no dashboard, no sales data, no menu, no stock
+and no customer records.
 
-Website **không có tài khoản đăng nhập**. Khách chỉ cần mã đơn và số điện thoại đã dùng khi mua để tra cứu lại license.
+## Pages
 
-## Các trang
-
-| Đường dẫn | Nội dung |
+| Path | Content |
 |---|---|
-| `/` | Giới thiệu Pos local-first, 4 gói và so sánh module nhanh |
-| `/pricing` | Giá mua một lần, giá support/update năm sau, bảng so sánh module và giới hạn chi nhánh/thiết bị |
-| `/download` | Yêu cầu Windows/WebView2 và cách nhận bản cài kèm file `.bblicense` |
-| `/guides/install` | Các bước cài, kích hoạt license, nhập định danh cửa hàng, cấu hình backup và ca thử |
-| `/guides/backup` | Chọn thư mục backup, bật lịch, khôi phục sang máy mới và đổi Device ID |
-| `/contact` | Thông tin nên gửi cho hỗ trợ và những gì không được chia sẻ |
-| `/portal` | Mua license: chọn gói → điền thông tin người mua → thanh toán → nhận mã đơn |
-| `/don-hang` | Tra cứu đơn bằng mã đơn + số điện thoại, xem trạng thái và tải `.bblicense` |
-| `/admin` | **Trang nội bộ người bán**: đối soát thanh toán, xác nhận đã nhận tiền, tải lại license, xem khóa ký công khai và địa chỉ webhook |
-| `/health/live` | Kiểm tra host còn sống (dùng cho giám sát triển khai) |
+| `/` | What the product is, the four plans, the download and support entry points |
+| `/pricing` | Monthly/yearly price toggle, plan comparison, first-year setup packages |
+| `/download` | Windows requirements and how to obtain the installer and `.bblicense` |
+| `/guides/install` | Install, activate the licence, enter the shop identity, configure backup, run a test shift |
+| `/contact` | What to send to support and what must never be shared |
+| `/account` | Sign in with an e-mail link, buy a plan, see the current subscription and licences |
+| `/account/verify` | One-time link confirmation target |
+| `/don-hang` | Order lookup by order reference + phone: status and `.bblicense` download |
+| `/admin` | **Operator only:** confirm a bank transfer, re-serve a licence, read the public verifier key and the payment webhook URL |
+| `/health/live` | Host liveness probe for deployment monitoring |
 
-## Luồng thao tác cho khách
+`/admin` compares the submitted token with `POS_PORTAL_ADMIN_TOKEN`; with no token configured the page always refuses.
+`/design-options` and `/concept/{slug}` are internal design previews, not customer pages.
 
-1. Vào `/pricing` để chọn gói. Giá do website công bố trong `PortalPlanCatalog`; test `PortalPricingTests` chặn mọi lệch giá so với catalogue trong app.
-2. Vào `/portal`, chọn gói và nhập tên người mua, số điện thoại, email (không bắt buộc) và tên quán/tổ chức. Tên quán được ghi vào license làm định danh tổ chức.
-3. Bấm **Tiếp tục thanh toán**:
-   - Có cổng thanh toán: mở trang thanh toán của ngân hàng/cổng, sau khi chuyển khoản thành công license được phát hành tự động.
-   - Không có cổng thanh toán: hiện thông tin chuyển khoản và nội dung chuyển khoản là mã đơn; người bán xác nhận bằng tay ở `/admin`.
-4. Lưu **mã đơn** (dạng `POS-XXXXXX`). Vào `/don-hang`, nhập mã đơn + số điện thoại để tải file `lic-POS-XXXXXX.bblicense`.
-5. Trong app Pos, vào **Hỗ trợ**, chọn file `.bblicense` và bấm **Kích hoạt**; kiểm tra gói, hạn hỗ trợ/cập nhật và giới hạn chi nhánh/thiết bị hiển thị đúng.
-6. Nhắc khách không nhập thông tin thẻ, mật khẩu ngân hàng, mã OTP hay token vào bất kỳ biểu mẫu nào — Pos không bao giờ hỏi những thông tin đó.
+## Customer flow
 
-License là mua một lần: sau khi hết hạn hỗ trợ/cập nhật, app vẫn bán hàng bình thường.
+1. Open `/pricing`, choose a plan. The site publishes the prices from `PortalPlanCatalog`, and `PortalPricingTests`
+   fails if they drift from the in-app catalogue.
+2. Open `/account` and request a sign-in link. With SMTP configured the link arrives by e-mail; without it the page says
+   e-mail is unavailable and the order cannot be completed.
+3. Choose the plan, submit the order, pay through PayOS (or by bank transfer when the manual provider is configured).
+   The subscription pilot is **off by default**, so a production site shows the catalogue only until the operator
+   enables it.
+4. The licence is issued when the payment is confirmed — by a verified PayOS webhook or, for a transfer, by the operator
+   on `/admin`. The customer then sees the download link on `/account`, and `/don-hang` re-serves it from
+   reference + phone.
+5. Import the `.bblicense` on the POS: **Kiểm tra thiết bị** → import licence. As of 2026-10-27 a licence is verified and
+   displayed but does not gate sales (see [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md)).
 
-## Luồng thao tác cho người bán
+## Operator flow
 
-1. Mở `/admin`, nhập `POS_PORTAL_ADMIN_TOKEN`.
-2. Xem danh sách đơn gần đây: mã đơn, gói, người mua, trạng thái, thời điểm tạo/thanh toán.
-3. Khi khách đã chuyển khoản, bấm **Xác nhận đã nhận tiền**: license được phát hành ngay và khách tải được ở `/don-hang`.
-4. Gửi lại link tải bằng nút **Tải license** trên dòng đơn (đường dẫn chứa token của đơn, chỉ gửi cho đúng người mua).
-5. Dòng **Sai số tiền** nghĩa là cổng thanh toán báo số tiền khác giá niêm yết. Đối chiếu báo cáo của cổng thanh toán/ngân hàng rồi xử lý thủ công; không sửa số tiền của đơn.
-6. Dùng khối **Khóa ký license** để lấy `POS_LICENSE_PUBLIC_KEY_PEM` cấu hình cho máy khách, và khối **Cấu hình cổng thanh toán** để lấy địa chỉ webhook khai báo với cổng thanh toán.
-7. Chuyển máy/thay ổ: khách gửi License ID và Device ID cũ/mới qua kênh hỗ trợ đã cấp; xử lý reset thủ công ở giai đoạn này.
+1. Open `/admin`, paste the operator token, submit.
+2. Recent orders show reference, plan, amount, buyer contact, state and the payment provider's reference.
+3. For a bank transfer, check the amount and reference in the bank statement, then press the confirm action for that
+   order. The page reports either `Đơn {ref} đã được xác nhận và license đã phát hành.` or `Không tìm thấy đơn {ref}.`.
+4. Copy the payer-facing licence link from the row when a customer lost the e-mail.
+5. The same page prints the public verifier key and the PayOS webhook URL — the two values the payment configuration needs.
 
-## Tình huống cần kiểm thử thủ công
+## Boundary and safety rules
 
-- **Thành công:** khách xem giá, tạo đơn, thanh toán, tải `.bblicense` và import thành công; giá trên web trùng giá trong app.
-- **Nhập liệu/biên:** để trống tên/số điện thoại/tên quán, số điện thoại quá ngắn hoặc quá dài, email sai định dạng — mỗi lỗi hiện ngay dưới đúng ô nhập, không có lỗi chung ở cuối form; gói đắt nhất và rẻ nhất hiển thị đúng module và giới hạn.
-- **Không khả dụng:** khi host chưa cấu hình khóa ký/cổng thanh toán, bước mua bị chặn kèm lý do, các trang thông tin vẫn xem được; khi host dừng, trình duyệt chỉ báo lỗi kết nối và app Pos vẫn bán hàng bình thường.
-- **Từ chối truy cập:** `/don-hang` chỉ trả thông tin khi đúng mã đơn **và** số điện thoại; `/license/...` chỉ trả file khi đúng token của đơn đã thanh toán; `/admin` đóng khi thiếu/sai mã quản trị.
-- **Khởi động lại / offline:** sau khi khởi động lại host, đơn và license đã phát hành vẫn tra cứu và tải được.
-- **Lỗi/thử lại:** thanh toán trùng hoặc webhook gửi lại không tạo license thứ hai; sai số tiền bị đánh dấu để xử lý tay; khách chưa nhận được file thì tra cứu `/don-hang` hoặc liên hệ hỗ trợ.
-- **Khả năng truy cập:** dùng bàn phím, trình đọc màn hình, reduced motion, 200% zoom và chiều rộng 320px trở lên.
-- **Dọn dẹp:** xoá file `.bblicense` và ảnh chụp có dữ liệu khách hàng thật khỏi máy test; không xoá database đơn hàng của website.
+- The site must not be given POS sales data, cash figures, menu or stock, and the POS must never depend on the site to
+  keep selling.
+- Payment confirmation comes from a signature-verified provider webhook or an operator decision — never from a browser
+  redirect, a screenshot, or a button the buyer presses.
+- Never paste credentials, buyer tax codes or personal data into a support ticket or a screenshot. The site stores only
+  the fields listed above.
+- Hosting, key custody, webhook registration and backup are covered in
+  [`../deployment/LICENSE-PORTAL-HOSTING.md`](../deployment/LICENSE-PORTAL-HOSTING.md).
 
-## Lưu ý hỗ trợ
+## Status
 
-Không yêu cầu khách gửi mật khẩu, mã OTP, token, số thẻ hoặc ảnh màn hình có dữ liệu khách hàng thật. Chỉ thu thập mã đơn, thời điểm chuyển khoản, gói muốn mua và định danh cửa hàng local (mã cửa hàng/Device ID) qua kênh hỗ trợ được phê duyệt. Việc vận hành host, khóa ký và đối soát với cổng thanh toán nằm trong [LICENSE-PORTAL-HOSTING.md](../deployment/LICENSE-PORTAL-HOSTING.md).
-
-## Lịch sử
-
-- **2026-09-11:** website trở thành một project độc lập `src/Pos.Portal.Web`; thêm đơn hàng, thanh toán tự động (PayOS) hoặc chuyển khoản có đối soát, phát hành `.bblicense` tự động và trang tra cứu `/don-hang`; `/admin` thay cho quy trình gửi file qua chat.
-- Trước 2026-09-11 website là một phần của nền tảng Commercial có PostgreSQL và đăng nhập OIDC. Nền tảng đó đã bị xoá; xem [COMMERCIAL-PLATFORM.md](../deployment/COMMERCIAL-PLATFORM.md) nếu cần gỡ một triển khai cũ.
+The customer-facing pages, order lookup, account sign-in link, admin confirmation and licence download are implemented
+and covered by the automated suites above. Still **not** verified: live PayOS and SMTP against a real account, a buyer
+installing the licence on a clean machine end to end, and a visual review of every page after the plain-HTML rewrite
+(only `/` and `/pricing` have been inspected in a browser).

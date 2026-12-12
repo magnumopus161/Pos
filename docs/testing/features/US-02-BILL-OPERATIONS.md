@@ -1,202 +1,99 @@
-> **RETEST REQUIRED — 2026-10-04 open-bill save serialization:** `OpenBillWorkspace.SaveCurrentAsync` is now serialized because `/bills` reload and Checkout could save the same revision-0 cart concurrently (stale-bill conflict). Retest: add item → open `/bills` → return to Sales → Hoàn tất quickly, repeat rapid tab switching, edit an existing bill then checkout, payment-locked bill, Back release, restart, and two actors/shifts. Automated: red-first `OpenBillWorkspaceConcurrencyTests` + native mobile/promotions/pricing 48/48 (`bill-gate-expanded-native.trx`) — not manual acceptance. No config/schema/backup change; rebuild/restart. [Evidence](../MOBILE-NAVIGATION-E2E.md).
+# US-02 — Bill transfer, merge and split
 
-> **RETEST REQUIRED — 2026-10-03 asynchronous route admission/render fix:** The shared router now binds admission to the captured route/URI and discards stale asynchronous completions. Retest Local/Server/Client login/logout, rapid allowed/denied navigation, permission/shift revocation, restart/outage recovery, protected deep links and downstream sales/checkout/bills/orders/history/report navigation; Client must never instantiate local business pages or create SQLite. Current native rerun is pending; earlier PASS is historical, not current manual acceptance. Cover invalid/disabled/licence denial and reconcile pending intents before cleanup. Owner Product QA; schema 1/protocol 2; no customer config/schema/backup-format change. [Coverage/evidence](../LAN-INTERACTION-REGRESSION.md).
+**Capability:** US-02 open-bill operations · **Route:** **Bill đang mở** (`/open-bills`) with the sales screen · **Applies to:**
+current development build (`src/Pos.Uno`) · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-12-12 (not yet
+verified by an independent tester)
 
-> **RETEST REQUIRED — 2026-10-03 Server draft/catalog increment:** new immutable draft command accepts products/options/notes/quantities and optional owned table reservation, allocates Server code/totals and stores one actor/shift-bound receipt atomically. Retest takeaway/dine-in, invalid/unavailable/required options, auth/shift/licence, changed intent, concurrency, restart/recovery and one audit/journal/receipt. Combo/customer/promotion/pricing-policy/shared-page migration still incomplete; explicit rejection is not parity. No manual acceptance; native boundary selection separate from same-page E2E. Owner Product QA.
->
-> **RETEST REQUIRED — 2026-10-11 LAN draft unknown-result UI recovery:** `/bills` now preserves the unknown-result alert after an active-bill refresh and disables bill-editor/switch actions except the original retry. Focused App/workflow/UI-contract selection passed **51/51** (`../../../tests/Pos.Uno.Tests/TestResults/round39-lan-draft-ui-regression-final.trx`). The authorized exact-hash WebView attempt ran 1 case but the Server apphost exited `-1073741189` before UI readiness; Windows recorded `Microsoft.UI.Xaml.dll` 3.1.7.0 / `0xC000027B`, WER `0x80070005` (`round39-draft-error-recovery-webview.trx`). The flow remains E2E-unverified; both apphosts stayed Low and no integrity-label/DACL change occurred. Current role hashes and startup troubleshooting are in the [LAN draft guide](../LAN-DRAFT-BILL.md). Round-40 Core draft tests passed **19/19** (`round40-lan-draft-core.trx`) and focused App draft/policy suite passed **200/200, 0 skipped** (`round40-lan-draft-policy-app.trx`). Round-42 rerun confirmed focused App UI/design **51/51**, Core draft **19/19**, and App draft/policy **200/200** (`round42-lan-draft-ui.trx`, `round42-lan-draft-core.trx`, `round42-lan-draft-policy-app.trx`). Manual UAT remains NOT RUN; a supported test runner is pending. No config/schema/backup/installer impact.
->
-> **RETEST REQUIRED - 2026-10-01 LAN saved-bill merge (Development/schema 1):** retest both bill/table observed revisions, source close/release, target ownership/exact money/notes/options, policy/permission/licence denial, concurrent sources, lost reply/modal/restart/reassigned-source receipt, kitchen routing/no resend, audit/workspace/report and cleanup. [Merge acceptance guide](../LAN-BILL-MERGE.md). Product QA; manual/independent NOT RUN. Core 59/59 + App 119/119 do not restore manual PASS.
+> Manual UAT for moving a bill between tables, merging two bills and splitting lines into a new bill. Out of scope: changing
+> permissions or defaults, real data, and any GA claim.
 
-> **RETEST REQUIRED - 2026-10-01 LAN saved-bill transfer (Development/schema 1):** retest source/target ownership and observed revisions, explicit selection after conflict, save-before-POST, modal/restart/lost-response/reassigned-source recovery, permissions/licence/shift, kitchen routing without resend, audit/workspace/report and cleanup. [Transfer acceptance guide](../LAN-BILL-TRANSFER.md). Owner Product QA; manual/independent evidence NOT RUN. Core 76/76 + App 115/115 do not restore manual PASS.
+## How to use this checklist
 
-> **RETEST REQUIRED - 2026-10-01 LAN final-line void (Development/schema 1):** unpaid one-line void/table release now uses explicit confirmation, bill/table CAS, exact durable intent and atomic audits/events. Owner Product QA; manual/independent evidence NOT RUN. Run happy/cancel, unsafe/permission/licence denial, stale/concurrent, lost reply/restart/reassigned table, storage failure, downstream audit/financial and cleanup cases in [final-line acceptance guide](../LAN-FINAL-LINE-VOID.md). Core 60/60 and App 110/110 do not restore manual PASS.
+1. Fill in the run header; use a dedicated UAT database/profile.
+2. Run `US02-01` onwards in order; a failure stops the dependent cases.
+3. One status per case: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` or `RETEST REQUIRED`.
+4. Record evidence on the case row; an automated pass does not replace manual UAT.
 
-> **RETEST REQUIRED — 2026-09-30 LAN Client saved-line note UI/recovery (Product QA/schema 1):** Trên Client, kiểm bill Open có dòng đã lưu với `LineFingerprint`: nút sửa ghi chú phải bật ngay cả khi +/- bị khóa vì dòng có ghi chú/options/cấu hình; lưu ghi chú mới hoặc xóa ghi chú cũ phải gửi intent theo fingerprint, lưu trước POST, tra exact receipt khi mất response đã commit và xóa pending storage mà không repost. Kiểm concurrent conflict, reload/restart, audit/workspace/report/receipt và cleanup. Focused App component **33/33** (`note-client-repair-app.trx`), detector `[]`; Full App/Core, WebView/hai máy/Android/physical/manual/signed-package **NOT RUN**. Real `ConfiguredLanClient` SecureStorage serializer/binding chưa có test. Không hỗ trợ sửa option, xóa dòng cuối, transfer/merge/split/parity; không đổi config/schema/backup/installer.
-
-> **RETEST REQUIRED — 2026-09-30 LAN bill note workspace refetch fix (Product QA/schema 1):** Local/server note edits on an existing bill now prepare workspace journal tables and append one same-transaction bill refetch hint so LAN Clients can reload the changed bill after catch-up. Retest saved-bill note visibility after reload/restart, failed note edit rollback, duplicate replay (no duplicate event), concurrent quantity conflict, downstream audit/report/receipt and cleanup. This does **not** implement LAN note editing, option mutation, final-line deletion, transfer, merge or split. Core 24/24 (`bill-edit-fix-core.trx`), App host 7/7 (`bill-edit-fix-host.trx`); WebView/two-device/Android/physical/manual/signed-package **NOT RUN**. No config/schema/backup/installer change.
-
-# US-02 — Chuyển bàn, gộp và tách bill
-
-## LAN options retest — 2026-10-01, Development/schema 1
-
-Owner Product QA; status **RETEST REQUIRED**, manual evidence NOT RUN. Automated evidence: `lan-options-editor-parity-core.trx` (34/34), `lan-options-editor-parity-app.trx` (63/63); not manual sign-off.
-
-1. On matching Server/Client builds, open a saved Open bill and **Sửa lựa chọn**. Search/select one value, then several values in a multiple group; remove values and save. Verify authoritative unit price/total and selected labels after reload, server bill/audit, then restart. Optional group permits none even with reusable positive minimum.
-2. Required empty/below minimum/above maximum must show errors below that group and send no mutation. Missing/archived group and unavailable value must not be silently discarded; no unsupported final-line deletion or transfer/merge/split implied.
-3. Deny SalesAccess, close shift or remove Sales/Tables entitlement: server denies command and receipt without local confirmation. Existing payment-locked/prepared/unsafe line still follows server guards.
-4. Change same bill on another device: stale save must conflict, reload authoritative state and require explicit new decision. Disconnect during save: retain original intent; **Kiểm tra và thử lại sửa đơn** queries exact receipt and retries same ID only. Verify one revision/receipt, no duplicate audit on replay; restart with pending intent and repeat.
-5. Storage-save failure must block before POST. Do not erase pending storage. Verify downstream payment/paid report uses server price, then clean up temporary catalogue/bills through supported server flows only after all intents are reconciled.
-
-Known gaps: real SecureStorage binding, true concurrent options test, visual/narrow/keyboard WebView, Android/physical LAN and independent/manual acceptance.
-
-> LAN options catalogue increment (Development/schema 1; owner Development/Product QA): **RETEST REQUIRED** remains. Snapshot includes assigned group/value availability, assignments and current selected IDs; server options mutations now emit workspace hints. Automated Core projection/writer checks 11/11 (`lan-options-catalogue-core.trx`); Editor now implemented; fresh Core 34/34 (`lan-options-editor-parity-core.trx`) and App page/host/deployment 63/63 (`lan-options-editor-parity-app.trx`), Windows build clean. Independent/visual/WebView/manual acceptance still OPEN. Before acceptance verify remote price/label/availability changes, required or missing groups, disabled choices, reconnect/restart and stale revision recovery on matching roles; never infer a command committed from a notification. WebView/physical/manual evidence NOT RUN.
-
-> **RETEST REQUIRED — 2026-09-30 LAN saved-bill quantity UI (Product QA/schema 1):** Trên hai LAN Client với bill Open, tăng/giảm dòng và xác nhận tổng từ snapshot máy chủ; thử revision cũ, mất response và tra receipt rồi retry cùng CommandId, thay ca/quyền/licence, restart giữa lúc chưa rõ, và kiểm bill/audit/workspace event cùng downstream báo cáo. Không được xóa dòng cuối; options vẫn chỉ đọc, +/- phải khóa trên dòng có cấu hình, trùng món hoặc điều chỉnh giá; sửa ghi chú hiện chỉ được hỗ trợ trong lát cắt saved-line fingerprint nêu ở trên, sửa options chưa hỗ trợ. Restart recovery qua client SecureStorage: đối soát intent cũ trước thao tác mới, không xóa profile. Dọn dữ liệu thử. App component/deployment 46/46 (`lan-edit-recovery-guard-final.trx`); thử lại khi bill đã đổi revision hoặc biến mất, lỗi lưu SecureStorage trước POST và nhiều intent chưa đối soát; Core projection/workspace 7/7 (`lan-line-projection-core.trx`), App sales/host 31/31 (`lan-line-projection-app.trx`); WebView/hai máy/Android/manual **NOT RUN**. Cập nhật cả server/client binary/restart; không đổi schema/config/backup/installer.
-
-> **RETEST REQUIRED — 2026-09-30 unsaved-cart reservation:** Unsaved cart table selection/move now uses one actor/shift-bound reservation and consumes it on first bill save. Retest reservation move conflict/lost response/restart before persisted-bill transfer; verify no duplicate ownership, bill/audit/workspace consistency and cleanup. This does not implement remote persisted-bill edit/transfer/merge/split. Focused automation only; WebView/physical/manual/Android NOT RUN.
-
-> **RETEST REQUIRED — 2026-09-29 active-bill reconnect cursor (Product QA/schema 1):** Sau khi tạo/sửa/khóa bill rồi restart, so sánh snapshot active bill IDs/revisions với cursor epoch/sequence và replay sau cursor; không coi snapshot là bằng chứng thanh toán, kiểm quyền/ca và đối soát dữ liệu. Core OpenBill/BillOperation/Waiter 36/36; network push, hai thiết bị và manual **NOT RUN**. Không bật pruning.
-
-> **RETEST REQUIRED — 2026-09-29 waiter edit/table ownership (Product QA/schema 1):** Từ thiết bị waiter sửa bill khi bàn bị chiếm bởi mã đơn khác: từ chối và giữ bill/audit; trả bàn về đúng mã đơn rồi gửi lại cùng idempotency intent, chỉ một lần ghi. Kiểm quyền/ca, mất mạng/retry, restart, đối soát báo cáo và dọn dữ liệu. Core waiter/bill 36/36; LAN hai thiết bị/manual **NOT RUN**.
-
-> **RETEST REQUIRED — 2026-09-29 open-bill journal (Product QA/schema 1):** Lưu bill tại máy chủ, gộp/tách/chuyển, sửa từ waiter và thanh toán/huỷ khoá phải phát đúng một hint cho mỗi audit bill đã commit; thao tác lỗi không phát hint. Kiểm epoch và thứ tự sau khởi động lại, quyền/ca trên client, kết quả lịch sử/doanh thu và dọn dữ liệu thử. Core liên quan 36/36; live hai thiết bị, mất mạng, khôi phục và manual **NOT RUN**. Journal chưa có push hoặc full snapshot, không bật pruning.
-
-> **RETEST REQUIRED — 2026-09-28 store-only LAN plain-bill creation (Product QA/schema 1):** Bàn Available được đọc cùng revision: hai lệnh tạo bill cùng revision chỉ một lệnh commit; bàn Occupied gắn mã đơn server cấp, bill, audit và receipt phải cùng commit. Lặp cùng command/actor/ca/payload trả receipt; khác payload/actor/ca từ chối; món không còn bán hoặc revision cũ không ghi dữ liệu. Core OpenBill/BillOperation/DiningTable 39/39; opt-in Windows HTTPS loopback probe kiểm nhân viên/ca/Sales+Tables cả khi replay, App probe+role 23/23. Journal SQLite giới hạn cho ba LAN command tạo bill/sửa số lượng/khóa thanh toán ghi epoch + sequence cùng transaction với bill/audit/receipt; kiểm replay không nhân bản, restart đọc tiếp và epoch sai yêu cầu đồng bộ lại. **Chưa có snapshot/resync hay push, không bao gồm thao tác bill tại POS cục bộ**, cấm xóa lịch sử journal; file backup SQLite chứa bảng khi đã phát sinh command (2026-09-29, Core 42/42). Lệnh tạo bill món đơn giản từ chối sản phẩm có option hoặc danh mục đã tắt/ẩn; lệnh tăng số lượng từ chối sản phẩm mới được gán option (OpenBill 12/12, 2026-09-29). Kiểm lại bàn không bị giữ, bill/audit/receipt không phát sinh sau lỗi, chỉnh danh mục/option rồi thử lại cùng intent và kiểm downstream. **Không đăng ký endpoint vào MAUI, không có LAN bind/UI hay E2E WebView/hai thiết bị**; chưa kiểm licence ký thật end-to-end. Khi tích hợp phải kiểm cả thao tác hợp lệ, thiếu quyền, restart, mất phản hồi/tra receipt, thay giá, downstream history/report và cleanup; manual NOT RUN. Không có config/secret/backup format/installer change; bảng SQLite receipt `lan_plain_bill_create_commands` chỉ tạo khi prototype được gọi, dữ liệu sẽ nằm trong backup SQLite. Không thay đổi quy trình bán cục bộ hiện tại.
-
-> **RETEST REQUIRED — 2026-09-28 gộp/tách/chuyển bill khi bàn bị đổi chủ (Product QA/schema 1):** Sau khi lưu hai bill gắn bàn, thay mã đơn trên bàn của bill nguồn hoặc đích trước khi gộp/tách/chuyển: thao tác phải từ chối và giữ bill, bàn, audit nguyên vẹn. Đối soát rồi thử lại; kiểm quyền/ca, khởi động lại, history/report và cleanup. Core BillOperation+OpenBill 24/24 (4 nhánh SQLite); WebView riêng cho tình huống chiếm bàn này, Android/LAN hai máy và manual chưa chạy. Không đổi schema/config/backup; cập nhật binary và restart.
-
-> **RETEST REQUIRED — 2026-09-28 chuyển bill mất quyền bàn nguồn (Product QA/schema 1):** Nếu mã đơn/trạng thái của bàn nguồn đổi trong lúc chuyển bill, phải từ chối cả việc chuyển bill và giữ bàn đích Trống, không ghi thêm audit; không âm thầm để lại bill gắn cả hai bàn. Tải lại/đối soát trước khi thử lại; kiểm quyền/ca, restart, lịch sử/audit/báo cáo và cleanup. Core BillOperation+DiningTable 21/21, WebView chuyển giỏ và bill split/merge/restart 2/2 (`lan-table-release-20260928.trx`); xung đột trên hai máy/Android/manual NOT RUN. Binary mới/restart, không đổi config/schema/backup. Owner Product QA.
-
-> **RETEST REQUIRED — 2026-09-28 hủy khóa thanh toán (Product QA/schema 1):** Với bill gắn bàn, bắt đầu checkout rồi hủy phiên chưa có giao dịch: chỉ mở bill và xóa phiên rỗng nếu bàn/khu vực vẫn hoạt động, bàn giữ đúng mã đơn và còn Đang phục vụ/Chờ thanh toán. Lưu bill mới/chỉnh bill khi khu vực đã lưu trữ hoặc bàn đang Chờ thanh toán phải bị từ chối, không đổi bàn về Đang phục vụ (2026-09-28; UAT RETEST REQUIRED). Nếu bàn bị đổi mã, bị vô hiệu hoặc Cần dọn, phải từ chối và giữ nguyên bill khóa, phiên thanh toán, audit; đối soát rồi mới thử lại. Kiểm tra quyền/ca, lỗi/retry, restart, lịch sử/báo cáo/audit và cleanup trên profile UAT. Core BillOperation+DiningTable 20/20, Windows WebView lock/back và checkout bàn Paid 2/2 (`lan-payment-release-20260928.trx`); hai máy/Android, manual UAT NOT RUN. Binary mới/restart; không đổi config/schema/backup. Owner Product QA.
-
-> **RETEST REQUIRED — 2026-09-28 lưu lại bill đã có bàn (Product QA/schema 1):** Sau khi bill đã lưu, đổi chủ bàn hoặc trạng thái/khu vực giữa hai lần lưu; lần lưu sau phải bị từ chối dù vẫn chọn cùng bàn, giữ bill/audit/bàn không đổi. Đối soát chủ bàn rồi thử lại; kiểm tra ca/quyền, restart, báo cáo và cleanup. Core OpenBill+BillOperation 20/20; Windows WebView lưu bill/split/merge/restart và checkout lock/back 2/2, nhưng ca từ chối được kiểm bằng SQLite, chưa có UI injection E2E. Manual/Android/hai máy NOT RUN. Không đổi schema/config/backup/installer; cập nhật binary/restart.
-
-> **RETEST REQUIRED — 2026-09-28, LAN bill ownership prototype (Development/schema 1):** Thử sửa số lượng/khóa thanh toán sau khi bàn của bill bị đổi mã đơn, chuyển Chờ thanh toán, hoặc khu vực bị lưu trữ: phải báo conflict, không tạo audit/receipt và không đổi bill; xóa dòng cuối không làm hỏng bill. Khôi phục bàn hợp lệ, thử lại cùng intent, kiểm tra quyền/ca, restart và cleanup. Core 19/19 (gồm race sửa số lượng và khóa thanh toán cùng revision: đúng một lệnh thắng, một audit/receipt), App TLS/SQLite 10/10; Windows/Android hai máy, manual NOT RUN. Đây là probe chưa kích hoạt, không phải thanh toán LAN. Không đổi config/schema/backup/installer; không có binary production mới.
-
-> **RETEST REQUIRED — 2026-09-28, LAN bill quantity/revision prototype (Development/schema 1):** Hai phiên cùng đọc một revision rồi sửa số lượng: chỉ một lệnh được commit; phiên còn lại thấy conflict, tải bill mới và quyết định sửa lại, không tự ghi đè. Thử đổi giá món khi client giữ snapshot cũ, món đã gửi bếp, bill có chiết khấu/options/override, khoá thanh toán, quyền/ca/licence đổi giữa các request, rớt phản hồi và tra lại cùng intent. Chỉ chấp nhận bill revision đã commit; sau restart kiểm số lượng, audit, tồn kho, báo cáo và cleanup. Probe TLS/SQLite 10/10, Core OpenBill 6/6 (gồm hai SQLite connection cạnh tranh); **không phải** E2E hai máy hay realtime UI; service chưa bật, không có payment API. Không có config/secret/installer/backup hoặc restart impact khi probe còn unregistered; bảng receipt thử nghiệm tạo khi command chạy trong profile probe. Owner Product QA; manual NOT RUN.
-
-> **RETEST REQUIRED — 2026-09-27 đối soát bàn sau Paid (Product QA/schema 1):** Khi bàn đổi trạng thái sau khi lưu tiền, bill/đơn Paid phải giữ nguyên, checkout phải hiển thị cảnh báo và không tự xóa mã; kiểm tra quyền/ca, retry, restart, audit/history/report và cleanup. WebView xung đột + happy checkout/restart 2/2 (`lan-postpaid-verified-final.trx`); UAT/manual/hai máy NOT RUN. Không đổi schema/config/backup; binary mới/restart.
-
-> **RETEST REQUIRED — 2026-09-27 checkout giữ quyền bàn (Product QA/schema 1):** Thử bill khác chiếm bàn giữa lúc chọn bàn và thanh toán; checkout phải chặn, không ghi đè mã đơn, không cho xác nhận. Thử trả tiền hợp lệ, restart, quyền/ca, báo cáo/audit, retry và dọn dữ liệu. WebView conflict + paid checkout/restart 2/2 (`lan-checkout-conflict-final.trx`); live/manual/hai máy NOT RUN. Không đổi cấu hình/schema/backup; binary mới/restart.
-
-> **RETEST REQUIRED — 2026-09-27 giỏ chưa lưu đổi bàn (Product QA/schema 1):** Hai trạng thái bàn đổi trong một giao dịch; thử bàn đích vừa có mã đơn hoặc nguồn thay revision, giỏ phải giữ bàn nguồn; sau tải lại chuyển sang bàn trống, kiểm tra quyền/ca, bill gộp-tách (khác luồng), restart, báo cáo/audit và retry. Core 13/13, WebView conflict/recovery + select/restart 2/2; không chứng minh chuyển bill hai thiết bị/manual. Không đổi schema/config/backup; binary mới/restart.
-
-> **RETEST REQUIRED — 2026-09-27 active order code (Product QA/schema 1):** Bàn Occupied/AwaitingPayment đã gắn mã đơn từ chối thao tác cũ làm mất/thay mã; thử chuyển/bỏ bàn với giỏ cũ, kiểm tra giỏ/bill, lỗi/retry, quyền, restart/audit/report. Core 27/27, WebView checkout+transfer 2/2, guest QR→bill 1/1; case chọn bàn/restart NOT PASS do CDP/UI readiness trước thao tác. Android/hai máy/manual NOT RUN; không đổi config/schema/backup, cập nhật binary/restart.
-
-> **RETEST REQUIRED — 2026-09-27 ghi trạng thái bàn sau thanh toán (Product QA/schema 1):** Bàn Cần dọn giữ mã đơn không cho chuyển lại Occupied/Available qua ghi trạng thái cũ. Core bàn/đơn 24/24 (`lan-status-paid-core-20260927.trx`), WebView checkout + chuyển giỏ 2/2 (`lan-status-paid-webview-20260927.trx`); chưa chạy lại gộp/tách bill. Retest tay chuyển/gộp/tách khi thanh toán đồng thời, quyền, lỗi/retry, restart/audit/report và dọn bàn. Không đổi config/schema/backup; binary mới/restart. Owner Product QA.
-
-> **RETEST REQUIRED — 2026-09-27 chuyển bàn (Product QA/schema 1):** Mã đơn nguồn gửi khi chuyển phải khớp giá trị mới nhất (nếu có); nếu mã đơn nguồn/bàn đích thay đổi, thao tác bị từ chối mà không ghi audit hay chuyển bàn. Core 8/8 (`lan-table-remaining-writers-20260927.trx`), Windows WebView chuyển bàn và quản lý bàn 2/2 (`lan-remaining-writers-webview-20260927.trx`). Retest tay chuyển/gộp/tách khi đồng thời thanh toán, quyền, restart, audit/report và xử lý xung đột; chưa có E2E hai máy. Không đổi config/schema; cần binary mới/restart.
-
-
-> **RETEST REQUIRED — 2026-09-27 bàn/đơn đồng thời (Product QA/schema 1):** Lưu bàn quản lý dùng revision đã đọc và giữ mã đơn; `SetTableStatusAsync` đọc/ghi cùng giao dịch thay vì đọc rồi ghi tách rời. Core bàn 6/6 (`lan-table-writer-final-core-20260927.trx`), Windows WebView CRUD/checkout 2/2 (`lan-writer-ui-code-final-20260927.trx`); **chưa rerun riêng chuyển/gộp/tách bill**. Retest tay chuyển bàn có bill, đồng thời thanh toán và đổi bàn, bàn Cần dọn còn mã đơn, phân quyền, lỗi lưu/xung đột, restart, audit/backup/report và cleanup. Không thêm config/schema/secret; cập nhật binary và khởi động lại. Owner Product QA.
-
-> **2026-09-25 E2E rerun:** Cart 5/5; nhóm FnB dùng chung đầu 26/29, rerun 28/29 (lỗi bootstrap label, isolated 1/1; các lỗi và rerun được liệt kê tại [đợt retest 20 US](RETEST-E2E-20260925.md)). Đây là evidence tự động có giới hạn; giữ manual US02 RETEST REQUIRED.
-
-
-> **2026-09-25 — RETEST REQUIRED (US02):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
-
-**Capability:** US-02 — Chuyển bàn, gộp và tách bill · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
-
-> Trạng thái chứng cứ: hướng dẫn đã được làm rõ bằng checklist thao tác cụ thể; phần ký xác nhận bên dưới còn trống. Không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
-
-## Cách dùng checklist
-
-1. Điền thông tin lượt chạy bên dưới; dùng một database/profile UAT riêng.
-2. Chạy các case `US02-01` trở đi theo thứ tự; không bỏ qua precondition và cleanup.
-3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
-4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
-
-| App version/commit | Database/profile | Tester | Ngày giờ |
+| App version/commit | Database/profile | Tester | Date/time |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-## Phạm vi
+## Scope
 
-Kiểm thử thủ công `/open-bills` cho chuyển bàn, gộp và tách bill. Ngoài phạm vi: thay đổi quyền/default, dùng dữ liệu thật, hoặc tuyên bố GA. Nguồn cấu hình duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+Open a bill at a table, add lines, transfer it to another table, split a line into a new bill, merge the two back together,
+pay one bill and keep the other open. Every operation keeps a revision and an audit trail and never edits a bill that is
+locked for payment.
 
-## Điều kiện tiên quyết
+## Prerequisites
 
-- Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
-- Hai tài khoản synthetic: một có quyền `SalesAccess`, một không có quyền; mở ca nếu màn hình yêu cầu.
-- Bật/tắt đúng module được nêu trong từng case; nếu case cần provider/thiết bị thì chỉ dùng sandbox, preview, loopback hoặc thiết bị test đã được phê duyệt.
-- Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
+- Windows build per [`../../deployment/INSTALL-WINDOWS.md`](../../deployment/INSTALL-WINDOWS.md); separate, backed-up test
+  profile/database.
+- Two synthetic accounts: one with `SalesAccess`, one without. Open a shift.
+- Dining module enabled; two areas and two tables available.
 
-## Dữ liệu kiểm thử
+## Test data
 
-Dùng dữ liệu synthetic tối thiểu: Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ. Không dùng credential/token thật. Trước khi chạy, ghi baseline số order, cash, stock, loyalty, invoice và audit để so sánh sau từng case.
+| Item | Value |
+|---|---|
+| Areas | `Khu A`, `Khu B` |
+| Tables | `UAT-02A` (area A), `UAT-02B` (area B) |
+| Product | `Trà UAT 02`, cheap, active |
+| Standard bill | 2 lines of `Trà UAT 02` at table `UAT-02A` |
 
-## Kịch bản kiểm thử
+Record baseline order, cash, stock and open-bill counts before starting.
 
-| ID | Nhóm | Các bước phải làm | Kết quả mong đợi | Trạng thái | Evidence / Issue |
+## Cases
+
+| ID | Group | Must do | Must see | Status | Evidence / issue |
 |---|---|---|---|---|---|
-| US02-01 | Happy path | Mở `/`; tạo/chuẩn bị Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ; thực hiện đúng happy path trong mục Chi tiết thực thi bắt buộc; refresh hoặc mở lại record sau khi lưu. | Dữ liệu persisted, UI báo thành công, audit/ledger liên quan có actor và lý do nếu màn hình yêu cầu; bill id/table id/status/line quantity/receipt snapshot; không nhân đôi cash, stock hoặc kitchen ticket. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc. | RETEST REQUIRED | 2026-09-13: slow observation WebView run passed 3/3 with `POS_RUN_UNO_E2E=1 POS_E2E_STEP_DELAY_MS=5000 POS_E2E_APP_PATH=C:/tmp/pos-build-datepicker-focus/.../Pos.Uno.exe` for `Transfer_table_moves_open_cart_to_available_target_table`, `Split_and_merge_recalculate_discount_vat_and_totals`, and `Open_bills_save_split_merge_reopen_and_restart_persist`. Evidence covers table A→B transfer, split preview 48.600 ₫/48.600 ₫, merge back to 97.200 ₫, multiple open bills, split/merge persistence, restart and reopening a saved bill. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US02-02 | Invalid/boundary | Chạy các lỗi bắt buộc trong mục Invalid/boundary: field trống, mã/tên trùng, giá trị âm/sai đơn vị, ngày/giờ đảo ngược, revision/status cũ hoặc record disabled/archived nếu feature hỗ trợ. | Mỗi lỗi bị chặn bằng thông báo tiếng Việt field-local hoặc alert rõ ràng; không ghi một phần; baseline tài chính/tồn kho không đổi. | RETEST REQUIRED | Manual 2026-09-13: user confirmed `US02-02 ok`. Automated 2026-09-19: `Bill_split_invalid_quantities_and_stale_preview_do_not_create_partial_bill` passed for zero, over-quantity, move-all and changed-after-preview boundaries while keeping exactly one bill. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US02-03 | Disabled/unavailable | Tắt module/toggle/provider sandbox hoặc mô phỏng unavailable được mô tả trong guide; với feature local luôn bật thì ghi không áp dụng và kiểm route/action fail-closed. | UI thể hiện unavailable rõ ràng, không báo thành công giả, không mutation/audit giả; phần bán hàng/local không liên quan vẫn hoạt động nếu có quyền. | RETEST REQUIRED | 2026-09-13: bill/open-bill operations are core selling/payment functionality and intentionally have no feature toggle. Focused WebView run passed 3/3 with `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-feature-toggles/.../Pos.Uno.exe` for `Transfer_table_moves_open_cart_to_available_target_table`, `Split_and_merge_recalculate_discount_vat_and_totals`, and `Open_bills_save_split_merge_reopen_and_restart_persist`, verifying the core flow remains available and persists correctly after the optional-module toggle framework was added. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US02-04 | Permission denial | Đăng nhập tài khoản thiếu quyền ghi trong Điều kiện tiên quyết; kiểm navigation, direct URL trên `/`, và thử submit/action nếu nút còn hiện do cache. | Link/action bị ẩn hoặc Access denied; không đọc/ghi dữ liệu nhạy cảm, không tạo mutation/audit. | RETEST REQUIRED | 2026-09-13: `WebViewUserTests.Settings_manager_without_sales_access_cannot_open_sales_or_create_an_order` passed with `POS_RUN_UNO_E2E=1`; a synthetic settings-only user without `SalesAccess` cannot see **Bán hàng**, direct `/` redirects to an allowed page, and no sales cart/search UI is available. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US02-05 | Restart/offline | Sau khi có dữ liệu hợp lệ, đóng app hoàn toàn, mở lại cùng database/profile; ngắt mạng nếu flow không cần provider; mở lại record/order/export đã ghi. | Dữ liệu local phục hồi; trạng thái pending/unknown không tự chuyển success; retry sau restart không nhân đôi order/ledger/ticket/export. | RETEST REQUIRED | 2026-09-13: `WebViewFnbRoadmapTests.Open_bills_save_split_merge_reopen_and_restart_persist` passed with `POS_RUN_UNO_E2E=1`; evidence creates multiple open bills, splits/merges, restarts the app, reopens `/bills`, sees exactly 2 bills, and opens a saved bill back into sales. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US02-06 | Failure/retry/recovery | Double-click submit hoặc retry cùng idempotency key/dữ liệu sau lỗi an toàn; nếu có bản ghi paid/published/posted thì thử sửa cùng version/revision. | Recovery rõ ràng; kết quả đúng một lần; bản ghi bất biến không bị sửa ngầm; không double cash/order/stock/point/invoice/ticket/export. | RETEST REQUIRED | 2026-09-13: `WebViewFnbRoadmapTests.Checkout_locks_open_bill_and_back_releases_empty_payment_session` passed with `POS_RUN_UNO_E2E=1`; evidence verifies checkout locks an open bill, Back returns to `/bills`, empty payment session can be cancelled safely, and the bill reopens for editing without duplicate payment/order mutation. 2026-09-25: subscription module/action/write change; retest on this build. |
+| US02-01 | Happy path — open, transfer, split, merge | Open a bill at `UAT-02A`, add 2 lines, transfer it to `UAT-02B`, split 1 line into a new bill, merge the two, pay one and leave the other open. | Source table released to `Available`, target table `Occupied`; split creates a new bill with the moved line and correct totals; merge restores one bill; the paid bill keeps its snapshot and the open bill keeps its lines. | RETEST REQUIRED | Historical focused F&B run passed 9/9 (transfer, split/merge recalculation, reopen and restart persistence). |
+| US02-02 | Invalid/boundary | Try to transfer to an occupied table, split the only line of a bill, merge two bills in different states, and transfer a bill already locked for payment. | Each attempt is refused with a clear message; bill lines and totals unchanged. | RETEST REQUIRED | — |
+| US02-03 | Disabled/unavailable | Disable the dining module, save, then check `/open-bills`, the transfer/split/merge actions and a direct route. | Actions hidden, route denied, existing bills readable but not movable. | RETEST REQUIRED | — |
+| US02-04 | Permission denial | Sign in without `SalesAccess`. | No open-bill navigation, direct route denied, no mutation. | RETEST REQUIRED | — |
+| US02-05 | Restart/offline | After a transfer + split, close the app completely and reopen with no network. | Bills, revisions, table assignments and line quantities restored; no duplicate bill or line. | RETEST REQUIRED | — |
+| US02-06 | Failure/retry/recovery | Double-click the transfer confirm, retry the same split, then retry the same merge. | Exactly one revision per operation; no duplicated cash, stock movement or kitchen ticket. | RETEST REQUIRED | — |
 
-## Chi tiết thực thi bắt buộc
+## Mandatory execution details
 
-Dùng phần này để thay thế các bước chung chung trong bảng trên; không đánh `PASS` nếu chưa chạy đủ bước tương ứng.
+- **Screens:** sales screen and **Bill đang mở** (`/open-bills`).
+- **Minimum synthetic data:** two areas, two tables, one cheap product; record bill/order codes for the restart check.
+- **Happy path:** open → transfer → split → merge → pay → keep one open.
+- **Invalid/boundary:** at least five relevant rejections (occupied target, empty split, wrong state, locked bill, missing
+  table).
+- **Disabled/unavailable:** turn the module off and confirm the UI fails closed.
+- **Permission denial:** navigation link, direct URL and submit action.
+- **Restart/offline:** close the app completely, reopen the same profile.
+- **Failure/retry/recovery:** repeat the same operation twice and compare revisions.
+- **Downstream comparison:** bill id, table id, status, line quantities and receipt snapshot; no duplicated cash, stock or
+  kitchen ticket.
 
-- **Màn hình/route cần mở:** `/`.
-- **Dữ liệu synthetic tối thiểu:** Khu A/B, Bàn UAT-02A/B, món Trà UAT 02 giá nhỏ. Ghi lại mã record/order/bill/export để đối chiếu lại sau restart.
-- **Happy path:** mở bill tại bàn A, thêm 2 line, chuyển sang bàn B, tách 1 line sang bill mới, gộp lại, thanh toán một bill và giữ bill còn lại. Sau mỗi thao tác lưu, refresh route hoặc mở lại record để xác nhận dữ liệu persisted.
-- **Invalid/boundary:** thử ít nhất 5 lỗi phù hợp màn hình: field bắt buộc trống, mã/tên trùng, giá trị âm hoặc không đúng đơn vị VND nguyên, ngày/giờ đảo ngược, trạng thái/version/revision cũ, record đã bị archive/disable. Kỳ vọng lỗi field-local hoặc alert rõ ràng, không ghi một phần.
-- **Disabled/unavailable:** nếu feature có toggle/provider/hardware thì tắt hoặc dùng sandbox timeout; nếu là tính năng local luôn bật, ghi rõ "không áp dụng" và chỉ kiểm route permission. Không được coi mất mạng/provider lỗi là thành công giả.
-- **Permission denial:** đăng nhập tài khoản thiếu quyền ghi trong guide, kiểm cả link navigation, direct URL và action submit. Kỳ vọng Access denied/ẩn action và không có mutation/audit giả.
-- **Restart/offline:** đóng app hoàn toàn sau khi lưu dữ liệu hợp lệ, mở lại cùng database/profile, ngắt mạng nếu flow không cần provider. Kỳ vọng dữ liệu local phục hồi và trạng thái pending/unknown không tự chuyển success.
-- **Failure/retry/recovery:** double-click submit hoặc retry cùng dữ liệu/key sau lỗi an toàn. Kỳ vọng idempotent, không tạo bản ghi/ledger/order/ticket/export trùng.
-- **Đối chiếu downstream:** bill id/table id/status/line quantity/receipt snapshot; không nhân đôi cash, stock hoặc kitchen ticket. Nếu lệch receipt/report/audit/cash/stock/loyalty/invoice thì đánh `FAIL`, lưu evidence đã redaction và dừng các case phụ thuộc.
+## Related impact
 
-## Ảnh hưởng liên quan
+- Table status follows the bill: transfer releases the source table and occupies the target; a paid bill moves its table to
+  `NeedsCleaning`.
+- Audit records the source/target bill and the revision; a locked (payment-in-progress) bill cannot be moved, split or
+  merged.
+- Kitchen tickets and stock movements must not be re-sent for lines that already left the kitchen or were already prepared.
 
-Đối chiếu receipt, report, audit, cash, stock, loyalty và invoice. Dự kiến: **lưu revision, bill nguồn/đích và audit; không sửa bill đã khóa thanh toán**. Miền không liên quan phải giữ nguyên; nếu lệch baseline thì fail, lưu diagnostic đã redaction và dừng.
+## Cleanup
 
-## Dọn dẹp
-
-Hoàn tất hoặc hủy record synthetic theo lifecycle; không xóa ledger bất biến. Phục hồi toggle/provider test, xóa preview/export tạm sau khi giữ evidence, xác minh database integrity và đóng ca test. Không restore đè khi còn payment Pending/Unknown.
+Finish or cancel each synthetic bill in its normal lifecycle, archive the UAT tables, restore toggles and permissions, and
+close the test shift. Never delete immutable ledger rows.
 
 ## Automated test mapping
 
-- Project: `tests/Pos.E2E.Tests`; filter: `FullyQualifiedName~WebViewFnbRoadmapTests` với `POS_RUN_UNO_E2E=1`.
-- Chạy test affected area trong `tests/Pos.Core.Tests` và `tests/Pos.Uno.Tests`.
-- Lệnh/evidence gần nhất: xem [COVERAGE.md](../../../tests/Pos.E2E.Tests/COVERAGE.md); skipped là **chưa chạy**.
-- Manual UAT bổ sung, không thay thế automated tests hoặc external certification.
+- Real app: `tests/Pos.E2E.Tests/Uno/UnoServiceModesAndTableBillsTests.cs` for bill/table operations; run with
+  `POS_RUN_UNO_E2E=1`; a skipped test is **NOT RUN**.
+- Core: `tests/Pos.Core.Tests` — bill operation contracts (transfer/split/merge recalculation and revisions).
+- The LAN variants of transfer/split/merge (kinds 5–7) are automated only and must fail closed on an old Client.
 
-## Automated evidence — 2026-09-13 requested WebView run
+## Manual evidence
 
-- Historical focused F&B WebView run completed **9/9 passed**. Relevant US-02 coverage includes table transfer, split/merge recalculation, open bills save/split/merge/reopen/restart persistence, and checkout lock/back-release behavior.
-- This is automated evidence only; manual UAT rows remain unchanged unless an independent tester signs off.
+| Independent tester | Date/time | App/schema/commit | OS/profile | Result | Redacted evidence |
+|---|---|---|---|---|---|
+| ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
 
-## Bằng chứng thủ công
+## Known limitations
 
-| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
-|---|---|---|---|---|---|---|
-| ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
-
-Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
-
-## Giới hạn đã biết
-
-Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.
-
-### 2026-10-01 — LAN saved-line removal development checkpoint (Development / schema 1)
-
-Separate remove-line command carries exact command ID, bill revision, line index and fingerprint. Server removes only an observed safe New line from an owned Open table bill with at least two lines; no paid/payment session, bill-level pricing adjustments or unsafe prepared/combo/override lines. It never removes the final line or voids a bill. Bill, audit, exact actor/shift receipt and workspace hint commit atomically; replay does not repeat effects. Added SalesAccess/open-shift/Sales+Tables guarded `/api/v1/bills/remove-line` and `/receipt`, pinned/configured adapters and exclusive typed LineRemoval secure intent. No operator UI yet: removal is NOT an accepted client workflow; add-line, final-line lifecycle, transfer/merge/split remain open.
-
-Evidence: focused Core OpenBill/Workspace/BillOperation **42/42** (`lan-remove-core-final.trx`) includes configured duplicate-product selector, full-line removal, rollback on journal failure, replay, actor/exact-payload scope, stale revision and final-line refusal. App storage/host/deployment **38/38** (`lan-remove-storage-host-lazy.trx`) includes actual removal-intent serializer roundtrip, but no dedicated remove API interaction test. Windows build 0 warnings/errors. Earlier App 37/38 exposed eager SecureStorage initialization in constructor; fixed lazy access and rerun passed. Initial build/test commands timed out; completed builds and fresh no-build runs supply evidence, not timeout itself.
-
-Manual US-02/US-33 remain **RETEST REQUIRED**. WebView, visual/two-device, Android, physical LAN, device-bound encryption, independent review, signed package and UAT NOT RUN. Next: remove UI/exact recovery/API tests, then add-line parity, transfer, merge, split. Config/env/secret/installer changes: **No impact**. Existing SQLite backup includes new lazy `lan_bill_line_removal_commands`; do not roll back or erase client storage before unresolved intents are reconciled. Update matching Server+Client and restart; older clients do not understand LineRemoval intent. Support: retain profile and reconcile original command/receipt; never infer success from disconnect or manually clear pending state.
-
-### 2026-10-01 — removal UI/recovery follow-up (Development/schema 1)
-
-Supersedes removal-checkpoint UI/API gaps above: saved Open bill now offers destructive, accessible remove action with explicit AlertDialog confirmation. Confirmation stores exact revision/index/fingerprint intent before POST; unknown result queries exact receipt, restart requires explicit “Kiểm tra và thử lại sửa đơn”, and retry preserves original ID. Final-line control disabled; server independently refuses empty bill. Configured/duplicate-product line removal selects by fingerprint, not product ID. Other edits/payments remain blocked while recovery is unresolved.
-
-Focused App page/real-storage/pinned-HTTPS-host **58/58 PASS** (`lan-remove-ui-host-final.trx`); includes no POST before confirmation, persistence before POST, lost-response receipt, absent-bill restart recovery, real-host commit/replay/mismatched receipt/final-line refusal. Initial 50/51 UI run expected automatic restart lookup incorrectly; changed test to explicit operator recovery, final run green. Windows App build 0 warnings/errors; test build one pre-existing CS0067 warning. Mechanical detector `[]`; not visual acceptance. Core removal 42/42 evidence remains prior checkpoint. Independent review, WebView/two-device, Android, physical LAN, signed distribution and UAT NOT RUN; US-02/US-33 **RETEST REQUIRED**. Next: add-line parity, final-line void lifecycle, transfer, merge, split. No config/env/secret/installer/backup-format impact.
-
-Manual retest: confirm/cancel full configured-line removal; verify final-line/locked/prepared controls and server conflict; deny missing SalesAccess/shift/Tables entitlement; restart unresolved intent, disconnect/retry without duplicate deletion, verify other client refetch plus audit/total downstream; clean test bills using supported server workflow, never delete pending storage. Trainer: nút thùng rác xóa toàn bộ số lượng một dòng, cần xác nhận; mất mạng không có nghĩa đã xóa. Bấm kiểm tra yêu cầu cũ trước thao tác mới, không xóa dữ liệu ứng dụng. Hardware/payment peripherals: No impact to routing.
-
-### 2026-10-01 — saved-bill add-line store checkpoint (Development/schema 1)
-
-Implemented `LanAddBillLineCommand` and `ILanBillLineAdditionStore`, not mounted on API or UI yet. Client supplies product/option IDs, quantity and note only; server derives catalogue labels/prices, validates required/active selections and product/category visibility, rejects payment/ownership/revision and unsafe pricing/prepared-line states. Identical safe lines may merge; quantities bounded to 100 and bill to 256 lines. Mutation, actor/shift-scoped exact JSON receipt, audit and workspace hints commit together; replay precedes current-state validation. New lazy table `lan_bill_line_addition_commands` stays in server SQLite backup.
-
-Focused Core OpenBill/workspace/resolver selection **32/32 PASS**, `lan-add-store-final.trx`: authoritative option price, required selection denial, fault-trigger rollback of bill/audit/events/receipt, exact replay, changed-ID payload denial, wrong actor/shift lookup, stale CAS and concurrent two-store one-winner/one-conflict with single receipt. Direct self-review checked AddConfigured merging and prepared/pricing guards; independent review NOT RUN. No App/role build or WebView evidence for addition. Existing removal evidence unchanged. Feature not Done: next add-line API/transport, typed durable intent and editor, API/storage/page tests; then final-line void, transfer, merge, split.
-
-No new configuration/environment/secret/installer property. Matching Server/Client deployment not ready for this capability; no endpoint exposed, operator/training and peripheral behavior unchanged. Backup impact: receipt table included normally; rollback to older binaries cannot recover future addition intents, so reconcile before downgrade once UI exists. Support: no operator add-line recovery instructions yet because UI unavailable. US-02/US-33 remain RETEST REQUIRED; add-line manual checklist pending API/UI completion: required/disabled options, hidden product, permission/shift denial, restart/lost reply, conflict, audit/total/refetch and cleanup. Android, physical LAN, signed packages and independent manual UAT NOT RUN.
-
-### 2026-10-01 — add-line API/client recovery/editor (supersedes store-only checkpoint)
-
-Development/schema 1; owner: feature author; last automated verification 2026-10-01. `POST /api/v1/bills/add-line` and `/add-line/receipt` now require live SalesAccess, open shift and Sales/Tables entitlement. Pinned transport validates exact receipt scalars and option-ID sequence. Typed `LineAddition` intent uses existing endpoint/pin-bound `pos.lan.client.bill-edit-intent.v1`; payloads must be exclusive, save precedes POST, invalid storage blocks sales, lost responses query exact receipt or retry original CommandId. Shared options dialog now supports saved Open-bill “Thêm món”: searchable catalogue, quantity 1–100, note <=500 chars, required/active options and field-local errors. Server retains authority over prices/state.
-
-Evidence: previous fresh Core **32/32** (`lan-add-store-final.trx`); App host/page/storage/deployment/design selection **105/105** (`lan-add-app-verified-final.trx`). Covers pinned API add/replay/stale conflict/current revision/exact option receipt/module denial, actual ConfiguredLanClient serializer restart/exclusive payload/overwrite prevention, editor invalid product/quantity/required options, save-before-POST, storage-failure block, unresolved same-ID retry and absent-bill receipt recovery without POST. Windows Local-role app build succeeded 0 warnings/errors before final icon-only correction. Test build has existing CS0067 warning. Final no-build run reused those new assemblies; source icon contract checked final `x` correction. Earlier combined command timed out only after both builds completed, before tests; earlier 1-failure design runs are superseded. Icon audit now reads bundled vendor catalogue, not an external sibling checkout; release-payment icon changed from unsupported undo-2 to bundled x. Detector returned []; git diff --check clean.
-
-Manual self-review: checked catalogue IDs/prices, exact list comparison, enum append compatibility, exclusive payload guards, merged quantity bounds, pending-intent disabling and shared create/edit layout. Independent review, visual desktop/narrow screenshots, new role packages, WebView/two-device addition, Android, physical LAN, signed packages/peripherals and manual UAT NOT RUN. Focused tests suffice for bounded command/storage/component regressions, not end-to-end deployment/visual acceptance. US-02/US-33 RETEST REQUIRED, including changed release-payment icon surface. Full E2E intentionally deferred per targeted-test policy. Remaining order: final-line void lifecycle, transfer, merge, split, other LAN workflows; add/remove parity still restricted by existing unsafe-line/pricing guards.
-
-Operator/trainer: chọn “Thêm món” ở đơn đang mở → chọn món, số lượng, ghi chú và lựa chọn → “Thêm món”. Không coi mất mạng là thành công. Dùng “Kiểm tra và thử lại sửa đơn”; không tạo yêu cầu khác, xóa dữ liệu máy khách hay đổi máy chủ/pin khi còn yêu cầu chưa rõ. Máy chủ có thể từ chối vì đơn bị khóa, danh mục thay đổi hoặc bản sửa khác đã thắng; tải lại và quyết định rõ trước yêu cầu mới.
-
-Manual retest (authoritative Server + two Clients, supported package/schema recorded with evidence): (1) add plain/configured line and verify server total, audit and other-client refetch; (2) empty product, 0/101/noninteger quantity, >500-char note, missing required/retired/archived options/product/category; no commit; (3) no permission/closed shift/Sales-only licence; commands and receipts denied; (4) disconnect after commit, restart same client profile, recover exact receipt; exactly one addition and no client database; (5) simultaneous same-revision adds produce one commit/one explicit conflict; no silent overwrite; (6) failed storage blocks POST, prepared/adjusted/payment bill remains unchanged; (7) clean test data only after all pending intents reconciled. Check desktop/narrow layout, keyboard labels and both add/edit dialog modes. PASS can only be restored after confirmed required manual retest.
-
-Configuration: no new env/config/secret/default/restart property; existing intent key extended with LineAddition. Deployment requires matching Server/Client update and restart before enabling capability; signed release not verified. Backup includes lazy server `lan_bill_line_addition_commands` normally; client intents remain SecureStorage, never authoritative backup. Reconcile pending edits before update/rollback; older binaries cannot recover LineAddition and must not clear that state. Support: preserve server/profile/pin and intent, check exact receipt with same actor/shift, never edit SQLite/erase SecureStorage to force success. Hardware/payment routing: No impact reviewed; financial downstream changes only when subsequently paid, not from adding an Open-bill line.
+No independent clean-machine dry-run. A LAN bill transfer/split/merge has automated recovery coverage only, and no physical
+two-device run has been recorded.

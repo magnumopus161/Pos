@@ -4,7 +4,7 @@ Owner: POS engineering/QA. Updated 2026-10-01. Manual status: RETEST REQUIRED; l
 
 Implemented: Open table-bound bill → selected line quantities → new bill on available table. Source must remain nonempty. Dialog uses searchable table selector and quantity buttons. Server validates observed bill/two-table revisions and line fingerprints; snapshots are preserved, not repriced. Reservations, discounts/applied rules/service charges and total rounding drift are refused. API requires live SalesAccess, shift, Sales and Tables entitlement. Exact actor/shift receipts precede CAS replay.
 
-Before POST, existing endpoint/pin-bound bill-edit SecureStorage stores Split intent. Unknown response is not success. Use “Kiểm tra và thử lại tách đơn”; do not clear app storage or start competing transactions. Direct rejection/completion invalidates dialog selection; choose source/target again.
+Before POST, existing endpoint/pin-bound bill-edit SecureStorage stores Split intent. Unknown response is not success. Use **Kiểm tra và thử lại tách đơn**; do not clear app storage or start a second split.
 
 ## Manual cases — all RETEST REQUIRED
 

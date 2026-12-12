@@ -1,131 +1,103 @@
-# US-27 — Khuyến mãi, coupon và loyalty live
+# US-27 — Promotions, coupons and live loyalty
 
-> **RETEST REQUIRED — 2026-12-11 Uno promotion/coupon editor layout:** four cramped date/time or value columns now become two-column rows; shared dropdown text no longer sits beneath arrow. Retest create/edit, long labels, invalid boundaries, enabled/disabled, save/restart and narrow/desktop. Seeded promotion/coupon display E2E passed; no manual PASS restored. No schema/config/backup impact.
+**Capability:** US-27 promotions, coupons and live loyalty · **Applies to:** current development build (`src/Pos.Uno`) ·
+**Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-12-12 (not yet verified by an independent tester)
 
-> **2026-10-26 — compact cart entry RETEST REQUIRED (Development/schema 1; Product QA):** The shorter Giảm giá grid action keeps the existing accessible name and dialog. PromotionsEnabled off hides coupon/promotion controls but not permitted manual discounts or manager approval; customers-off hides loyalty redemption controls too. Recheck permissions/licence, discount dialog opening from empty/populated cart, coupon/loyalty availability, failed/retry and downstream totals. Existing entry-point manual PASS is historical; [cart checklist](US-33-SALES-CHECKOUT-ORDERS-HISTORY-RECEIPTS.md). No monetary algorithm/schema/config/backup change.
+> Manual UAT for configuring and applying promotions, coupons and loyalty redemption during a sale.
 
-> **2026-10-10 LAN draft entitlement/remote-method follow-up — RETEST REQUIRED:** Server draft creation now suppresses automatic promotions when the paid tier lacks Promotions, denies new explicit coupon intents, refuses an unentitled coupon reservation at first checkout preparation, and still replays exact receipts / allows compensation for already-created reservations. Subscription-backed promotion/coupon and loyalty reads are gated. Remote Promotion/Coupon saves require `PromotionsManage`; coupon lifecycle and Loyalty earn/commit/adjust/reverse are server-only, customer-specific loyalty reads/reserves require CustomersLookup/Manage, and remote loyalty release is actor/shift-bound. Earlier native LAN evidence predates these rules and is historical, not current acceptance. Pre-strict focused App pricing/checkout/remote-policy regression 153/153 is historical for the final DTO/adapter; final strict Core/App selection passes 19/19 and 68/68. Core expiry/compensation tests 3/3, mobile/error UI E2Es 2/2 and pre-Round48 strict-source native draft/preparation E2Es passed 47/47, 0 skipped and now need current-source retest after the Round48 E2E startup-guard change; the broader 54-case selection was 53/54 with one transient unrelated local-sale back-button timeout, which passed 1/1 in isolation on exact hashes; see [LAN draft acceptance](../LAN-DRAFT-BILL.md). Manually recheck US27-13 and keep historical local WebView PASS rows historical. No schema/config/secret/backup-format change.
+## How to use this checklist
 
-> **2026-10-04 compiler-bridge retest — still RETEST REQUIRED:** corrected POS host observer to compile only live topmost added roots; real-WebView old/new regression proves 501 overlapping scans versus1 for a parent+500-child batch. All seven Promotions native tests passed in expanded **47/48, 1 FAILED, 0 skipped** (`compiler-bridge-expanded-native.trx`), alongside mobile and Pricing. The remaining mobile Cart→Checkout failure is an explicit bill-changed/payment-lock gateway rejection, not Promotions heading/editor latency, and is not accepted. Existing Android checks predate this shared-host change; rerun touch/keyboard plus manual create/edit/validation/calendar/coupon/restart/permission/disabled/recovery/downstream usage cases. No schema/config/secret/backup/operator-flow change. [Scope, original evidence and caveats](../MOBILE-NAVIGATION-E2E.md).
+1. Fill in the run header; use a dedicated UAT database/profile.
+2. Run `US27-01` onwards in order; a failure stops the dependent cases.
+3. One status per case: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` or `RETEST REQUIRED`.
+4. Record evidence on the case row; an automated pass does not replace manual UAT.
 
-> **2026-10-04 render/readiness retest — still NOT manual acceptance:** promotion editor dialogs now mount on first use rather than during the route's first render. Native WebView focused suite **9/9 PASS, 0 skipped** (`promotion-nav-checkout-e2e-final.trx`), including fresh-session Promotions tile, feature-toggle persistence, promotion CRUD/restart, and live coupon release→reopen→cash-paid exactly once. A route probe measured Promotions route admission at 22 ms while a later MutationObserver reported the heading >23 s later; this narrowed the delay to post-admission processing, not admission authorization/storage. The latter measurement is observer delivery, not an exact insertion timestamp: earlier compiler work can delay callbacks and paint. The deferred-dialog change passed the focused group, but no controlled old/new benchmark proves it was the sole cause. Manual US27 remains RETEST REQUIRED; no Android/physical/UAT claim. **Subsequent clean expanded run was 36/39, with 3 unresolved failures** (`nav-promotions-clean-native-final.trx`): Pricing heading in the every-tile loop, coupon editor field readiness in live-cart setup, and Sales return after paid coupon/loyalty setup. The focused 9/9 is not broad acceptance; do not restore manual PASS.
-
-> **2026-09-25 E2E rerun:** Promotion 7/7 (`us-retest-27-28-32-20260925.trx`); [chi tiết](RETEST-E2E-20260925.md). Manual US27 RETEST REQUIRED, chưa kiểm đồng bộ đa máy/provider.
-
-> **2026-09-25 entitlement/write update — US27 RETEST REQUIRED:** Signed subscription interface gating now affects coupon reservation/promotion evaluation and persisted usage; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
-
-
-
-> **2026-09-25 — RETEST REQUIRED (US27):** Signed subscription gates now hide selected in-page actions and deny the table/customer write interfaces after expiry or on a missing module. Sales promo/coupon/loyalty controls and automatic kitchen dispatch change with the tier; verify Mini/Lite/Standard/Pro, invalid/expired licence, staff permissions, direct store/actions, retry/restart and no partial SQLite writes. Core 31/31 focused (including table/customer denial and kitchen skip), Windows MAUI synthetic signed tier/actions 1/1 (`subscription-actions-second.trx`); raw SQLite and other background writers are **not fully gated**. Historical PASS below is not current evidence. Owner Product QA, dev/schema 1, rebuild/restart desktop, backup before update; no config/secret/schema changes.
-
-**Capability:** US-27 — Khuyến mãi, coupon và loyalty live · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** Chưa được người độc lập xác minh
-
-> Trạng thái chứng cứ: checklist này là UAT chi tiết cho màn hình thật `/promotions`, bán hàng `/`, lịch sử `/history` và receipt. Chưa có xác nhận thủ công độc lập; không dùng tài liệu này để suy ra chứng nhận production, provider, thiết bị hoặc máy sạch.
-
-## Mục đích nghiệp vụ
-
-US-27 cần để cửa hàng chạy giảm giá/coupon/loyalty ngay khi bán hàng mà không cần thu ngân tự tính tay. Case quan trọng nhất là: rule nào thắng, coupon có bị dùng hai lần không, điểm loyalty reserve/consume/release đúng chưa, và receipt/report/audit có giải thích được số tiền giảm hay không.
-
-## Cách dùng checklist
-
-1. Dùng database/profile UAT riêng, không dùng dữ liệu thật.
-2. Chạy theo thứ tự `US27-01` đến `US27-13`. Nếu một case fail, dừng các case phụ thuộc và ghi issue.
-3. Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`.
-4. Ghi evidence/issue ngay trên đúng dòng case. Automated PASS không thay thế manual UAT.
-
-| App version/commit | Database/profile | Tester | Ngày giờ |
+| App version/commit | Database/profile | Tester | Date/time |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-## Phạm vi
+## Scope
 
-Kiểm thử cấu hình và áp dụng **promotion**, **coupon**, và **loyalty live**:
+- **Khuyến mãi** (`/promotions`): create/edit and enable/disable promotions and coupons. The current build stores the active
+  flag directly — there is no publish step and no reason field.
+- **Khách hàng** (`/customers`): create a loyalty customer when a case needs one.
+- Sales screen: cart, attach customer, enter a coupon, redeem points, cancel/retry/pay.
+- **Lịch sử** (`/history`): paid/cancel/reversal rows, receipt and audit.
 
-- `/promotions`: tạo/sửa, bật/tắt promotion và coupon (build hiện tại lưu active trực tiếp, không có trường lý do hoặc bước publish riêng).
-- `/customers`: tạo khách loyalty nếu cần.
-- `/`: cart bán hàng, attach customer, nhập coupon, redeem điểm, cancel/retry/pay.
-- `/history`: đối chiếu paid/cancel/reversal, receipt và audit.
+Out of scope: production marketing campaigns, real SMS/e-mail sending, external provider integrations, production
+e-invoice and any GA claim.
 
-Ngoài phạm vi: campaign marketing production, gửi SMS/email thật, tích hợp provider bên ngoài, e-invoice production hoặc tuyên bố GA. Nguồn cấu hình môi trường duy nhất là [CONFIGURATION.md](../../deployment/CONFIGURATION.md).
+## Prerequisites
 
-## Điều kiện tiên quyết
+- Windows build per [`../../deployment/INSTALL-WINDOWS.md`](../../deployment/INSTALL-WINDOWS.md); separate, backed-up test
+  profile/database.
+- A manager account with `PromotionsManage`, `SalesAccess`, `CustomersManage` (to create customers) and refund/cancel rights
+  for the reversal case.
+- A cashier account **without** `PromotionsManage` for the denial case.
+- An open shift and at least two active products.
+- Record app version, schema, commit and start time; never capture secrets, real contact details or internal endpoints.
 
-- Windows và WebView2 theo [hướng dẫn cài đặt](../../deployment/INSTALL-WINDOWS.md); profile/database kiểm thử tách biệt và đã backup.
-- Tài khoản quản lý có `PromotionsManage`, `SalesAccess`, `CustomersManage` nếu cần tạo khách, và quyền refund/cancel nếu test reversal.
-- Tài khoản cashier thiếu `PromotionsManage` để kiểm permission denial.
-- Mở ca bán hàng nếu app yêu cầu.
-- Có ít nhất 2 món active trong menu. Nếu chưa có, tạo synthetic trước khi chạy.
-- Ghi app version, schema, commit và giờ bắt đầu; không chụp secret, SĐT/email thật hoặc endpoint nội bộ.
+## Test data
 
-## Dữ liệu kiểm thử chuẩn
-
-| Loại | Giá trị |
+| Item | Value |
 |---|---|
-| Món A | `Trà promo UAT-US27`, giá `50.000 ₫` |
-| Món B | `Bánh promo UAT-US27`, giá `30.000 ₫` |
-| Khách loyalty | `Khách loyalty UAT-27`, SĐT synthetic `0900002727`, có đủ điểm để redeem `10` điểm nếu policy yêu cầu |
-| Coupon fixed | Code nhập ở cart `UAT27-10K`, giảm `10.000 ₫`, giới hạn 1 lần/order và 1 lần/customer nếu UI hỗ trợ |
-| Promotion hóa đơn | Rule `UAT27-BILL10`, giảm `10%` toàn hóa đơn khi subtotal tối thiểu `80.000 ₫` |
-| Promotion bill phụ | Rule `UAT27-BILL5`, giảm `5%` hóa đơn khi subtotal tối thiểu `80.000 ₫`, dùng để kiểm priority/stacking nếu cần |
-| Loyalty redeem | Redeem `5` điểm hoặc số điểm nhỏ tương đương; ghi rõ tỷ lệ điểm theo policy hiện tại |
+| Product A | `Trà promo UAT-US27`, `50.000 ₫` |
+| Product B | `Bánh promo UAT-US27`, `30.000 ₫` |
+| Loyalty customer | `Khách loyalty UAT-27`, synthetic phone `0900002727`, enough points to redeem `10` |
+| Fixed coupon | code `UAT27-10K`, `10.000 ₫` off, limit 1 per order and 1 per customer where the UI supports it |
+| Bill promotion | rule `UAT27-BILL10`, `10%` off the whole bill when subtotal ≥ `80.000 ₫` |
+| Second bill promotion | rule `UAT27-BILL5`, `5%` off the bill when subtotal ≥ `80.000 ₫`, used for the priority/stacking case |
+| Loyalty redemption | redeem `5` points (or the smallest allowed), recording the current policy rate |
 
-## Kịch bản kiểm thử
+## Cases
 
-| ID | Nhóm | Các bước phải làm | Kết quả phải kiểm tra | Trạng thái | Evidence / Issue |
+| ID | Group | Must do | Must see | Status | Evidence / issue |
 |---|---|---|---|---|---|
-| US27-01 | Happy path — tạo coupon fixed | 1) Vào `/promotions`. 2) Bấm **Thêm coupon**. 3) Nhập mã `UAT27-10K`, tên hiển thị, loại **Số tiền cố định**, giá trị `10000`, ngày hiệu lực hôm nay → +30 ngày, giờ `00:00–23:59`, usage limit `1`, bật **Đang bật**. 4) Lưu coupon. 5) Refresh `/promotions` hoặc mở lại record. | Coupon tồn tại ở trạng thái đang bật, giá trị đúng `10.000 ₫`. Màn hình hiện lại coupon sau refresh. Coupon chưa tạo ledger hoặc order khi chưa bán. | RETEST REQUIRED | Manual 2026-09-13: user confirmed US27-01 OK; guide corrected because current coupon UI has no reason field. 2026-09-23: shared PosDatePicker/Calendar day callback and cross-month navigation changed; manually retest date selection, save, restart and downstream on the current build. |
-| US27-02 | Tạo promotion hóa đơn 10% | 1) Vào `/promotions`. 2) Bấm **Thêm promotion**. 3) Nhập tên `UAT27-BILL10`, loại **Theo phần trăm**, giá trị `10`, đơn tối thiểu `80000`, ưu tiên `10`, ngày/giờ hiệu lực cùng coupon. 4) Ở **Nhóm cộng dồn**, chọn nhóm có sẵn như **Mặc định/Hóa đơn/Happy hour** hoặc chọn **Tùy chỉnh…** rồi nhập tên nhóm riêng. 5) Nếu muốn cộng với coupon/rule cùng nhóm, bật **Cho cộng dồn cùng nhóm** theo policy cần test. 6) Lưu promotion và refresh. | Rule active, hiển thị trong **Danh sách promotion** với giảm `10%`, điều kiện từ `80.000 ₫`, version/priority đúng. Nhóm cộng dồn không còn là text `default` khó hiểu; người dùng chọn từ danh sách hoặc nhập custom có chủ ý. Lưu ý: build hiện tại chỉ có promotion cấp hóa đơn theo minimum spend/stacking; không có selector để tạo promotion riêng cho một món. | RETEST REQUIRED | Manual 2026-09-13: user confirmed US27-02 OK after group-combobox clarification and bill-level promotion guidance. 2026-09-23: shared PosDatePicker/Calendar day callback and cross-month navigation changed; manually retest date selection, save, restart and downstream on the current build. |
-| US27-03 | Coupon + promotion hóa đơn áp live trong cart | 1) Vào `/`. 2) Thêm 1 món A và 1 món B để subtotal đạt `80.000 ₫`. 3) Nhập coupon `UAT27-10K`. 4) Attach khách `Khách loyalty UAT-27` nếu UI yêu cầu tracking coupon. 5) Quan sát cart trước thanh toán. | Promotion hóa đơn `10%` áp trên cart đạt minimum; coupon fixed giảm thêm `10.000 ₫` nếu stacking policy cho phép. Cart hiển thị tên rule/coupon, số tiền giảm, subtotal và total rõ ràng; không kỳ vọng chọn riêng món A vì UI hiện không hỗ trợ item-scope promotion. | RETEST REQUIRED | Manual 2026-09-13: user confirmed US27-03 OK. 2026-09-23: shared PosDatePicker/Calendar day callback and cross-month navigation changed; manually retest date selection, save, restart and downstream on the current build. |
-| US27-04 | Loyalty redeem live và thứ tự tính | 1) Với cart ở US27-03, redeem `5` điểm hoặc số điểm nhỏ. 2) Không thanh toán ngay; ghi total trước/sau redeem. 3) Kiểm tra dòng loyalty trong cart. | Điểm được reserve/giữ chỗ nhưng chưa consume khi chưa paid. Total giảm đúng theo tỷ lệ policy. Thứ tự tính rõ: promotion hóa đơn/coupon/loyalty discount trước service charge/VAT nếu các module đó đang bật. | RETEST REQUIRED | 2026-09-13 `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/.../Pos.Uno.exe dotnet test ... --filter FullyQualifiedName~WebViewPromotionTests.Loyalty_redeem_live_reserves_points_and_discounts_exact_amount_before_payment` — passed 1/1. Exact cart: subtotal `100.000 ₫`, coupon `-10.000 ₫`, loyalty `-5.000 ₫`, promotion recalculated `-9.500 ₫`, VAT `6.040 ₫`, total `81.540 ₫`; ledger has reserve `-5`, no redeem before paid, available points `95`. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-05 | Consume khi paid và receipt/history | 1) Thanh toán tiền mặt thành công. 2) Ghi mã order `ORD-...`. 3) Mở `/history` và receipt. | Coupon chuyển sang consumed đúng 1 lần cho order. Loyalty ledger có debit redeem và earn nếu policy cho earn sau paid; không ghi earn khi order chưa paid. Receipt/history tách từng discount/coupon/loyalty, total khớp cart. | RETEST REQUIRED | 2026-09-13 `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --filter FullyQualifiedName~WebViewPromotionTests.Live_cart_applies_promotion_and_coupon_reserves_releases_then_consumes_once -p:BuildTailwind=false -p:BaseOutputPath=C:/tmp/pos-e2e-us27-05/ -v:minimal` — passed 1/1; covers promotion + coupon live cart, invalid coupon feedback, checkout reserve/release/re-reserve, cash payment, and coupon usage consumed exactly once (`1 / ∞`). 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-06 | Release khi cancel trước paid | 1) Tạo cart mới với món A, coupon `UAT27-10K` hoặc coupon test mới nếu coupon đã consumed. 2) Attach khách và redeem điểm. 3) Trên LAN, lưu bill rồi hủy/clear trước payment; thử khi payment đã bắt đầu. 4) Tạo cart lại dùng coupon/điểm. | Local legacy flow releases its reservation before payment. On LAN the Server creates the loyalty hold atomically with saved draft; owner/manager recovery releases only while bill/payment are confirmed safe and records actual actor/time. A pending/unknown payment blocks release. No paid order, cash/stock movement, loyalty debit/earn or invoice before settlement. | RETEST REQUIRED | Earlier 2026-09-13 local E2E 1/1 is historical for the new LAN compensation boundary. 2026-10-09 LAN atomic reserve/release hardening: focused App tests 99/99; fresh native recovery E2E and manual UAT pending. |
-| US27-07 | Reversal/refund sau paid | 1) Chọn paid order từ US27-05 trong `/history`. 2) Thực hiện void/refund/reversal theo quyền. 3) Mở lại customer ledger và coupon usage. | Reversal ghi đúng một lần cho từng ledger gốc: coupon usage về `0`; redeemed points được hoàn `+5` đúng một lần; earned points của đơn paid bị clawback `-755` đúng một lần; available points quay về `100`, không double refund. Receipt/history hiển thị order gốc và reversal liên kết nhau. | RETEST REQUIRED | 2026-09-13 `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --no-build --filter FullyQualifiedName~WebViewPromotionTests.Paid_coupon_and_loyalty_refund_reverses_usage_once_with_exact_ledgers -v:minimal` — passed 1/1 after clarifying that refund reverses both original reserve and earn ledger rows once. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-08 | Invalid/boundary validation | Thử lần lượt: A) code coupon trống/ngắn dưới 3 ký tự; B) code trùng `UAT27-10K`; C) giá trị âm; D) percent > 100; E) ngày kết thúc trước ngày bắt đầu; F) usage limit âm hoặc không phải số; G) coupon hết hạn/disabled nhập vào cart. | Mỗi lỗi field-specific phải hiển thị ngay dưới input liên quan, nhất quán với các dialog khác: ví dụ `Mã coupon phải có ít nhất 3 ký tự.` nằm dưới **Mã coupon**, lỗi giá trị dưới **Giá trị**, lỗi ngày dưới **Kết thúc**. Không tạo rule/coupon một phần; cart/order/cash/loyalty/stock không đổi. Coupon hết hạn/disabled không được reserve. | RETEST REQUIRED | 2026-09-13 `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --no-build --filter FullyQualifiedName~WebViewPromotionTests.Promotion_invalid_values_stay_open_and_cancel_does_not_create_rule -v:minimal` — passed 1/1. Covers invalid promotion fields staying in dialog, cancel not creating a rule, and coupon code `AB` rendering `Mã coupon phải có ít nhất 3 ký tự.` as a field-local `FieldError` under **Mã coupon**. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-09 | Disabled/unavailable và stacking/exclusion rõ ràng | 1) Tạo hoặc chỉnh rule bill `UAT27-BILL5` giảm `5%` với minimum `80.000 ₫`. 2) Đặt cùng **Nhóm cộng dồn** với `UAT27-BILL10`, sau đó thử lại với nhóm khác. 3) Bán cart đạt minimum với promotion hóa đơn + coupon. 4) Bật/tắt **Cho cộng dồn cùng nhóm** rồi thử lại. | Cart giải thích rule nào áp, rule nào bị loại và lý do: priority, non-stackable, minimum không đạt hoặc scope không khớp. Không có giảm giá âm hoặc total âm. Nhóm có sẵn/custom được lưu và hiển thị lại sau refresh. | RETEST REQUIRED | 2026-09-13 `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --no-build --filter FullyQualifiedName~WebViewPromotionTests.Disabled_unavailable_and_stacking_rules_explain_exact_application -v:minimal` — passed 1/1. Covers same-group non-combinable rule exclusion, disabled rule note, minimum-not-met note, different-group stacking applying both 10% + 5%, exact totals `97.200 ₫` then `91.800 ₫`, and no negative discount/total. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-10 | Permission denial | 1) Đăng xuất, đăng nhập cashier thiếu `PromotionsManage`. 2) Kiểm nav không có quản lý promotions hoặc action bị disable. 3) Mở trực tiếp `/promotions`. 4) Vẫn bán hàng bình thường nếu có `SalesAccess`, nhưng không tạo/sửa/publish rule. | `/promotions` bị Access denied hoặc readonly đúng thiết kế. Không có mutation/audit create/update từ tài khoản thiếu quyền. Coupon active vẫn có thể được nhập ở cart nếu policy cho cashier dùng coupon. | RETEST REQUIRED | 2026-09-13: `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/... dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --filter FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied ...` expanded permission run passed 23/23 for `/promotions` protected route/direct navigation; cashier link hidden and direct URL redirected to access denied. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-11 | Restart/offline local | 1) Sau khi có coupon/rule active và ít nhất 1 order paid, đóng app hoàn toàn. 2) Ngắt mạng nếu không cần provider. 3) Mở lại cùng database/profile. 4) Vào `/promotions`, `/customers`, `/history`, bán thử cart mới. | Rule/coupon/usage/loyalty ledger/order paid vẫn còn trong SQLite local. Offline local vẫn áp rule còn hiệu lực. Restart không tạo order/coupon usage/ledger trùng. | RETEST REQUIRED | 2026-09-13: `WebViewPromotionTests.Promotion_create_edit_cancel_toggle_and_restart_preserve_one_rule` passed in focused WebView run; promotion survives app restart without duplicate and toggle state persists. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-12 | Failure/retry/recovery — idempotency | 1) Double-click nút áp coupon/redeem/pay nếu UI không tự disable. 2) Retry payment sau lỗi an toàn hoặc đóng/mở app giữa trạng thái pending nếu test harness hỗ trợ. 3) Thử dùng lại coupon đã consumed. | Coupon reserve/consume đúng 1 lần; loyalty debit/earn đúng 1 lần; paid order/cash/stock/report không nhân đôi. Coupon đã consumed bị từ chối rõ ràng. Pending/unknown không tự coi là success. | RETEST REQUIRED | 2026-09-13: `WebViewPromotionTests.Live_cart_applies_promotion_and_coupon_reserves_releases_then_consumes_once` passed; checkout reserve/release/re-reserve and paid consume are idempotent, coupon usage consumed exactly once. 2026-09-25: subscription module/action/write change; retest on this build. |
-| US27-13 | LAN Client draft — Server-authoritative discounts | 1) Tạo draft từ LAN Client dưới Server price book/service charge. 2) Áp promotion/coupon, gắn khách theo ID (đủ quyền/module), rồi yêu cầu loyalty redemption với reservation đúng order/customer/actor/shift. 3) Prepare/cancel/retry/settle trên register khác; thử module Promotions bị thiếu trước draft và trước coupon preparation, receipt exact sau khi entitlement đổi, customer ID khi thiếu permission/module, đổi rule, coupon expired/unknown và usage race. 4) Call generic remote service methods with sales-only / manager / lookup actors and assert promotion/coupon writes, coupon lifecycle, loyalty mutations, reads and self-release match the method/actor policy. | Tiền luôn do Server tính; Client không gửi PII, coupon text hay discount amount. Không module Promotions thì draft mới bỏ auto-promotion và coupon intent/first reservation bị chặn; thiếu CustomersLookup/Manage hoặc CustomerProfiles thì không gắn customer. Exact receipt và reservation đã tạo vẫn recover/release/settle đúng policy. Manual UAT/cross-register UI còn NOT RUN. | RETEST REQUIRED | Previous 41/41 native LAN TRXs are historical because they predate the remote-method hardening. Final strict-source native `LanDraftBill|LanCheckoutPreparation` E2Es pass 47/47, 0 skipped; the combined 54-case selection was 53/54 with one transient unrelated local-sale back-button timeout, which passed 1/1 in an isolated exact-hash retry. Final App strict regression passes 68/68 and Core draft tests 19/19; see [LAN draft acceptance](../LAN-DRAFT-BILL.md). Shared-page parity and manual UAT remain unverified. See [LAN draft guide](../LAN-DRAFT-BILL.md). |
+| US27-01 | Happy path — fixed coupon | **Khuyến mãi** → **Thêm coupon** → `UAT27-10K`, display name, type **Số tiền cố định**, value `10.000`, limits as above, save. | Coupon saved and enabled; validation rejects an empty or duplicate code. | RETEST REQUIRED | — |
+| US27-02 | Happy path — 10% bill promotion | **Thêm promotion** → `UAT27-BILL10`, type **Theo phần trăm**, value `10`, minimum `80.000 ₫`, save and enable. | Promotion listed as active with the minimum attached. | RETEST REQUIRED | — |
+| US27-03 | Coupon and promotion apply live | Cart: 1 × product A + 1 × product B (`80.000 ₫`), enter `UAT27-10K`, attach the loyalty customer. | Percentage promotion applies to the bill, the coupon deducts `10.000 ₫`, totals update as each is applied, and the cart shows both lines separately. | RETEST REQUIRED | — |
+| US27-04 | Loyalty redeem and calculation order | In the same cart redeem `5` points without paying, recording totals before/after. | Redemption reduces the total by the policy rate, is capped by the balance, and is shown as its own line. | RETEST REQUIRED | — |
+| US27-05 | Consume on payment, receipt and history | Pay cash, note the order code, then open `/history` and the receipt. | Coupon and promotion are consumed, the paid order and receipt show each discount line and the final total, and history matches. | RETEST REQUIRED | — |
+| US27-06 | Release when cancelled before payment | New cart with product A, apply a coupon and redeem points, then cancel the cart. | Coupon returns to available, points are refunded to the balance, nothing is marked consumed. | RETEST REQUIRED | — |
+| US27-07 | Reversal after payment | From `/history` open the paid order and run void/refund/reversal with the right permission. | Discounts and points are reversed once, the customer ledger and coupon state reflect it, and the audit names the operator. | RETEST REQUIRED | — |
+| US27-08 | Invalid/boundary | Try: coupon code empty or shorter than 3 characters; duplicate `UAT27-10K`; negative value; percentage above 100; minimum above the cart; expired window; exhausted usage limit. | Field-local or cart-level error per attempt; totals unchanged; nothing consumed. | RETEST REQUIRED | — |
+| US27-09 | Stacking and exclusion | Create `UAT27-BILL5` (`5%`, minimum `80.000 ₫`) in the same group with stacking off, then enable stacking. | With stacking off only the higher-priority rule applies; with stacking on both apply in a defined order; the cart never double-counts. | RETEST REQUIRED | — |
+| US27-10 | Permission denial | Sign in as the cashier without `PromotionsManage`; check navigation, the direct `/promotions` route and a submit action. | No promotions navigation, direct route denied, no mutation. | RETEST REQUIRED | — |
+| US27-14 | Disabled/unavailable | Disable the promotions feature toggle (and the loyalty module for the redemption part), save, then reopen the sales screen and `/promotions`. | Coupon/redeem controls hidden, `/promotions` refuses writes, existing rules kept; the cart still sells at full price. | RETEST REQUIRED | — |
+| US27-11 | Restart/offline | With active rules and one paid order, close the app completely, reopen with no network. | Rules, coupon state and totals restored; no duplicated revenue or discount. | RETEST REQUIRED | — |
+| US27-12 | Failure/retry/recovery — idempotency | Double-click apply-coupon/redeem/pay, and retry payment after a safe failure. | One consumption per coupon and one points movement; no duplicate order or discount line. | RETEST REQUIRED | — |
+| US27-13 | LAN Client draft uses Server discounts | From a LAN Client save a draft under a Server price book, apply promotion/coupon and attach a customer, then compare with the Server. | Discounts are Server-computed and consistent; a stale Client snapshot is refused instead of applying local rules. | RETEST REQUIRED | Automated two-process coverage only. |
 
-## Ảnh hưởng liên quan cần đối chiếu
+## Related impact
 
-- **Receipt/history:** tách promotion hóa đơn, coupon, loyalty redeem, VAT/service charge nếu bật, và total. Item-scoped promotion chưa có UI trong build hiện tại nên không dùng làm tiêu chí PASS.
-- **Report/cash:** doanh thu net/gross, discount summary, cash received/change khớp paid orders; retry không nhân đôi.
-- **Stock/recipes:** paid order trừ kho đúng một lần; cancel trước paid không trừ kho.
-- **Loyalty:** reserve/consume/release/reversal ledger đúng một lần; earn chỉ sau paid nếu policy đang bật.
-- **Audit:** create/update/publish/disable rule, coupon use/reversal có actor và safe summary; không lưu secret/PII thật.
-- **E-invoice nếu bật:** invoice/receipt dùng total sau discount đúng; không phát hành invoice cho order cancel trước paid.
+- **Receipt/history:** separate bill promotion, coupon, loyalty redemption, VAT/service charge (when enabled) and the final
+  total. Item-scoped promotions have no UI in this build.
+- **Report/cash:** net/gross revenue, discount summary and cash received/change must match the paid orders; a retry never
+  duplicates them.
+- **Stock/recipes:** the paid order deducts stock once; a cancellation before payment deducts nothing.
+- **Loyalty and coupons:** a reservation created during the sale must be consumed on payment and released on cancellation;
+  the LAN path binds the release to the owning actor and shift.
+- **Audit:** records actor, action, rule/coupon code and a safe summary.
 
-## Dọn dẹp
+## Cleanup
 
-Không xóa ledger/order paid bất biến. Nếu cần giảm nhiễu, disable rule/coupon hoặc để hết hiệu lực thay vì xóa evidence. Phục hồi toggle/provider test, xóa export tạm sau khi giữ evidence đã redaction, xác minh database integrity và đóng ca test. Không restore đè khi còn payment Pending/Unknown.
+Disable or archive the UAT rules and coupons, restore the customer to its baseline points, restore the previous toggle
+state, and close the test shift. Never edit points-ledger rows directly.
 
 ## Automated test mapping
 
-- Project: `tests/Pos.Core.Tests`: promotion/coupon/loyalty pricing, reserve/consume/release/reversal nếu có test tương ứng.
-- Project: `tests/Pos.E2E.Tests`; filter đề xuất `FullyQualifiedName~WebViewPromotionTests` hoặc route `/promotions` với `POS_RUN_UNO_E2E=1`.
-- Chạy focused tests impacted area trước; skipped WebView E2E là **chưa chạy**, không tính là PASS.
+- Real app: `tests/Pos.E2E.Tests/Uno/UnoDiscountsPromotionsLoyaltyTests.cs` (plus the checkout tests for totals), run with
+  `POS_RUN_UNO_E2E=1`; a skipped test is **NOT RUN**.
+- Core: `tests/Pos.Core.Tests` — promotion priority, stacking, coupon lifecycle, redemption caps and reversal.
+- The LAN path creates promotions/coupons/loyalty reservations on the Server; automated only, no physical two-device run.
 
-## Focused E2E rerun — 2026-09-25
+## Manual evidence
 
-Real Windows MAUI WebView with `POS_RUN_UNO_E2E=1`: promotion lifecycle **7/7** (`tests/Pos.E2E.Tests/TestResults/other-us-promotion-rebuilt-20260925.trx`) and loyalty/pricing/promotion regressions **7/7** (`other-us-loyalty-regression-20260925.trx`). Initial promotion run was **6/7** (`other-us-promotion-final-20260925.trx`) due to test-only stale confirmation button name and success alert being outside a closed dialog; selectors were corrected and complete class rerun passed. This does not establish independently tested live campaigns, external payment or broader manual sign-off; manual statuses remain unchanged.
+| Independent tester | Date/time | App/schema/commit | OS/profile | Result | Redacted evidence |
+|---|---|---|---|---|---|
+| ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
 
-## Automated evidence — 2026-09-13 requested WebView run
+## Known limitations
 
-- `POS_RUN_UNO_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --filter FullyQualifiedName~WebViewPromotionTests.Live_cart_applies_promotion_and_coupon_reserves_releases_then_consumes_once|FullyQualifiedName~WebViewPromotionTests.Promotion_invalid_values_stay_open_and_cancel_does_not_create_rule -p:BuildTailwind=false -v:minimal` — **2/2 passed**. Evidence covers live cart promotion/coupon reserve-release-consume-once and invalid promotion values/cancel not creating a rule.
-- `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --filter FullyQualifiedName~WebViewPromotionTests.Live_cart_applies_promotion_and_coupon_reserves_releases_then_consumes_once -p:BuildTailwind=false -p:BaseOutputPath=C:/tmp/pos-e2e-us27-05/ -v:minimal` — **1/1 passed** after building `src/Pos.App` to `C:/tmp/pos-e2e-us27-05/`; used as automated evidence for US27-05 paid coupon consumption.
-- `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-e2e-us27-05/... dotnet test ... --filter "FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied|FullyQualifiedName~WebViewFnbRoadmapTests.Kitchen_ticket_send_marks_lines_sent_and_allows_additional_ticket_for_new_lines|FullyQualifiedName~WebViewFnbRoadmapTests.Kitchen_station_routes_category_and_preserves_ticket_snapshot|FullyQualifiedName~WebViewFnbRoadmapTests.Kitchen_board_tracks_progress_reprint_and_cancellation_without_resending_old_quantity|FullyQualifiedName~WebViewPromotionTests.Promotion_create_edit_cancel_toggle_and_restart_preserve_one_rule|FullyQualifiedName~WebViewPromotionTests.Live_cart_applies_promotion_and_coupon_reserves_releases_then_consumes_once"` — **17/17 passed**. This supersedes the earlier create/edit/restart blocker for `Happy hour E2E`.
-- `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --no-build --filter FullyQualifiedName~WebViewPromotionTests.Promotion_invalid_values_stay_open_and_cancel_does_not_create_rule -v:minimal` — **1/1 passed**. Evidence covers US27-08 invalid promotion validation and field-local coupon code error under **Mã coupon**.
-- `POS_RUN_UNO_E2E=1 POS_E2E_APP_PATH=C:/tmp/pos-build-us27-final/Debug/net10.0-windows10.0.19041.0/win-x64/Pos.Uno.exe dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj --no-restore --no-build --filter FullyQualifiedName~WebViewPromotionTests.Disabled_unavailable_and_stacking_rules_explain_exact_application -v:minimal` — **1/1 passed**. Evidence covers US27-09 stacking/exclusion, disabled/unavailable explanations, and exact cart totals.
-
-## Bằng chứng thủ công
-
-| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Thiết bị/provider/config | Kết quả | Evidence đã redaction |
-|---|---|---|---|---|---|---|
-| ____ | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
-
-Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
-
-## Giới hạn đã biết
-
-Chưa có dry-run độc lập trên máy/profile/database sạch trong thay đổi này. Production provider, signed installer, native DPI và physical hardware cần sign-off riêng trong [GO-LIVE-CHECKLIST.md](../../deployment/GO-LIVE-CHECKLIST.md) và [KNOWN-ISSUES.md](../../release/KNOWN-ISSUES.md). Không suy rộng từ sandbox, preview, loopback hoặc E2E.
+No independent clean-machine dry-run, no production marketing channel, and no item-scoped promotion UI. Over-maximum LAN
+redemption is unsupported and fails closed.

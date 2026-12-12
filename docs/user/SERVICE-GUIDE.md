@@ -1,49 +1,65 @@
+# Service staff guide
 
-> **LAN cash prototype note — 2026-09-30:** On a LAN Client, cash checkout is available only after a bill is locked and shows `Đang thanh toán`. Enter the cash tendered; the server, not the client, calculates total and change. If the result is unknown, stop and use **Kiểm tra kết quả thanh toán** for the same intent; do not collect again or change the tender until a manager/server reconciliation is complete. Printing, drawer, QR, EDC, split and refund are not part of this LAN slice. Manual UAT remains RETEST REQUIRED.
-> **2026-10-03 — Kiểm tra lại điều hướng multi-device:** Sau cập nhật router, QA cần kiểm tra chuyển nhanh trang hợp lệ/bị từ chối, đóng ca/thu hồi quyền từ Server, logout/login lại, Server mất kết nối và restart. Client không được mở nhầm trang nghiệp vụ local; nếu có lỗi Blazor, dừng thao tác, giữ nguyên profile/lệnh đang Unknown và gọi hỗ trợ, không tạo bill hoặc thu tiền lần hai để vượt lỗi. Hướng dẫn thao tác nghiệp vụ hiện có: **No impact**; chưa được đào tạo workflow prototype riêng thành sản phẩm hoàn tất. Manual US00/01/02/25/33/34 RETEST REQUIRED; [ma trận kiểm thử](../testing/LAN-INTERACTION-REGRESSION.md). Owner Product Operations/QA.
+**Applies to:** app 1.0.0, schema 1 · **Audience:** service staff (waiter) · **Owner:** Product Operations · **Last reviewed:** 2026-12-12
 
-# Hướng dẫn Nhân viên phục vụ
+> Screen names and messages appear in Vietnamese because the application ships in Vietnamese. Configuration lives in
+> [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md).
 
-## Điều hướng màn hình nhỏ — Development 2026-10-04
+## When to use it, and what rights you need
 
-Dưới 768px, chọn tab ở thanh dưới để đổi nhanh chức năng. Chọn **Chức năng** để xem tất cả ô được phép, tài khoản/ca và **Đăng xuất**; không dùng hamburger/drawer nữa. Dưới 360px lưới có hai cột; từ 360px tới 767px có ba cột. Mở rộng từ 768px dùng thanh bên; màn hình Chức năng sẽ về trang được phép. Tài khoản ít quyền có ít tab; LAN Client hiện chỉ có Bán hàng và Chức năng, không phải toàn bộ parity nghiệp vụ Server đã hoàn tất.
+Service staff open table bills, record options and notes, send the kitchen ticket, track Ready/Served, move bills between
+tables and use a paired mobile waiter. Typical minimum rights are `SalesAccess` and `WaiterAccess`; the manager grants them
+per task, and you sign out and back in after a role change. A hidden action or **Không có quyền truy cập** is fail-closed
+behaviour.
 
-Bản cập nhật kiểu chữ ngày 2026-10-10 (Manrope đi kèm, tiêu đề thống nhất 20px) không đổi quy trình món/bill/bếp/thu tiền, cấu hình, dữ liệu hay bản sao lưu. Không dùng đổi tab để vượt quyền hoặc lặp thao tác chưa rõ kết quả. Nếu tiêu đề/active tab lệch trang, giữ profile và báo hỗ trợ. Windows WebView và bộ physical Android tự động hiện tại đã kiểm thử (6 ca, 1 ca cần máy thứ hai, gồm FieldError/held-touch); UAT độc lập, TalkBack, bàn phím mềm, safe-area và đào tạo vẫn cần xác minh; US00/01/02/33/34 navigation **RETEST REQUIRED**. [Bằng chứng và hạn chế](../testing/MOBILE-NAVIGATION-E2E.md).
+## The standard loop
 
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Last verified:** Chưa dry-run độc lập
+1. Confirm the right user, shop, business date and shift. Never share an account.
+2. Read the badge/state before acting: `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified`, `No-Go`.
+3. Perform the action once, wait for the result, then check the UI **and** the related kitchen/bill data.
+4. After a restart or network loss, reopen the existing bill; never create a replacement before you know the old state.
+5. At handover, state which tables are open and which lines are already sent, with the bill code (PII masked).
 
-## Khi nào dùng và quyền
+## Adding lines and sending to the kitchen
 
-Dành cho **Nhân viên phục vụ**. Quyền tối thiểu điển hình: `SalesAccess / WaiterAccess`; quản lý phải cấp theo nhiệm vụ, đăng xuất/đăng nhập lại sau khi đổi role. Action bị ẩn hoặc **Không có quyền truy cập** là fail-closed, không phải lỗi cần lách.
+- Choose the table, search or filter the menu, tap the product card, pick options and quantity, add a note, then add it to
+  the bill.
+- Only lines that have not been sent go out with **Gửi bếp**; a second ticket carries just the new lines. Never resend an old
+  quantity to "refresh" the kitchen.
+- When a guest changes an option on an open bill, use the per-line edit action (LAN Client registers show **Sửa lựa chọn**) so
+  the revision stays consistent.
 
-## Quy trình chuẩn
+## Small screens
 
-Mở bill theo bàn, ghi option/note, gửi bếp, theo dõi Ready/Served, chuyển bàn hoặc dùng mobile waiter đã pair.
+Below 768 px the app shows a bottom bar with the functions you are allowed to use, and **Chức năng** opens the rest grouped by
+area (including your account/shift and **Đăng xuất**); there is no hamburger button. The 2026-10-10 typography change only
+unified the title size — it did not change any bill, kitchen or payment step.
 
-1. Xác nhận đúng người dùng, cửa hàng, ngày nghiệp vụ và ca; không dùng chung tài khoản.
-2. Đọc badge/trạng thái trước action. `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified` và `No-Go` cần xử lý theo nghĩa hiển thị.
-3. Thực hiện action một lần, chờ kết quả, rồi xác minh cả UI và dữ liệu/report/audit liên quan.
-4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
-5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
+## Never do this
 
-## Không được làm
+Never edit a bill that is currently being paid, never use a guest self-order token instead of your own sign-in, and never step
+over a revision conflict. Never send the database, tokens, passwords, real phone/e-mail, internal endpoints or unredacted
+screenshots outside the shop.
 
-Không sửa bill đang thanh toán, không dùng token khách thay cho đăng nhập nhân viên, không bỏ qua revision conflict. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.
+## Common errors and safe handling
 
-## Lỗi thường gặp và xử lý an toàn
+- **Validation:** fix the flagged field; do not refresh repeatedly or test with real data.
+- **Pending/Unknown:** look up the existing record; stop until the state is definitive.
+- **Network or device loss:** check power/cable/Wi-Fi, retry once; the counter keeps selling.
+- **Conflict or changed bill:** reload, compare the revision, reapply the intended change deliberately.
+- **Access denied:** ask a manager; never borrow an account.
 
-- **Validation:** sửa đúng field được báo; không refresh liên tục hoặc nhập dữ liệu thật để thử.
-- **Pending/Unknown:** tra cứu provider/record hiện có; dừng thu hoặc phát hành lại cho tới khi có kết quả xác định.
-- **Mất mạng/thiết bị:** kiểm tra nguồn/cáp/media/config đã duyệt, retry đúng một lần; local counter không liên quan vẫn hoạt động.
-- **Conflict/record đã đổi:** tải lại, so sánh revision/trạng thái, áp dụng lại thay đổi có chủ đích.
-- **Access denied:** liên hệ quản lý; không mượn tài khoản. Gửi support correlation ID và diagnostic đã redaction khi được yêu cầu.
+## Exercises and pass criteria
 
-## Bài thực hành và tiêu chí đạt
+**Exercise:** open a table bill, send a kitchen ticket, handle one conflict, and hand over the exact state without duplicating
+a line.
 
-**Bài tập:** Tạo bill bàn, gửi bếp, xử lý một conflict và bàn giao đúng trạng thái không nhân đôi món.
+Pass when the trainee completes the flow unaided, explains the important badges, leaves unrelated data untouched, knows the
+stop conditions and escalation path, and leaks no PII or secret. The trainer records the result in
+[`TRAINING-AND-HANDOVER.md`](TRAINING-AND-HANDOVER.md).
 
-Đạt khi học viên tự hoàn tất flow, giải thích các badge quan trọng, giữ nguyên miền không liên quan, biết stop condition/escalation và không để lộ PII/secret. Người đào tạo ghi kết quả vào [TRAINING-AND-HANDOVER.md](TRAINING-AND-HANDOVER.md).
+## Offline, providers and devices
 
-## Offline, provider và thiết bị
-
-Các flow local tiếp tục khi cloud/provider không dùng được trừ action vốn cần provider. Preview/loopback chỉ chứng minh software path; thiết bị và provider production cần sign-off. Cấu hình xem tại [CONFIGURATION.md](../deployment/CONFIGURATION.md), xử lý sự cố tại [RUNBOOKS.md](../support/RUNBOOKS.md).
+Local flows keep working when a cloud or provider is unavailable, except actions that inherently need the provider. A
+preview or loopback test proves the software path only; production devices need their own sign-off. See
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) and [`../support/RUNBOOKS.md`](../support/RUNBOOKS.md).

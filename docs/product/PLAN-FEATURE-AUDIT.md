@@ -1,37 +1,56 @@
-# Kiểm kê tính năng trước khi chốt gói thuê bao
+# Feature inventory before finalising subscription packages
 
-Owner: Product + QA · Reviewed: 2026-09-24 · Applies to current development POS/Portal, not a released subscription entitlement. Evidence: source test classes below and `tests/Pos.E2E.Tests/COVERAGE.md`. **An existing test is not proof of a current passing release test, production provider, or entitlement enforcement.** No POS WebView suite was rerun for this catalogue-only review.
+**Owner:** Product + QA · **Reviewed:** 2026-12-12 · **Applies to:** the current development POS/portal, not a released
+subscription entitlement · **Evidence:** the Uno E2E classes below and [`../testing/UNO-E2E-STATUS.md`](../testing/UNO-E2E-STATUS.md)
 
-## Chức năng có trong ứng dụng và test
+An existing test is not proof of a current passing release test, a production provider or enforced entitlement. Since the
+2026-10-27 decision to remove licence/trial enforcement, no subscription right is checked anywhere in the app.
 
-| Nhóm | Test/route xác nhận phạm vi hiện có | Hướng phân gói đề xuất |
+## Capabilities present in the app with coverage
+
+| Capability group | Uno E2E class(es) that establish current scope | Proposed packaging |
 | --- | --- | --- |
-| Menu, danh mục, biến thể, option, combo, giỏ, bill mở, đơn và thanh toán | `WebViewSalesTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewMilkTeaTests`, `WebViewHistoryTests`, `WebViewCheckoutEdgeTests` | Mini+; ba dòng sales trên website **chung một module**, không phải ba quyền độc lập |
-| Ca làm, sổ quỹ, hủy/hoàn tiền, PayOS đối soát, báo cáo cơ bản | `WebViewBoundaryTests`, `WebViewCommercialSafetyTests`, `WebViewPaymentReconciliationTests`, `WebViewReportTests`, `WebViewHistoryTests` | Mini+; an toàn giao dịch và dữ liệu không đem làm giới hạn gói |
-| Sao lưu/khôi phục, import menu, user/role, chẩn đoán | `WebViewBackupRestoreTests`, `WebViewDataOnboardingTests`, `WebViewUserTests`, `WebViewDistributionTests`, `SupportDiagnosticsTests` | Mini+; quyền vận hành và lưu dữ liệu vẫn phân theo vai trò |
-| Bàn/khu vực, chuyển/tách/gộp bill | `WebViewFnbRoadmapTests`, `WebViewAuthTablesCustomersRegressionTests`, `WebViewCommercialSafetyTests` | Lite+ |
-| Hồ sơ khách hàng, tìm kiếm/đính đơn/hóa đơn | `WebViewFnbRoadmapTests`, `WebViewAuthTablesCustomersRegressionTests` | Lite+; khác với tích/đổi điểm |
-| Khuyến mãi và coupon | `WebViewPromotionTests`, `DiscountsTests` | Lite+ |
-| Đặt bàn, chờ bàn, đặt cọc | `WebViewReservationTests`, `ReservationTests` | Standard+ |
-| QR khách tự gọi món và quản lý phiên/quầy | `WebViewSelfOrderTests`, `SelfOrderTests` | Standard+; cần kiểm điện thoại/LAN thực |
-| Thiết bị nhân viên phục vụ LAN | `WebViewWaiterTests`, `WaiterOrderingTests` | Standard+; độc lập với QR khách |
-| **POS LAN nhiều register — shared sales/checkout** | `LanSalesBillWorkspace`, `LanPreparedSettlementTests`, `WebViewLanTwoDeviceTests` | **Development-only; incomplete acceptance**: new Client drafts are Server-priced under current price books/service charges; Promotions/customer attachment/coupon rules honor current gates; loyalty points are intent-only and a Server hold is written atomically with its bill; inventory is preflighted then atomically recorded at settlement. Raw remote loyalty Reserve/Release/Earn/Commit/Adjust/Reverse are denied; customer balance reads require lookup and full history requires CustomersManage. Owner release is order-code scoped, independent of prior shift, and atomically blocked during live/unknown payment; manager recovery requires PromotionsManage/open shift/reason and server audit attribution. Over-maximum LAN redemption is unsupported/fail-closed. Exact receipts and existing compensation remain available. Combos, line price/inventory override approvals and kitchen-sent lines remain fail-closed. At the pre-strict checkpoint after commit `fc68be0`, Core full suite was 720/720 PASS and focused App LAN authority/discovery/UI was 170/170 PASS, including a settlement toggle-snapshot regression; the broad counts are historical for the final DTO/adapter. Native Server/Client draft/preparation E2E passed 42/42, 0 skipped on pre-style `fc68be0` payloads (`lan-current-commit-draft-preparation.trx`); after the typography-only asset rebuild, roles passed 42/42, 0 skipped (`lan-current-style-payload-draft-preparation.trx`) before strict draft JSON hardening; this is historical for the final source. Final-source Core `LanDraftBillTests` pass 19/19 and focused App storage/host/workspace/composition selection passes 68/68. Native `LanDraftBill|LanCheckoutPreparation` passes 47/47; the combined 54-case run is 53/54 due one transient unrelated Server local-sale back-button timeout, which passed 1/1 when retried alone on the exact hashes. Every unique scenario has final-payload pass evidence, and the aggregate failure is retained. Exact apphost labels were restored/verified Low after both authorized runs. Independent review found and drove fixes for cross-platform Unknown-interface fallback and inventory-toggle TOCTOU; no remaining actionable findings in reviewed scopes. On final role hashes, six `LanMultiClient` cases passed in the combined run; the remaining Server local-sale UI case passed 1/1 in an isolated retry after one aggregate back-button timeout. All seven scenarios have final-payload pass evidence, with the transient failure preserved. Manual loyalty owner-recovery UAT, repeated/second-network Wi-Fi reliability, physical two-Android concurrency, signed package installation/update/rollback and non-author deployment rehearsal remain pending; a single-device physical WLAN baseline passed 6/1 (multi-device case skipped). A later shared Manrope/title-scale fix passes the Windows design/mobile E2Es (50/50), explicit v3/v4 font/title tests (3/3 on each), and design contract tests (20/20); the current-source physical WLAN/mobile suite has now passed 6 executable cases with the multi-device case NotExecuted; current APK was installed via `install -r` only. Independent manual operator UAT remains open. No package/entitlement tier decision or release claim. |
-| Nhân sự/chấm công/lịch làm | `WebViewWorkforceTests`, `WorkforceTests` | Standard+ |
-| Bảng giá, phụ phí | `WebViewPricingTests`, `PricingTests` | Standard+; quyền `advanced-pricing` mới là đề xuất, chưa khóa route/store |
-| Kho, nguyên liệu, nhà cung cấp, mua/kiểm kê, công thức/giá vốn | `WebViewFnbRoadmapTests`, `WebViewInventoryRegressionTests`, `WebViewInventoryExtendedRegressionTests`, `InventoryTests` | Pro+; thực tế gồm nhiều luồng, không hứa chuyển đổi đơn vị tự động |
-| Tích/đổi điểm | `WebViewPromotionTests`, `WebViewLoyaltyPricingPromotionRegressionTests` | Pro+ |
-| Tổng hợp báo cáo chi nhánh bằng file | `WebViewBranchReportTests`, `WebViewBranchReportExtendedTests`, `BranchReportTests` | Pro+; không phải cloud sync thời gian thực hoặc bằng chứng nhiều chi nhánh trên cùng licence |
+| Menu, catalogue, variants, options, combos, cart, open bills, orders, payment | `UnoProductOptionsAndCombosTests`, `UnoSalesCartAndCheckoutTests`, `UnoVatPolicyAndCheckoutEdgeTests`, `UnoOrdersHistoryAndReportsTests` | Mini+; the whole selling loop is one module, not separate rights |
+| Shifts, cash ledger, void/refund, PayOS reconciliation, basic reports | `UnoReportsShiftCloseAndCashLedgerTests`, `UnoFinancialCorrectionsAndReconciliationTests`, `UnoFinanceAndComplianceTests` | Mini+; transaction and data safety must never be a plan limit |
+| Backup/restore, menu import, users/roles, diagnostics | `UnoBackupAndReceiptPrintTests`, `UnoSettingsHardwareAndBackupTests`, `UnoUsersWorkforceAndPermissionsTests`, `UnoRoleMatrixTests`, `UnoRolesAndPermissionsTests` | Mini+; operational rights stay role-based |
+| Tables/areas, transfer/split/merge, service modes | `UnoServiceModesAndTableBillsTests`, `UnoDiningKitchenAndServiceTests` | Lite+ |
+| Customer profiles, lookup, attach to order/receipt | `UnoCustomersPromotionsPricingTests` | Lite+; profiles differ from points |
+| Promotions, coupons, loyalty | `UnoDiscountsPromotionsLoyaltyTests`, `UnoCustomersPromotionsPricingTests` | Promotions Lite+, loyalty Pro+ |
+| Reservations, waitlist, deposits | covered with the table/service classes plus a reservations class in the same folder | Standard+ |
+| Guest self-order QR and LAN waiter | `UnoLanAndSelfOrderTests` | Standard+; needs real phones and a LAN |
+| LAN multi-register shared sales/checkout | `UnoLanTwoProcessTests`, `UnoLanTwoDeviceWorkflowTests` | Development-only, acceptance incomplete: a Client draft is Server-priced with current price books and service charges, promotions/coupon rules and inventory preflight apply, loyalty is intent-only with a Server-created hold, settlement records stock atomically, and combos, override approvals and kitchen-sent line changes stay fail-closed |
+| Workforce and attendance | `UnoUsersWorkforceAndPermissionsTests` | Standard+ |
+| Price books and service charges | `UnoCustomersPromotionsPricingTests`, `UnoVatPolicyAndCheckoutEdgeTests` | Standard+; `advanced-pricing` is a proposal, not enforced |
+| Inventory, ingredients, suppliers, receipts/counts, recipes/cost | `UnoInventoryAndStockDeductionTests`, `UnoBackofficeManagementTests` | Pro+; several flows, no unit-conversion promise |
+| Points earn/redeem | `UnoDiscountsPromotionsLoyaltyTests` | Pro+ |
+| Offline branch report aggregation | branch-report coverage in `tests/Pos.Core.Tests/BranchReportTests.cs` plus the Uno back-office class | Pro+; not cloud sync and not proof of several branches on one licence |
+| Receipt/label printing and drawer | `UnoReceiptPrinterEndpointTests` | Adapter path proven on Tcp9100/preview; physical paper still open |
+| Startup, auth, session, open shift, narrow window, navigation | `UnoStartupAndAuthTests`, `UnoNavigationAndMenuTests`, `UnoNarrowWindowTests` | Base behaviour for every plan |
 
-## Có test nhưng **không** biến thành lời hứa gói ngay
+## Tested but **not** yet a package promise
 
-- **Bar/bếp:** `KitchenTicketTests` (Core) và `WebViewFnbRoadmapTests.Kitchen_ticket_send_marks_lines_sent_and_allows_additional_ticket_for_new_lines`, `.Kitchen_station_routes_category_and_preserves_ticket_snapshot`, `.Kitchen_board_tracks_progress_reprint_and_cancellation_without_resending_old_quantity` vẫn kiểm `/kitchen`, nút gửi phiếu, lưu/trạng thái/reprint. `src/Pos.App/Components/Layout/NavMenu.razor` cũng còn route `/kitchen`. Chủ sản phẩm nói tính năng đã bỏ; mã/test và mô tả sản phẩm **mâu thuẫn**. Đã gỡ `kitchen` khỏi **bốn gói thuê bao mới và card quảng cáo**, không xóa route/test/licence cũ vì có thể ảnh hưởng dữ liệu đã cấp. Cần quyết định riêng liệu xóa thực sự hay chỉ ngừng bán.
-- **Đơn online:** `WebViewOnlineOrderTests`, `OnlineOrderTests` kiểm neutral local adapter, **không** chứng nhận Grab/ShopeeFood production. Không hiển thị ✓ không điều kiện trên card.
-- **Hóa đơn điện tử:** `WebViewEInvoiceTests`, `SePayEInvoiceProviderTests` có sandbox/reconciliation, chưa có chứng nhận pháp lý/live. Tùy nhà cung cấp, không khóa thuế theo gói.
-- **In hóa đơn/nhãn ly/thiết bị:** `WebViewHardwareSupportTests`, `WebViewCommercialSafetyTests`, `WebViewFnbRoadmapTests` và `CupLabelTests` kiểm preview/TCP emulator; phần cứng hiện trường cần test riêng. Không hứa bao gồm thiết bị hoặc driver.
-- **Tồn tại trong tests ≠ có quyền licence:** `SubscriptionPlansTests` chỉ kiểm catalogue/predicate thuần; POS vẫn chưa áp dụng quyền thuê bao ở route/store/action. Không bật thu PayOS trên host thật trước khi có kiểm từ chối xuyên gói, khách hàng nhập licence và PayOS/SMTP live UAT.
+- **Bar/kitchen:** the route and ticket flow still exist in code and in previously sold licences, while the product owner says
+  the feature is no longer offered. It was removed from all four subscription catalogues and pricing cards; deleting the route,
+  tests or old licences needs a separate compatibility decision.
+- **Online orders:** the neutral local adapter is covered, Grab/ShopeeFood production is **not certified**. Never show an
+  unconditional ✓ on a pricing card.
+- **E-invoicing:** sandbox and reconciliation paths are covered; there is no legal or live certification. Provider-dependent and
+  never tax-gated by plan.
+- **Printing/labels/devices:** preview and TCP emulator are covered; field hardware needs its own test. Never promise hardware or
+  drivers as included.
+- **Existing tests are not licence enforcement:** nothing in the app checks subscription rights at route, store or action level
+  today, so a green suite proves the feature, not the packaging.
 
-## Quyết định giá/trải nghiệm còn thiếu
+## Missing pricing and experience decisions
 
-Lite 69.000đ so với Mini 39.000đ hiện thêm **ba nhóm** (bàn, hồ sơ khách, khuyến mãi), không còn chỉ mỗi bàn. Standard thêm đặt bàn, QR tự gọi món, thiết bị phục vụ LAN, nhân sự và giá nâng cao. Giá là số cấu hình server, không chứng minh giá trị thị trường; cần người phụ trách sản phẩm duyệt trước khi công bố. Nút chọn gói đưa vào `/account?plan=...`, duy trì lựa chọn qua đăng nhập/email, nhưng pilot tắt mặc định không nhận chuyển khoản hoặc tạo đơn. Khi được phê duyệt và bật pilot, tài khoản đã xác minh mới tạo link PayOS; webhook hợp lệ mới cấp licence, không xác nhận thanh toán bằng ảnh chuyển khoản hay browser redirect. Chưa có E2E liên tục từ email thật → thanh toán thật → import entitlement và hành vi quyền bị từ chối trong POS.
+Lite at 69.000 ₫ versus Mini at 39.000 ₫ now adds **three** groups (tables, customer profiles, promotions), not just tables.
+Standard adds reservations, guest QR self-order, LAN waiter devices, workforce and advanced pricing. Every price is server
+configuration; it does not prove market value and needs product-owner approval before publication. Plan buttons deep-link to
+`/account?plan=…` and keep the choice through sign-in/email, but the pilot is off by default and creates no order. When enabled,
+only a verified account can create a PayOS link and only a valid webhook issues a licence — never a transfer screenshot or a
+browser redirect. There is no continuous E2E from real email → real payment → entitlement import → refused in-app action.
 
-No new environment/configuration key, POS schema, data path or installed-app migration in this audit. Hosting still requires the existing `Portal.SubscriptionPrices`, PayOS/SMTP secrets and pilot gate documented in `docs/deployment/CONFIGURATION.md`. On rollback restore approved Portal build/catalogue; never rewrite previously paid periods or perpetual licence data.
+No new environment key, POS schema, data path or installed-app migration comes from this audit. Hosting still needs the existing
+`Portal.SubscriptionPrices`, the PayOS/SMTP secrets and the pilot gate from
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md). On rollback restore the approved portal build and catalogue;
+never rewrite previously paid periods or perpetual licence data.

@@ -1,195 +1,109 @@
-> **LAN cross-register drafts and checkout — 2026-10-09 (Development; manual retest required):** The Server is the authority for all bill money. A Client draft uses current Server price books/service charges, eligible automatic promotions, coupon/customer IDs, loyalty points intent and authorized manual discounts; the Client never submits totals, ledger rows, discount amounts or timestamps. The Server checks current balance/policy and creates the loyalty hold atomically with the draft. LAN redemption above the configured maximum is unsupported; do not use or promise a manager override. If the subscription does not include Promotions, do not expect automatic discounts and do not try to bypass a rejected coupon; new loyalty redemption requires its module. Customer attachment requires the right staff permission and the CustomerProfiles module. Balance lookup requires customer lookup permission; full loyalty history requires CustomersManage. Only staff with PromotionsManage may edit promotion/coupon rules; direct loyalty ledger mutations are not a Client operation. Coupon usage is reserved when checkout is prepared, released when the session is cancelled, and consumed only with the settled order. The loyalty owner may request a pre-payment release by bill/order code after shift rollover; Server checks bill/payment state and records the actual actor/time. Release is allowed only for a voided bill or when the persisted bill no longer contains its Loyalty adjustment; never release a hold under an open discounted bill. A payment in progress or of unknown outcome must never be released. Manager recovery requires PromotionsManage, an open shift and a reason. Exact receipts and already-created reservations remain recoverable after entitlement changes; keep the original bill/device/server and use supported recovery rather than making a replacement bill or collecting again. Inventory-enabled checkout checks current recipes/stock before preparation and records stock movement atomically at settlement; unsupported Client overrides fail closed. Combos, per-line price/inventory overrides, and kitchen-sent lines remain unsupported. If a Server rule/module or result changes, stop and reconcile; never force a total. Previous native protocol tests predate the latest hardening and are historical; automated tests are not manual UAT, WiFi, two-device or hardware acceptance. See [LAN bill test and recovery cases](../testing/LAN-DRAFT-BILL.md) and [shared-page evidence](../testing/LAN-SHARED-UI-PARITY.md).
+# Cashier guide
 
-> **Historical checkpoint — 2026-10-03:** The shared flow was still developing at that point. Its earlier warning that draft/checkout parity had not landed is superseded by the 2026-10-08 entry above; manual US-01/02/25/33 and independent acceptance remain RETEST REQUIRED.
->
-> **LAN sửa ghi chú dòng bill đã lưu — 2026-09-30 (Development, chưa nghiệm thu):** Trên Client LAN, bill `Đang mở` có thể sửa hoặc xóa ghi chú của dòng đã lưu khi nút ghi chú bật, kể cả khi nút +/- của dòng đó bị khóa do ghi chú/options/cấu hình. Không sửa lựa chọn option từ Client. Nếu hiện cảnh báo chưa rõ kết quả, giữ nguyên profile, nối lại đúng server và dùng nút kiểm tra/thử lại; không tạo bill mới, không thu tiền lại, không xóa storage. WebView/Android/hai thiết bị/physical/manual/signed-package vẫn RETEST REQUIRED.
+**Applies to:** app 1.0.0, schema 1 · **Audience:** cashier · **Owner:** Product Operations · **Automated evidence:** Uno E2E
+(see [`../testing/UNO-E2E-STATUS.md`](../testing/UNO-E2E-STATUS.md)) · **Independent manual dry-run:** NOT RUN · **Last
+reviewed:** 2026-12-12
 
-> **LAN ghi chú trên bill đã lưu — 2026-09-30 (Development, chưa nghiệm thu):** Nếu ghi chú của dòng trong bill đã lưu được đổi từ máy chủ/luồng được hỗ trợ, Client LAN sẽ cần tải lại/catch-up để thấy dữ liệu mới. Nếu ghi chú không hiện ngay, không tạo bill mới hay thu tiền lại; dùng làm mới/kết nối lại đúng server và báo hỗ trợ nếu vẫn lệch. Client LAN hiện đã có lát cắt sửa/xóa ghi chú dòng đã lưu khi bill còn Open và dòng có fingerprint; lựa chọn option vẫn chỉ hiển thị, chưa sửa từ Client; chưa hỗ trợ chuyển/gộp/tách. WebView/Android/hai thiết bị/manual vẫn RETEST REQUIRED.
->
-> **Giữ bàn cho giỏ chưa lưu — 2026-09-30:** Khi chọn bàn, ứng dụng phải được server xác nhận giữ bàn trước khi cho gửi đơn. Nếu báo bàn vừa được thiết bị khác chọn, tải lại và chọn bàn khác; không cố ghi đè. Khi đổi bàn, hệ thống chuyển quyền giữ nguồn→đích trong một giao dịch. Khi chọn **Mang đi** hoặc xóa giỏ, chờ xác nhận nhả bàn. Nếu mất mạng và trạng thái chưa rõ, giữ nguyên giỏ, nối lại đúng server rồi kiểm tra; không mở giỏ khác trên cùng bàn. Bill chỉ được lưu khi reservation của đúng người/ca còn hiệu lực. Manual UAT Windows/Android/hai thiết bị vẫn RETEST REQUIRED.
->
-> **LAN sửa số lượng đơn đã lưu — 2026-09-30 (Development, chưa nghiệm thu):** Với bill `Đang mở`, dùng nút +/- trên dòng món; không giảm dòng cuối cùng về 0. Nếu xuất hiện **Kiểm tra và thử lại sửa đơn**, giữ nguyên dữ liệu thiết bị, kết nối lại đúng máy chủ và bấm nút này: client kiểm receipt trước rồi chỉ thử lại cùng yêu cầu cũ. Không tự tạo đơn mới, khóa/thu tiền hoặc xóa dữ liệu ứng dụng khi chưa xác nhận kết quả. Nếu báo trạng thái lưu hỏng, máy chủ khác hoặc nhiều thao tác chưa rõ, dừng bán trên client và gọi hỗ trợ. Ghi chú trên dòng đã lưu có fingerprint có thể sửa/xóa từ Client khi bill còn Open; lựa chọn option vẫn chỉ **xem được**. +/- vẫn bị khóa cho dòng có ghi chú/lựa chọn, dòng trùng món hoặc điều chỉnh giá. Chuyển/gộp/tách bill chưa được hỗ trợ. US-02/US-33: RETEST REQUIRED.
->
-> **LAN hủy phiên thanh toán chưa có giao dịch — 2026-09-30:** Chỉ dùng **Hủy phiên chưa có giao dịch** khi bill đang `Đang thanh toán` nhưng chưa ghi nhận dòng thanh toán thành công. Client gửi một yêu cầu có revision tới server; không coi mất mạng là thành công. Nếu kết quả chưa rõ, giữ nguyên màn hình và chọn **Kiểm tra hủy phiên** sau khi nối lại đúng server; không sửa bill, thu tiền hoặc xóa dữ liệu ứng dụng trước khi đối soát. Server sẽ từ chối nếu bill/bàn đã đổi, có order đã trả hoặc payment session đã có giao dịch. Manual UAT vẫn RETEST REQUIRED.
->
-> **LAN cash restart recovery — 2026-09-30:** If a LAN Client restarts after pressing **Thu tiền mặt**, the cash screen may show an unresolved payment. Do not take another payment or change the tender. Press **Kiểm tra kết quả thanh toán** after reconnecting to the same server. If the app says the stored payment belongs to another server or is unreadable, stop selling on that client and call support for reconciliation; do not delete app data unless instructed. Manual UAT remains RETEST REQUIRED.
+> Screen names and messages appear in Vietnamese because the application ships in Vietnamese. Configuration details live in
+> [`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md).
 
-
-> **Historical LAN cash-only prototype note — 2026-09-30:** This described the early payment slice only; it is superseded for automated Windows flows by the shared cash/QR/EDC/split and cross-register bill tests linked above. It remains correct that provider/terminal hardware, printer/drawer, refund and manual UAT are not accepted by those synthetic tests.
-# Hướng dẫn Thu ngân
-
-## Hình thức phục vụ `Tại chỗ`, VAT đã gồm trong giá, và bản quyền — 2026-10-27, bản phát triển/schema 1
-
-**Hình thức phục vụ** nằm ở ô *Hình thức phục vụ* trên màn bán hàng: `Mang đi`, `Tại chỗ` (khách ngồi tại quán nhưng chưa gán bàn) hoặc một bàn cụ thể. `Tại chỗ` luôn có, kể cả khi quán chưa tạo khu vực/bàn nào, không cần module bàn và không đổi trạng thái bàn nào. Khi quán **chưa có bàn nào** (đọc danh mục bàn thành công), giỏ mới tự mặc định `Tại chỗ`; nếu có bàn hoặc không đọc được danh mục thì mặc định `Mang đi`. Quán chỉ bán mang đi nên giữ `Mang đi`, vì `Tại chỗ` dùng bảng giá/phụ thu của kênh tại chỗ. Đổi giữa `Mang đi` và `Tại chỗ`/bàn giữ nguyên món nhưng tính lại giá và **nêu tên** giảm giá bị bỏ; đổi giữa `Tại chỗ` và bàn không đổi tiền và giữ giảm giá. Rời bàn quay về `Tại chỗ`. Bill đã lưu hoặc đang thanh toán giữ hình thức đã chọn; đơn giao hàng (online) hiển thị `Giao hàng` chỉ đọc. Tên hình thức được in trên phiếu bếp, tem ly (`Bàn: Tại chỗ`) và hóa đơn (`Phục vụ: …`). Gọi món qua phục vụ LAN và QR vẫn gắn với bàn; muốn chuyển/gộp bàn thì gán bàn cho bill trước.
-
-**VAT**: quản lý chọn *Chưa gồm VAT* (cộng thêm thuế — như trước) hoặc *Đã gồm VAT* (giá nhập là giá khách trả: giá 25.000 ₫ VAT 10% thu 25.000 ₫, trong đó VAT 2.273 ₫). Khi VAT bằng 0% dòng VAT được ẩn trên giỏ, thanh toán, hóa đơn và chi tiết đơn (dữ liệu vẫn lưu). Đổi cách tính cần xác nhận, không tự đổi số tiền trong thực đơn, và chỉ áp dụng cho đơn mới; bill đang mở/đơn đã bán giữ chính sách cũ. Nếu máy khách LAN báo "Chính sách VAT trên máy chủ vừa thay đổi", kiểm tra tổng mới rồi lưu lại.
-
-**Bản quyền**: ứng dụng không còn khóa bán hàng hay chức năng theo bản quyền/thời gian dùng thử; trang Hỗ trợ chỉ hiển thị thông tin. Owner Product Operations; manual UAT **RETEST REQUIRED**.
-
-## Thao tác dưới giỏ hàng — 2026-10-26, bản phát triển/schema 1
-
-Các nút phụ nằm trong lưới hai cột; **Hoàn tất** vẫn chiếm trọn hàng. **Thành viên** chỉ hiện khi bật khách hàng, có module và quyền tra cứu; khi đã gắn khách, nút hiện tên khách. **In tem ly** và nút in/in lại từng món chỉ hiện khi cấu hình in tem đã bật và thiết bị hỗ trợ. **Gửi bar/bếp** chỉ hiện khi có module và dịch vụ bếp. **Chuyển bàn** chỉ hiện khi bật quản lý bàn, có module và đơn đang gắn bàn. Không có bàn thì không còn nút mờ “Chưa chọn bàn”. Kết quả/lỗi gửi bếp và in tem hiện riêng bên dưới, không ẩn nội dung lỗi dài.
-
-**Giảm giá** thủ công và **Bill đang mở** là nghiệp vụ cơ bản: tắt khuyến mãi/coupon không tắt giảm giá được phép. Nút trống giỏ hoặc đang bận có thể tạm khóa; khác với tính năng bị tắt, vốn không xuất hiện. Sau khi quản lý lưu cấu hình, vào lại màn bán hàng để nạp trạng thái mới. Client LAN chưa hỗ trợ in tem thì không hiện nút in, không dùng cài đặt máy in cục bộ để giả lập hỗ trợ. Không đổi tiền/thuế, dữ liệu đơn hoặc schema. Owner Product Operations; manual UAT **RETEST REQUIRED**, chưa có nghiệm thu phần cứng/Android.
-
-## Điều hướng màn hình nhỏ — Development 2026-10-04
-
-Dưới 768px, dùng thanh dưới để mở nhanh các chức năng được cấp quyền; nút **Chức năng** mở toàn bộ chức năng còn lại theo nhóm. Không còn nút hamburger. Mỗi ô là một liên kết; màn hình Chức năng cũng hiển thị tài khoản, vai trò/ca và **Đăng xuất**. Trên màn hình rộng từ 768px, tiếp tục dùng thanh bên; nếu đang ở Chức năng khi mở rộng cửa sổ, app về trang được phép. Checkout không có thanh dưới.
-
-Số tab phụ thuộc quyền, licence và tính năng được bật — không phải tài khoản nào cũng có bốn tab nghiệp vụ. Chức năng bị ẩn không thể mở bằng cách gõ URL để vượt quyền. Nếu thanh dưới hoặc tiêu đề không theo trang đang mở, dừng thao tác và báo hỗ trợ; không tạo lại bill hoặc thu tiền lần hai. Bản cập nhật kiểu chữ ngày 2026-10-10 (font Manrope đi kèm và tiêu đề thống nhất 20px) không đổi nghiệp vụ thu tiền, cấu hình, dữ liệu hay bản sao lưu. Windows WebView đạt 50/50 và kiểm tra kiểu chữ v3/v4 đạt 3/3 mỗi host; bộ physical Android hiện tại đạt 6 ca / 1 ca cần máy thứ hai, gồm FieldError và giữ chạm dock. Đây là bằng chứng tự động, không thay UAT độc lập; bàn phím mềm, TalkBack, safe-area và UAT đào tạo vẫn chưa xác minh. US00/01/02/33/34 navigation: **RETEST REQUIRED**. Chi tiết: [nghiệm thu mobile navigation](../testing/MOBILE-NAVIGATION-E2E.md).
-
-> LAN options — bản phát triển/schema 1 (Development/Product QA): bill đang mở có nút **Sửa lựa chọn** cạnh dòng món. Chọn trong danh sách tìm kiếm; nhóm chọn nhiều cho phép thêm từng lựa chọn và bấm **Bỏ** để gỡ. Nhóm không bắt buộc có thể bỏ hết; nhóm bắt buộc phải chọn đủ. Lỗi hiển thị ngay dưới nhóm. Bấm **Lưu lựa chọn**, đợi kết quả máy chủ. Nếu chưa rõ kết quả, chỉ dùng **Kiểm tra và thử lại sửa đơn**; không tạo thao tác mới. Không coi cập nhật danh mục hay thông báo đồng bộ là xác nhận sửa đơn. Luôn chờ kết quả/receipt của máy chủ; không xóa dữ liệu máy khách khi còn yêu cầu chưa xác nhận. Chưa nghiệm thu thao tác options trên thiết bị thật.
-
-> **LAN Client lưu bill chưa rõ kết quả — bản phát triển (2026-10-11):** Nếu trang bill báo **“Chưa rõ kết quả lưu bill”**, giữ nguyên giỏ và hồ sơ ứng dụng; không bấm **Bill mới**, chọn bill khác hoặc tạo thao tác lưu mới. Trang vẫn cập nhật danh sách bill nhưng giữ cảnh báo và khóa chuyển bill. Khi đã nối lại đúng Server, bấm **Lưu bill hiện tại / làm mới** để đối soát đúng yêu cầu đã lưu; Client dùng receipt hiện có, không tạo mã mới. Nếu vẫn chưa rõ, dừng và nhờ hỗ trợ đối soát bill/receipt trên Server; không xóa dữ liệu hay SecureStorage. Schema 1; không đổi cấu hình, bản sao lưu hoặc installer. App component/workflow 31/31; đã chuẩn bị cặp Debug hiện hành nhưng WebView E2E chưa hoàn tất (Server thoát trước khi giao diện mở), manual UAT chưa nghiệm thu. Xem [kịch bản thử LAN](../testing/LAN-DRAFT-BILL.md).
-
-**Applies to:** current development build · **Schema:** 1 · **Owner:** Product Operations · **Automated evidence:** 2026-10-08 · **Independent manual dry-run:** NOT RUN
-
-## Sau bản cập nhật thư viện giao diện (2026-09-28)
-
-Không đổi thao tác thu ngân hoặc cấu hình. Bản build Windows mới lấy thư viện giao diện từ nguồn vendor của dự án, vẫn dùng CSS Tailwind v4. Sau khi cập nhật và mở lại ứng dụng, kiểm tra tìm món/danh mục, thêm vào giỏ, chọn bàn, nhãn và trạng thái nút bị khóa trước khi bán; nếu hiển thị sai thì ngừng thao tác, giữ nguyên dữ liệu và báo quản lý để kiểm tra bộ DLL/CSS/JS cùng phiên bản. Không lặp thanh toán khi chưa xác minh trạng thái đơn. Kiểm thử WebView tự động 3/3 chỉ bao phủ giỏ hàng, nhãn cài đặt, chọn bàn và khởi động lại; kiểm thử thủ công/thiết bị cài đặt chưa chạy. Owner Product Operations, schema 1; xác minh độc lập: chưa.
-
-## Khi nào dùng và quyền
-
-Dành cho **Thu ngân**. Quyền tối thiểu điển hình: `SalesAccess / SalesCheckout`; quản lý phải cấp theo nhiệm vụ, đăng xuất/đăng nhập lại sau khi đổi role. Action bị ẩn hoặc **Không có quyền truy cập** là fail-closed, không phải lỗi cần lách.
-
-## Quy trình chuẩn
-
-Đăng nhập, mở ca, chọn món/khách/bàn, áp dụng ưu đãi được phép, thanh toán, in lại có đánh dấu và đóng ca.
-
-1. Xác nhận đúng người dùng, cửa hàng, ngày nghiệp vụ và ca; không dùng chung tài khoản.
-2. Đọc badge/trạng thái trước action. `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified` và `No-Go` cần xử lý theo nghĩa hiển thị.
-3. Thực hiện action một lần, chờ kết quả, rồi xác minh cả UI và dữ liệu/report/audit liên quan.
-4. Nếu app restart hoặc mạng mất, mở lại record hiện có; không tạo record thay thế trước khi xác định trạng thái cũ.
-5. Cuối công việc, bàn giao trạng thái chưa xong và correlation/order/reference đã che PII.
-
-## Không được làm
-
-Không thu lại khi QR/provider là Pending hoặc Unknown; không void/refund hay override khi thiếu quyền. Không gửi database, token, mật khẩu, SĐT/email thật, endpoint nội bộ hoặc ảnh chưa che cho bên ngoài. Không xóa ledger lịch sử để sửa chênh lệch.
-
-## Lỗi thường gặp và xử lý an toàn
-
-- **Validation:** sửa đúng field được báo; không refresh liên tục hoặc nhập dữ liệu thật để thử.
-- **Pending/Unknown:** tra cứu provider/record hiện có; dừng thu hoặc phát hành lại cho tới khi có kết quả xác định.
-- **Mất mạng/thiết bị:** kiểm tra nguồn/cáp/media/config đã duyệt, retry đúng một lần; local counter không liên quan vẫn hoạt động.
-- **Conflict/record đã đổi:** tải lại, so sánh revision/trạng thái, áp dụng lại thay đổi có chủ đích.
-- **Access denied:** liên hệ quản lý; không mượn tài khoản. Gửi support correlation ID và diagnostic đã redaction khi được yêu cầu.
-
-## Bài thực hành và tiêu chí đạt
-
-**Bài tập:** Hoàn tất một đơn tiền mặt và một đơn QR sandbox; xử lý validation và recovery mà số tiền, receipt và báo cáo khớp.
-
-Đạt khi học viên tự hoàn tất flow, giải thích các badge quan trọng, giữ nguyên miền không liên quan, biết stop condition/escalation và không để lộ PII/secret. Người đào tạo ghi kết quả vào [TRAINING-AND-HANDOVER.md](TRAINING-AND-HANDOVER.md).
-
-## Offline, provider và thiết bị
-
-Các flow local tiếp tục khi cloud/provider không dùng được trừ action vốn cần provider. Preview/loopback chỉ chứng minh software path; thiết bị và provider production cần sign-off. Cấu hình xem tại [CONFIGURATION.md](../deployment/CONFIGURATION.md), xử lý sự cố tại [RUNBOOKS.md](../support/RUNBOOKS.md).
-
-
-### 2026-10-01 — LAN saved-line removal development checkpoint (Development / schema 1)
-
-Separate remove-line command carries exact command ID, bill revision, line index and fingerprint. Server removes only an observed safe New line from an owned Open table bill with at least two lines; no paid/payment session, bill-level pricing adjustments or unsafe prepared/combo/override lines. It never removes the final line or voids a bill. Bill, audit, exact actor/shift receipt and workspace hint commit atomically; replay does not repeat effects. Added SalesAccess/open-shift/Sales+Tables guarded `/api/v1/bills/remove-line` and `/receipt`, pinned/configured adapters and exclusive typed LineRemoval secure intent. No operator UI yet: removal is NOT an accepted client workflow; add-line, final-line lifecycle, transfer/merge/split remain open.
-
-Evidence: focused Core OpenBill/Workspace/BillOperation **42/42** (`lan-remove-core-final.trx`) includes configured duplicate-product selector, full-line removal, rollback on journal failure, replay, actor/exact-payload scope, stale revision and final-line refusal. App storage/host/deployment **38/38** (`lan-remove-storage-host-lazy.trx`) includes actual removal-intent serializer roundtrip, but no dedicated remove API interaction test. Windows build 0 warnings/errors. Earlier App 37/38 exposed eager SecureStorage initialization in constructor; fixed lazy access and rerun passed. Initial build/test commands timed out; completed builds and fresh no-build runs supply evidence, not timeout itself.
-
-Manual US-02/US-33 remain **RETEST REQUIRED**. WebView, visual/two-device, Android, physical LAN, device-bound encryption, independent review, signed package and UAT NOT RUN. Next: remove UI/exact recovery/API tests, then add-line parity, transfer, merge, split. Config/env/secret/installer changes: **No impact**. Existing SQLite backup includes new lazy `lan_bill_line_removal_commands`; do not roll back or erase client storage before unresolved intents are reconciled. Update matching Server+Client and restart; older clients do not understand LineRemoval intent. Support: retain profile and reconcile original command/receipt; never infer success from disconnect or manually clear pending state.
-
-### 2026-10-01 — removal UI/recovery follow-up (Development/schema 1)
-
-Supersedes removal-checkpoint UI/API gaps above: saved Open bill now offers destructive, accessible remove action with explicit AlertDialog confirmation. Confirmation stores exact revision/index/fingerprint intent before POST; unknown result queries exact receipt, restart requires explicit “Kiểm tra và thử lại sửa đơn”, and retry preserves original ID. Final-line control disabled; server independently refuses empty bill. Configured/duplicate-product line removal selects by fingerprint, not product ID. Other edits/payments remain blocked while recovery is unresolved.
-
-Focused App page/real-storage/pinned-HTTPS-host **58/58 PASS** (`lan-remove-ui-host-final.trx`); includes no POST before confirmation, persistence before POST, lost-response receipt, absent-bill restart recovery, real-host commit/replay/mismatched receipt/final-line refusal. Initial 50/51 UI run expected automatic restart lookup incorrectly; changed test to explicit operator recovery, final run green. Windows App build 0 warnings/errors; test build one pre-existing CS0067 warning. Mechanical detector `[]`; not visual acceptance. Core removal 42/42 evidence remains prior checkpoint. Independent review, WebView/two-device, Android, physical LAN, signed distribution and UAT NOT RUN; US-02/US-33 **RETEST REQUIRED**. Next: add-line parity, final-line void lifecycle, transfer, merge, split. No config/env/secret/installer/backup-format impact.
-
-Manual retest: confirm/cancel full configured-line removal; verify final-line/locked/prepared controls and server conflict; deny missing SalesAccess/shift/Tables entitlement; restart unresolved intent, disconnect/retry without duplicate deletion, verify other client refetch plus audit/total downstream; clean test bills using supported server workflow, never delete pending storage. Trainer: nút thùng rác xóa toàn bộ số lượng một dòng, cần xác nhận; mất mạng không có nghĩa đã xóa. Bấm kiểm tra yêu cầu cũ trước thao tác mới, không xóa dữ liệu ứng dụng. Hardware/payment peripherals: No impact to routing.
-
-### 2026-10-01 — saved-bill add-line store checkpoint (Development/schema 1)
-
-Implemented `LanAddBillLineCommand` and `ILanBillLineAdditionStore`, not mounted on API or UI yet. Client supplies product/option IDs, quantity and note only; server derives catalogue labels/prices, validates required/active selections and product/category visibility, rejects payment/ownership/revision and unsafe pricing/prepared-line states. Identical safe lines may merge; quantities bounded to 100 and bill to 256 lines. Mutation, actor/shift-scoped exact JSON receipt, audit and workspace hints commit together; replay precedes current-state validation. New lazy table `lan_bill_line_addition_commands` stays in server SQLite backup.
-
-Focused Core OpenBill/workspace/resolver selection **32/32 PASS**, `lan-add-store-final.trx`: authoritative option price, required selection denial, fault-trigger rollback of bill/audit/events/receipt, exact replay, changed-ID payload denial, wrong actor/shift lookup, stale CAS and concurrent two-store one-winner/one-conflict with single receipt. Direct self-review checked AddConfigured merging and prepared/pricing guards; independent review NOT RUN. No App/role build or WebView evidence for addition. Existing removal evidence unchanged. Feature not Done: next add-line API/transport, typed durable intent and editor, API/storage/page tests; then final-line void, transfer, merge, split.
-
-No new configuration/environment/secret/installer property. Matching Server/Client deployment not ready for this capability; no endpoint exposed, operator/training and peripheral behavior unchanged. Backup impact: receipt table included normally; rollback to older binaries cannot recover future addition intents, so reconcile before downgrade once UI exists. Support: no operator add-line recovery instructions yet because UI unavailable. US-02/US-33 remain RETEST REQUIRED; add-line manual checklist pending API/UI completion: required/disabled options, hidden product, permission/shift denial, restart/lost reply, conflict, audit/total/refetch and cleanup. Android, physical LAN, signed packages and independent manual UAT NOT RUN.
-
-### 2026-10-01 — add-line API/client recovery/editor (supersedes store-only checkpoint)
-
-Development/schema 1; owner: feature author; last automated verification 2026-10-01. `POST /api/v1/bills/add-line` and `/add-line/receipt` now require live SalesAccess, open shift and Sales/Tables entitlement. Pinned transport validates exact receipt scalars and option-ID sequence. Typed `LineAddition` intent uses existing endpoint/pin-bound `pos.lan.client.bill-edit-intent.v1`; payloads must be exclusive, save precedes POST, invalid storage blocks sales, lost responses query exact receipt or retry original CommandId. Shared options dialog now supports saved Open-bill “Thêm món”: searchable catalogue, quantity 1–100, note <=500 chars, required/active options and field-local errors. Server retains authority over prices/state.
-
-Evidence: previous fresh Core **32/32** (`lan-add-store-final.trx`); App host/page/storage/deployment/design selection **105/105** (`lan-add-app-verified-final.trx`). Covers pinned API add/replay/stale conflict/current revision/exact option receipt/module denial, actual ConfiguredLanClient serializer restart/exclusive payload/overwrite prevention, editor invalid product/quantity/required options, save-before-POST, storage-failure block, unresolved same-ID retry and absent-bill receipt recovery without POST. Windows Local-role app build succeeded 0 warnings/errors before final icon-only correction. Test build has existing CS0067 warning. Final no-build run reused those new assemblies; source icon contract checked final `x` correction. Earlier combined command timed out only after both builds completed, before tests; earlier 1-failure design runs are superseded. Icon audit now reads bundled vendor catalogue, not an external sibling checkout; release-payment icon changed from unsupported undo-2 to bundled x. Detector returned []; git diff --check clean.
-
-Manual self-review: checked catalogue IDs/prices, exact list comparison, enum append compatibility, exclusive payload guards, merged quantity bounds, pending-intent disabling and shared create/edit layout. Independent review, visual desktop/narrow screenshots, new role packages, WebView/two-device addition, Android, physical LAN, signed packages/peripherals and manual UAT NOT RUN. Focused tests suffice for bounded command/storage/component regressions, not end-to-end deployment/visual acceptance. US-02/US-33 RETEST REQUIRED, including changed release-payment icon surface. Full E2E intentionally deferred per targeted-test policy. Remaining order: final-line void lifecycle, transfer, merge, split, other LAN workflows; add/remove parity still restricted by existing unsafe-line/pricing guards.
-
-Operator/trainer: chọn “Thêm món” ở đơn đang mở → chọn món, số lượng, ghi chú và lựa chọn → “Thêm món”. Không coi mất mạng là thành công. Dùng “Kiểm tra và thử lại sửa đơn”; không tạo yêu cầu khác, xóa dữ liệu máy khách hay đổi máy chủ/pin khi còn yêu cầu chưa rõ. Máy chủ có thể từ chối vì đơn bị khóa, danh mục thay đổi hoặc bản sửa khác đã thắng; tải lại và quyết định rõ trước yêu cầu mới.
-
-Manual retest (authoritative Server + two Clients, supported package/schema recorded with evidence): (1) add plain/configured line and verify server total, audit and other-client refetch; (2) empty product, 0/101/noninteger quantity, >500-char note, missing required/retired/archived options/product/category; no commit; (3) no permission/closed shift/Sales-only licence; commands and receipts denied; (4) disconnect after commit, restart same client profile, recover exact receipt; exactly one addition and no client database; (5) simultaneous same-revision adds produce one commit/one explicit conflict; no silent overwrite; (6) failed storage blocks POST, prepared/adjusted/payment bill remains unchanged; (7) clean test data only after all pending intents reconciled. Check desktop/narrow layout, keyboard labels and both add/edit dialog modes. PASS can only be restored after confirmed required manual retest.
-
-Configuration: no new env/config/secret/default/restart property; existing intent key extended with LineAddition. Deployment requires matching Server/Client update and restart before enabling capability; signed release not verified. Backup includes lazy server `lan_bill_line_addition_commands` normally; client intents remain SecureStorage, never authoritative backup. Reconcile pending edits before update/rollback; older binaries cannot recover LineAddition and must not clear that state. Support: preserve server/profile/pin and intent, check exact receipt with same actor/shift, never edit SQLite/erase SecureStorage to force success. Hardware/payment routing: No impact reviewed; financial downstream changes only when subsequently paid, not from adding an Open-bill line.
-
-### 2026-10-01 - LAN final-line void
-
-Development/schema 1; owner Development/Product QA; automated verified 2026-10-01, manual NOT RUN. Trong đơn đang mở còn một dòng, chọn Hủy đơn và trả bàn; Giữ đơn bỏ qua, xác nhận hủy toàn bộ số lượng nhưng giữ lịch sử. Chỉ hoàn tất khi máy chủ xác nhận. Không dùng cho món đã gửi chế biến, combo, tiền cọc/đặt bàn, điều chỉnh giá hoặc giao dịch đã thanh toán. Mất phản hồi: Kiểm tra và thử lại sửa đơn; giữ profile/máy chủ/pin, không xóa dữ liệu hoặc tạo yêu cầu mới trước đối soát. Xung đột: tải trạng thái máy chủ rồi quyết định lại. See [acceptance and recovery guide](../testing/LAN-FINAL-LINE-VOID.md). US-01/02/33 require manual retest; focused automation not release approval.
-
-### 2026-10-01 - LAN saved-bill transfer
-
-Development/schema 1; owner Development/Product QA; automated verified 2026-10-01, manual NOT RUN. Trong đơn đang mở, Chuyển bàn -> tìm Bàn đích trống -> Xác nhận chuyển bàn; giữ nguyên món/tổng, bếp chỉ có thông báo điều phối, không gửi món lại. Mất phản hồi: Kiểm tra và thử lại chuyển bàn trong hộp thoại, hoặc Kiểm tra và thử lại sửa đơn sau khi đóng/khởi động lại. Đóng không hủy yêu cầu đang đối soát. Xung đột: đóng, đọc trạng thái tải lại, chọn lại đơn/bàn trước quyết định mới. Không xóa dữ liệu, đổi máy chủ/pin hoặc chuyển bằng ID mới khi chưa rõ. Bàn có khách cần gộp; giao dịch/đặt bàn/tiền cọc dùng quy trình máy chủ phù hợp. See [transfer acceptance/recovery guide](../testing/LAN-BILL-TRANSFER.md). US-01/02/33 RETEST REQUIRED; automation not release approval.
-
-### 2026-10-01 - restricted LAN saved-bill merge
-
-Development/schema 1; owner Development/Product QA; automated verified 2026-10-01, manual NOT RUN. Chọn Gộp đơn trên nguồn -> tìm Đơn đích trên bàn khác -> Xác nhận gộp đơn. Nguồn đóng/trả bàn, giữ dòng/giá; không gửi bếp làm lại. Mất phản hồi: Kiểm tra và thử lại gộp đơn trong hộp thoại hoặc Kiểm tra và thử lại sửa đơn sau đóng/khởi động lại. Đóng không hủy yêu cầu đang đối soát. Xung đột cần đóng, đọc trạng thái tải lại và chọn lại; không tạo ID mới/xóa dữ liệu/đổi máy chủ hoặc thu tiền khi chưa rõ. Khác khách/VAT/kênh/chi nhánh, discount/service-charge/đặt bàn/cọc/giao dịch cần quy trình máy chủ. See [merge acceptance/recovery guide](../testing/LAN-BILL-MERGE.md). Payment-provider configuration: No impact reviewed; existing kitchen routing still needs hardware UAT. US-01/02/33 RETEST REQUIRED; no release approval.
-
-### 2026-10-01 — LAN split editor (partial verification)
-
-Split dialog now selects available target via PosCombobox and quantities per fingerprinted line, validates target/selection/nonempty source, persists typed intent before submission and offers same-intent recovery. Completion/direct rejection clears source/target observations; user must choose again. App storage/page 72/72 PASS (lan-split-editor-initial.trx), including dedicated invalid-input interaction; Impeccable detector []. No successful split page/HTTP/restart/kitchen/VAT or viewport evidence yet. Manual guide docs/testing/LAN-BILL-SPLIT.md records cases and limits. Matching binaries/restart, no new configuration/secret/key, normal server SQLite backup includes lazy receipt ledger; no rollback with pending Split to older client. US-01/02/33 RETEST REQUIRED; independent/WebView/Android/physical/hardware/signed/manual acceptance remains open. Next dedicated successful/recovery and API coverage, kitchen/VAT/inventory guard, final docs/review.
-
-### 2026-10-01 — cash commit uses authoritative tender resolver
-
-Development/schema 1; owner Development/Product QA. Cash transaction now constructs its payment session through `LanCheckoutTenderResolver` using the server cart total/snapshot and authenticated actor/shift. Existing cash wire command, exact JSON receipts and schema unchanged. Extended regression checks line method/source/amount/tender/change and actor/shift isolation plus changed-command-ID payload rejection. Core resolver + cash atomic/fault/replay tests **17/17 PASS**, `lan-tender-cash-integration.trx`. Self-review confirms resolver runs inside transaction after support/underpayment guards and before financial writes. Independent review NOT RUN. No EDC endpoint/client support yet. No configuration, secret, installer, schema or backup-format impact; matching server update required, unresolved client intents must remain intact. Focused tests cover transaction rollback, after-commit replay and ledger cardinality; full E2E not run. Previous cash WebView evidence is historical, RETEST REQUIRED for cash checkout and lost-response restart (US-33); manual payment cases remain RETEST REQUIRED until confirmed. Recommended follow-up: rebuild both roles and rerun focused cash/restart WebView plus manual cash UAT. Android, physical LAN, EDC/hardware and signed deployment NOT RUN. Next distinct EDC/split command + atomic receipt and manual-confirm permission.
-
-### 2026-10-01 — independent EDC/split checkout store (NOT mounted)
-
-Development/schema 1; owner Development/Product QA; automated verified 2026-10-01. Added distinct `LanCheckoutPaymentCommand` / `ILanCheckoutPaymentStore`; request contains allocation/reference but no actor or authoritative total. `SqliteOrderStore` shares the cash transaction pipeline, rejects wrong allocations and stale/unsafe bills, computes total from server snapshot, commits order/session/bill/table/audit/workspace/ledger/receipt atomically. Independent EDC uses Manual Card source, never QR/provider proof. Only cash portion writes CashSale/Change. Results reuse existing result shape: Tendered means CASH tendered, Change means CASH change; Total remains full authoritative total. Exact normalized checkout receipt is type-separated with `checkout.v1:` in existing ledger; same UUID across cash/checkout cannot replay as the other command. Actor/shift scoped recovery, changed reference/payload rejection, before/within/after-commit fault recovery covered. Core resolver/cash/checkout/workspace **29/29 PASS**, `lan-checkout-store-final2.trx`; initial run 28/29 exposed writer-inventory delegation gap, fixed by checking both public entrypoints and actual shared transactional implementation. Self-review only; independent review NOT RUN. No host/DI/client admission and no claim EDC usable. Next: checkout + manual-confirm permissions/API, exact recovery transport, durable client intent/UI, concurrency/EDC UAT. No new config/environment/secret/installer/schema/backup format; existing cash receipt compatibility retained. Matching server build/update required; never erase pending client intents. US-33 cash/restart remains RETEST REQUIRED; WebView/physical/Android/signed/hardware/manual gates NOT RUN. Targeted domain transaction tests sufficient for store development only; focused cash/restart and new EDC WebView deferred, not passing evidence.
-
-### 2026-10-01 — checkout API / pinned transport (development only)
-
-Development/schema 1; owner Development/Product QA. `POST /api/v1/payments/checkout` and `/receipt` now mount only when cash store also implements `ILanCheckoutPaymentStore`; same existing `SalesCheckout`, open shift and Sales+Tables license guard as cash. Local independent EDC also uses SalesCheckout; no invented extra permission. Checkout command requires `ConfirmedIndependentEdc=true` (default false, rejected before mutation); this is staff attestation of independent EDC success, NOT provider evidence or automated hardware verification. Transport exposes `LanPinnedClient.PayCheckoutAsync` / `FindCommittedCheckoutPaymentAsync`, unknown response stays null and exact recovery requires Replayed. Not yet on ConfiguredLanClient/ILanBusinessClient or operator UI; no production EDC parity claim. API inventory now includes both routes. Real pinned-host test verifies anonymous/unconfirmed refusal, cash+EDC commit, exact receipt, changed reference rejection and Manual Card session. App host/routes **10/10 PASS** `lan-checkout-host-final.trx`; Core tender/cash/checkout **23/23 PASS** `lan-checkout-confirm-core.trx`. Self-review only; dedicated missing-permission/closed-shift/module-denial checkout, concurrency, independent review and WebView still open. No config/env/secret/installer/schema/backup-format change; match server/client binaries, preserve all pending intents. Existing cash checkout/restart US-33 RETEST REQUIRED; physical EDC/Android/LAN/signed/manual UAT NOT RUN. Focused tests prove API/store development only; full E2E deferred until durable client wiring. Next denial/concurrency regressions, then durable checkout intent/adapter/UI.
-
-### 2026-10-01 — durable checkout storage / adapter foundation
-
-Development/schema 1, owner Development/Product QA. `ILanCheckoutPaymentIntentStore` DI alias and ConfiguredLanClient checkout delegates now present; ILanBusinessClient exposes fail-closed checkout/receipt methods. Separate SecureStorage `pos.lan.client.checkout-intent.v1` holds version 1 exact independent-EDC/split command, endpoint, certificate pin and SavedAt; no token or local success. Save validates integer VND, positive EDC allocation, explicit confirmation, bounded IDs/text/reference, rejects changed intent even with same CommandId, and serializes save/clear per client instance. Malformed/oversized/version/confirmation-invalid or wrong-server payload cannot be overwritten or cleared by command ID. Matching ID only clears valid binding. App storage+deployment **30/30 PASS** (`lan-checkout-storage-final.trx`): eight checkout cases test restart, exact-intent protection, endpoint/pin mismatch, invalid payload and concurrent-save exclusion using real ConfiguredLanClient serializer with memory ISecureStorage adapter, NOT device encryption. Direct self-review only, independent review NOT RUN. UI does not yet save/load/reconcile this key or expose EDC controls; do NOT deploy/use checkout as operator workflow before pending-intent arbitration and recovery UI land. No new env/config/installer/schema/backup format; key is client device state, absent from server backups, preserve profile and matching server/client updates. Next startup competing-intent arbitration, recovery and EDC editor; then focused WebView/lost-response restart. Full E2E deferred until UI exists; device SecureStorage/Android/physical LAN/signed/EDC hardware/manual UAT NOT RUN. US-33 RETEST REQUIRED.
-
-### 2026-10-01 — checkout startup arbitration and receipt-only recovery
-
-Development/schema 1, owner Development/Product QA. LAN Client now restores `pos.lan.client.checkout-intent.v1` before admitting writes. Pending EDC/split intent blocks create, lock, cash, release, edits and cart/table changes; simultaneous checkout and cash/release/edit recovery support-blocks, never silently selects or deletes an intent. Invalid/mismatched/unreadable checkout state support-blocks. Shared compact recovery surface works even after paid bill disappears: `Kiểm tra thanh toán EDC/chia tiền` performs exact receipt lookup only, NEVER reposts or asks staff to charge EDC again. Null/network/other-bill replies retain intent and no success; matching Replayed clears by original CommandId, verifies storage empty before unblocking and shows server result. Clear not taking effect support-blocks. Startup load itself gates writes. Focused App sales+checkout storage+deployment **99/99 PASS**, `lan-checkout-startup-final.trx`; mechanical design detector `[]`. Direct code self-review, not independent review. WebView and viewport screenshot inspection NOT RUN; focused component tests sufficient only for deterministic state/recovery policy, NOT real lost response, device encryption or release acceptance. Next EDC/split creation editor and save-before-POST; then focused pinned two-device/lost-response restart WebView. Full E2E deferred; Android, physical LAN, signed packages, EDC hardware/manual UAT and independent review remain open. US-33 remains RETEST REQUIRED: retest persisted EDC restart, missing/failed receipt, competing intents, cash/release/edit disabled states and resumed writes after exact recovery. No new config/env/secret/schema/installer/backup format; existing client recovery key unchanged; update Client/restart, preserve profile and do not erase pending state. Support: compare original server/pin and server receipt before any supervised cleanup, do not charge again or change server while outcome unknown. Operator flow still development-only; no EDC creation control yet.
-
-### 2026-10-01 — EDC / split-tender creation editor (development/schema 1)
-
-Owner Development/Product QA. Supersedes recovery-only/no-creation-control checkpoint: `LanClientSales` offers compact library dialog `EDC / chia tiền` on PaymentInProgress bills. Captures observed bill revision and server total; operator enters cash allocation, cash tendered, independent EDC reference and explicit successful-EDC confirmation. EDC allocation is server total minus cash; no client-supplied prices or total authority. Integer VND, underpayment, all-cash allocation, missing/control/oversized reference and absent confirmation fail field-locally before storage/POST. All-cash uses existing Thu tiền mặt. Saves exact endpoint/pin-bound checkout intent BEFORE POST, storage failure never posts. Unknown result looks up exact receipt; no automatic repost/EDC recharge. Applied/Replayed clears original ID, verifies storage empty and reports server result with separate cash/EDC allocation. Direct Conflict/Invalid/Missing/ChangedIntent retains external EDC evidence and support-blocks: POS rejection cannot undo a successful external card transaction. Restart still allows receipt-only reconciliation; support must investigate server/EDC ledger before any supervised cleanup.
-
-Evidence: focused App `LanClientSalesPageTests|ConfiguredLanCheckoutStorageTests|LanDeploymentRoleTests` **107/107 PASS** (`lan-checkout-editor-final2.trx`); includes card-only/split save-before-POST, field-local errors, storage failure, unknown receipt recovery/no repost, direct rejection evidence preservation and existing restart/arbitration tests. Interim runs 99/107 exposed incorrect DialogTrigger `OnClick` binding; fixed to library `@onclick`, superseded by final fresh compiled pass. Mechanical detector `[]`. Direct self-review only; independent review NOT RUN. No new domain/server logic in this increment. Full E2E deliberately not run; focused component/store tests establish deterministic UI/storage policy, not real HTTPS lost-response restart or physical hardware. Next: rebuild role binaries and focused pinned Server/Client EDC+split/lost-response restart WebView, then other remaining LAN workflows/acceptance gates. Android, physical LAN, signed packages, independent UAT and actual EDC hardware remain NOT RUN. US-33 RETEST REQUIRED; automated tests do not restore manual PASS.
-
-Operator/manual retest: select locked unpaid bill → EDC/chia tiền → verify displayed total → card-only cash/tendered 0 or split cash portion and adequate cash tendered → complete independent EDC externally once → enter reference and confirm success → record POS. Verify order/session allocations, cash/change ledger, table NeedsCleaning and downstream report/audit. Exercise invalid/fractional/negative/over-total cash, underpayment, reference limits and unchecked confirmation; no POST. Exercise storage error, unavailable server/licence/permission/closed shift, stale bill, lost response and restart: preserve exact intent and EDC evidence; never swipe again. Verify competing writes disabled and paid/absent bill receipt recovery; clear failure keeps blocked state. Cleanup only after authoritative reconciliation; no clearing client data or switching server/pin while pending. Narrow viewport/keyboard/screen-reader and real EDC inspection remain manual requirements, not performed evidence.
-
-Configuration/deployment/backup impact: no new config/env/secret/installer/schema or backup format. Existing `pos.lan.client.checkout-intent.v1` key unchanged. Update Client binary/restart against compatible Server checkout contract; preserve pending profile through update/rollback/restore. No QR/provider, automatic terminal control, printer/drawer or refund support added. Do not describe independent EDC recording as provider-verified payment.
-
-### 2026-10-01 — Windows checkout EDC/split WebView + restart evidence
-
-Owner Development/Product QA; Development/schema 1. Fresh Windows Debug LanServer (`bin/CheckoutServer`) and LanClient (`bin/CheckoutClient`) builds succeeded, zero warnings/errors. With `POS_RUN_UNO_E2E=1`, focused `Windows_checkout_edc_and_split_commit_once_and_restart_recovers` **3/3 PASS**, `tests/Pos.E2E.Tests/TestResults/lan-checkout-webview-final2.trx`: independent EDC-only, cash+EDC, cash+EDC commit followed by deliberately withheld first reply and client process restart. Actual pinned HTTPS staff login/UI submission, server order/session allocations, exactly one receipt/order/session, cash-only ledger movements (no cash sale for EDC-only), Paid bill revision 3, NeedsCleaning table, exact receipt recovery, exact replay, second restart without pending checkout and no client pos.db3 verified. Synthetic reference only; no real terminal charged. This supersedes checkout Windows WebView NOT RUN, not physical LAN/device/terminal acceptance.
-
-WebView exposed real Client startup failure (`POS exited with -1073741189`): new checkout-intent factory alias omitted from LanClientServiceBoundary allow-list. Fixed narrow alias; actual RegisterLanClient composition regression now exercised rather than hand-copied registration only. Fresh focused App sales/storage/deployment **108/108 PASS**, `lan-checkout-composition.trx`. Interim E2E failures also used nonexistent checkout ledger table; corrected assertions to existing `lan_cash_payment_commands` and `checkout.v1:` command discriminator (no schema change). Those interim failed runs are not PASS evidence. Direct self-review completed; independent review NOT RUN.
-
-Full WebView intentionally NOT RUN. Focused tests cover changed checkout UI/DI and exact recovery; broader cash/auth/shell regression recommended before release. Android Server/client, physical LAN, signed installer/update, device SecureStorage encryption, EDC/printer/drawer, manual permission/report/audit and independent UAT remain NOT RUN. US-33 remains RETEST REQUIRED; repeat operator EDC/split, failure/restart and downstream report/audit cases before restoring manual PASS. Next fixed order: payment parity remainder (QR/provider policy and unsupported flows), sales policy, remote workflows, deployment/acceptance. No full-spec Done claim.
-
-Test-only DEBUG flags: `--e2e-lan-drop-first-checkout-response` (Server, false by default) arms a one-shot five-minute withheld reply ONLY after real checkout Applied commit; receipt path unchanged. `--e2e-reset-lan-checkout-intent` (Client, false by default) removes only checkout SecureStorage key on initial clean fixture startup; NEVER use during recovery restart or on customer profiles. Both are process-start-only and excluded from Release, require DEBUG rebuild/restart, no credentials. No customer config/env/default/installer/schema/backup format changed. Matching Server/Client updates and profile preservation remain required. Do not infer external EDC provider verification from staff confirmation or synthetic tests.
-
-### 2026-10-01 — payment capability contract corrected
-
-Development/schema 1; owner Development/Product QA. Server workspace capability metadata now reflects the mounted payment adapter: cash action only with ILanCashPaymentStore; `payment.checkout` and `independent-edc-staff-confirmation` only with ILanCheckoutPaymentStore; `CashOnlyPayments=false` only in the latter case. EDC/split are no longer incorrectly listed unsupported on the implemented checkout server. Metadata is informational, never authorization or payment proof; per-command actor/shift/licence checks unchanged. QR/provider payment, direct terminal control, deposits/refunds and LAN printer/drawer remain explicitly unsupported; independent EDC confirmation must never be described as provider verification. Other capability entries are not expanded into general workflow parity.
-
-Focused host tests **10/10 PASS**, `tests/Pos.Uno.Tests/TestResults/lan-payment-capabilities.trx`, include none/cash-only/checkout adapter metadata matrix and real pinned HTTPS workspace read with supported checkout and explicit unsupported provider/QR flags. Direct self-review completed; independent review NOT RUN. Full WebView NOT RUN for metadata-only host change; prior checkout 3/3 belongs to previous build. No config/env/secret/installer/schema/backup-format impact; update Server binary/restart to deliver corrected metadata. No manual PASS restored: US-33 RETEST REQUIRED, including operator interpretation of EDC vs QR/provider and payment/report/audit failure/recovery cases. Next payment parity remains actual server-owned QR/provider intent lifecycle and verified callback/reconciliation (not manual QR confirmation), then sales policy, remote workflows and deployment/acceptance. Android, physical LAN, signed packages, hardware and independent UAT remain open.
-
-### 2026-10-01 — LAN QR preparation only (not activated)
-
-Added client-price-free `LanCreateQrPaymentCommand` and server-only `LanPayOsPaymentPreparation`: unsaved pending whole-bill PayOS session, actor/shift/snapshot guards, stable request/queryable provider order code. Caller MUST persist exact command/session/reference transactionally before provider POST and enforce authorization/CAS; no API/UI/SQLite QR ledger or external call activated. Core preparation + existing Payment/PayOS tests **50/50 PASS** (`lan-qr-preparation-payment.trx`). Self-review only; independent review, live provider, WebView/physical/Android/signed/hardware/manual UAT NOT RUN. Next: transactional QR intent/receipt store, then provider query/reconciliation and durable Client/UI. QR remains unsupported; US-33 RETEST REQUIRED. Runtime/config/env/secrets/installer/schema/backup/restart: **No impact** from unused helpers. Operator/support: never substitute manual EDC confirmation for QR verification; preserve pending profiles. Gate/acceptance guide: `docs/testing/LAN-QR-PAYMENT.md`.
-
-### 2026-10-01 — LAN QR durable preparation and provider observation (not activated)
-Server-only SQLite QR preparation now commits pending session, bill CAS revision, exact actor/shift receipt, audit and workspace hint atomically. Retry/restart preserves provider order code and attempt; cash/QR UUID reuse is rejected. Provider observation uses session-version CAS, verified API/signed-webhook evidence, exact amount/currency/reference/transaction checks and atomic session/event persistence. Terminal replay evidence is validated before domain replay shortcuts. A funded session still does NOT commit order, paid bill, table cleanup or financial side effects. No API/UI activation or live provider claim.
-Evidence: Core QR/cash/workspace **33/33 PASS**, `lan-qr-observation-final.trx`; rollback, lost acknowledgement, concurrent intent, actor/shift isolation, invalid proof, terminal replay and observation recovery covered. Self-review only; independent review NOT RUN. WebView/full E2E deferred because no route/client changed; provider integration, Android/physical LAN/hardware/signed/manual UAT remain NOT RUN. US-33/US-25 remain RETEST REQUIRED. Next: provider orchestration/reconciliation, atomic verified settlement, durable client recovery/UI, then remaining policy/workflows/deployment.
-Configuration/secret/installer: No impact. New lazy `lan_qr_preparation_commands` SQLite table included in normal server backup; additive migration, do not downgrade while unresolved intent exists. No client DB or storage key added. Never clear pending payment data or retry with a new intent before reconciliation; operator feature remains unavailable.
+## When to use it, and what rights you need
+
+The cashier sells, takes payment, prints and closes the shift. Typical minimum rights are `SalesAccess` and `SalesCheckout`;
+the manager grants them per task, and the user signs out and back in after a role change. A hidden action or **Không có quyền
+truy cập** is fail-closed behaviour, not something to bypass.
+
+## The standard loop
+
+1. Confirm the right user, shop, business date and shift. Never share an account.
+2. Read the badge/state before acting: `Pending`, `Unknown`, `Hết món`, `Chưa cấu hình`, `Not certified`, `No-Go`.
+3. Perform the action once, wait for the result, then verify the UI **and** the related data/report/receipt.
+4. After a restart or network loss, reopen the existing record; never create a replacement before you know the old state.
+5. At handover, state what is unfinished and pass the correlation/order/reference with PII masked.
+
+## Service mode, VAT and licence
+
+- **Hình thức phục vụ** sits on the sales screen: `Mang đi`, `Tại chỗ` (guest sits in the shop without a table) or a specific
+  table. `Tại chỗ` is always offered, even when the shop has no areas or tables configured.
+- **VAT**: the manager chooses *Chưa gồm VAT* (tax added on top, as before) or *Đã gồm VAT* (the entered price is what the
+  guest pays: `25.000 ₫` at 10% means `2.273 ₫` tax inside the `25.000 ₫`). At 0% the VAT line is hidden on screen and on the
+  receipt.
+- **Licence**: the app no longer blocks selling or features by licence or trial; the support page only displays the licence.
+  Manager-driven manual UAT for this change is **RETEST REQUIRED**.
+
+## Actions under the cart
+
+- Secondary buttons sit in a two-column grid; **Hoàn tất** always spans the full row.
+- **Thành viên** appears only when the customer module, the feature toggle and your lookup permission are all present; once a
+  customer is attached the button shows the name.
+- **In tem ly** and the print/reprint buttons follow the label-printer setting.
+- **Giảm giá** (manual discount) and **Bill đang mở** are baseline: disabling promotions or coupons does not disable an
+  allowed manual discount. A greyed button can simply mean an empty cart or a busy screen, which is different from a feature
+  that is switched off.
+
+## Payment and recovery
+
+- **Cash:** enter the received amount, check the change, press confirm once. The drawer opens only when *Auto-open drawer* is
+  on, and it never opens for a card sale.
+- **Card (manual):** choose **Thẻ**, type the approval reference (`Mã duyệt / tham chiếu`), tick the "terminal/application
+  reported success" checkbox, then confirm.
+- **QR (PayOS):** the POS creates the QR once. A full-amount verified result commits the order by itself; cash, card and
+  combined cash+QR still need an explicit confirmation. While the screen says pending/unknown, do **not** ask the guest to
+  pay again: check the provider/bank, then use **Kiểm tra lại** with the same reference.
+- **Combined cash + QR** only exists when the shop enabled split cash+QR.
+- If the checkout reports that the table already has another bill or that the table changed, stop, reload the table/bill and
+  compare the order code before retrying. Never erase a payment code from a paid table.
+
+## Small screens
+
+Below 768 px the app shows a bottom bar with the functions you are allowed to use, and **Chức năng** opens the rest grouped by
+area; there is no hamburger button. A hidden function cannot be reached by typing a URL. The number of tabs depends on your
+permissions, the licence and the enabled features.
+
+## LAN bills (Client register only)
+
+- An open bill has **Sửa lựa chọn** next to each line; the searchable list lets you add options one at a time and **Bỏ**
+  removes one.
+- If the bill page reports **"Chưa rõ kết quả lưu bill"**, keep the cart and the app profile as they are. Do not press
+  **Bill mới**, switch bills or create a second bill: reopen the recovery action (`Kiểm tra và thử lại sửa đơn`) so the same
+  intent is resolved.
+
+## Never do this
+
+Never take payment again while a QR/provider result is pending or unknown. Never void, refund or override without the right
+permission. Never send the database, tokens, passwords, real phone/e-mail, internal endpoints or unredacted screenshots
+outside the shop. Never delete ledger history to hide a difference.
+
+## Common errors and safe handling
+
+- **Validation:** fix the flagged field; do not refresh repeatedly or test with real data.
+- **Pending/Unknown:** look up the existing provider record; stop selling until the state is definitive.
+- **Network or device loss:** check power/cable/media and the approved configuration, retry once; unrelated counter work can
+  continue.
+- **Conflict or changed record:** reload, compare the revision/state, then reapply the intended change deliberately.
+- **Access denied:** ask a manager; never borrow an account. Send support the correlation id and a redacted diagnostic bundle
+  when asked.
+
+## Exercises and pass criteria
+
+**Exercise:** complete one cash sale and one sandbox QR sale, then handle a validation error and a recovery case with the
+amount, receipt and report agreeing.
+
+Pass when the trainee completes the flow unaided, explains the important badges, leaves unrelated data untouched, knows the
+stop conditions and escalation path, and leaks no PII or secret. The trainer records the result in
+[`TRAINING-AND-HANDOVER.md`](TRAINING-AND-HANDOVER.md).
+
+## Offline, providers and devices
+
+Local flows keep working when a cloud or provider is unavailable, except actions that inherently need the provider. A
+preview/loopback test proves the software path only; production devices and providers need their own sign-off. See
+[`../deployment/CONFIGURATION.md`](../deployment/CONFIGURATION.md) and [`../support/RUNBOOKS.md`](../support/RUNBOOKS.md).
+
+## Recent changes that alter cashier habits
+
+| Date | Change | What the cashier does differently |
+|---|---|---|
+| 2026-10-27 | Service mode `Tại chỗ` always available; VAT can be inclusive; licence no longer blocks selling | Pick the service mode explicitly; read the VAT line as the manager configured it |
+| 2026-10-26 | Secondary buttons in a two-column grid; member/label buttons follow feature toggles | A missing button usually means a toggle or permission, not a broken screen |
+| 2026-12-11 | Card tender needs the approval reference plus the confirmation checkbox | Never confirm a card sale without the terminal result |
+| 2026-12-11 | Receipt printing moved to the real Windows queue adapter | If a receipt does not appear, check paper/printer before reprinting; a reprint is marked |

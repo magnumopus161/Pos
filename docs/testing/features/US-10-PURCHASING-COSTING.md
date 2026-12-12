@@ -1,377 +1,151 @@
-# US-10 — Nhà cung cấp, nhập hàng và giá vốn
+# US-10 — Suppliers, purchasing and cost of goods
 
-> **2026-09-25 E2E rerun:** InventoryRegression 4/4; InventoryExtendedRegression đầu 2/3 (recipe fail do test điều hướng khi route chưa render); thêm wait chuyển `/access-denied` và Settings switch, full rerun 3/3 (`us-retest-inventory-extended-complete-20260925.trx`). Đây không biến lượt đầu thành PASS. [TRX và follow-up](RETEST-E2E-20260925.md). Manual US10 RETEST REQUIRED.
+**Capability:** suppliers, purchase receipts and moving-average cost · **Applies to:** current development build
+(`src/Pos.Uno`) · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-12-12
 
-> **2026-09-25 entitlement/write update — US10 RETEST REQUIRED:** Signed subscription interface gating now affects inventory ingredient/supplier/recipe/stock writes; test Mini/Lite/Standard/Pro, invalid/expired periods, interface bypass, restart and recovery. Compensation operations (release/reverse/consume already-funded reservations) intentionally remain possible to avoid lost customer funds. Core module-write boundary 2/2; Windows MAUI legacy pricing/inventory/loyalty 3/3 (`subscription-writes-legacy-flows.trx`) and signed tiers + QR + coupon 3/3 (`subscription-write-payos-regression.trx`). This is not a comprehensive raw SQLite or current signed-tier E2E. Owner Product QA; dev/schema 1; pilot OFF; no new config/secret/schema, back up before desktop rebuild/restart.
+> Manual UAT guide for the current screens. Never use real supplier data. Automated tests do not replace manual
+> confirmation of content, layout and operator behaviour.
 
+## How to use this checklist
 
-**Capability:** US-10 — Nhà cung cấp, nhập hàng và giá vốn · **Applies to:** current development build · **Schema:** 1 · **Owner:** Product QA · **Last verified:** 2026-09-20 — user confirmed repaired US10-06 zero-cost receipt
+Fill in the run header, execute the cases in order, and record one status plus evidence per case. A case accepts exactly
+one status: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` or `RETEST REQUIRED`.
 
-> Đây là hướng dẫn UAT thủ công cho màn hình hiện hành. Không dùng dữ liệu nhà cung cấp thật. Automated test không thay thế xác nhận thủ công.
-
-## Cách dùng checklist
-
-Điền thông tin lượt chạy, thực hiện các case theo thứ tự và ghi trạng thái/evidence trong bảng kết quả.
-
-## Thông tin lượt chạy
-
-| App version/commit | Database/profile | Tester | Ngày giờ |
+| App version/commit | Database/profile | Tester | Date/time |
 |---|---|---|---|
 | ____ | ____ | ____ | ____ |
 
-Mỗi case chỉ nhận một trạng thái: `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` hoặc `RETEST REQUIRED`. Khi fail, ghi issue và evidence ngay trong bảng kết quả cuối tài liệu.
+## Scope
 
-## Phạm vi
+Checked on **Quản lý món → Kho** (route `/inventory`):
 
-Kiểm tra tại `/inventory`:
+- create, search, edit, archive and restore a supplier;
+- select the supplier on a purchase receipt;
+- increase stock and write the matching stock movement;
+- moving-average cost calculation;
+- validation, permissions, feature toggle, write idempotency and persistence.
 
-- tạo, tìm, sửa, lưu trữ và khôi phục nhà cung cấp (NCC);
-- chọn NCC khi nhập hàng;
-- tăng tồn và tạo movement nhập kho;
-- tính giá vốn bình quân liên hoàn;
-- validation, quyền truy cập, feature toggle, chống ghi lặp và persistence.
+Out of scope: supplier payments, accounts payable, purchase invoices and external supplier integrations — none of those
+belongs to US-10.
 
-Không kiểm tra thanh toán NCC, công nợ phải trả hoặc kết nối nhà cung cấp bên ngoài vì các chức năng đó không thuộc US-10 hiện tại.
+## Prerequisites
 
-## Điều kiện tiên quyết
+1. A dedicated, already backed-up UAT profile/database.
+2. One account holding `SettingsManage`.
+3. One account **without** `SettingsManage`.
+4. Inventory and purchasing enabled in **Cài đặt → Tính năng tùy chọn**.
+5. No internet, provider, sandbox or hardware required.
+6. If the data below already exists, append the run time (for example `-1430`) to every name in this run.
 
-1. Dùng profile/database UAT riêng và đã backup.
-2. Có một tài khoản quản lý chứa quyền `SettingsManage`.
-3. Có một tài khoản không chứa quyền `SettingsManage`.
-4. Bật module Kho và Nhập hàng trong **Cài đặt → Tính năng tùy chọn**.
-5. Không cần Internet, provider, sandbox hoặc thiết bị phần cứng.
-6. Nếu dữ liệu dưới đây đã tồn tại, thêm hậu tố giờ chạy, ví dụ `-1430`, cho toàn bộ tên trong cùng lượt test.
+## Test data
 
-## Dữ liệu kiểm thử
-
-| Dữ liệu | Giá trị |
+| Item | Value |
 |---|---|
-| Nhóm nguyên liệu | `UAT-US10` |
-| Nguyên liệu | `Sữa UAT-US10` |
-| Đơn vị | `ml` |
-| Tồn tối thiểu | `5` |
-| Tồn đầu | `0` |
-| Nhà cung cấp | `NCC UAT-US10` |
-| SĐT | `0900000010` |
-| Email | `uat-us10@example.invalid` |
-| Địa chỉ | `10 Đường UAT` |
-| Ghi chú | `Dữ liệu kiểm thử US-10` |
+| Ingredient group | `UAT-US10` |
+| Ingredient | `Sữa UAT-US10` |
+| Unit | `ml` |
+| Minimum stock | `5` |
+| Opening stock | `0` |
+| Supplier | `NCC UAT-US10` |
+| Phone | `0900000010` |
+| E-mail | `uat-us10@example.invalid` |
+| Address | `10 Đường UAT` |
+| Note | `Dữ liệu kiểm thử US-10` |
 
-Nếu nguyên liệu mới không có tồn bằng `0`, dừng và dùng tên khác. Không tiếp tục với dữ liệu cũ vì kết quả giá vốn sẽ sai.
+If the new ingredient does not start at stock `0`, stop and use another name; continuing with existing stock makes the
+cost result wrong.
 
-## Công thức đối chiếu
+## Cost formula and reference data
 
-Giá vốn bình quân sau phiếu nhập:
+Moving-average cost after a receipt:
+`(old stock × old cost + received quantity × receipt unit price) / new stock`
 
-`(tồn cũ × giá vốn cũ + số lượng nhập × đơn giá nhập) / tồn mới`
+Reference sequence for this guide:
 
-Dữ liệu chuẩn của hướng dẫn này:
+- Receipt 1: `10 ml × 20.000 = 200.000`; stock `10`; cost `20.000`.
+- Receipt 2: `5 ml × 26.000 = 130.000`; stock `15`; cost `(200.000 + 130.000) / 15 = 22.000`.
+- Zero-price receipt: `1 ml × 0 = 0`; stock `16`; cost `330.000 / 16 = 20.625`.
 
-- Phiếu 1: `10 ml × 20.000 = 200.000`; tồn `10`; giá vốn `20.000`.
-- Phiếu 2: `5 ml × 26.000 = 130.000`; tồn `15`; giá vốn `(200.000 + 130.000) / 15 = 22.000`.
-- Phiếu giá 0: `1 ml × 0 = 0`; tồn `16`; giá vốn `330.000 / 16 = 20.625`.
+## Case table
 
-## Kịch bản kiểm thử
-
-| ID | Nhóm | Phạm vi kiểm tra | Điều kiện đạt | Trạng thái | Evidence / Issue |
+| ID | Group | What is checked | Pass condition | Status | Evidence / issue |
 |---|---|---|---|---|---|
-| US10-01 | Happy path | Tạo và tìm NCC theo tên, SĐT, email. | NCC lưu đúng và xuất hiện trong combobox nhập hàng. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. Automated 2026-09-19: `Purchasing_supplier_and_moving_average_cost` passed direct searches by supplier name, updated phone and email prefix before purchase selection. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-02 | Happy path | Sửa NCC và refresh. | Cập nhật đúng bản ghi, không tạo trùng. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-03 | Happy path | Nhập kho lần đầu. | Tồn `10`, giá vốn `20.000`, một movement `+10`. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-04 | Happy path | Nhập lần hai. | Tồn `15`, giá vốn bình quân `22.000`, một movement `+5`. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-05 | Invalid/boundary | Thiếu lựa chọn; SL/đơn giá rỗng, chữ, 0 hoặc âm. | Từ chối dữ liệu sai, không thay đổi kho. | RETEST REQUIRED | Manual 2026-09-12: user confirmed OK. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-06 | Invalid/boundary | Nhập một đơn vị với đơn giá bằng 0. | Tồn `16`, giá vốn `20.625`. | RETEST REQUIRED | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK. Automated evidence remains `Purchasing_supplier_and_moving_average_cost` plus passing in-memory/SQLite costing tests. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-07 | Failure/retry/recovery | Double-click nút Nhập. | Chỉ tạo một movement và tăng tồn một lần. | RETEST REQUIRED | Automated 2026-09-12: focused WebView inventory idempotency passed. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-08 | Happy path | Lưu trữ và khôi phục NCC. | Lịch sử giữ nguyên; NCC bị loại khỏi rồi trở lại combobox. | RETEST REQUIRED | Automated 2026-09-12: focused WebView supplier archive/restore passed. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-09 | Disabled/unavailable | Tắt module nhập hàng. | Thẻ US-10 bị ẩn; không ghi mới; dữ liệu cũ vẫn còn. | RETEST REQUIRED | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-10 | Permission denial | Truy cập bằng tài khoản thiếu quyền. | Route/action bị chặn, không mutation. | RETEST REQUIRED | Automated 2026-09-12: `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed for `/inventory`. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
-| US10-11 | Restart/offline | Refresh và restart khi không có mạng. | NCC, tồn, giá vốn và ledger được phục hồi, không nhân đôi. | RETEST REQUIRED | Automated 2026-09-12: focused WebView restart/persistence coverage passed; physical offline toggle not manually rerun. 2026-09-25: signed module write/settlement behavior changed; previous PASS historical. |
+| US10-01 | Happy path | Create a supplier, then search by name, phone and e-mail. | Supplier is stored correctly and appears in the purchase-receipt supplier combo box. | RETEST REQUIRED | Manual 2026-09-12 confirmed OK. Automated 2026-09-19 `Purchasing_supplier_and_moving_average_cost` searched by supplier name, updated phone and e-mail prefix before receipt selection. 2026-12-12: the module write/settlement code changed again; the earlier PASS is historical. |
+| US10-02 | Happy path | Edit the supplier and refresh. | Record updates, no duplicate created. | RETEST REQUIRED | Manual 2026-09-12 OK; historical after later store changes. |
+| US10-03 | Happy path | First stock receipt. | Stock `10`, cost `20.000`, one `+10` movement. | RETEST REQUIRED | Manual 2026-09-12 OK; historical after later store changes. |
+| US10-04 | Happy path | Second receipt. | Stock `15`, moving-average cost `22.000`, one `+5` movement. | RETEST REQUIRED | Manual 2026-09-12 OK; historical after later store changes. |
+| US10-05 | Invalid/boundary | Missing selection; quantity/unit price empty, text, `0` or negative. | Invalid input is rejected and stock is unchanged. | RETEST REQUIRED | Manual 2026-09-12 OK; historical. |
+| US10-06 | Invalid/boundary | One unit at unit price `0`. | Stock `16`, cost `20.625`. | RETEST REQUIRED | Manual 2026-09-20 confirmed the repaired zero-cost receipt. Automated coverage: `Purchasing_supplier_and_moving_average_cost` plus the in-memory and SQLite costing tests. |
+| US10-07 | Failure/retry/recovery | Double-click the receive button. | Exactly one movement and one stock increase. | RETEST REQUIRED | Automated 2026-09-12 focused idempotency passed; historical after later store changes. |
+| US10-08 | Happy path | Archive and restore the supplier. | History kept; supplier disappears from and returns to the combo box. | RETEST REQUIRED | Automated 2026-09-12 archive/restore passed; historical. |
+| US10-09 | Disabled/unavailable | Turn the purchasing module off. | The US-10 card is hidden, no new write is possible, existing data remains. | RETEST REQUIRED | Automated 2026-09-12 `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; historical. |
+| US10-10 | Permission denial | Open the route with an account lacking the permission. | Route and action are denied, no mutation. | RETEST REQUIRED | Automated 2026-09-12 cashier route-denial test passed for `/inventory`; historical. |
+| US10-11 | Restart/offline | Refresh and restart with no network. | Supplier, stock, cost and ledger are restored, never doubled. | RETEST REQUIRED | Automated 2026-09-12 restart/persistence coverage passed; a physical offline toggle was not re-run. |
 
-Các mục dưới đây là thủ tục bắt buộc; bảng trên chỉ dùng ghi trạng thái, không thay thế các bước chi tiết.
+## Steps per case
 
-### US10-01 — Happy path: tạo và tìm nhà cung cấp
+**US10-01 — create and find a supplier**
+1. Sign in with the `SettingsManage` account.
+2. Open **Quản lý món → Kho** and scroll to the **Nhà cung cấp & nhập hàng (US-10)** card.
+3. Enter supplier `NCC UAT-US10`, phone `0900000010`, e-mail `uat-us10@example.invalid`, address `10 Đường UAT`, note
+   `Dữ liệu kiểm thử US-10`.
+4. Press **Thêm NCC** once.
+5. Search by `UAT-US10`, then `0900000010`, then `uat-us10@`.
+6. Clear the filter and open the **NCC** combo box on the receipt form. Expected: success notice, one record, present in
+   the combo box.
 
-### Các bước
+**US10-02 — edit** change the phone to `0900000011`, save, refresh the page. Expected: one record with the new phone, no
+duplicate, and the new phone still finds it.
 
-1. Đăng nhập bằng tài khoản có `SettingsManage`.
-2. Mở `/inventory` và cuộn tới card **Nhà cung cấp & nhập hàng (US-10)**.
-3. Nhập lần lượt:
-   - **Nhà cung cấp:** `NCC UAT-US10`;
-   - **SĐT:** `0900000010`;
-   - **Email:** `uat-us10@example.invalid`;
-   - **Địa chỉ:** `10 Đường UAT`;
-   - **Ghi chú:** `Dữ liệu kiểm thử US-10`.
-4. Bấm **Thêm NCC** đúng.
-5. Tìm theo `UAT-US10`, sau đó theo `0900000010`, rồi theo `uat-us10@`.
-6. Xóa bộ lọc và mở combobox **NCC** của form nhập hàng.
+**US10-03 / US10-04 — receipts** on the receipt form choose supplier `NCC UAT-US10`, ingredient `Sữa UAT-US10`, then
+`10 × 20.000` and receive. Repeat with `5 × 26.000`. Expected: stock/cost exactly as in the case table, one movement per
+receipt, and the cost column on the ingredient list showing the new moving average.
 
-### Kết quả mong đợi
+**US10-05 — invalid input** submit with no supplier, then with empty, alphabetic, `0` and negative quantity or unit
+price. Expected: field-local error, nothing written, stock unchanged.
 
-- Có thông báo thêm thành công.
-- Danh sách có đúng một dòng `NCC UAT-US10` với badge **Đang hoạt động**.
-- Mỗi từ khóa ở bước 5 đều trả về đúng một NCC này.
-- NCC xuất hiện trong combobox nhập hàng.
-- Các giá trị SĐT, email và địa chỉ hiển thị đúng; không bị thay bằng dữ liệu của NCC khác.
+**US10-06 — zero-price receipt** receive `1 × 0`. Expected: stock `16`, cost `20.625`, movement recorded.
 
-## US10-02 — Sửa nhà cung cấp
+**US10-07 — double submit** double-click **Nhập** / press it twice quickly. Expected: one movement, one stock increase.
 
-### Các bước
+**US10-08 — archive/restore** archive the supplier, confirm it disappears from the combo box but keeps its history, then
+restore it and confirm it is selectable again.
 
-1. Bấm **Sửa** tại `NCC UAT-US10`.
-2. Đổi địa chỉ thành `11 Đường UAT` và ghi chú thành `Đã sửa US-10`.
-3. Bấm **Lưu NCC**.
-4. Refresh lại trang rồi tìm lại NCC.
+**US10-09 — module off** disable purchasing in **Cài đặt → Tính năng tùy chọn**, re-enter inventory. Expected: the US-10
+card is hidden, no write path exists, previous data is unchanged.
 
-### Kết quả mong đợi
+**US10-10 — permission denial** sign in as the account without `SettingsManage`, try the route directly. Expected:
+denied navigation and no mutation.
 
-- Không tạo thêm NCC thứ hai.
-- Địa chỉ mới còn đúng sau refresh.
-- Tên, SĐT và email không bị thay đổi ngoài ý muốn.
-- NCC vẫn ở trạng thái **Đang hoạt động** và vẫn có trong combobox nhập hàng.
+**US10-11 — restart/offline** with data created above, disable the network (or just restart), reopen inventory. Expected:
+supplier, stock, cost and movements restored exactly once.
 
-## US10-03 — Nhập kho lần đầu
+## Cleanup
 
-### Chuẩn bị
+Archive the UAT supplier and ingredient on the disposable profile, delete the UAT receipts and movements through an
+approved correction (never by editing SQLite), and restore the feature toggles.
 
-- Tạo nhóm `UAT-US10` và nguyên liệu `Sữa UAT-US10`, đơn vị `ml`, tồn tối thiểu `5`.
-- Xác nhận thẻ nguyên liệu đang hiển thị tồn `0 ml`.
+## Related impact
 
-### Các bước
-
-1. Trong form nhập hàng, chọn NCC `NCC UAT-US10`.
-2. Chọn nguyên liệu `Sữa UAT-US10`.
-3. Nhập **SL** `10`.
-4. Nhập **Đơn giá** `20000`.
-5. Xác nhận dòng **Thành tiền** hiển thị `200.000`.
-6. Bấm **Nhập** đúng một lần.
-7. Lọc sổ biến động theo `Sữa UAT-US10`.
-
-### Kết quả mong đợi
-
-- Có thông báo **Đã nhập hàng và tăng tồn kho**.
-- Tồn là `10 ml`; giá vốn TB là `20.000`.
-- Ledger có đúng một movement **Nhập**, số lượng `+10`, lý do **Phiếu nhập hàng**.
-- Không có movement xuất, bán, điều chỉnh hoặc kiểm kê phát sinh từ thao tác này.
-
-## US10-04 — Nhập lần hai và tính giá vốn bình quân
-
-### Các bước
-
-1. Giữ nguyên NCC và nguyên liệu.
-2. Nhập **SL** `5`, **Đơn giá** `26000`.
-3. Xác nhận thành tiền `130.000` rồi bấm **Nhập** một lần.
-4. Kiểm tra lại thẻ nguyên liệu và ledger đã lọc.
-
-### Kết quả mong đợi
-
-- Tồn tăng từ `10` lên `15 ml`.
-- Giá vốn TB đổi từ `20.000` thành `22.000`.
-- Ledger có thêm đúng một movement **Nhập +5**.
-- Movement `+10` của US10-03 vẫn còn và không bị sửa.
-
-## US10-05 — Invalid/boundary: thiếu lựa chọn và giá trị không hợp lệ
-
-### Chuẩn bị
-
-Ghi lại baseline: tồn `15 ml`, giá vốn `22.000` và số movement của nguyên liệu.
-
-### Các bước
-
-Thử từng trường hợp độc lập; sau mỗi lần bấm **Nhập**, kiểm tra lại baseline:
-
-1. Không chọn NCC; chọn nguyên liệu; SL `1`; đơn giá `10000`.
-2. Chọn NCC; không chọn nguyên liệu; SL `1`; đơn giá `10000`.
-3. Chọn đủ hai lựa chọn; để trống SL.
-4. Nhập SL `0`.
-5. Nhập SL `-1`.
-6. Nhập chữ vào SL.
-7. Nhập SL `1`; để trống đơn giá.
-8. Nhập đơn giá `-1`.
-9. Nhập chữ vào đơn giá.
-
-### Kết quả mong đợi
-
-- Mỗi trường hợp đều bị từ chối bằng thông báo tiếng Việt phù hợp.
-- Không trường hợp nào báo nhập hàng thành công.
-- Tồn vẫn `15`, giá vốn vẫn `22.000`, số movement không đổi.
-- Không có bản ghi một phần khi chỉ một số trường hợp lệ.
-
-## US10-06 — Boundary: đơn giá bằng 0
-
-### Các bước
-
-1. Chọn NCC và nguyên liệu chuẩn.
-2. Nhập SL `1`, đơn giá `0`.
-3. Bấm **Nhập** một lần.
-
-### Kết quả mong đợi
-
-- Đơn giá `0` được chấp nhận theo hợp đồng hiện tại.
-- Tạo đúng một movement **Nhập +1**.
-- Tồn đổi từ `15` thành `16 ml`.
-- Giá vốn TB đổi thành `20.625`.
-
-Nếu sản phẩm quyết định không cho phép nhập hàng miễn phí, case này phải đổi thành `RETEST REQUIRED` cùng với thay đổi hợp đồng và validation; không tự sửa kỳ vọng trong lúc chạy UAT.
-
-## US10-07 — Failure/retry/recovery: chống ghi nhận hai lần
-
-### Chuẩn bị
-
-1. Ghi tồn, giá vốn và số movement ngay trước thao tác.
-2. Chọn NCC/nguyên liệu, SL `2`, đơn giá `10000`.
-
-### Các bước
-
-1. Double-click nút **Nhập** thật nhanh.
-2. Đợi UI tải xong; không bấm thêm.
-3. Kiểm tra tồn và ledger.
-
-### Kết quả mong đợi
-
-- Chỉ có một lần nhập hợp lệ.
-- Tồn chỉ tăng đúng `2` so với baseline.
-- Ledger chỉ thêm một movement `+2`.
-- Nếu tồn tăng `4` hoặc có hai movement, đánh `FAIL`, lưu ảnh và issue về idempotency/double-submit.
-
-## US10-08 — Lưu trữ, lịch sử và khôi phục NCC
-
-### Các bước
-
-1. Đặt bộ lọc trạng thái NCC là **Tất cả**.
-2. Bấm **Lưu trữ** tại `NCC UAT-US10`.
-3. Kiểm tra bộ lọc, dòng NCC, combobox nhập hàng và ledger của `Sữa UAT-US10`.
-4. Bấm **Khôi phục** tại NCC.
-5. Mở lại combobox NCC.
-
-### Kết quả mong đợi
-
-- Lưu trữ không tự đổi bộ lọc **Tất cả**.
-- Dòng NCC vẫn trên màn hình và badge đổi thành **Đã lưu trữ**.
-- NCC đã lưu trữ không còn trong combobox cho phiếu nhập mới.
-- Tồn, giá vốn và mọi movement cũ không mất hoặc bị viết lại.
-- Nút **Khôi phục** có icon hiển thị, không phải SVG rỗng.
-- Sau khôi phục, badge là **Đang hoạt động** và NCC trở lại combobox.
-
-## US10-09 — Disabled/unavailable: tắt module nhập hàng
-
-### Các bước
-
-1. Ghi lại baseline tồn và số movement.
-2. Vào **Cài đặt → Tính năng tùy chọn**.
-3. Tắt module **Nhập hàng/Nhà cung cấp** (`PurchasingEnabled`) và lưu.
-4. Quay lại `/inventory`.
-5. Xác nhận thẻ **Nhà cung cấp & nhập hàng (US-10)** không còn hiển thị nên không có action thêm NCC/nhập hàng để thao tác.
-6. Bật lại module và quay lại Kho.
-
-### Kết quả mong đợi
-
-- Khi module tắt, toàn bộ thẻ **Nhà cung cấp & nhập hàng (US-10)** bị ẩn khỏi màn Kho.
-- Không có action **Thêm NCC/Lưu NCC/Nhập**, không có thông báo thành công giả; tồn và ledger không đổi.
-- Dữ liệu NCC và movement cũ vẫn được giữ.
-- Sau khi bật lại, thẻ US-10 và dữ liệu cũ xuất hiện lại mà không cần tạo lại dữ liệu.
-
-## US10-10 — Permission denial
-
-### Các bước
-
-1. Đăng xuất khỏi tài khoản quản lý.
-2. Đăng nhập tài khoản không có `SettingsManage`.
-3. Kiểm tra sidebar và mở trực tiếp `/inventory`.
-4. Quay lại bằng tài khoản quản lý và kiểm tra dữ liệu.
-
-### Kết quả mong đợi
-
-- Tài khoản thiếu quyền không thể truy cập chức năng quản lý Kho.
-- Mục điều hướng bị ẩn hoặc direct route hiển thị **Access denied**.
-- Không thể thêm/sửa NCC hoặc tạo phiếu nhập.
-- Sau khi đăng nhập lại bằng quản lý, tồn, giá vốn và ledger không đổi.
-
-## US10-11 — Restart/offline: dữ liệu tồn tại bền vững
-
-### Chuẩn bị
-
-Ghi lại:
-
-- trạng thái NCC;
-- tồn và giá vốn hiện tại;
-- số movement đã lọc theo `Sữa UAT-US10`;
-- mã/thời gian từng movement nhập.
-
-### Các bước
-
-1. Refresh `/inventory` và đối chiếu baseline.
-2. Đóng hẳn ứng dụng.
-3. Ngắt mạng máy test.
-4. Mở lại ứng dụng, đăng nhập và vào `/inventory`.
-5. Tìm NCC và lọc ledger theo nguyên liệu.
-
-### Kết quả mong đợi
-
-- NCC, tồn, giá vốn và movement giống baseline trước khi đóng app.
-- Không có movement mới chỉ vì refresh/restart.
-- Mỗi phiếu nhập xuất hiện đúng một lần.
-- Chức năng đọc dữ liệu local không phụ thuộc Internet.
-
-## Ảnh hưởng liên quan
-
-Sau khi hoàn tất, xác nhận:
-
-- chỉ tồn, giá vốn và ledger của `Sữa UAT-US10` thay đổi;
-- không có order bán hàng mới do các phiếu nhập;
-- doanh thu, cash ledger, loyalty và hóa đơn không đổi;
-- lưu trữ NCC không làm mất lịch sử nhập;
-- các movement đã tạo không có action sửa/xóa.
-
-Evidence tối thiểu:
-
-1. NCC đang hoạt động và đã lưu trữ.
-2. Thành tiền của hai phiếu chuẩn.
-3. Tồn/giá vốn `10/20.000`, rồi `15/22.000`.
-4. Ledger có movement `+10` và `+5`.
-5. Kết quả double-click.
-6. Dữ liệu sau restart.
-
-## Dọn dẹp
-
-1. Bật lại `PurchasingEnabled` và các toggle Kho về baseline.
-2. Khôi phục NCC nếu case dừng giữa chừng, sau đó có thể lưu trữ NCC synthetic.
-3. Có thể lưu trữ nguyên liệu synthetic để không xuất hiện trong lựa chọn vận hành.
-4. Không xóa hoặc chỉnh sửa movement ledger.
-5. Kết ca test nếu đã mở; giữ evidence đã loại bỏ thông tin nhạy cảm.
-
-## Bảng kết quả
-
-| ID | Trạng thái | Evidence / Issue |
-|---|---|---|
-| US10-01 | PASS | Manual 2026-09-12 plus automated 2026-09-19 supplier name/phone/email search in `Purchasing_supplier_and_moving_average_cost`. |
-| US10-02 | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-03 | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-04 | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-05 | PASS | Manual 2026-09-12: user confirmed OK. |
-| US10-06 | PASS | Manual 2026-09-20: user confirmed repaired zero-cost receipt behavior OK; automated E2E/Core evidence also passes. |
-| US10-07 | PASS | Automated 2026-09-12: focused WebView inventory idempotency passed. |
-| US10-08 | PASS | Automated 2026-09-12: focused WebView supplier archive/restore passed. |
-| US10-09 | PASS | Automated 2026-09-12: `Inventory_optional_cards_follow_feature_toggles_and_dependencies` passed; card US-10 is hidden when purchasing is off. |
-| US10-10 | PASS | Automated 2026-09-12: `WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied` passed for `/inventory`. |
-| US10-11 | PASS | Automated 2026-09-12: focused WebView restart/persistence coverage passed; physical offline toggle not manually rerun. |
+- Kitchen/recipe screens that consume cost now show the new moving-average value; check one product's gross margin.
+- Reports that read stock movements show the new receipts.
 
 ## Automated test mapping
 
-- Core: `tests/Pos.Core.Tests/InventoryTests.cs` — movement, moving-average cost và idempotency.
-- WebView: `tests/Pos.E2E.Tests/WebViewFnbRoadmapTests.cs`.
-- Evidence 2026-09-12: focused WebView runs with `POS_RUN_UNO_E2E=1` passed for optional-card hiding (`Inventory_optional_cards_follow_feature_toggles_and_dependencies`, **1/1**), supplier/archive and disabled inventory route coverage (**2/2**), receive idempotency (**1/1**), plus recipe/stock-alert coverage (**2/2**).
-- Permission evidence 2026-09-12: `POS_RUN_UNO_E2E=1 dotnet test tests/Pos.E2E.Tests/Pos.E2E.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~WebViewUserTests.Cashier_has_no_privileged_navigation_and_direct_route_is_denied" -p:BuildTailwind=false` — **11/11 passed**.
-- Chỉ tính WebView E2E là đã chạy khi dùng `POS_RUN_UNO_E2E=1`; skipped là **NOT RUN**.
-- Automated test không thay thế manual UAT về nội dung, bố cục và thao tác người dùng.
+- Core: `tests/Pos.Core.Tests/InventoryTests.cs` — movements, moving-average cost, idempotency.
+- Real app: `tests/Pos.E2E.Tests/Uno/UnoInventoryAndStockDeductionTests.cs` (inventory, stock deduction, supplier flows).
+- Run with `POS_RUN_UNO_E2E=1`; an unset variable skips the suite, and a skipped test is **NOT RUN**, not a pass.
+- Automated tests do not replace manual UAT of content, layout and operator behaviour.
 
-## Bằng chứng thủ công
+## Manual evidence
 
-| Tester độc lập | Ngày/giờ | App/schema/commit | OS/profile | Kết quả | Evidence đã redaction |
+| Independent tester | Date/time | App/schema/commit | OS/profile | Result | Redacted evidence |
 |---|---|---|---|---|---|
 | ____ | ____ | ____ | ____ | Pass / Fail / Blocked | ____ |
 
-Người phê duyệt: ____ · Issue/giới hạn: ____ · Chữ ký: ____
+Approver: ____ · Issue/limitation: ____ · Signature: ____
 
-## Giới hạn đã biết
+## Known limitations
 
-Chưa có dry-run độc lập trên máy/profile/database sạch. US-10 hiện không bao gồm công nợ NCC, thanh toán NCC, hóa đơn mua hàng hoặc tích hợp NCC online.
+No independent dry-run on a clean machine/profile/database has been recorded. US-10 does not cover supplier payables,
+supplier payments, purchase invoices or online supplier integration.

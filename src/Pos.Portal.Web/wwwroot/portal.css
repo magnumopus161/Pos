@@ -19,7 +19,8 @@ body {
     margin: 0;
     background: var(--portal-bg);
     color: var(--portal-fg);
-    font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* No web font is loaded: the site ships no font files and must not call a CDN. */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     line-height: 1.55;
 }
 

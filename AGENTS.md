@@ -31,16 +31,16 @@
 
 ### Test selection and anti-regression policy
 
-- Every newly implemented feature must include complete feature-level E2E coverage in the designated `tests/Pos.E2E.Tests` folder, following its existing real-app/WebView patterns. Cover happy path, invalid/boundary input, permission and disabled/unavailable states, persistence/restart, failure/retry/recovery, concurrency/idempotency and downstream audit/report/state effects where applicable. Unit/component/API integration tests alone do not complete a feature. Run the affected E2E scenarios with the required opt-in and retain evidence; skipped or startup-blocked E2E keeps the feature incomplete. This requires the full scenario set for each affected feature, not an unrelated full-suite run by default.
+- Every newly implemented feature must include complete feature-level E2E coverage in the designated `tests/Pos.E2E.Tests` folder, following its existing real-app/Uno patterns. Cover happy path, invalid/boundary input, permission and disabled/unavailable states, persistence/restart, failure/retry/recovery, concurrency/idempotency and downstream audit/report/state effects where applicable. Unit/component/API integration tests alone do not complete a feature. Run the affected E2E scenarios with the required opt-in and retain evidence; skipped or startup-blocked E2E keeps the feature incomplete. This requires the full scenario set for each affected feature, not an unrelated full-suite run by default.
 
-- Do not run the full WebView E2E suite by default. It is slow and should be reserved for broad cross-cutting changes, release validation, or when explicitly requested.
+- Do not run the full Uno E2E suite by default. It is slow and should be reserved for broad cross-cutting changes, release validation, or when explicitly requested.
 - Before testing, identify impacted areas from changed files, routes, domain models, stores, permissions, migrations, and shared UI/layout/theme code.
 - Always run fast targeted unit/component tests for changed domain/UI logic first. Then run only the focused E2E groups that cover affected user flows.
 - If a change touches shared app shell, routing, authentication/session, order/payment lifecycle, SQLite migrations, design tokens, or test bootstrap, broaden the E2E selection to all affected downstream flows.
 - If skipping the full E2E suite, state exactly which tests were run and why they are sufficient; also list deferred broader tests as recommended follow-up when risk remains.
-- Treat skipped E2E tests as "not run", never as passing evidence. `POS_RUN_WEBVIEW_E2E=1` must be set for WebView E2E evidence.
+- Treat skipped E2E tests as "not run", never as passing evidence. `POS_RUN_UNO_E2E=1` must be set for Uno E2E evidence.
 - When any code, configuration, migration, permission, shared component, route, or behavior change affects a feature or manual test case previously recorded as `PASS`, immediately change that result to `RETEST REQUIRED`; update its guide/evidence with the impacted behavior and change date; and explicitly tell the user which cases must be tested again. A historical `PASS` must never be presented as current evidence after an impacting change, even when automated tests pass. Restore `PASS` only after the required manual retest is confirmed, except for cases explicitly designated and fully covered as automated-only.
-- Prefer E2E filters by class/category/name, for example `FullyQualifiedName~WebViewPaymentTests`, `WebViewCartTests`, `WebViewOptionTests`, `WebViewComboTests`, `WebViewSettingsTests`, `WebViewUserTests`, `WebViewReportTests`, `WebViewHistoryTests`, or `TestCategory=WebView&TestCategory=Functional` only when the affected surface is broad.
+- Prefer E2E filters by class/category/name, for example `FullyQualifiedName~UnoSalesCartAndCheckoutTests`, `UnoProductOptionsAndCombosTests`, `UnoServiceModesAndTableBillsTests`, `UnoSettingsHardwareAndBackupTests`, `UnoUsersWorkforceAndPermissionsTests`, `UnoOrdersHistoryAndReportsTests`, `UnoLanTwoProcessTests`, or `TestCategory=Uno` only when the affected surface is broad.
 
 ### Documentation and deployment handoff policy
 

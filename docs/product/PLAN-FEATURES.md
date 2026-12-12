@@ -1,56 +1,89 @@
+# POS package matrix — proposal for recurring subscriptions
 
-> **2026-09-30 LAN cash-only payment prototype:** Feature matrix status remains Development / not GA. The LAN Client–Server slice now includes cash-only payment for locked `PaymentInProgress` bills with server-calculated total/change and exact receipt recovery, but QR/EDC/split/refund/printing/drawer, persisted client unknown-intent recovery after restart, physical two-device UAT, signed packages and operator sign-off remain open. Do not market as available until LAN gates close.
-> **2026-10-04 navigation di động:** trạng thái **Development / chưa GA**, không phải paid module hoặc entitlement mới. Bottom bar + /functions dùng chung visibility với sidebar; không mở thêm business route cho LAN Client, không chứng minh Client/Server parity hoàn tất. Windows E2E đang nghiệm thu; physical Android, bàn phím mềm, safe-area, signed update và UAT độc lập còn mở. Owner Product/QA; schema 1. [Ma trận/bằng chứng mobile](../testing/MOBILE-NAVIGATION-E2E.md).
-> **2026-10-10 LAN shared sales update (commit `fc68be0`):** Client-created drafts support current Server price books/service charges, promotions/coupons, customer/loyalty intent and inventory preflight/atomic settlement. Server creates loyalty reservation atomically with the bill; raw generic loyalty mutations are denied, owner release uses order code and refuses live/unknown payment, and manager recovery needs PromotionsManage/open shift/reason. Over-maximum LAN redemption is unsupported. This remains Development-only, not a package-tier decision or release acceptance. Historical 41/41 and 42/42 native results predate this commit. At the pre-strict checkpoint, Core full suite passed 720/720 and focused App LAN authority/discovery/UI 170/170; these broad results are historical for the final DTO/adapter. The earlier native Server/Client run passed 42/42 on the pre-style payload (`lan-current-commit-draft-preparation.trx`), and the CSS-updated roles passed 42/42, 0 skipped (`lan-current-style-payload-draft-preparation.trx`) before the 2026-10-10 strict draft JSON DTO/adapter change; that result is historical for the final source. Current Core `LanDraftBillTests` pass 19/19 and focused App storage/host/workspace/composition tests pass 68/68. Final native `LanDraftBill|LanCheckoutPreparation` passed 47/47; the 54-case union recorded 53/54 due one transient unrelated Server-local-sale back-button timeout, and the same case passed 1/1 on exact-hash isolated retry; all unique scenarios have final-payload pass evidence, with the aggregate failure retained. Independent review drove Android-only Unknown-interface fallback and inventory-toggle TOCTOU fixes; no actionable findings remain in those reviewed scopes. Manual recovery UAT and shared-page parity remain open; the physical WLAN baseline and CSS-font/title follow-up passed 6 executable cases plus 1 multi-device NotExecuted before strict JSON; those Android APK results are UI/transport history only. The final strict-source lane2e APK was built/aapt-verified; its real-WLAN single-device suite passed 6 PASS / 1 multi-device NotExecuted / 0 FAIL via `wlan0` with no `adb reverse` (see [physical Android status](../testing/LAN-PHYSICAL-ANDROID.md)); harness contracts passed 11/11. Automated mobile visual checks are green, while independent operator UAT remains open. On final role hashes, six `LanMultiClient` cases passed in the combined 54-case run; its one Server-local-sale back-button timeout passed 1/1 in an isolated retry. All seven unique cases have pass evidence, while physical two-Android concurrency and repeated/second-network Wi-Fi reliability remain open. See [LAN draft acceptance](../testing/LAN-DRAFT-BILL.md). Combos, overrides and kitchen-sent lines remain fail-closed.
+**Owner:** Product + Security · **Reviewed:** 2026-12-12 · **Applies to:** future package design, **not** an entitlement
+enforced by the current build (1.0.0, schema 1) · **Evidence:** [US-20](../testing/features/US-20-DISTRIBUTION-LICENSE.md) and
+[PLAN-FEATURE-AUDIT](PLAN-FEATURE-AUDIT.md)
 
-# Ma trận gói POS — đề xuất chuyển sang thuê bao định kỳ (2026-09-24)
+The subscription catalogue is **not** an enforced POS right today. On 2026-10-27 the owner removed licence and trial
+enforcement: `SubscriptionAccess.*`, `RequiresModuleGate` and `LicenseStatus.CanStartSale` deliberately gate nothing, a missing
+entitlement resolves to `LicenseState.Active` ("no licence required"), and an expired licence displays its state but blocks no
+sale. Until enforcement is deliberately reintroduced, the matrix below is a packaging proposal and must never be advertised as
+a working capability limit.
 
-Đối chiếu từng nhóm với test/route và chỗ mâu thuẫn bar/bếp: [kiểm kê tính năng](PLAN-FEATURE-AUDIT.md). Catalogue thuê bao **chưa phải** quyền đang thực thi trong POS.
+## Product decision
 
-Owner: Product + Security · Áp dụng cho **thiết kế tương lai**, không phải quyền đã thực thi trong bản 1.0.0.1/schema 1. Evidence hiện có: `docs/testing/features/US-20-DISTRIBUTION-LICENSE.md`. Không có dữ liệu bán hàng của quán trên portal.
+Recurring periods for **new** customers, paid per period by the customer through PayOS (no auto-debit promise), monthly or
+yearly, with the yearly price equal to ten months. Previously sold perpetual licences keep their rights. The prototype
+period licence uses a 7-day grace after expiry. Upgrade/downgrade timing and multi-branch policy are undecided.
 
-**Trạng thái bổ sung 2026-09-25:** POS có bước đầu kiểm module của giấy phép thuê bao đã ký khi vào một số route và ghi đơn qua `IOrderStore`; trial/licence vĩnh viễn giữ hành vi cũ. Đây không phải phân tầng hoàn chỉnh: vẫn còn đường raw store, LAN/background, module và xử lý đơn đã thanh toán lúc licence hết hạn cần kiểm soát và test. Pilot thu tiền vẫn mặc định tắt; không quảng cáo bảng Có/Không như quyền đã cưỡng chế đầy đủ. Owner Product/QA; schema 1; kiểm thử độc lập và Store/Android chưa chạy. Không thêm config, secret, migration, installer property hay thay đổi backup/uninstall; bản desktop cần build/restart, rollback theo backup đã xác minh và không dùng bản cũ để lách hạn licence.
+**Legend:** ✓ included; — not included; A = depends on a provider, contract, device or separate configuration (not automatic
+by buying a plan). Mini targets counters without tables; **Lite is the target volume package** for table-service shops; Standard
+is for multi-channel operation; Pro for inventory, advanced administration and small chains. Upper plans inherit lower ones. An
+administrator may hide an entitled module with a local feature toggle, but a toggle never replaces a licence check.
 
-**Trạng thái 2026-09-24:** `src/Pos.Core/SubscriptionPlans.cs` định nghĩa catalogue module đề xuất và `SubscriptionAccess` là phép kiểm thuần, **chưa được nối** vào route/store/action hay portal billing. `SubscriptionPricing.cs` và `PortalSubscriptionPricing.cs` lưu giá mới riêng biệt với catalogue vĩnh viễn; test kiểm parity. `PortalLicenseSigner.BuildPaidSubscriptionPeriod` đã có hợp đồng cấp giấy phép có kỳ hạn cho đơn đã thanh toán và gắn account/subscription ID, đối chiếu số tiền/giá, xác minh chữ ký kỳ trước, chống dùng lại cùng đơn, ký licence có hạn và grace 7 ngày; `PortalOrder` có ba cột mới mặc định rỗng cho đơn cũ. **Backend thử nghiệm** có bảng tài khoản (mật khẩu PBKDF2, token xác minh một lần băm trong DB), ledger kỳ giao dịch SQLite cùng trạng thái paid + licence, và PayOS webhook idempotent cho đơn gắn tài khoản đã xác minh. Pilot tắt mặc định có giao diện `/account` (email xác minh, login, checkout PayOS, tải licence kỳ cho chủ đơn) nhưng chưa được xác minh bằng SMTP/PayOS thật; backend từ chối cấp kỳ nếu account chưa xác minh hoặc đơn không khớp số tiền. Không quảng cáo là đã giới hạn tính năng trong POS hoặc mở bán thuê bao chính thức.
+**First-year service quotes (not on a checkout form):** self-install Lite 990.000 ₫, remote-install Lite 1.490.000 ₫, Standard
+operation 1.990.000 ₫, Pro deployment 2.990.000 ₫; each covers one licence year as described plus the matching deployment work,
+and is not a perpetual purchase. Configuration lives in `Portal.ImplementationPackages`. Hardware, compatibility, VAT, support
+scope, install-date commitments and the year-two renewal rate must be settled before signing. Hardware purchase from the seller
+is never mandatory.
 
-**Quyết định sản phẩm:** thuê bao trả định kỳ cho **khách hàng mới**, thanh toán từng kỳ do khách chủ động qua PayOS (không hứa auto-debit); hỗ trợ tháng/năm, giá năm bằng 10 tháng; licence vĩnh viễn đã bán giữ nguyên quyền. Prototype licence kỳ đã chọn grace 7 ngày sau hạn; thời điểm hiệu lực nâng/hạ gói, và chính sách nhiều chi nhánh chưa chốt. Vì vậy bảng dưới là **phân nhóm đề xuất**, không phải lời hứa bán hàng, bảng giá mới hay đặc tả đã triển khai. Portal đã đóng form và service tạo đơn mua vĩnh viễn mới; POS vẫn nhận licence cũ, `/don-hang` hỗ trợ tra cứu/tải lại và `/admin` đối soát đơn cũ. Không thay đổi quyền đã cấp âm thầm.
+**Reference prices on the portal** from `Portal.SubscriptionPrices` (server-configurable; the yearly price is not necessarily
+ten months): Mini 39.000 ₫/month or 390.000 ₫/year; Lite 69.000 ₫/month or 690.000 ₫/year; Standard 99.000 ₫/month or
+990.000 ₫/year; Pro F&B 149.000 ₫/month or 1.490.000 ₫/year. Hardware and provider costs are excluded; VAT and PayOS transaction
+fees are unresolved and need legal review before publication. Public reference prices checked 2026-09-24: KiotViet from
+250.000 ₫/month, iPOS FABi 250.000 ₫/month, Sapo FnB from 249.000 ₫/month, MISA CukCuk from 199.000 ₫/month billed yearly.
+Scopes differ, so they are not a like-for-like comparison.
 
-**Ký hiệu:** ✓ bao gồm; — không bao gồm; A = tính năng/tích hợp phụ thuộc nhà cung cấp, hợp đồng, thiết bị hoặc cấu hình riêng (không tự động có chỉ nhờ mua gói). Mini dành cho quầy không có bàn; **Lite là gói phổ biến mục tiêu** cho quán có bàn: ngoài bán hàng/bill còn có quản lý bàn, hồ sơ khách hàng cơ bản và khuyến mãi. Standard cho vận hành nhiều kênh; Pro cho kho/quản trị nâng cao/chuỗi nhỏ. Gói trên kế thừa gói dưới; quản trị có thể ẩn module *đã được cấp* bằng feature toggle local, nhưng toggle không thay thế kiểm tra licence.
-
-**Gói dịch vụ năm đầu (báo giá, chưa mở checkout):** tự cài Lite 990.000đ, Lite cài từ xa 1.490.000đ, Standard vận hành 1.990.000đ, Pro triển khai 2.990.000đ; các mức này gồm licence một năm theo mô tả và công triển khai tương ứng, không phải mua vĩnh viễn. Cấu hình hiển thị `Portal.ImplementationPackages`; phần cứng, khả năng tương thích, VAT, phạm vi hỗ trợ, cam kết lịch cài đặt và gia hạn năm hai phải chốt trước khi ký hợp đồng. Giá licence gia hạn theo biểu thuê bao tại thời điểm đặt kỳ mới; khách không bắt buộc mua máy từ nhà bán phần mềm.
-
-Giá mặc định **tham khảo** trên Portal từ `Portal.SubscriptionPrices` (có thể đổi trên server; giá năm không nhất thiết luôn bằng 10 tháng): Mini 39.000đ/tháng hoặc 390.000đ/năm; Lite 69.000đ/tháng hoặc 690.000đ/năm; Standard 99.000đ/tháng hoặc 990.000đ/năm; Pro F&B 149.000đ/tháng hoặc 1.490.000đ/năm. Không gồm phần cứng hay chi phí nhà cung cấp; VAT và phí giao dịch PayOS chưa xác định, cần rà soát pháp lý trước khi công bố chính thức. Tham khảo giá công khai (truy cập 2026-09-24): [KiotViet](https://www.kiotviet.vn/kiotviet-thong-bao-dieu-chinh-gia-ban-san-pham-phan-mem-quan-ly-ban-hang/) từ 250.000đ/tháng; [iPOS FABi](https://ipos.vn/thong-bao-dieu-chinh-gia-thue-bao-ipos-fabi__trashed/) 250.000đ/tháng; [Sapo FnB](https://fnb.sapo.vn/phan-mem-fnb) từ 249.000đ/tháng; [MISA CukCuk](https://www.cukcuk.vn/cukcuk-pos/) từ 199.000đ/tháng quy đổi và thu theo năm. Sản phẩm/phạm vi và ưu đãi khác nhau, không so ngang toàn bộ chức năng.
-
-| Nhóm chức năng có trong ứng dụng | Mini | Lite | Standard | Pro F&B | Ghi chú hợp đồng/kỹ thuật |
+| Capability present in the app | Mini | Lite | Standard | Pro F&B | Contract/technical note |
 | --- | :---: | :---: | :---: | :---: | --- |
-| Quản lý danh mục/món, biến thể, combo, option; bảng giá cơ bản | ✓ | ✓ | ✓ | ✓ | `sales`; menu, bán hàng và đơn **cùng một quyền cốt lõi** |
-| POS tại quầy, bill đang mở, thanh toán tiền mặt/QR PayOS khi cấu hình, đơn/lịch sử | ✓ | ✓ | ✓ | ✓ | PayOS cần tài khoản merchant riêng; không bao gồm phí provider |
-| Ca làm, sổ quỹ, đối soát tiền/QR, hủy/hoàn tiền có phân quyền và audit | ✓ | ✓ | ✓ | ✓ | An toàn tài chính không nên bị khóa theo gói |
-| Báo cáo bán hàng cơ bản, xuất dữ liệu vận hành | ✓ | ✓ | ✓ | ✓ | `reports` hiện có; **không** đồng nghĩa báo cáo chi nhánh |
-| Người dùng/vai trò, cài đặt, backup/restore, nhập menu CSV, chẩn đoán/hỗ trợ, cập nhật | ✓ | ✓ | ✓ | ✓ | Nền tảng vận hành và quyền sở hữu dữ liệu phải có ở mọi gói |
-| Máy in hóa đơn, nhãn ly, máy quét và phần cứng phù hợp | A | A | A | A | App có adapter/tùy chọn; cần thiết bị, driver, kiểm thử phần cứng; không bao gồm máy |
-| Bàn/khu vực, chuyển/tách/gộp bill bàn | — | ✓ | ✓ | ✓ | `tables` hiện có; Lite đủ nhu cầu quán có bàn |
-| Đặt bàn, danh sách chờ, cọc | — | — | ✓ | ✓ | Feature toggle `ReservationsEnabled`; licence **chưa có mã riêng** |
-| Khuyến mãi/coupon | — | ✓ | ✓ | ✓ | `promotions` cấp từ Lite; kiểm tra route/store trước khi mở bán |
-| Giá nâng cao/phụ phí | — | — | ✓ | ✓ | `advanced-pricing` trong catalogue thuê bao; kiểm tra route/store trước khi mở bán |
-| Khách hàng/hồ sơ cơ bản | — | ✓ | ✓ | ✓ | `CustomersEnabled`; phân biệt **hồ sơ** với loyalty ở Pro |
-| QR khách tự gọi món, thiết bị nhân viên phục vụ qua LAN | — | — | ✓ | ✓ | Mạng LAN và cấu hình/kiểm thử điện thoại riêng; không phải cloud vendor |
-| Nhân sự/chấm công, phê duyệt ngoại lệ | — | — | ✓ | ✓ | Chỉ những action được cấp quyền; `WorkforceEnabled` chưa có mã licence |
-| Đơn online từ adapter được tích hợp | — | — | A | A | Adapter trung lập/local hiện có, kết nối Grab/ShopeeFood **chưa chứng nhận**; không quảng cáo tích hợp live |
-| Kho, nhà cung cấp, nhập/kiểm kê, cảnh báo và công thức/giá vốn | — | — | — | ✓ | `inventory` hiện có; một nhóm gồm các toggle con, không tự có tích hợp nhà cung cấp |
-| Tích điểm/đổi điểm và điều chỉnh ledger khách hàng | — | — | — | ✓ | `loyalty` hiện có |
-| Tổng hợp báo cáo nhiều chi nhánh qua file offline | — | — | — | ✓ | `multi-branch-reports` hiện có; không sync thời gian thực; licence hiện ghi **1** chi nhánh/2 máy cho Pro, phải quyết định và kiểm thử lại giới hạn trước khi hứa nhiều chi nhánh |
-| Hóa đơn điện tử theo nhà cung cấp được chứng nhận | A | A | A | A | Tuân thủ thuế không nên bị khóa theo gói; provider live/chứng nhận và phí riêng, **chưa được xác nhận sẵn dùng** |
-| Giới hạn số chi nhánh/thiết bị | TBD | TBD | TBD | TBD | Con số của licence vĩnh viễn cũ không phải chính sách thuê bao; **không** đưa số cũ lên pricing card |
+| Catalogue, variants, combos, options, basic price books | ✓ | ✓ | ✓ | ✓ | `sales`; menu, selling and orders share one core right |
+| Counter POS, open bills, cash/PayOS QR when configured, orders/history | ✓ | ✓ | ✓ | ✓ | PayOS needs its own merchant account; provider fees excluded |
+| Shifts, cash ledger, payment/QR reconciliation, permissioned void/refund with audit | ✓ | ✓ | ✓ | ✓ | Financial safety should never be plan-gated |
+| Basic sales reports and operational export | ✓ | ✓ | ✓ | ✓ | `reports`; **not** branch reports |
+| Users/roles, settings, backup/restore, CSV menu import, diagnostics/support, updates | ✓ | ✓ | ✓ | ✓ | Operational base and data ownership belong to every plan |
+| Receipt printer, cup labels, scanner and compatible hardware | A | A | A | A | Adapters/options exist; devices, drivers and hardware tests are separate; hardware excluded |
+| Tables/areas, bill transfer/split/merge | — | ✓ | ✓ | ✓ | `tables`; Lite covers table-service needs |
+| Reservations, waitlist, deposits | — | — | ✓ | ✓ | `ReservationsEnabled`; **no licence code yet** |
+| Promotions and coupons | — | ✓ | ✓ | ✓ | `promotions` from Lite; route/store checks needed before selling |
+| Advanced pricing and service charges | — | — | ✓ | ✓ | `advanced-pricing` in the subscription catalogue; not enforced yet |
+| Customers and basic profiles | — | ✓ | ✓ | ✓ | `CustomersEnabled`; profiles differ from loyalty at Pro |
+| Guest self-order QR and LAN waiter devices | — | — | ✓ | ✓ | Requires a LAN and phone testing; not a vendor cloud |
+| Workforce/attendance and exception approval | — | — | ✓ | ✓ | Only granted actions; `WorkforceEnabled` has no licence code |
+| Online orders from an integrated adapter | — | — | A | A | Neutral local adapter exists; Grab/ShopeeFood is **not certified** |
+| Inventory, suppliers, receipts/counts, alerts, recipes/cost | — | — | — | ✓ | `inventory`; one group of sub-toggles; no supplier integration |
+| Points earn/redeem and customer ledger adjustments | — | — | — | ✓ | `loyalty` |
+| Offline multi-branch report aggregation | — | — | — | ✓ | `multi-branch-reports`; no realtime sync; the current licence states 1 branch/2 devices — decide and test before promising more |
+| E-invoicing through a certified provider | A | A | A | A | Tax compliance should not be plan-gated; live provider and fees separate, **not confirmed ready** |
+| Branch/device limits | TBD | TBD | TBD | TBD | Old perpetual numbers are not subscription policy; never print them on a pricing card |
 
-`kitchen`/bar-bếp vẫn xuất hiện trong mã POS và licence mua một lần cũ, nhưng theo xác nhận của chủ sản phẩm **không còn là tính năng chào bán**: đã loại khỏi cả bốn catalogue thuê bao và pricing card. Không xóa dữ liệu/giấy phép cũ mà chưa có kế hoạch tương thích.
+`kitchen`/bar-kitchen still exists in code and in old purchased licences, but the product owner confirmed it is **no longer
+offered**: it was removed from all four subscription catalogues and pricing cards. Do not delete old data or licences without a
+compatibility plan.
 
-## Cần triển khai trước khi công bố thuê bao
+## Required before announcing subscriptions
 
-1. **Danh tính & dữ liệu:** trang đăng ký/đăng nhập khách hàng trên **cùng** `Pos.Portal.Web`, xác nhận email/điện thoại, recovery, session cookie/CSRF/rate limit, gắn đơn cũ an toàn, quyền thành viên, xóa dữ liệu; website chỉ lưu tài khoản, đơn, thanh toán và licence, **không** lưu dữ liệu POS. Hiện website chỉ hỗ trợ mua dưới dạng khách và tra cứu đơn.
-2. **Billing định kỳ:** nối giá/chu kỳ đã chọn vào invoice kỳ, đồng ý thu phí, hủy trước kỳ, nâng/hạ gói, retry/dunning và khoản trùng; tạo PayOS payment link mới mỗi kỳ nếu chưa có API auto-debit/tokenization được nhà cung cấp xác nhận. Webhook phải xác thực chữ ký và số tiền/mã kỳ, idempotent; **không** gia hạn chỉ dựa trên browser redirect hoặc người dùng nhấn nút. Không hứa auto-trừ tiền khi chưa có hợp đồng/API tương ứng.
-3. **Licence offline:** server ký entitlement có kỳ hạn và version/thời gian phù hợp; POS kiểm tra chữ ký và deadline, cho grace giới hạn đã công bố khi offline, không tắt đột ngột trong ca, fail-closed khi hết hạn mà vẫn cho export/backup dữ liệu thuộc khách hàng. Chính sách chuyển đổi licence vĩnh viễn cũ cần thỏa thuận và migration/test; không đổi hiệu lực licence đã bán theo một thay đổi copy.
-4. **Enforcement:** mở rộng mã module cho các tính năng chưa được mô tả và kiểm tra ở route **và** store/action, không chỉ ẩn menu; kiểm phân quyền nhân viên **cùng** giới hạn thuê bao; hành vi downgrade và khôi phục dữ liệu module đã dùng; đồng bộ catalogue trên POS/portal. Hiện danh sách `Modules` có chữ ký nhưng **chưa** chặn thống nhất ngoài gói.
-5. **E2E phải bổ sung:** account signup/login/verify/forgot, đơn đầu tiên → webhook paid đúng reference/amount → licence → nhập vào POS đã ký, kỳ thứ hai thanh toán/gia hạn + native restart/offline, token hết hạn/grace/failed renewal, duplicate callback, sai/thiếu quyền theo Mini/Lite/Standard/Pro và thao tác bị từ chối ở store, nâng/hạ/hủy, restore/rollback, provider unavailable, mobile/desktop và độc lập trên máy sạch. Test tổng hợp hiện chỉ kiểm *mua một lần* bằng chuyển khoản synthetic; **chưa có** bằng chứng subscription.
+1. **Identity and data:** signup/sign-in on the **same** `Pos.Portal.Web`, email/phone verification, recovery, session
+   cookie/CSRF/rate limiting, safe linking of old orders, membership rights, data deletion; the site stores only accounts,
+   orders, payments and licences, **never** POS data. Today the site supports guest purchase only, and guest one-time checkout is
+   already closed.
+2. **Recurring billing:** connect the chosen price/period to an invoice, consent to charging, cancellation before renewal,
+   up/downgrade, retry/dunning and duplicate handling; create a fresh PayOS link per period unless the provider confirms
+   auto-debit/tokenisation. The webhook must verify signature, amount and period and stay idempotent; **never** renew on a browser
+   redirect or a button press.
+3. **Offline licence:** the server signs a dated entitlement with proper version/time; the POS verifies signature and deadline,
+   allows a published limited offline grace, never switches off mid-shift, and fails closed at expiry while still allowing the
+   customer's data to be exported and backed up. Any perpetual-to-subscription conversion needs agreement, migration and tests.
+4. **Enforcement:** extend module codes to the features that still lack them and check them at **route and store/action**, not by
+   hiding menus; combine staff permission **with** the licence limit; define downgrade behaviour and data recovery for a used
+   module; keep the POS and portal catalogues in sync. Today the signed `Modules` list does **not** gate consistently.
+5. **New E2E:** signup/login/verify/forgot, first order → paid webhook with the right reference/amount → licence → import into a
+   signed POS, second period payment/renewal plus native restart/offline, expired token/grace/failed renewal, duplicate
+   callback, refused actions per Mini/Lite/Standard/Pro at the store layer, up/downgrade/cancel, restore/rollback, provider
+   outage, mobile/desktop, and an independent clean-machine run. Existing coverage proves only a synthetic one-time transfer, not
+   a subscription.
 
-No impact tại bước thiết kế này: không đổi schema, biến môi trường, quyền Windows, đường dẫn dữ liệu, backup hay bản POS/portal đang phát hành. Cần review pháp lý điều khoản thanh toán/tự động gia hạn, quyền hoàn tiền, thông báo trước kỳ, thuế, xử lý PII và đào tạo operator trước khi bật bán. Trước khi đưa giá đã chọn lên trang mua, phải cập nhật cùng lúc bảng giá, licence, configuration/deployment/update/rollback, manual guide, support runbook, feature matrix và MEMORY; mỗi PASS liên quan phải đánh RETEST REQUIRED khi code/giá/quyền thực sự đổi.
+**No impact at this stage:** no schema, environment variable, Windows right, data path, backup format or shipped build changes.
+Legal review of payment/renewal terms, refund rights, pre-renewal notice, tax, PII handling and operator training is required
+before selling. Before a published price changes, the pricing page, licence, configuration/deployment/update/rollback docs, manual
+guide, support runbook, feature matrix and `MEMORY.md` must change together, and every affected `PASS` becomes
+`RETEST REQUIRED`.
