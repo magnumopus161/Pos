@@ -158,6 +158,8 @@ def release_files(download_source: Path, tag: str) -> list:
         role = "lan-server" if "lan-server" in name else ("lan-client" if "lan-client" in name else "local")
         kind = "installer" if path.suffix.lower() in (".exe", ".apk") else "update"
         files.append({"path": path, "platform": platform, "role": role, "kind": kind})
+    role_order = {"local": 0, "lan-server": 1, "lan-client": 2}
+    files.sort(key=lambda f: (f["platform"] != "windows", role_order[f["role"]], f["kind"]))
     return files
 
 
@@ -223,8 +225,15 @@ def main() -> None:
     global OUTPUT
     OUTPUT = (ROOT / args.output).resolve()
     if OUTPUT.exists():
-        shutil.rmtree(OUTPUT)
-    OUTPUT.mkdir(parents=True)
+        # Keep the throw-away git repo used to force-push the branch.
+        for child in OUTPUT.iterdir():
+            if child.name == ".git":
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                child.unlink(missing_ok=True)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
 
     for asset in ("fonts.css", "portal.css", "favicon.svg"):
         shutil.copy2(WEB / "wwwroot" / asset, OUTPUT / asset)
