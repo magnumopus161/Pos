@@ -110,7 +110,7 @@ public static class EscPos
     /// <summary>Bỏ dấu tiếng Việt về ASCII (đ→d, ữ→u) cho máy in chỉ có bảng mã Latin cơ bản.</summary>
     public static string ToAscii(string text)
     {
-        var folded = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+        var folded = text.Replace('đ', 'd').Replace('Đ', 'D').Replace('₫', 'd').Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(folded.Length);
         foreach (var c in folded)
         {

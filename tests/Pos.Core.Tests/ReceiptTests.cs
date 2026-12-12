@@ -38,10 +38,10 @@ public class ReceiptTests
         var text = Receipt.Render(SampleOrder(), "Beans & Bills");
 
         // 35.000 x2 + 55.000 = 125.000; VAT 8% = 10.000; tổng 135.000; đưa 200.000 -> thối 65.000
-        Assert.Contains("125.000", text);
-        Assert.Contains("10.000", text);
-        Assert.Contains("135.000", text);
-        Assert.Contains("65.000", text);
+        Assert.Contains("125.000 ₫", text);
+        Assert.Contains("10.000 ₫", text);
+        Assert.Contains("135.000 ₫", text);
+        Assert.Contains("65.000 ₫", text);
     }
 
     [Fact]
@@ -79,7 +79,22 @@ public class ReceiptTests
         var lines = Receipt.Render(order, "Beans & Bills").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
         // Dòng "sl x đơn giá ... thành tiền" phải đứng riêng, không dính tên món.
-        Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000"));
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("1 x 65.000") && l.EndsWith("65.000 ₫"));
+    }
+
+    [Fact]
+    public void Zero_vat_omits_vat_row_and_keeps_currency_unit()
+    {
+        var cart = new Cart();
+        cart.SetVatRate(0m);
+        cart.Add(new Product("Cà Phê Đen", 25_000m, "Cà phê"));
+        var order = Order.From(cart, "#ORD-ZERO-TAX", DateTimeOffset.UnixEpoch, PaymentMethod.Cash, 50_000m);
+
+        var text = Receipt.Render(order, "Quán Hoa Sứ");
+
+        Assert.DoesNotContain("VAT", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("25.000 ₫", text);
+        Assert.Contains("50.000 ₫", text);
     }
 
     [Fact]

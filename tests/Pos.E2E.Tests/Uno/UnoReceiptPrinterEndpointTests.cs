@@ -144,6 +144,7 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(ascii, Does.Contain("QUAN HOA SU"), "The receipt must carry the shop header.");
             Assert.That(ascii, Does.Not.Contain("BEANS"), "Legacy brand name must not appear on the receipt.");
             Assert.That(ascii, Does.Contain("VAT 8%"), "The receipt must carry the VAT line.");
+            Assert.That(payload, Does.Contain((byte)0xFE), "CP1258 receipt stream must carry the ₫ currency symbol (0xFE).");
             Assert.That(payload, Does.Contain((byte)0x1D), "A feed-and-cut receipt must emit the GS command group.");
         }
         finally
@@ -315,6 +316,82 @@ public sealed class UnoReceiptPrinterEndpointTests
             Assert.That(job, Is.Not.Null, "A print job must be recorded for the paid order.");
             Assert.That(job!.State, Is.EqualTo(PrintJobState.Printed),
                 $"The Windows RAW adapter must hand the receipt to the '{queue}' queue; last state was {job.State}.");
+        }
+        finally
+        {
+            UnoUiDriver.CleanupDirectory(root);
+        }
+    }
+
+    [Test]
+    public async Task WindowsRawAdapter_ZeroVatOrder_HidesVatRowAndPrintsCurrencyUnitToPos80c()
+    {
+        var queue = Environment.GetEnvironmentVariable("POS_E2E_RECEIPT_QUEUE") ?? "POS-80C";
+        if (!OperatingSystem.IsWindows() || !WindowsQueueExists(queue))
+        {
+            Assert.Ignore($"Windows print queue '{queue}' is not installed; run scripts/install-pos80c-printer.ps1 first.");
+        }
+
+        var root = await UnoUiDriver.PrepareSeededProfileAsync(async dbPath =>
+        {
+            await UnoTestSeeds.EnableAllFeaturesAsync(dbPath);
+            await UnoTestSeeds.SeedAdminAsync(dbPath);
+            var settingsStore = new SqliteSettingsStore(dbPath);
+            await settingsStore.SetVatRateAsync(0m);
+            await settingsStore.SetLocalStoreIdentityAsync(new LocalStoreIdentity(StoreName: "Quán Cà Phê Hoa Sứ"));
+            var settings = new ReceiptInvoiceSettings(
+                SellerSnapshot.Default,
+                new ReceiptFooterSettings(),
+                new PrinterProfile(
+                    PrinterAdapterType.WindowsRaw,
+                    queue,
+                    PaperWidth: Receipt.Width80,
+                    CodePage: 1258,
+                    Copies: 1,
+                    FeedAndCut: true,
+                    AutoPrint: true,
+                    TimeoutSeconds: 10),
+                new EInvoiceConfiguration());
+            await settingsStore.SetReceiptInvoiceSettingsAsync(settings);
+        });
+
+        try
+        {
+            await using var app = await UnoDesktopApp.StartExistingAsync(root);
+            await app.Ui.LoginAsync("admin", "123456");
+            await app.Ui.OpenShiftIfPromptedAsync();
+            await app.Ui.AddSeededProductToCartAsync();
+            await app.Ui.CompleteCashCheckoutExactAsync();
+
+            var orders = await new SqliteOrderStore(app.DatabasePath).ByDateAsync(DateOnly.FromDateTime(DateTime.Now));
+            Assert.That(orders, Is.Not.Empty);
+            var orderCode = orders[0].Code;
+
+            var store = new SqliteReceiptInvoiceStore(app.DatabasePath);
+            PrintJob? job = null;
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while (DateTime.UtcNow < deadline)
+            {
+                job = await store.LatestPrintJobAsync(orderCode);
+                if (job?.State == PrintJobState.Printed)
+                {
+                    break;
+                }
+
+                await Task.Delay(300);
+            }
+
+            Assert.That(job, Is.Not.Null);
+            Assert.That(job!.State, Is.EqualTo(PrintJobState.Printed));
+
+            var snapshot = await store.GetSnapshotAsync(orderCode);
+            Assert.That(snapshot, Is.Not.Null);
+            Assert.That(snapshot!.VatRate, Is.EqualTo(0m));
+            var rendered = Receipt.Render(snapshot);
+            Assert.That(rendered, Does.Contain("QUÁN CÀ PHÊ HOA SỨ"));
+            Assert.That(rendered, Does.Not.Contain("Beans"));
+            Assert.That(rendered, Does.Not.Contain("VAT"));
+            Assert.That(rendered, Does.Contain("₫"));
         }
         finally
         {

@@ -44,7 +44,7 @@ public static class Receipt
             sb.AppendLine(Truncate(item.Name, width));
             sb.AppendLine(Pair(
                 $"  {item.Quantity} x {Money.Amount(item.UnitPrice)}",
-                Money.Amount(item.LineTotal), width));
+                Money.Format(item.LineTotal), width));
 
             foreach (var option in item.Options)
             {
@@ -72,8 +72,8 @@ public static class Receipt
 
         sb.AppendLine(new string('-', width));
         if (snapshot.BasePriceSubtotal > 0m && snapshot.BasePriceSubtotal != snapshot.Subtotal)
-            sb.AppendLine(Pair("Giá niêm yết", Money.Amount(snapshot.BasePriceSubtotal), width));
-        sb.AppendLine(Pair("Tạm tính", Money.Amount(snapshot.Subtotal), width));
+            sb.AppendLine(Pair("Giá niêm yết", Money.Format(snapshot.BasePriceSubtotal), width));
+        sb.AppendLine(Pair("Tạm tính", Money.Format(snapshot.Subtotal), width));
         foreach (var adjustment in snapshot.Adjustments)
         {
             var label = adjustment.Source switch
@@ -83,28 +83,28 @@ public static class Receipt
                 PriceAdjustmentSource.Loyalty => "Điểm thành viên",
                 _ => adjustment.Label
             };
-            sb.AppendLine(Pair(label, "-" + Money.Amount(adjustment.Amount), width));
+            sb.AppendLine(Pair(label, "-" + Money.Format(adjustment.Amount), width));
         }
-        if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tổng giảm", "-" + Money.Amount(snapshot.DiscountTotal), width));
+        if (snapshot.DiscountTotal > 0m) sb.AppendLine(Pair("Tổng giảm", "-" + Money.Format(snapshot.DiscountTotal), width));
         foreach (var charge in snapshot.ServiceCharges)
-            sb.AppendLine(Pair("Phụ thu " + charge.RuleName, Money.Amount(charge.Amount), width));
+            sb.AppendLine(Pair("Phụ thu " + charge.RuleName, Money.Format(charge.Amount), width));
         // A captured effective rate of exactly 0% omits the transactional VAT row (presentation only; data is kept).
         if (Vat.ShowTransactionalRow(snapshot.VatRate))
             sb.AppendLine(Pair(snapshot.VatMode == VatPricingMode.TaxInclusive
                 ? $"Đã gồm VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%"
-                : $"Thuế VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Amount(snapshot.Tax), width));
-        sb.AppendLine(Pair("TỔNG CỘNG", Money.Amount(snapshot.Total), width));
+                : $"Thuế VAT {Vat.ToPercentage(snapshot.VatRate):0.##}%", Money.Format(snapshot.Tax), width));
+        sb.AppendLine(Pair("TỔNG CỘNG", Money.Format(snapshot.Total), width));
 
         if (snapshot.Payments.Count > 0)
         {
             sb.AppendLine(new string('-', width));
             foreach (var payment in snapshot.Payments)
             {
-                sb.AppendLine(Pair(payment.Label, Money.Amount(payment.Amount), width));
+                sb.AppendLine(Pair(payment.Label, Money.Format(payment.Amount), width));
                 if (payment.Tendered > 0m)
                 {
-                    sb.AppendLine(Pair("  Khách đưa", Money.Amount(payment.Tendered), width));
-                    sb.AppendLine(Pair("  Tiền thối", Money.Amount(payment.Change), width));
+                    sb.AppendLine(Pair("  Khách đưa", Money.Format(payment.Tendered), width));
+                    sb.AppendLine(Pair("  Tiền thối", Money.Format(payment.Change), width));
                 }
                 if (!string.IsNullOrWhiteSpace(payment.SafeReference))
                     sb.AppendLine(Truncate($"  Mã: {payment.SafeReference}", width));
@@ -130,7 +130,7 @@ public static class Receipt
         return sb.ToString();
     }
 
-    private static string SignedAmount(decimal amount) => amount > 0m ? $"+{Money.Amount(amount)}" : Money.Amount(amount);
+    private static string SignedAmount(decimal amount) => amount > 0m ? $"+{Money.Format(amount)}" : Money.Format(amount);
 
 
     /// <summary>Nhãn bên trái, số bên phải, khoảng trắng lấp giữa. Quá dài thì cắt nhãn.</summary>
