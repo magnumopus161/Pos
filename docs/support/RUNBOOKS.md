@@ -318,6 +318,10 @@ Two bounded log sets exist: hardware probe logs rotate at 256 KiB, keep five fil
 diagnostic logs rotate at 2 MiB and keep seven rotated files. Both are redacted before write/export. If either directory grows
 unexpectedly, preserve one bundle, stop the app, archive it securely and investigate before deleting anything.
 
+## Android USB receipt printer not printing
+
+Confirm the Android receipt profile is `UsbCom`, not `Tcp9100` or `WindowsRaw`. Check `adb shell dumpsys usb` for a printer-class USB interface. The first test should request Android USB device permission; accept it and run the test again. If no printer appears, check the OTG cable/hub and printer power. If permission was denied, reconnect the device and retry the test. Capture the app version and redacted logcat after another failure.
+
 ## Escalation minimum
 
 Include location, app version, OS build, exact device model/firmware/driver, connection, timestamp, correlation ID,

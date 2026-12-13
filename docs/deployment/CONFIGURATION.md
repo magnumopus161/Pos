@@ -90,8 +90,8 @@ effect after leaving the page (some need an app restart).
 
 | Field | Default |
 |---|---|
-| `AdapterType` | `FilePreview` (options: `FilePreview`, `Tcp9100`, `WindowsRaw`, USB/COM variants) |
-| `DeviceName` | `File preview`; for `WindowsRaw` this is the **Windows print queue name** (for example `POS-80C`) |
+| `AdapterType` | `FilePreview` (options: `FilePreview`, `Tcp9100`, `WindowsRaw`, `UsbCom`; `UsbCom` is Android USB Host only) |
+| `DeviceName` | `File preview`; for `WindowsRaw` this is the **Windows print queue name**; Android `UsbCom` auto-selects the first USB printer-class device |
 | `Host` / `Port` | empty / `9100` (Tcp9100 only) |
 | `PaperWidth` | 58 mm (`Receipt.Width58`; 80 mm = `Receipt.Width80`) |
 | `CodePage` | `1258` — used by the text/ESC-POS paths (Tcp9100, file preview, raster fallback); `WindowsRaw` prints a GDI raster of the receipt so firmware code pages no longer decide whether Vietnamese renders |
@@ -100,6 +100,8 @@ effect after leaving the page (some need an app restart).
 | `AutoPrint` | `true` |
 | `TimeoutSeconds` | `5` |
 | `OpenCashDrawer` | `false` (the drawer is opened from the sale flow when *Auto-open drawer* is on) |
+
+2026-12-13: Android `UsbCom` sends raster ESC/POS output over USB Host and requests per-device permission on first print. No new config key; accept the Android USB prompt and retry.
 
 **VAT policy**: one shop-wide row `vat-policy` = `{"Mode":0|1,"Revision":n}` plus the existing `vat-rate` row. Mode `0`
 is `TaxExclusive` (default), `1` is `TaxInclusive`. A missing or legacy row reads as exclusive/revision 0; a malformed

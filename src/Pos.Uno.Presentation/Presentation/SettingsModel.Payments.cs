@@ -152,7 +152,7 @@ public sealed partial class SettingsModel
         {
             _suggestedPrinterQueue = null;
             await HasSuggestedPrinter.SetAsync(false, ct);
-            await DetectedPrintersSummary.UpdateAsync(_ => "Trên Android hãy dùng máy in mạng LAN / Wi-Fi (Tcp9100) hoặc xem trước file.", ct);
+            await DetectedPrintersSummary.UpdateAsync(_ => "Android hỗ trợ máy in USB (UsbCom), máy in mạng LAN / Wi-Fi (Tcp9100) hoặc xem trước file.", ct);
             return;
         }
 
@@ -354,7 +354,7 @@ public sealed partial class SettingsModel
         var paperWidth = (await PaperWidth ?? string.Empty).Trim() == "58" ? Receipt.Width58 : Receipt.Width80;
         var mode = Enum.TryParse<EInvoiceMode>(await InvoiceMode, out var parsedMode) ? parsedMode : EInvoiceMode.Disabled;
         if (!Enum.TryParse<PrinterAdapterType>(await ReceiptAdapter, out var adapter)
-            || adapter is not (PrinterAdapterType.FilePreview or PrinterAdapterType.Tcp9100 or PrinterAdapterType.WindowsRaw)
+            || adapter is not (PrinterAdapterType.FilePreview or PrinterAdapterType.Tcp9100 or PrinterAdapterType.WindowsRaw or PrinterAdapterType.UsbCom)
             || !int.TryParse(await ReceiptPort, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535
             || !int.TryParse(await ReceiptTimeout, CultureInfo.InvariantCulture, out var timeout) || timeout is < 1 or > 15)
             throw new InvalidOperationException("Cấu hình máy in hóa đơn không hợp lệ.");
@@ -365,6 +365,8 @@ public sealed partial class SettingsModel
             throw new InvalidOperationException("Tên hoặc địa chỉ máy in hóa đơn không hợp lệ.");
         if (adapter == PrinterAdapterType.WindowsRaw && string.IsNullOrWhiteSpace(devName))
             throw new InvalidOperationException("Nhập tên hàng đợi in Windows (ví dụ POS-80C) cho máy in hóa đơn.");
+        if (adapter == PrinterAdapterType.UsbCom && !OperatingSystem.IsAndroid())
+            throw new InvalidOperationException("Adapter USB Android chỉ dùng trên thiết bị Android.");
 
         var provider = await InvoiceProvider ?? "Sandbox";
         var taxCode = (await SellerTaxCode ?? string.Empty).Trim();

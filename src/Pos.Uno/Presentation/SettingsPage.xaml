@@ -257,7 +257,7 @@
                                 <StackPanel Spacing="6">
                                     <TextBlock Text="Hướng dẫn cài đặt nhanh (3 bước)" Style="{StaticResource PosFieldLabelStyle}" />
                                     <TextBlock Text="1. Cắm cáp USB và bật nguồn máy in; đặt cuộn giấy nhiệt sao cho mặt láng bóng áp vào đầu nhiệt." FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock Text="2. Bấm Chọn nhanh máy in bên dưới (hoặc chọn Máy in USB / Windows và điền tên hàng đợi, ví dụ POS-80C), chọn khổ 80 mm." FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="2. Trên Android chọn Máy in USB / Android; trên Windows chọn hàng đợi USB. Máy in LAN dùng Tcp9100. Chọn khổ giấy phù hợp." FontSize="12" TextWrapping="Wrap" />
                                     <TextBlock Text="3. Bấm Lưu cấu hình máy in rồi bấm In thử ngay để kiểm tra tiếng Việt và dao cắt." FontSize="12" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button Style="{StaticResource PosPrimaryButtonStyle}"
@@ -308,6 +308,7 @@
                                         <ComboBoxItem Content="Xem thử ra file — không cần máy in (FilePreview)" Tag="FilePreview" />
                                         <ComboBoxItem Content="Máy in mạng LAN / Wi-Fi (Tcp9100)" Tag="Tcp9100" />
                                         <ComboBoxItem Content="Máy in USB / Windows (WindowsRaw)" Tag="WindowsRaw" />
+                                        <ComboBoxItem Content="Máy in USB / Android" Tag="UsbCom" />
                                     </ComboBox>
                                 </controls:PosField>
                                 <controls:PosField Grid.Row="1" Grid.Column="0" Label="Tên máy in / hàng đợi Windows">
