@@ -13,10 +13,19 @@ public partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
     private Window? _mainWindow;
+    private Exception? _bootstrapFailure;
 
     public App()
     {
-        InitializeComponent();
+        try
+        {
+            InitializeComponent();
+        }
+        catch (Exception ex)
+        {
+            _bootstrapFailure = ex;
+            _ = TryWriteStartupCrashLog(ex);
+        }
     }
 
     public static IServiceProvider Services =>
@@ -24,6 +33,12 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (_bootstrapFailure is not null)
+        {
+            ShowFatalStartupError(_bootstrapFailure);
+            return;
+        }
+
         try
         {
             LaunchCore();
