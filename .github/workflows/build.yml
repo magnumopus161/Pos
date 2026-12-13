@@ -99,8 +99,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # versionCode = run number followed by this digit, so the two roles never share a code
+          # versionCode = run number followed by this digit, so the three roles never share a code
           # (Firebase App Distribution keys releases by version) and codes keep increasing per role.
+          - { role: Local, versionSuffix: 0 }
           - { role: LanServer, versionSuffix: 1 }
           - { role: LanClient, versionSuffix: 2 }
     env:

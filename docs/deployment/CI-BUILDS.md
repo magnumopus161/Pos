@@ -38,12 +38,14 @@ Every `git push` (any branch or tag) and every manual run starts four package bu
 |---|---|---|---|
 | `pos-windows-LanServer-<run>` | `PosDeploymentRole=LanServer` | `.zip` of an unpackaged Release publish + `.sha256` | Owns SQLite and the protected LAN host. Still needs `--lan-listen=<private-IP>` at run time. |
 | `pos-windows-LanClient-<run>` | `LanClient` | same | No local business authority; configured with server address and certificate pin. |
+| `pos-android-Local-<run>` | `Local` | `.apk` + `.sha256` | Standalone single-device POS, embedded assemblies, arm64-v8a and x86_64. |
 | `pos-android-LanServer-<run>` | `LanServer` | `.apk` + `.sha256` | Debug configuration, embedded assemblies, arm64-v8a and x86_64. |
 | `pos-android-LanClient-<run>` | `LanClient` | same | Same. |
 
 File names carry version, run number and full commit SHA, for example `pos-android-LanClient-1.0.0.42-<sha>.apk`. The run number (plus a role digit, see Firebase section) is the Android `versionCode`. Whether a newer APK installs **over** an older one depends on signing: see "Stable Android signing key" below.
 
-New runs for the same ref cancel older in-progress ones. The Local (single-device) role is not built here; add `Local` to each `matrix.role` list if it is needed.
+New runs for the same ref cancel older in-progress ones. Android builds include the Local (single-device), LanServer and LanClient roles. Windows builds include
+LanServer and LanClient.
 
 ## Distribute to testers: Firebase App Distribution (Android)
 
@@ -57,7 +59,7 @@ New runs for the same ref cancel older in-progress ones. The Local (single-devic
 
 On pushes to `main`, once `android` succeeds for both roles, the `distribute-android` job uploads the two APKs to **one** Firebase app (package `com.orkoi.pos`; Server and Client share that package ID). Tester **groups** decide who gets which role: `pos-server` receives LanServer, `pos-client` receives LanClient. Testers get an email and install through the link or the Firebase App Tester app. Other branches only produce Actions artifacts. The job does nothing (a notice in the log) until both secrets below exist.
 
-The Android `versionCode` is now the run number followed by one digit, `1` for LanServer and `2` for LanClient (run 31 → `311`/`312`), so the two roles are distinct releases and each role's code keeps rising.
+The Android `versionCode` is now the run number followed by one digit: `0` for Local, `1` for LanServer and `2` for LanClient (run 31 → `310`/`311`/`312`), so the three roles are distinct releases and each role's code keeps rising.
 
 One-time setup (needs a Google account; no Firebase SDK is added to the app):
 
@@ -105,7 +107,7 @@ When `POS_ANDROID_KEYSTORE_BASE64` is present the workflow signs with it; passwo
 |---|---|---|---|
 | `android_configuration` | Manual run input | `Debug` | `Release` builds the Android package in Release configuration. **Release is unverified**: trimming/AOT may break reflection-dependent code. Use only on a throwaway run. |
 | `POS_DISPLAY_VERSION` | Workflow `env` | `1.0.0` | `ApplicationDisplayVersion` of every package. |
-| `github.run_number` | GitHub | n/a | Android `versionCode` = run number + role digit (`1` Server, `2` Client). |
+| `github.run_number` | GitHub | n/a | Android `versionCode` = run number + role digit (`0` Local, `1` Server, `2` Client). |
 | `FIREBASE_APP_ID`, `FIREBASE_SERVICE_ACCOUNT` | Optional repository secrets | unset (distribution skipped) | Enable Firebase App Distribution on `main`. |
 | Tester group aliases `pos-server`, `pos-client` | Workflow `env` (`SERVER_GROUPS`, `CLIENT_GROUPS`) and Firebase console | `pos-server` / `pos-client` | Must match the groups created in Firebase. |
 
