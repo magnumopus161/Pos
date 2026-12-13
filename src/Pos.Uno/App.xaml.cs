@@ -65,6 +65,7 @@ public partial class App : Application
             Role: role));
 #if __ANDROID__
         collection.Replace(ServiceDescriptor.Singleton<IAppUpdatePackageLauncher, Platforms.Android.AndroidAppUpdatePackageLauncher>());
+        collection.Replace(ServiceDescriptor.Singleton<IReceiptPrinter>(_ => new Platforms.Android.AndroidUsbReceiptPrinter()));
 #endif
         _serviceProvider = collection.BuildServiceProvider();
 

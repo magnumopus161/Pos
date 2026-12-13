@@ -39,6 +39,8 @@ actions, the read-only device report, and the diagnostic bundle contents.
 | US21-05 | Restart/offline | Save a profile, restart, re-read the profile and run a test with no network. | The profile persists; a file/preview target still works offline, a network target reports the offline failure. | RETEST REQUIRED | — |
 | US21-06 | Failure/retry/recovery | Run the test twice while the drawer/notification path is unavailable, then save a corrected profile. | The failure never blocks selling; the retry uses the saved profile; after correcting, the next test succeeds without a restart. | RETEST REQUIRED | — |
 
+| US21-07 | Android USB printer | On Android, select `UsbCom`, save, connect an ESC/POS printer, run test print; accept USB permission and retry. Then disconnect/reconnect and test again. | Receipt prints on USB with Vietnamese text; first-use permission is shown; missing device/denied permission gives a readable failure; reconnect works without reinstalling. | RETEST REQUIRED | First physical test on M3_G / Printer-80 printed text clearly on 2026-12-13; permission and reconnect recovery remain RETEST REQUIRED. |
+
 ## Related impact
 
 - A wrong profile silently loses receipts: always confirm the target on real paper or a preview file after changing it.
