@@ -17,6 +17,7 @@ import json
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "Pos.Portal.Web"
@@ -194,7 +195,7 @@ def _render_release_sections(entries: list[dict], tag: str) -> str:
                 "Tải về & cài đặt (.apk)" if group == "android" else "Gói cập nhật (.zip)")
             cards.append(f"""<div class="ui-card portal-release-card">
                 <div class="ui-card-header"><div class="portal-row"><span class="portal-platform-chip" aria-hidden="true">{'WIN' if group == 'windows' else 'APK'}</span>
-                <h3 class="ui-card-title">{html.escape(role_label)}</h3><span class="ui-badge portal-mono">{html.escape(tag)}</span></div>
+                <h3 class="ui-card-title">{html.escape(role_label)}</h3><span class="ui-badge portal-mono">{html.escape(entry.get('releaseTag', tag))}</span></div>
                 <div class="ui-card-description">{html.escape(role_desc)}</div></div>
                 <div class="ui-card-body"><div class="portal-kv-box">
                 <div class="portal-kv-row"><span class="portal-kv-label">Dung lượng</span><span class="portal-kv-value">{entry['sizeBytes'] / (1024 * 1024):.1f} MB</span></div>
@@ -208,7 +209,7 @@ def _render_release_sections(entries: list[dict], tag: str) -> str:
     return "\n".join(blocks)
 
 
-def release_cards(files: list, tag: str) -> tuple[str, list]:
+def release_cards(files: list, tag: str, release_notes: str) -> tuple[str, list]:
     feed = []
     entries = []
     for entry in files:
@@ -223,6 +224,7 @@ def release_cards(files: list, tag: str) -> tuple[str, list]:
             "sizeBytes": size_bytes,
             "url": asset,
             "isInstaller": is_installer,
+            "releaseTag": tag,
         })
         if not is_installer:
             continue
@@ -232,7 +234,7 @@ def release_cards(files: list, tag: str) -> tuple[str, list]:
             "roleLabel": role_label,
             "version": "1.0.0",
             "build": int(tag.rsplit("-", 1)[-1]) if tag.rsplit("-", 1)[-1].isdigit() else 0,
-            "releaseNotes": "Bản dựng GitHub Actions thay thế.",
+            "releaseNotes": release_notes,
             "publishedAtUtc": datetime.now(timezone.utc).isoformat(),
             "downloadUrl": asset,
             "downloadFileName": entry["path"].name,
@@ -254,8 +256,17 @@ def release_cards_from_feed(existing_feed: list, tag: str) -> str:
         "sizeBytes": item["downloadSizeBytes"],
         "url": item["downloadUrl"],
         "isInstaller": item["downloadFileName"].lower().endswith((".exe", ".apk")),
+        "releaseTag": _release_tag_from_url(item["downloadUrl"]) or tag,
     } for item in existing_feed]
     return _render_release_sections(entries, tag)
+
+
+def _release_tag_from_url(url: str) -> str | None:
+    path = urlsplit(url).path
+    marker = "/releases/download/"
+    if marker not in path:
+        return None
+    return path.split(marker, 1)[1].split("/", 1)[0]
 
 
 def write(name: str, content: str) -> None:
@@ -268,6 +279,7 @@ def main() -> None:
     parser.add_argument("--output", default="artifacts/pages")
     parser.add_argument("--download-source", default="artifacts/portal-releases")
     parser.add_argument("--demo-source", default="")
+    parser.add_argument("--release-notes", default="B\u1ea3n d\u1ef1ng GitHub Actions thay th\u1ebf.")
     args = parser.parse_args()
 
     global OUTPUT
@@ -307,7 +319,17 @@ def main() -> None:
     download_src = (ROOT / args.download_source).resolve()
     files = release_files(download_src, args.tag) if download_src.exists() else []
     if files:
-        cards, feed = release_cards(files, args.tag)
+        cards, new_feed = release_cards(files, args.tag, args.release_notes)
+        if existing_feed_payload and existing_feed_payload.get("releases"):
+            new_keys = {(item["platform"], item["role"]) for item in new_feed}
+            feed = [item for item in existing_feed_payload["releases"]
+                    if (item.get("platform"), item.get("role")) not in new_keys] + new_feed
+            role_order = {"local": 0, "lan-server": 1, "lan-client": 2}
+            feed.sort(key=lambda item: (item["platform"] != "windows",
+                                        role_order.get(item["role"], 99)))
+            cards = release_cards_from_feed(feed, args.tag)
+        else:
+            feed = new_feed
         generated_at = datetime.now(timezone.utc).isoformat()
     elif existing_feed_payload and existing_feed_payload.get("releases"):
         feed = existing_feed_payload["releases"]
