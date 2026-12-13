@@ -188,7 +188,9 @@ jobs:
           try { $entries = @($zip.Entries | ForEach-Object FullName) } finally { $zip.Dispose() }
           if (-not ($entries -contains 'AndroidManifest.xml')) { throw 'APK has no AndroidManifest.xml.' }
           if (-not ($entries | Where-Object { $_.StartsWith('lib/') })) { throw 'APK has no native libraries.' }
-          if (-not ($entries | Where-Object { $_.StartsWith('assemblies/') })) { throw 'APK has no embedded assemblies.' }
+          $hasAssemblyStore = ($entries | Where-Object { $_ -like 'lib/*/libassembly-store.so' }).Count -ge 2
+          $hasLooseAssemblies = @($entries | Where-Object { $_.StartsWith('assemblies/') }).Count -gt 0
+          if (-not ($hasAssemblyStore -or $hasLooseAssemblies)) { throw 'APK has no embedded assemblies.' }
           $fonts = @(
             'assets/Assets/Fonts/BeVietnamPro_Regular.ttf',
             'assets/Assets/Fonts/BeVietnamPro_Medium.ttf',
