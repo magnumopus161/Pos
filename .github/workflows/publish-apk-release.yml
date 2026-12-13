@@ -1,0 +1,70 @@
+name: Publish Android APK release asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Workflow run ID containing the Android artifact
+        required: true
+        default: "49071431725"
+      source_artifact_name:
+        description: Artifact name to publish
+        required: true
+        default: "pos-android-Local-96"
+      release_tag:
+        description: Release tag to create/update
+        required: true
+        default: "v1.0.0-96-hotfix-android-startup"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.source_artifact_name }}
+          run-id: ${{ inputs.source_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: dist
+
+      - name: Validate artifact payload
+        run: |
+          set -euo pipefail
+          ls -la dist
+          apk_count="$(find dist -maxdepth 1 -name '*.apk' | wc -l | tr -d ' ')"
+          if [ "$apk_count" != "1" ]; then
+            echo "Expected exactly one APK, found $apk_count"
+            exit 1
+          fi
+
+      - name: Create or update release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.release_tag }}"
+          apk="$(find dist -maxdepth 1 -name '*.apk' | head -n1)"
+          sha_file="$(find dist -maxdepth 1 -name '*.sha256' | head -n1 || true)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [ -n "${sha_file:-}" ]; then
+              gh release upload "$tag" "$apk" "$sha_file" --clobber
+            else
+              gh release upload "$tag" "$apk" --clobber
+            fi
+          else
+            if [ -n "${sha_file:-}" ]; then
+              gh release create "$tag" "$apk" "$sha_file" \
+                --title "ORKOI Android Hotfix (${tag})" \
+                --notes "Android APK published from Actions artifact run ${{ inputs.source_run_id }}."
+            else
+              gh release create "$tag" "$apk" \
+                --title "ORKOI Android Hotfix (${tag})" \
+                --notes "Android APK published from Actions artifact run ${{ inputs.source_run_id }}."
+            fi
+          fi
