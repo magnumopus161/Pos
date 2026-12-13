@@ -21,6 +21,10 @@ only then act. Never delete a profile, edit SQLite, clear SecureStorage or re-ch
 The bundle holds app/runtime/OS versions, schema and integrity status, redacted device configuration and rotated support
 events. It excludes the database, credentials, provider tokens and customer data.
 
+If Android crashes before the login screen, relaunch once and copy `startup-crash.log` from the app data profile
+(`.../Android/data/com.orkoi.pos/files/.local/share/POS/startup-crash.log`). This startup log is local-only and should be
+attached with the bundle/correlation ID.
+
 ## Receipt or label does not print
 
 Confirm the paid order exists, then check paper, power, cable/network and the saved profile. For TCP, run the endpoint test
