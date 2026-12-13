@@ -31,6 +31,9 @@ jobs:
       SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name || 'pos-android-Local-96' }}
       RELEASE_TAG: ${{ inputs.release_tag || 'v1.0.0-96-hotfix-android-startup' }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download source artifact
         uses: actions/download-artifact@v4
         with:
