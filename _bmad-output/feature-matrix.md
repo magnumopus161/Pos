@@ -14,12 +14,14 @@ Physical-device reproduction found two startup defects: the merged manifest lack
 theme-only build remained on Android splash because the app had no Android `NativeApplication` calling `CreateHost()`.
 The manifest applies `@style/AppTheme` (`Theme.AppCompat.Light.NoActionBar`), and new
 `src/Pos.Uno/Platforms/Android/MainApplication.Android.cs` builds the Uno host with `.UseAndroid()`. Rebuilt and installed
-package `com.orkoi.pos` (versionCode `202612132`) on device `10HBCA0DT4001KH` / vivo V2134 Android 12. The first-run
-administrator setup screen is now visible, `MainActivity` is resumed, and the process log has no AppCompat exception or
-fatal crash. US00-01/US00-01A PASS for this clean Android install. Device font scale is 1.54; the setup form is rendered
-with very large typography and a clipped title, so visual/accessibility scaling needs a separate review. Existing-user
-login/authentication, shift, wider-device, signed-release and update/rollback checks remain **RETEST REQUIRED / NOT RUN**.
-No environment, configuration, schema, data, backup or installer-input impact.
+package `com.orkoi.pos` first as versionCode `202612132`, then built `202612140` and installed it over the previous test
+build on device `10HBCA0DT4001KH` / vivo V2134 Android 12. The first-run setup screen and existing-profile login screen
+were each observed on the device; the published APK cold-started in ~18.5 seconds with no AppCompat exception or fatal
+crash. The APK is on [Release `v1.0.0-20261214`](https://github.com/magnumopus161/Pos/releases/tag/v1.0.0-20261214)
+and the Pages download feed. US00-01/US00-01A PASS for the tested clean setup and existing-login startup routes. Device
+font scale is 1.54; setup typography is unusually large and its title is clipped, so visual/accessibility scaling needs a
+separate review. Authentication submission, shift, wider-device, signed-release and update/rollback checks remain
+**RETEST REQUIRED / NOT RUN**. No environment, configuration, schema, data, backup or installer-input impact.
 
 ## 2026-10-27 — Licence removal, VAT policy and `Tại chỗ` (Development/schema 1)
 
