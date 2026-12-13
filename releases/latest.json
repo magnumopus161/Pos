@@ -1,0 +1,56 @@
+{
+  "generatedAtUtc": "2026-12-13T03:58:04.742624+00:00",
+  "releases": [
+    {
+      "platform": "windows",
+      "role": "local",
+      "roleLabel": "Máy đơn",
+      "version": "1.0.0",
+      "build": 560,
+      "releaseNotes": "Bản dựng GitHub Actions thay thế.",
+      "publishedAtUtc": "2026-12-13T03:58:04.111691+00:00",
+      "downloadUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-windows-1.0.0.560-setup.exe",
+      "downloadFileName": "orkoi-pos-windows-1.0.0.560-setup.exe",
+      "downloadSizeBytes": 81048130,
+      "downloadSha256": "58ace0e59e7cbe0dd2a678658c9ec4aa3e9261053e7d6d8889571e2a6d5aaa5f",
+      "updateUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-windows-1.0.0.560-setup.exe",
+      "updateFileName": "orkoi-pos-windows-1.0.0.560-setup.exe",
+      "updateSizeBytes": 81048130,
+      "updateSha256": "58ace0e59e7cbe0dd2a678658c9ec4aa3e9261053e7d6d8889571e2a6d5aaa5f"
+    },
+    {
+      "platform": "android",
+      "role": "local",
+      "roleLabel": "Máy đơn",
+      "version": "1.0.0",
+      "build": 560,
+      "releaseNotes": "Bản dựng GitHub Actions thay thế.",
+      "publishedAtUtc": "2026-12-13T03:58:04.223843+00:00",
+      "downloadUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-android-1.0.0.560.apk",
+      "downloadFileName": "orkoi-pos-android-1.0.0.560.apk",
+      "downloadSizeBytes": 199282184,
+      "downloadSha256": "5f3b122067f7b57a7270fa219969423816f52c10d07836954ccf51abbe6bc0b5",
+      "updateUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-android-1.0.0.560.apk",
+      "updateFileName": "orkoi-pos-android-1.0.0.560.apk",
+      "updateSizeBytes": 199282184,
+      "updateSha256": "5f3b122067f7b57a7270fa219969423816f52c10d07836954ccf51abbe6bc0b5"
+    },
+    {
+      "platform": "android",
+      "role": "lan-client",
+      "roleLabel": "Máy phụ",
+      "version": "1.0.0",
+      "build": 560,
+      "releaseNotes": "Bản dựng GitHub Actions thay thế.",
+      "publishedAtUtc": "2026-12-13T03:58:04.483599+00:00",
+      "downloadUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-android-client-1.0.0.560.apk",
+      "downloadFileName": "orkoi-pos-android-client-1.0.0.560.apk",
+      "downloadSizeBytes": 199282184,
+      "downloadSha256": "ca519dc692d02753a8d72f82765a45531ae4e08bd7bc7507311fc6ae3040e06e",
+      "updateUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-560/orkoi-pos-android-client-1.0.0.560.apk",
+      "updateFileName": "orkoi-pos-android-client-1.0.0.560.apk",
+      "updateSizeBytes": 199282184,
+      "updateSha256": "ca519dc692d02753a8d72f82765a45531ae4e08bd7bc7507311fc6ae3040e06e"
+    }
+  ]
+}
