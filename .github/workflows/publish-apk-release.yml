@@ -1,6 +1,9 @@
 name: Publish Android APK release asset
 
 on:
+  push:
+    branches:
+      - fix/android-startup-crash-logging
   workflow_dispatch:
     inputs:
       source_run_id:
