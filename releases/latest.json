@@ -1,5 +1,5 @@
 {
-  "generatedAtUtc": "2026-12-13T08:15:20.289044+00:00",
+  "generatedAtUtc": "2026-12-13T12:28:04.955806+00:00",
   "releases": [
     {
       "platform": "windows",
@@ -23,17 +23,17 @@
       "role": "local",
       "roleLabel": "Máy đơn",
       "version": "1.0.0",
-      "build": 20261214,
-      "releaseNotes": "Bản dựng thử nghiệm Android Local, sửa khởi động AppCompat và Uno host. APK đã cài và xác nhận màn hình đăng nhập trên vivo V2134 Android 12. Bản dựng ký Android debug key, không phải release candidate.",
-      "publishedAtUtc": "2026-12-13T08:15:19.872357+00:00",
-      "downloadUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-20261214/orkoi-pos-android-1.0.0.20261214.apk",
-      "downloadFileName": "orkoi-pos-android-1.0.0.20261214.apk",
-      "downloadSizeBytes": 199282184,
-      "downloadSha256": "d3b09e1b09e74e204b47d6fff735c48a421e38847a8f35fff192c60dc3b71ff6",
-      "updateUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-20261214/orkoi-pos-android-1.0.0.20261214.apk",
-      "updateFileName": "orkoi-pos-android-1.0.0.20261214.apk",
-      "updateSizeBytes": 199282184,
-      "updateSha256": "d3b09e1b09e74e204b47d6fff735c48a421e38847a8f35fff192c60dc3b71ff6"
+      "build": 20261215,
+      "releaseNotes": "Android USB ESC/POS printing with clear Vietnamese raster text.",
+      "publishedAtUtc": "2026-12-13T12:28:04.492286+00:00",
+      "downloadUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-20261215/orkoi-pos-android-1.0.0-20261215.apk",
+      "downloadFileName": "orkoi-pos-android-1.0.0-20261215.apk",
+      "downloadSizeBytes": 199290376,
+      "downloadSha256": "6b15e647fed38624b95b9198edd26a8ab420c455eeb5115d7202132ad0b1242f",
+      "updateUrl": "https://github.com/magnumopus161/Pos/releases/download/v1.0.0-20261215/orkoi-pos-android-1.0.0-20261215.apk",
+      "updateFileName": "orkoi-pos-android-1.0.0-20261215.apk",
+      "updateSizeBytes": 199290376,
+      "updateSha256": "6b15e647fed38624b95b9198edd26a8ab420c455eeb5115d7202132ad0b1242f"
     },
     {
       "platform": "android",
