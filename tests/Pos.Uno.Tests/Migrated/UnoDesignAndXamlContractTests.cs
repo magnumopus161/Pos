@@ -61,6 +61,25 @@ public sealed class UnoDesignAndXamlContractTests
     }
 
     [Fact]
+    public void BundledTypography_UsesAssetNamesThatSurviveAndroidPackaging()
+    {
+        var root = FindRepoRoot();
+        var fontsDir = Path.Combine(root, "src", "Pos.Uno", "Assets", "Fonts");
+        var xaml = File.ReadAllText(Path.Combine(root, "src", "Pos.Uno", "Styles", "BrandTokens.xaml"));
+        var assetPaths = Regex.Matches(xaml, @"ms-appx:///Assets/Fonts/([^#<]+\.ttf)")
+            .Select(match => match.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(assetPaths);
+        foreach (var assetPath in assetPaths)
+        {
+            Assert.DoesNotContain('-', assetPath);
+            Assert.True(File.Exists(Path.Combine(fontsDir, assetPath)), $"Missing bundled font asset: {assetPath}");
+        }
+    }
+
+    [Fact]
     public void UnoPages_ContainZeroBlazorOrHtmlMarkup_AndOperationalPagesUseSharedHeader()
     {
         var root = FindRepoRoot();

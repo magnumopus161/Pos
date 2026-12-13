@@ -189,7 +189,17 @@ jobs:
           if (-not ($entries -contains 'AndroidManifest.xml')) { throw 'APK has no AndroidManifest.xml.' }
           if (-not ($entries | Where-Object { $_.StartsWith('lib/') })) { throw 'APK has no native libraries.' }
           if (-not ($entries | Where-Object { $_.StartsWith('assemblies/') })) { throw 'APK has no embedded assemblies.' }
-          Write-Host "OK: the APK carries its manifest, both ABIs and the embedded assemblies."
+          $fonts = @(
+            'assets/Assets/Fonts/BeVietnamPro_Regular.ttf',
+            'assets/Assets/Fonts/BeVietnamPro_Medium.ttf',
+            'assets/Assets/Fonts/BeVietnamPro_SemiBold.ttf',
+            'assets/Assets/Fonts/BeVietnamPro_Bold.ttf',
+            'assets/Assets/Fonts/JetBrainsMono_Regular.ttf',
+            'assets/Assets/Fonts/JetBrainsMono_SemiBold.ttf')
+          foreach ($font in $fonts) {
+            if (-not ($entries -contains $font)) { throw "APK is missing bundled font $font." }
+          }
+          Write-Host "OK: the APK carries its manifest, both ABIs, embedded assemblies and bundled fonts."
           $name = "pos-android-${{ matrix.role }}-${{ env.POS_DISPLAY_VERSION }}.${{ github.run_number }}-${{ github.sha }}.apk"
           New-Item -ItemType Directory -Force artifacts/out | Out-Null
           Copy-Item $apks[0].FullName "artifacts/out/$name"

@@ -143,13 +143,13 @@
     <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{StaticResource Terracotta700Color}" />
 
     <!-- Offline Bundled Typography (Be Vietnam Pro UI + JetBrains Mono tabular amounts) -->
-    <FontFamily x:Key="PosUiFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro-Regular.ttf#Be Vietnam Pro</FontFamily>
-    <FontFamily x:Key="PosUiMediumFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro-Medium.ttf#Be Vietnam Pro</FontFamily>
-    <FontFamily x:Key="PosUiSemiBoldFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro-SemiBold.ttf#Be Vietnam Pro</FontFamily>
-    <FontFamily x:Key="PosUiBoldFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro-Bold.ttf#Be Vietnam Pro</FontFamily>
-    <FontFamily x:Key="PosMonoFontFamily">ms-appx:///Assets/Fonts/JetBrainsMono-Regular.ttf#JetBrains Mono</FontFamily>
-    <FontFamily x:Key="PosMonoSemiBoldFontFamily">ms-appx:///Assets/Fonts/JetBrainsMono-SemiBold.ttf#JetBrains Mono</FontFamily>
-    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro-Regular.ttf#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="PosUiFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro_Regular.ttf#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="PosUiMediumFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro_Medium.ttf#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="PosUiSemiBoldFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro_SemiBold.ttf#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="PosUiBoldFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro_Bold.ttf#Be Vietnam Pro</FontFamily>
+    <FontFamily x:Key="PosMonoFontFamily">ms-appx:///Assets/Fonts/JetBrainsMono_Regular.ttf#JetBrains Mono</FontFamily>
+    <FontFamily x:Key="PosMonoSemiBoldFontFamily">ms-appx:///Assets/Fonts/JetBrainsMono_SemiBold.ttf#JetBrains Mono</FontFamily>
+    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/BeVietnamPro_Regular.ttf#Be Vietnam Pro</FontFamily>
 
     <!-- Compact Typography & Radius Scale -->
     <x:Double x:Key="ControlTextSize">13</x:Double>
