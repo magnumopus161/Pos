@@ -26,12 +26,16 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '49071431725' }}
+      SOURCE_ARTIFACT_NAME: ${{ inputs.source_artifact_name || 'pos-android-Local-96' }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'v1.0.0-96-hotfix-android-startup' }}
     steps:
       - name: Download source artifact
         uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.source_artifact_name }}
-          run-id: ${{ inputs.source_run_id }}
+          name: ${{ env.SOURCE_ARTIFACT_NAME }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
           repository: ${{ github.repository }}
           github-token: ${{ github.token }}
           path: dist
@@ -51,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="${{ inputs.release_tag }}"
+          tag="$RELEASE_TAG"
           apk="$(find dist -maxdepth 1 -name '*.apk' | head -n1)"
           sha_file="$(find dist -maxdepth 1 -name '*.sha256' | head -n1 || true)"
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -64,10 +68,10 @@ jobs:
             if [ -n "${sha_file:-}" ]; then
               gh release create "$tag" "$apk" "$sha_file" \
                 --title "ORKOI Android Hotfix (${tag})" \
-                --notes "Android APK published from Actions artifact run ${{ inputs.source_run_id }}."
+                --notes "Android APK published from Actions artifact run $SOURCE_RUN_ID."
             else
               gh release create "$tag" "$apk" \
                 --title "ORKOI Android Hotfix (${tag})" \
-                --notes "Android APK published from Actions artifact run ${{ inputs.source_run_id }}."
+                --notes "Android APK published from Actions artifact run $SOURCE_RUN_ID."
             fi
           fi
