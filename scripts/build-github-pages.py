@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import html
 import json
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -261,6 +262,41 @@ def release_cards_from_feed(existing_feed: list, tag: str) -> str:
     return _render_release_sections(entries, tag)
 
 
+def preserve_windows_update_cards(existing_html: str, cards: str) -> str:
+    windows_start = existing_html.find('aria-labelledby="windows-title"')
+    android_start = existing_html.find('aria-labelledby="android-title"')
+    if windows_start < 0 or android_start < 0 or android_start <= windows_start:
+        return cards
+
+    existing_windows = existing_html[windows_start:android_start]
+    card_pattern = re.compile(
+        r'<div class="ui-card portal-release-card">'
+        r'(?:(?!<div class="ui-card portal-release-card">).)*?\.zip'
+        r'(?:(?!<div class="ui-card portal-release-card">).)*?</a></div></div>\s*</div>',
+        re.DOTALL,
+    )
+    update_cards = [match.group(0) for match in card_pattern.finditer(existing_windows)]
+    if not update_cards:
+        return cards
+
+    windows_start = cards.find('aria-labelledby="windows-title"')
+    android_start = cards.find('aria-labelledby="android-title"')
+    if windows_start < 0 or android_start < 0 or android_start <= windows_start:
+        return cards
+
+    windows = cards[windows_start:android_start]
+    for update_card in update_cards:
+        href_match = re.search(r'<a class="ui-btn" href="([^"]+\.zip)">', update_card)
+        if href_match and href_match.group(1) in windows:
+            continue
+        closing = "</div></div></section>"
+        position = windows.rfind(closing)
+        if position >= 0:
+            windows = windows[:position] + "</div>" + update_card + windows[position + len("</div>"):]
+
+    return cards[:windows_start] + windows + cards[android_start:]
+
+
 def _release_tag_from_url(url: str) -> str | None:
     path = urlsplit(url).path
     marker = "/releases/download/"
@@ -286,6 +322,13 @@ def main() -> None:
     OUTPUT = (ROOT / args.output).resolve()
     existing_feed_payload = None
     existing_feed_path = OUTPUT / "releases" / "latest.json"
+    existing_download_html = ""
+    existing_download_path = OUTPUT / "download.html"
+    if existing_download_path.exists():
+        try:
+            existing_download_html = existing_download_path.read_text(encoding="utf-8")
+        except OSError:
+            existing_download_html = ""
     if existing_feed_path.exists():
         try:
             existing_feed_payload = json.loads(existing_feed_path.read_text(encoding="utf-8"))
@@ -338,6 +381,7 @@ def main() -> None:
     else:
         cards, feed = "", []
         generated_at = datetime.now(timezone.utc).isoformat()
+    cards = preserve_windows_update_cards(existing_download_html, cards)
 
     (OUTPUT / "releases").mkdir()
     (OUTPUT / "releases" / "latest.json").write_text(
