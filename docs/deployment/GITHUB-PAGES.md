@@ -21,16 +21,21 @@ Pages is public even though the repository is private. It contains no orders, ac
 1. Build the packages locally (see the manual path in [CI-BUILDS.md](CI-BUILDS.md)), e.g.
    `scripts/build-portal-releases.ps1 -Roles Local -Version 1.0.0 -Build <n>` for the Windows installer plus
    update zip, and the `dotnet publish ... net11.0-android` command for each Android role you publish
-   (`Local` and/or `LanClient`; the role digit differs in the version code).
+   (`Local` and/or `LanClient`; the role digit differs in the version code). Keep the Android `versionCode` above
+   every version already installed on target devices.
 2. Rename the files to the published convention (no `local`/`lan` wording): `orkoi-pos-windows-<v>-<b>-setup.exe`,
    `orkoi-pos-windows-<v>-<b>.zip`, `orkoi-pos-android-<v>-<b>.apk` (Local), `orkoi-pos-android-client-<v>-<b>.apk`
    (Client), `orkoi-pos-android-server-<v>-<b>.apk` (Server). Put them in one directory and create a GitHub
    Release, tag
    `v<version>-<build>`.
-3. Regenerate the mirror from that directory and force-push it to `gh-pages`:
+3. If publishing only some roles, seed `artifacts/pages/releases/latest.json` with the current public feed before
+   regenerating. The generator replaces entries for roles present in the new asset directory and retains the other
+   published roles and their original download tags. Generate the mirror and force-push it to `gh-pages`:
 
    ```bash
-   python scripts/build-github-pages.py --tag v1.0.0-<build> --output artifacts/pages --download-source <asset-dir>
+   mkdir -p artifacts/pages/releases
+   curl -fL https://magnumopus161.github.io/Pos/releases/latest.json -o artifacts/pages/releases/latest.json
+   python scripts/build-github-pages.py --tag v1.0.0-<build> --output artifacts/pages --download-source <asset-dir> --release-notes "<notes>"
    cd artifacts/pages && touch .nojekyll && git init -q -b gh-pages
    git add -A && git commit -m "chore(pages): publish build <build>"
    git push -f https://github.com/magnumopus161/Pos.git gh-pages

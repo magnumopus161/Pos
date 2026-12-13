@@ -25,6 +25,14 @@ If Android crashes before the login screen, relaunch once and copy `startup-cras
 (`.../Android/data/com.orkoi.pos/files/.local/share/POS/startup-crash.log`). This startup log is local-only and should be
 attached with the bundle/correlation ID.
 
+If logcat reports `IllegalStateException: You need to use a Theme.AppCompat theme` from
+`AppCompatDelegateImpl.createSubDecor`, verify the installed package/version and its merged manifest. The launcher
+application must use `@style/AppTheme` backed by `Theme.AppCompat.Light.NoActionBar`; a source activity deriving from
+Uno `ApplicationActivity` can still require this native Android theme. Also verify the merged manifest names an
+application deriving from `Uno.UI.Runtime.Android.NativeApplication` whose `CreateHost()` builds `App` with
+`.UseAndroid()`. A resumed activity alone is insufficient: confirm the setup/login screen appears and the splash screen
+does not remain stuck. Do not treat an older package's crash as evidence about a newly built package.
+
 ## Receipt or label does not print
 
 Confirm the paid order exists, then check paper, power, cable/network and the saved profile. For TCP, run the endpoint test

@@ -8,6 +8,21 @@
 
 # Feature Matrix — Planned vs Implemented
 
+## 2026-12-13 — Android native startup theme (Development/schema 1)
+
+Physical-device reproduction found two startup defects: the merged manifest lacked an AppCompat theme, then the
+theme-only build remained on Android splash because the app had no Android `NativeApplication` calling `CreateHost()`.
+The manifest applies `@style/AppTheme` (`Theme.AppCompat.Light.NoActionBar`), and new
+`src/Pos.Uno/Platforms/Android/MainApplication.Android.cs` builds the Uno host with `.UseAndroid()`. Rebuilt and installed
+package `com.orkoi.pos` first as versionCode `202612132`, then built `202612140` and installed it over the previous test
+build on device `10HBCA0DT4001KH` / vivo V2134 Android 12. The first-run setup screen and existing-profile login screen
+were each observed on the device; the published APK cold-started in ~18.5 seconds with no AppCompat exception or fatal
+crash. The APK is on [Release `v1.0.0-20261214`](https://github.com/magnumopus161/Pos/releases/tag/v1.0.0-20261214)
+and the Pages download feed. US00-01/US00-01A PASS for the tested clean setup and existing-login startup routes. Device
+font scale is 1.54; setup typography is unusually large and its title is clipped, so visual/accessibility scaling needs a
+separate review. Authentication submission, shift, wider-device, signed-release and update/rollback checks remain
+**RETEST REQUIRED / NOT RUN**. No environment, configuration, schema, data, backup or installer-input impact.
+
 ## 2026-10-27 — Licence removal, VAT policy and `Tại chỗ` (Development/schema 1)
 
 Licence/trial enforcement is **removed by owner decision**: no sale, module, route, kitchen dispatch, self-order, waiter bill, online order or LAN request is blocked by licence state (Support shows "Không yêu cầu bản quyền"; an imported signed licence is still verified and displayed). The tax-inclusive VAT policy and unassigned dine-in (`Tại chỗ`) specs are implemented (rows below). Verification: Core 820/820, full App suite, native E2E `WebViewVatPolicyTests` 15/15 and `WebViewServiceModeTests` 14/14 plus affected existing groups; the review-found defects (LAN catalog policy projection, plain-bill policy, stale policy after clear, money-path licence reads, report bases) were fixed with regression tests. Related manual cases US01/02/04/27/32/33/34 are **RETEST REQUIRED**; no physical-printer/Android/two-device/UAT evidence. Two pre-existing E2E failures unrelated to this work remain: `Stale_takeaway_selection_keeps_cart_and_table_code_after_conflict` and `Checkout_refuses_table_reassigned_after_cart_selection` (the tests rewrite a still-reserved table through `Pos.Data`).
